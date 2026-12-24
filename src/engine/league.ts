@@ -624,18 +624,40 @@ export function getTeamPayroll(state: LeagueState, tid: number): number {
     .reduce((sum, p) => sum + p.contract.amount, 0);
 }
 
+/** Order teams with the same record: wins against each other, then kill difference, then OVR. */
+function breakTies<T extends { tid: number; teamOvr: number }>(tied: T[], games: GameRecord[]): T[] {
+  if (tied.length < 2) return tied;
+  const tids = new Set(tied.map((t) => t.tid));
+  const score = new Map(tied.map((t) => [t.tid, { headToHead: 0, killDiff: 0 }]));
+  for (const g of games) {
+    const mutual = tids.has(g.blue.tid) && tids.has(g.red.tid);
+    for (const [us, them] of [[g.blue, g.red], [g.red, g.blue]]) {
+      const s = score.get(us.tid);
+      if (!s) continue;
+      s.killDiff += us.kills - them.kills;
+      if (mutual && g.winnerTid === us.tid) s.headToHead += 1;
+    }
+  }
+  return [...tied].sort((a, b) => {
+    const sa = score.get(a.tid)!;
+    const sb = score.get(b.tid)!;
+    return sb.headToHead - sa.headToHead || sb.killDiff - sa.killDiff || b.teamOvr - a.teamOvr;
+  });
+}
+
 export function getStandings(state: LeagueState): (Team & {
   winPct: number;
   teamOvr: number;
   payroll: number;
   streak: string;
 })[] {
-  return [...state.teams]
+  const seasonGames = state.games.filter((g) => g.season === state.season && !g.playoffs);
+  const rows = state.teams
     .map((t) => {
       const gp = t.wins + t.losses;
       const winPct = gp > 0 ? t.wins / gp : 0;
-      const teamGames = state.games
-        .filter((g) => g.season === state.season && !g.playoffs && (g.blue.tid === t.tid || g.red.tid === t.tid))
+      const teamGames = seasonGames
+        .filter((g) => g.blue.tid === t.tid || g.red.tid === t.tid)
         .slice(-6);
       let streakLen = 0;
       let streakType: 'W' | 'L' | '' = '';
@@ -659,11 +681,15 @@ export function getStandings(state: LeagueState): (Team & {
         streak: streakType ? `${streakType}${streakLen}` : '-',
       };
     })
-    .sort((a, b) => {
-      if (b.wins !== a.wins) return b.wins - a.wins;
-      if (a.losses !== b.losses) return a.losses - b.losses;
-      return b.teamOvr - a.teamOvr;
-    });
+    .sort((a, b) => b.wins - a.wins || a.losses - b.losses);
+
+  const ordered: typeof rows = [];
+  for (let i = 0; i < rows.length; ) {
+    const tied = rows.filter((r) => r.wins === rows[i].wins && r.losses === rows[i].losses);
+    ordered.push(...breakTies(tied, seasonGames));
+    i += tied.length;
+  }
+  return ordered;
 }
 
 function recordGameStatsIntoState(state: LeagueState, game: GameRecord): void {
@@ -1052,6 +1078,11 @@ function finalizeSeriesIfDone(state: LeagueState, series: PlayoffSeries): void {
         next.lowSeedTid = winnerTid;
         next.lowSeed = winnerSeed;
       }
+      // The better seed gets the home slot, which matters in the Finals
+      if (next.highSeedTid >= 0 && next.lowSeedTid >= 0 && next.lowSeed < next.highSeed) {
+        [next.highSeedTid, next.lowSeedTid] = [next.lowSeedTid, next.highSeedTid];
+        [next.highSeed, next.lowSeed] = [next.lowSeed, next.highSeed];
+      }
     }
   }
 }
@@ -1223,11 +1254,7 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
     .map((s) => (s.winnerTid === s.highSeedTid ? s.lowSeedTid : s.highSeedTid))
     .filter((tid) => tid >= 0 && tid !== championTid && tid !== runnerUpTid);
   const thirdSeedTid =
-    sfLosers.sort((a, b) => {
-      const ta = state.teams.find((t) => t.tid === a);
-      const tb = state.teams.find((t) => t.tid === b);
-      return (tb?.wins ?? 0) - (ta?.wins ?? 0);
-    })[0] ??
+    standings.find((s) => sfLosers.includes(s.tid))?.tid ??
     standings.find((s) => s.tid !== championTid && s.tid !== runnerUpTid)?.tid ??
     championTid;
 

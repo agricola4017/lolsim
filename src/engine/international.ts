@@ -240,6 +240,7 @@ export function buildWorldsTournament(
       icon: t.icon,
       seedLabel,
       starters,
+      rosterPids: state.players.filter((p) => p.tid === tid).map((p) => p.pid),
       worldsTitles: prevTitles,
     };
   };
@@ -480,7 +481,16 @@ export function simWorldsGame(
 
       // Stamp Worlds Champion & Worlds Finals MVP awards onto real regional players!
       if (winP.tid !== undefined) {
-        for (const pl of next.players.filter((p) => p.tid === winP.tid)) {
+        // The trophy goes to the squad that entered Worlds and anyone who played in it
+        const squad = new Set(
+          winP.rosterPids ?? next.players.filter((p) => p.tid === winP.tid).map((p) => p.pid)
+        );
+        for (const g of worlds.games) {
+          for (const box of [g.blue, g.red]) {
+            if (box.tid === winP.tid) box.players.forEach((pb) => squad.add(pb.pid));
+          }
+        }
+        for (const pl of next.players.filter((p) => squad.has(p.pid))) {
           pl.awards.push({ season: next.season, type: 'Worlds Champion', tid: winP.tid });
           pl.storyline.push({
             id: `wchamp-${next.season}-${pl.pid}`,

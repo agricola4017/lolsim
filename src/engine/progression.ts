@@ -230,6 +230,8 @@ export function runOffseasonProgression(state: LeagueState): {
 
   for (const p of state.players) {
     if (p.tid === -2) continue;
+    // Next season's rookies are created at their debut age and rating
+    if (p.ratings.season === nextSeason) continue;
 
     const oldOvr = p.ratings.ovr;
     const oldPot = p.ratings.pot;

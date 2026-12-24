@@ -633,6 +633,17 @@ export default function App({ boot }: { boot: BootResult }) {
     pushRoute({ view: 'dashboard' });
   };
 
+  /** True if the current league is safely saved, or the user agrees to lose what isn't. */
+  const canLeaveLeague = async (): Promise<boolean> => {
+    const res = await saveLeague(state, activeSlotId);
+    return (
+      res.ok ||
+      window.confirm(
+        `"${state.name}" could not be saved (${res.error}). If you leave it now, everything since its last save is lost.\n\nPress Cancel to stay and export a backup first, or OK to leave anyway.`
+      )
+    );
+  };
+
   /** Open another save slot. If it can't be read, stay in the current league and say so. */
   const openLeagueSlot = async (slotId: string): Promise<boolean> => {
     const res = await loadLeague(slotId);
@@ -655,11 +666,11 @@ export default function App({ boot }: { boot: BootResult }) {
     return true;
   };
 
-  const handleSwitchLeagueSlot = (slotId: string) => {
-    void openLeagueSlot(slotId);
-  };
+  const handleSwitchLeagueSlot = async (slotId: string): Promise<boolean> =>
+    (await canLeaveLeague()) && (await openLeagueSlot(slotId));
 
-  const handleCreateLeagueSlot = (name: string, userTid: number) => {
+  const handleCreateLeagueSlot = async (name: string, userTid: number): Promise<boolean> => {
+    if (!(await canLeaveLeague())) return false;
     const newId = createNewSlotId();
     const fresh = createNewLeague({ name: name.trim() || 'Premier Rift League', userTid });
     setActiveLeagueSlotId(newId);
@@ -670,6 +681,7 @@ export default function App({ boot }: { boot: BootResult }) {
     setSelectedGid(null);
     setComparePids([]);
     pushRoute({ view: 'dashboard' });
+    return true;
   };
 
   const handleCloneLeagueSlot = () => {

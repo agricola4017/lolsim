@@ -534,6 +534,8 @@ export interface InternationalTeam {
   icon?: TeamIconId;
   seedLabel: string; // e.g. 'PRL #1', 'LCK #1', 'LPL #1'
   starters: Player[];
+  /** Everyone on the roster when Worlds began (regional teams only; missing in older saves) */
+  rosterPids?: number[];
   worldsTitles: number;
 }
 

@@ -275,7 +275,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 ? 'Start Regular Season'
                 : state.phase === 'RESIGNING'
                   ? 'Proceed to Free Agency'
-                  : 'Advance to Next Season'}
+                  : state.phase === 'WORLDS'
+                    ? 'Sim Worlds to Awards'
+                    : 'Advance to Next Season'}
             </button>
           )}
         </div>

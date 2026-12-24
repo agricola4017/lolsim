@@ -61,8 +61,8 @@ export function getGameBadges(game: GameRecord): Map<number, PlayerGameBadges> {
     if (p.kills >= 10 || (p.kills >= 8 && p.kills / teamKills >= 0.5)) {
       b.push({ id: 'carry', icon: '👑', label: 'Hard Carry', desc: `${p.kills} kills (${Math.round((p.kills / teamKills) * 100)}% of team kills)`, weight: 8 });
     }
-    if (visTop && visTop.p.pid === p.pid && p.visionScore >= visSecond * 1.4 && p.visionScore > 0) {
-      b.push({ id: 'vision', icon: '👁️', label: 'Vision King', desc: `${Math.round(p.visionScore)} vision score — far above everyone else`, weight: 5 });
+    if (visTop && visTop.p.pid === p.pid && p.visionScore >= visSecond * 1.13 && p.visionScore > 0) {
+      b.push({ id: 'vision', icon: '👁️', label: 'Vision King', desc: `${Math.round(p.visionScore)} vision score — well clear of everyone else`, weight: 5 });
     }
     if (p.firstBlood) {
       b.push({ id: 'fb', icon: '🩸', label: 'First Blood', desc: 'Drew first blood', weight: 2 });

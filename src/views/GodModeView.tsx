@@ -82,8 +82,9 @@ export interface GodModeViewProps {
   onSendToFreeAgency?: (pid: number) => void;
   activeSlotId?: string;
   leagueSlots?: { id: string; name: string; season: number; teamAbbrev: string; updatedAt: number }[];
-  onSwitchLeagueSlot?: (slotId: string) => void;
-  onCreateLeagueSlot?: (name: string, userTid: number) => void;
+  /** Resolves to false if the user stayed in the current league */
+  onSwitchLeagueSlot?: (slotId: string) => Promise<boolean>;
+  onCreateLeagueSlot?: (name: string, userTid: number) => Promise<boolean>;
   onCloneLeagueSlot?: () => void;
   onDeleteLeagueSlot?: (slotId: string) => void;
   onEditTeam?: (
@@ -558,11 +559,11 @@ export function GodModeView({
         ];
   const resolvedActiveSlotId = activeSlotId ?? effectiveSlots[0]?.id ?? 'slot-1';
 
-  const handleCreateSlotSubmit = (e: FormEvent) => {
+  const handleCreateSlotSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!onCreateLeagueSlot) return;
     const trimmed = newSlotName.trim() || `LoLSim League ${effectiveSlots.length + 1}`;
-    onCreateLeagueSlot(trimmed, newSlotTid);
+    if (!(await onCreateLeagueSlot(trimmed, newSlotTid))) return;
     setNewSlotName('');
     setBanner({
       ok: true,
@@ -1927,9 +1928,8 @@ export function GodModeView({
                         type="button"
                         className="btn btn-sm btn-primary"
                         disabled={!onSwitchLeagueSlot}
-                        onClick={() => {
-                          if (!onSwitchLeagueSlot) return;
-                          onSwitchLeagueSlot(slot.id);
+                        onClick={async () => {
+                          if (!onSwitchLeagueSlot || !(await onSwitchLeagueSlot(slot.id))) return;
                           setBanner({
                             ok: true,
                             text: `Switched to league slot "${slot.name}".`,
