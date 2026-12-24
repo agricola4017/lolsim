@@ -279,4 +279,27 @@ describe('Rating growth', () => {
     }
     expect(total / count).toBeGreaterThan(0.5);
   });
+
+  it('keeps most decline for players over 26', () => {
+    const losses = { young: 0, prime: 0, old: 0 };
+    const totals = { young: 0, prime: 0, old: 0 };
+    for (let i = 0; i < 12; i++) {
+      const state = createNewLeague();
+      const players = state.players.filter((p) => p.tid >= 0);
+      const before = new Map(players.map((p) => [p.pid, p.ratings.ovr]));
+      for (const p of players) {
+        p.stats = [statLine({ season: state.season, tid: p.tid, gp: 18, wins: 9, losses: 9 })];
+      }
+      runOffseasonProgression(state);
+      for (const p of players) {
+        const band = p.age <= 20 ? 'young' : p.age <= 25 ? 'prime' : p.age >= 27 ? 'old' : null;
+        if (!band) continue;
+        totals[band]++;
+        if (p.ratings.ovr <= before.get(p.pid)! - 2) losses[band]++;
+      }
+    }
+    expect(losses.young / totals.young).toBeLessThan(0.35);
+    expect(losses.prime / totals.prime).toBeLessThan(0.35);
+    expect(losses.old / totals.old).toBeGreaterThan(losses.prime / totals.prime);
+  });
 });

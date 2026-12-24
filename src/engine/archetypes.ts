@@ -243,18 +243,38 @@ export function getArchetypeAgeBaseline(archetype: PlayerArchetype, age: number)
 }
 
 /**
+ * Growth tuning by age: yearly drag, how much of a net gain or loss is kept, and the average
+ * yearly change of a regular starter from form, playing time and luck (used by the projection).
+ * Tuned together by simulating 25-season leagues, so change them together.
+ */
+export const GROWTH_BY_AGE = [
+  { maxAge: 20, drag: 3, gain: 0.65, loss: 1.3, typical: 1.6 },
+  { maxAge: 22, drag: 3.6, gain: 0.6, loss: 0.72, typical: 2.45 },
+  { maxAge: 25, drag: 2.9, gain: 0.7, loss: 0.46, typical: 2.2 },
+  { maxAge: 28, drag: 1.8, gain: 0.9, loss: 0.5, typical: 1 },
+  { maxAge: Infinity, drag: 1.8, gain: 1, loss: 0.55, typical: 1.1 },
+];
+
+function growthForAge(age: number) {
+  return GROWTH_BY_AGE.find((g) => age <= g.maxAge) ?? GROWTH_BY_AGE[GROWTH_BY_AGE.length - 1];
+}
+
+/**
  * Yearly growth taken off every player so the league keeps its scale as seasons pass
  * (50s average starter, 70s star, 80s superstar). Tuned by simulating many 25-season leagues:
  * without it the average starter climbs from 55 to 75. Elite players find it harder still.
  */
 export function getGrowthDrag(age: number, ovr: number): number {
-  const byAge = age <= 20 ? 4.5 : age <= 22 ? 5.5 : age <= 25 ? 4.5 : 2.5;
-  return byAge + Math.max(0, ovr - 60) * 0.05;
+  return growthForAge(age).drag + Math.max(0, ovr - 60) * 0.05;
 }
 
-/** Average yearly change of a regular starter from form, playing time and luck, before growth drag. */
-function averageSeasonChange(age: number): number {
-  return age <= 22 ? 3.8 : age <= 25 ? 2.7 : 0.6;
+/**
+ * Scale a year's change by age. From 21 to 25 a bad year is mostly a stall, and gains are smaller
+ * to match, so the league keeps its scale. Real decline comes after that.
+ */
+export function shapeSeasonChange(age: number, change: number): number {
+  const { gain, loss } = growthForAge(age);
+  return change * (change >= 0 ? gain : loss);
 }
 
 export interface TrajectoryPoint {
@@ -295,7 +315,7 @@ export function projectPlayerTrajectory(
       getArchetypeAgeBaseline(player.archetype, nextAge) * 0.35 +
       (allowUncapped
         ? 0
-        : averageSeasonChange(nextAge) - getGrowthDrag(nextAge, curExp));
+        : growthForAge(nextAge).typical - getGrowthDrag(nextAge, curExp));
     const potPull =
       Math.max(0, pot - curExp) *
       (nextAge <= 21 ? 0.14 : nextAge <= 24 || lateBloomer ? 0.09 : 0.03);

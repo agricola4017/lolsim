@@ -16,6 +16,7 @@ import {
   evaluateMentorCompatibility,
   getArchetypeAgeBaseline,
   getGrowthDrag,
+  shapeSeasonChange,
 } from './archetypes';
 import {
   calcOvr,
@@ -346,6 +347,8 @@ export function runOffseasonProgression(state: LeagueState): {
         }
       }
     }
+
+    if (!allowUncapped) baseChange = shapeSeasonChange(p.age, baseChange);
 
     baseChange *= baseChange >= 0 ? progMult : 1 / Math.max(0.5, progMult);
 
