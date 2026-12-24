@@ -56,6 +56,14 @@ if (javaHome) {
 env.ANDROID_HOME = androidHome;
 env.ANDROID_SDK_ROOT = androidHome;
 
+// One version for both the web bundle (vite.config.ts) and the APK (android/app/build.gradle)
+const now = new Date();
+const pad = (n) => String(n).padStart(2, '0');
+env.LOLSIM_VERSION =
+  env.LOLSIM_VERSION ||
+  `1.0.${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}.${pad(now.getHours())}${pad(now.getMinutes())}`;
+console.log(`Building version ${env.LOLSIM_VERSION}`);
+
 // Write android/local.properties (gitignored) so Gradle locates SDK cleanly
 const escapedSdk = androidHome.replace(/\\/g, '\\\\').replace(/:/g, '\\:');
 fs.writeFileSync(

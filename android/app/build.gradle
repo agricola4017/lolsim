@@ -1,5 +1,10 @@
 apply plugin: 'com.android.application'
 
+// Every build gets a newer version, so Android can tell builds apart and refuses downgrades.
+// versionCode is minutes since 1970 (about 30 million, far below Android's 2.1 billion limit).
+def buildVersionCode = (System.currentTimeMillis() / 60000L) as int
+def buildVersionName = System.getenv('LOLSIM_VERSION') ?: ('1.0.' + new Date().format('yyyyMMdd.HHmm'))
+
 android {
     namespace = "com.agricola4017.lolsim"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +12,8 @@ android {
         applicationId "com.agricola4017.lolsim"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode buildVersionCode
+        versionName buildVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

@@ -1264,7 +1264,7 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
               : `Season ${selectedSeason} Playoff Bracket`}
           </span>
           <span
-            className="badge"
+            className="badge desktop-only-hint"
             style={{
               background: 'var(--bg-surface-alt)',
               border: '1px solid var(--border)',
@@ -1272,11 +1272,30 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
               fontWeight: 600,
             }}
           >
-            Hover a team to trace its bracket path
+            <span className="hint-mouse">Hover</span>
+            <span className="hint-touch">Tap</span>&nbsp;a team to trace its bracket path
           </span>
         </div>
 
-        <div style={{ width: '100%', overflowX: 'auto', WebkitOverflowScrolling: 'touch', paddingBottom: 6 }}>
+        {/* Phones: rounds stacked top to bottom, because the diagram is 1144px wide */}
+        <div className="mobile-only-cards">
+          <div className="bracket-round-title">Quarterfinals &amp; Top-2 Byes</div>
+          {renderByeCard(1, sf1?.highSeedTid ?? -1, 'SF1')}
+          {qf2 && renderSeriesCard(qf2, 'Quarterfinal 2 (winner to SF1)')}
+          {renderByeCard(2, sf2?.highSeedTid ?? -1, 'SF2')}
+          {qf1 && renderSeriesCard(qf1, 'Quarterfinal 1 (winner to SF2)')}
+          <div className="bracket-round-title">Semifinals</div>
+          {sf1 && renderSeriesCard(sf1, 'Semifinal 1')}
+          {sf2 && renderSeriesCard(sf2, 'Semifinal 2')}
+          <div className="bracket-round-title">Finals</div>
+          {finals && renderSeriesCard(finals, 'League Finals')}
+          {renderChampionCard()}
+        </div>
+
+        <div
+          className="desktop-only-table"
+          style={{ width: '100%', overflowX: 'auto', WebkitOverflowScrolling: 'touch', paddingBottom: 6 }}
+        >
           <div style={{ width: TOTAL_W, minWidth: TOTAL_W }}>
             {/* Column Headers */}
             <div style={{ position: 'relative', height: 24, marginBottom: 8 }}>

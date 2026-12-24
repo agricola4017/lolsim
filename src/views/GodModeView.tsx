@@ -548,7 +548,7 @@ export function GodModeView({
                 )}
               </div>
               <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                Unlocks uncapped (&gt;100) player attributes, Force Trades, Disable Firing, and instant
+                Unlocks uncapped (&gt;100) player attributes, Force Trades, and instant
                 sandbox controls.
               </div>
             </div>
@@ -689,13 +689,10 @@ export function GodModeView({
             />
             Force Trades
           </label>
-          <label className="row-wrap" style={{ gap: 6, cursor: 'pointer', fontWeight: 600 }}>
-            <input
-              type="checkbox"
-              checked={settings.disableFiring}
-              onChange={(e) => onUpdateSettings({ disableFiring: e.target.checked })}
-            />
-            Disable Firing
+          {/* Nothing reads disableFiring yet: the game has no owner/firing system */}
+          <label className="row-wrap" style={{ gap: 6, fontWeight: 600, color: 'var(--text-muted)' }}>
+            <input type="checkbox" checked={settings.disableFiring} disabled readOnly />
+            Disable Firing (no effect yet, you can&apos;t be fired)
           </label>
           <label className="row-wrap" style={{ gap: 6, cursor: 'pointer', fontWeight: 600 }}>
             <input

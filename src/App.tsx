@@ -70,6 +70,7 @@ import {
   setActiveLeagueSlotId,
 } from './engine/storage';
 import { LeagueState, PHASE_LABELS } from './types';
+import { exportTextFile, toFileSlug } from './utils/exportFile';
 import { TeamLogo } from './components/TeamLogo';
 import { QuickPlayerModal } from './components/QuickPlayerModal';
 import {
@@ -575,13 +576,15 @@ export default function App() {
   };
 
   const handleExportLeague = () => {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `lolsim-${state.name.toLowerCase().replace(/\s+/g, '-')}-s${state.season}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const filename = `lolsim-${toFileSlug(state.name)}-s${state.season}.json`;
+    exportTextFile(filename, JSON.stringify(state)).catch((err: unknown) => {
+      showToast(
+        'info',
+        'Export failed',
+        err instanceof Error ? err.message : 'Could not save the league file.',
+        '#dc3545'
+      );
+    });
   };
 
   const handleImportLeague = (json: string): { ok: boolean; error?: string } => {
@@ -784,7 +787,7 @@ export default function App() {
                 <>
                   <button onClick={handleSimNextDay}>
                     <span>Sim 1 Match Day</span>
-                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>[S] +1d</span>
+                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}><span className="hint-mouse">[S] </span>+1d</span>
                   </button>
                   <button onClick={handleLiveSimNextGame}>
                     <span>Live Sim Next Game</span>
@@ -796,7 +799,7 @@ export default function App() {
                   </button>
                   <button onClick={() => handleSimDays(6)}>
                     <span>Sim 6 Match Days</span>
-                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>[Alt+W] +6d</span>
+                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}><span className="hint-mouse">[Alt+W] </span>+6d</span>
                   </button>
                   <button onClick={handleSimToPhaseEnd}>
                     <span>Sim to Playoffs</span>
@@ -812,7 +815,7 @@ export default function App() {
                 <>
                   <button onClick={handleSimNextDay}>
                     <span>Sim Next Playoff Game Day</span>
-                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>[S] +1g</span>
+                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}><span className="hint-mouse">[S] </span>+1g</span>
                   </button>
                   <button onClick={handleLiveSimNextGame}>
                     <span>Live Sim Next Playoff Game</span>
@@ -836,7 +839,7 @@ export default function App() {
                 <>
                   <button onClick={handleSimNextDay}>
                     <span>Sim Next Worlds Game Day</span>
-                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>[S] +1g</span>
+                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}><span className="hint-mouse">[S] </span>+1g</span>
                   </button>
                   <button
                     onClick={() => {
@@ -989,6 +992,7 @@ export default function App() {
             })}
           </div>
         ))}
+        <div className="sidebar-version">Version {__APP_VERSION__}</div>
       </aside>
 
       {/* Main Content Area */}

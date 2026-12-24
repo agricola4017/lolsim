@@ -1,5 +1,6 @@
 package com.agricola4017.lolsim;
 
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
@@ -26,12 +27,7 @@ public class MainActivity extends BridgeActivity {
             WindowCompat.setDecorFitsSystemWindows(window, false);
             window.getDecorView().setBackgroundColor(BAR_BG_COLOR);
 
-            WindowInsetsControllerCompat controller =
-                WindowCompat.getInsetsController(window, window.getDecorView());
-            if (controller != null) {
-                controller.setAppearanceLightStatusBars(false);
-                controller.setAppearanceLightNavigationBars(false);
-            }
+            useLightBarIcons();
         }
 
         View content = findViewById(android.R.id.content);
@@ -48,5 +44,22 @@ public class MainActivity extends BridgeActivity {
             });
             ViewCompat.requestApplyInsets(content);
         }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // Capacitor's SystemBars plugin switches to theme-based icon colors here
+        useLightBarIcons();
+    }
+
+    /** The bars are always dark, so their icons must stay light even when the phone is in light mode. */
+    private void useLightBarIcons() {
+        Window window = getWindow();
+        if (window == null) return;
+        WindowInsetsControllerCompat controller =
+            WindowCompat.getInsetsController(window, window.getDecorView());
+        controller.setAppearanceLightStatusBars(false);
+        controller.setAppearanceLightNavigationBars(false);
     }
 }

@@ -145,6 +145,16 @@ export const RosterView: React.FC<RosterViewProps> = ({
   const [dragPid, setDragPid] = useState<number | null>(null);
   const [dragOverPid, setDragOverPid] = useState<number | null>(null);
 
+  const confirmRelease = (p: Player) => {
+    const penalty =
+      state.settings.enabled || state.settings.noReleasePenalty
+        ? 'There is no release penalty.'
+        : `This costs ${formatMoney(Math.min(team.cash, Math.round(p.contract.amount * 0.25)))} from team cash.`;
+    if (window.confirm(`Release ${p.ign} (${p.role}, ${p.ratings.ovr} OVR) to free agency? ${penalty}`)) {
+      onReleasePlayer(p.pid);
+    }
+  };
+
   // Clear active drag when switching teams
   useEffect(() => {
     setDragPid(null);
@@ -555,7 +565,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
               <button
                 type="button"
                 className={`btn btn-sm ${state.settings.enabled ? 'btn-god' : 'btn-danger'}`}
-                onClick={() => onReleasePlayer(p.pid)}
+                onClick={() => confirmRelease(p)}
                 disabled={Boolean(p.locked && !state.settings.enabled)}
                 title={
                   p.locked && !state.settings.enabled
@@ -852,12 +862,12 @@ export const RosterView: React.FC<RosterViewProps> = ({
           {canManage && (
             <button
               type="button"
-              className={`btn ${state.settings.enabled ? 'btn-god' : 'btn-danger'}`}
-              style={{ flex: '1 1 90px', minHeight: 44 }}
-              onClick={() => onReleasePlayer(p.pid)}
+              className="btn"
+              style={{ minHeight: 44, color: 'var(--accent-red)' }}
+              onClick={() => confirmRelease(p)}
               disabled={Boolean(p.locked && !state.settings.enabled)}
             >
-              {state.settings.enabled ? 'Send to FA' : 'Release'}
+              Release
             </button>
           )}
         </div>
@@ -1018,9 +1028,16 @@ export const RosterView: React.FC<RosterViewProps> = ({
         >
           <strong style={{ fontSize: 15 }}>Starters &amp; Bench</strong>
           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            {canManage
-              ? 'Drag any player row onto another slot to swap starters & bench'
-              : 'Read-only view (switch to your team or enable God Mode to edit)'}
+            {canManage ? (
+              <>
+                <span className="desktop-only-hint">
+                  Drag any player row onto another slot to swap starters &amp; bench
+                </span>
+                <span className="mobile-only-hint">Use the arrows to swap starters &amp; bench</span>
+              </>
+            ) : (
+              'Read-only view (switch to your team or enable God Mode to edit)'
+            )}
           </span>
         </div>
 

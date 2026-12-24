@@ -140,7 +140,12 @@ export const MatchTimeline: React.FC<{ game: GameRecord; uptoMin?: number }> = (
       </svg>
 
       <div style={{ minHeight: 20, fontSize: 12.5, color: 'var(--text-muted)', marginTop: 4 }}>
-        {hover ?? 'Hover an icon for details. Use the toggles to declutter.'}
+        {hover ?? (
+          <>
+            <span className="hint-mouse">Hover</span>
+            <span className="hint-touch">Tap</span> an icon for details. Use the toggles to declutter.
+          </>
+        )}
       </div>
     </div>
   );

@@ -566,7 +566,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <span>Recent Team Games</span>
             </span>
             <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 500 }}>
-              Click for Box Score
+              <span><span className="hint-mouse">Click</span><span className="hint-touch">Tap</span> for Box Score</span>
             </span>
           </div>
 

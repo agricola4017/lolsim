@@ -1722,7 +1722,7 @@ export const WorldsView: React.FC<WorldsViewProps> = ({
               <div className="card-title" style={{ marginBottom: 12 }}>
                 <span>Season {activeWorlds.season} Worlds Knockout Bracket (8-Team Bo5)</span>
                 <span
-                  className="badge"
+                  className="badge desktop-only-hint"
                   style={{
                     background: 'var(--bg-surface-alt)',
                     border: '1px solid var(--border)',
@@ -1730,11 +1730,28 @@ export const WorldsView: React.FC<WorldsViewProps> = ({
                     fontWeight: 600,
                   }}
                 >
-                  Hover team to trace path · Click G1–G5 for Box Score
+                  <span className="hint-mouse">Hover team to trace path · Click G1–G5 for Box Score</span>
+                  <span className="hint-touch">Tap a team to trace path · Tap G1–G5 for Box Score</span>
                 </span>
               </div>
 
+              {/* Phones: rounds stacked top to bottom, because the diagram is 1164px wide */}
+              <div className="mobile-only-cards">
+                <div className="bracket-round-title">Quarterfinals</div>
+                {qf1 && renderWorldsSeriesCard(qf1, 'Quarterfinal 1 (winner to SF1)')}
+                {qf2 && renderWorldsSeriesCard(qf2, 'Quarterfinal 2 (winner to SF1)')}
+                {qf3 && renderWorldsSeriesCard(qf3, 'Quarterfinal 3 (winner to SF2)')}
+                {qf4 && renderWorldsSeriesCard(qf4, 'Quarterfinal 4 (winner to SF2)')}
+                <div className="bracket-round-title">Semifinals</div>
+                {sf1 && renderWorldsSeriesCard(sf1, 'Semifinal 1')}
+                {sf2 && renderWorldsSeriesCard(sf2, 'Semifinal 2')}
+                <div className="bracket-round-title">Grand Finals</div>
+                {finals && renderWorldsSeriesCard(finals, 'Worlds Grand Finals')}
+                {renderChampionCard()}
+              </div>
+
               <div
+                className="desktop-only-table"
                 style={{
                   width: '100%',
                   overflowX: 'auto',
