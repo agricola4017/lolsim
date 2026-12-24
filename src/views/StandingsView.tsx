@@ -1,0 +1,1009 @@
+import React, { useMemo, useState } from 'react';
+import { ChevronDown, ChevronUp, GitCompare, Search } from 'lucide-react';
+import { PlayerAvatar } from '../components/PlayerAvatar';
+import { getStandings } from '../engine/league';
+import {
+  ARCHETYPE_LABELS,
+  LeagueState,
+  Player,
+  Role,
+  ROLES,
+  Team,
+} from '../types';
+import {
+  aggregateStats,
+  formatKda,
+  formatMoney,
+  formatPct,
+  formatSigned,
+} from '../utils/format';
+
+export interface StandingsViewProps {
+  state: LeagueState;
+  onSelectTeam: (tid: number) => void;
+  onSelectPlayer: (pid: number) => void;
+  onComparePlayer: (pid: number) => void;
+}
+
+type TabId = 'standings' | 'stats' | 'ratings';
+type SortDir = 'asc' | 'desc';
+
+type StandingsSortKey =
+  | 'rank'
+  | 'name'
+  | 'wins'
+  | 'losses'
+  | 'winPct'
+  | 'streak'
+  | 'teamOvr'
+  | 'payroll'
+  | 'playoffStatus';
+
+type StatsSortKey =
+  | 'ign'
+  | 'team'
+  | 'role'
+  | 'gp'
+  | 'wins'
+  | 'kills'
+  | 'kda'
+  | 'dpm'
+  | 'damageShare'
+  | 'csm'
+  | 'goldDiff15'
+  | 'csDiff15'
+  | 'kp'
+  | 'vision';
+
+type RatingsSortKey =
+  | 'ign'
+  | 'team'
+  | 'role'
+  | 'age'
+  | 'archetype'
+  | 'ovr'
+  | 'pot'
+  | 'laning'
+  | 'teamFighting'
+  | 'awareness'
+  | 'mechanics'
+  | 'contract';
+
+const ROLE_COLORS: Record<Role, string> = {
+  TOP: '#d97706',
+  JGL: '#059669',
+  MID: '#2563eb',
+  ADC: '#dc2626',
+  SUP: '#7c3aed',
+};
+
+function getOvrPillStyle(val: number): React.CSSProperties | undefined {
+  if (val > 100) return undefined;
+  if (val >= 85) {
+    return {
+      backgroundColor: 'rgba(245, 158, 11, 0.18)',
+      color: 'var(--accent-amber)',
+      border: '1px solid rgba(245, 158, 11, 0.45)',
+    };
+  }
+  if (val >= 70) {
+    return {
+      backgroundColor: 'rgba(34, 160, 85, 0.16)',
+      color: 'var(--accent-green)',
+      border: '1px solid rgba(34, 160, 85, 0.4)',
+    };
+  }
+  if (val >= 55) {
+    return {
+      backgroundColor: 'rgba(37, 99, 235, 0.15)',
+      color: 'var(--accent-blue)',
+      border: '1px solid rgba(37, 99, 235, 0.35)',
+    };
+  }
+  if (val >= 40) {
+    return {
+      backgroundColor: 'var(--bg-surface-alt)',
+      color: 'var(--text-main)',
+      border: '1px solid var(--border-strong)',
+    };
+  }
+  return {
+    backgroundColor: 'rgba(220, 53, 69, 0.15)',
+    color: 'var(--accent-red)',
+    border: '1px solid rgba(220, 53, 69, 0.35)',
+  };
+}
+
+function getMechanicsRating(p: Player): number {
+  const r = p.ratings;
+  return Math.round((r.positioning + r.skillShots + r.lastHitting + r.summonerSpells) / 4);
+}
+
+function parseStreakScore(streak: string): number {
+  if (!streak || streak === '-') return 0;
+  const num = parseInt(streak.slice(1), 10) || 0;
+  return streak.startsWith('W') ? num : -num;
+}
+
+function SortIcon({ active, dir }: { active: boolean; dir: SortDir }) {
+  if (!active) return null;
+  return dir === 'asc' ? (
+    <ChevronUp size={12} style={{ display: 'inline', verticalAlign: 'middle', marginLeft: 2 }} />
+  ) : (
+    <ChevronDown size={12} style={{ display: 'inline', verticalAlign: 'middle', marginLeft: 2 }} />
+  );
+}
+
+/**
+ * Standings & League Leaders view with 3 sortable tabs:
+ * Standings (with Top 6 Playoff cutoff), League Player Stats, and League Player Ratings.
+ */
+export const StandingsView: React.FC<StandingsViewProps> = ({
+  state,
+  onSelectTeam,
+  onSelectPlayer,
+  onComparePlayer,
+}) => {
+  const [activeTab, setActiveTab] = useState<TabId>('standings');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState<Role | 'ALL'>('ALL');
+  const [statsScope, setStatsScope] = useState<'regular' | 'playoffs'>('regular');
+
+  const [standingsSort, setStandingsSort] = useState<{ key: StandingsSortKey; dir: SortDir }>({
+    key: 'rank',
+    dir: 'asc',
+  });
+  const [statsSort, setStatsSort] = useState<{ key: StatsSortKey; dir: SortDir }>({
+    key: 'kda',
+    dir: 'desc',
+  });
+  const [ratingsSort, setRatingsSort] = useState<{ key: RatingsSortKey; dir: SortDir }>({
+    key: 'ovr',
+    dir: 'desc',
+  });
+
+  const teamMap = useMemo(() => new Map<number, Team>(state.teams.map((t) => [t.tid, t])), [state.teams]);
+
+  // Base ranked standings
+  const rankedStandings = useMemo(() => {
+    return getStandings(state).map((t, idx) => ({
+      ...t,
+      rank: idx + 1,
+      inPlayoffs: idx < 6,
+      playoffLabel:
+        idx < 2 ? `Bye (#${idx + 1})` : idx < 6 ? `Playoffs (#${idx + 1})` : 'Outside Top 6',
+    }));
+  }, [state]);
+
+  const sortedStandings = useMemo(() => {
+    const list = [...rankedStandings];
+    const { key, dir } = standingsSort;
+    const mult = dir === 'asc' ? 1 : -1;
+    list.sort((a, b) => {
+      switch (key) {
+        case 'rank':
+        case 'playoffStatus':
+          return (a.rank - b.rank) * mult;
+        case 'name':
+          return a.name.localeCompare(b.name) * mult;
+        case 'wins':
+          return (a.wins - b.wins) * mult;
+        case 'losses':
+          return (a.losses - b.losses) * mult;
+        case 'winPct':
+          return (a.winPct - b.winPct) * mult;
+        case 'streak':
+          return (parseStreakScore(a.streak) - parseStreakScore(b.streak)) * mult;
+        case 'teamOvr':
+          return (a.teamOvr - b.teamOvr) * mult;
+        case 'payroll':
+          return (a.payroll - b.payroll) * mult;
+      }
+    });
+    return list;
+  }, [rankedStandings, standingsSort]);
+
+  const hasPlayoffStats = useMemo(
+    () =>
+      state.players.some((p) =>
+        p.stats.some((s) => s.season === state.season && s.playoffs && s.gp > 0)
+      ),
+    [state.players, state.season]
+  );
+
+  // League Player Stats rows
+  const playerStatRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const isPlayoffs = statsScope === 'playoffs' && hasPlayoffStats;
+
+    const rows = state.players
+      .map((p) => {
+        const lines = p.stats.filter(
+          (s) => s.season === state.season && s.playoffs === isPlayoffs
+        );
+        const agg = aggregateStats(lines);
+        if (agg.gp === 0) return null;
+        const team = p.tid >= 0 ? teamMap.get(p.tid) : undefined;
+        const visionPerGame = agg.visionScore / agg.gp;
+        return {
+          player: p,
+          team,
+          teamAbbrev: team ? team.abbrev : p.tid === -1 ? 'FA' : 'RET',
+          agg,
+          visionPerGame,
+        };
+      })
+      .filter((r): r is NonNullable<typeof r> => r !== null)
+      .filter((r) => {
+        if (roleFilter !== 'ALL' && r.player.role !== roleFilter) return false;
+        if (!q) return true;
+        const fullName = `${r.player.firstName} ${r.player.lastName}`.toLowerCase();
+        return (
+          r.player.ign.toLowerCase().includes(q) ||
+          fullName.includes(q) ||
+          r.teamAbbrev.toLowerCase().includes(q) ||
+          (r.team?.name.toLowerCase().includes(q) ?? false)
+        );
+      });
+
+    const { key, dir } = statsSort;
+    const mult = dir === 'asc' ? 1 : -1;
+    rows.sort((a, b) => {
+      switch (key) {
+        case 'ign':
+          return a.player.ign.localeCompare(b.player.ign) * mult;
+        case 'team':
+          return a.teamAbbrev.localeCompare(b.teamAbbrev) * mult;
+        case 'role':
+          return (ROLES.indexOf(a.player.role) - ROLES.indexOf(b.player.role)) * mult;
+        case 'gp':
+          return (a.agg.gp - b.agg.gp) * mult;
+        case 'wins':
+          return (a.agg.wins - b.agg.wins) * mult;
+        case 'kills':
+          return (a.agg.kills / a.agg.gp - b.agg.kills / b.agg.gp) * mult;
+        case 'kda':
+          return (a.agg.kda - b.agg.kda) * mult;
+        case 'dpm':
+          return (a.agg.dpm - b.agg.dpm) * mult;
+        case 'damageShare':
+          return (a.agg.damageShare - b.agg.damageShare) * mult;
+        case 'csm':
+          return (a.agg.csm - b.agg.csm) * mult;
+        case 'goldDiff15':
+          return (a.agg.goldDiff15 - b.agg.goldDiff15) * mult;
+        case 'csDiff15':
+          return (a.agg.csDiff15 - b.agg.csDiff15) * mult;
+        case 'kp':
+          return (a.agg.kp - b.agg.kp) * mult;
+        case 'vision':
+          return (a.visionPerGame - b.visionPerGame) * mult;
+      }
+    });
+    return rows;
+  }, [state.players, state.season, statsScope, hasPlayoffStats, teamMap, searchQuery, roleFilter, statsSort]);
+
+  // League Player Ratings rows (all active players, tid !== -2)
+  const playerRatingRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const rows = state.players
+      .filter((p) => p.tid !== -2)
+      .map((p) => {
+        const team = p.tid >= 0 ? teamMap.get(p.tid) : undefined;
+        return {
+          player: p,
+          team,
+          teamAbbrev: team ? team.abbrev : 'FA',
+          mechanics: getMechanicsRating(p),
+        };
+      })
+      .filter((r) => {
+        if (roleFilter !== 'ALL' && r.player.role !== roleFilter) return false;
+        if (!q) return true;
+        const fullName = `${r.player.firstName} ${r.player.lastName}`.toLowerCase();
+        return (
+          r.player.ign.toLowerCase().includes(q) ||
+          fullName.includes(q) ||
+          r.teamAbbrev.toLowerCase().includes(q) ||
+          (r.team?.name.toLowerCase().includes(q) ?? false)
+        );
+      });
+
+    const { key, dir } = ratingsSort;
+    const mult = dir === 'asc' ? 1 : -1;
+    rows.sort((a, b) => {
+      switch (key) {
+        case 'ign':
+          return a.player.ign.localeCompare(b.player.ign) * mult;
+        case 'team':
+          return a.teamAbbrev.localeCompare(b.teamAbbrev) * mult;
+        case 'role':
+          return (ROLES.indexOf(a.player.role) - ROLES.indexOf(b.player.role)) * mult;
+        case 'age':
+          return (a.player.age - b.player.age) * mult;
+        case 'archetype':
+          return (
+            ARCHETYPE_LABELS[a.player.archetype].localeCompare(
+              ARCHETYPE_LABELS[b.player.archetype]
+            ) * mult
+          );
+        case 'ovr':
+          return (a.player.ratings.ovr - b.player.ratings.ovr) * mult;
+        case 'pot':
+          return (a.player.ratings.pot - b.player.ratings.pot) * mult;
+        case 'laning':
+          return (a.player.ratings.laning - b.player.ratings.laning) * mult;
+        case 'teamFighting':
+          return (a.player.ratings.teamFighting - b.player.ratings.teamFighting) * mult;
+        case 'awareness':
+          return (a.player.ratings.awareness - b.player.ratings.awareness) * mult;
+        case 'mechanics':
+          return (a.mechanics - b.mechanics) * mult;
+        case 'contract':
+          return (
+            ((a.player.tid >= 0 ? a.player.contract.amount : 0) -
+              (b.player.tid >= 0 ? b.player.contract.amount : 0)) *
+            mult
+          );
+      }
+    });
+    return rows;
+  }, [state.players, teamMap, searchQuery, roleFilter, ratingsSort]);
+
+  const toggleStandingsSort = (key: StandingsSortKey) => {
+    setStandingsSort((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
+        : { key, dir: key === 'rank' || key === 'name' || key === 'losses' ? 'asc' : 'desc' }
+    );
+  };
+
+  const toggleStatsSort = (key: StatsSortKey) => {
+    setStatsSort((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
+        : { key, dir: key === 'ign' || key === 'team' || key === 'role' ? 'asc' : 'desc' }
+    );
+  };
+
+  const toggleRatingsSort = (key: RatingsSortKey) => {
+    setRatingsSort((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
+        : {
+            key,
+            dir:
+              key === 'ign' || key === 'team' || key === 'role' || key === 'age' || key === 'archetype'
+                ? 'asc'
+                : 'desc',
+          }
+    );
+  };
+
+  return (
+    <div className="stack">
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Standings &amp; League Leaders</h1>
+          <p className="page-subtitle">
+            Season {state.season} • Top 6 teams qualify for Best-of-5 Playoffs (Top 2 earn Round 1
+            Byes)
+          </p>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="tabs">
+        <button
+          type="button"
+          className={`tab-btn${activeTab === 'standings' ? ' active' : ''}`}
+          onClick={() => setActiveTab('standings')}
+        >
+          Standings
+        </button>
+        <button
+          type="button"
+          className={`tab-btn${activeTab === 'stats' ? ' active' : ''}`}
+          onClick={() => setActiveTab('stats')}
+        >
+          League Player Stats
+        </button>
+        <button
+          type="button"
+          className={`tab-btn${activeTab === 'ratings' ? ' active' : ''}`}
+          onClick={() => setActiveTab('ratings')}
+        >
+          League Player Ratings
+        </button>
+      </div>
+
+      {/* TAB 1: STANDINGS */}
+      {activeTab === 'standings' && (
+        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+          <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
+            <table className="z-table">
+              <thead>
+                <tr>
+                  <th className="sortable num" onClick={() => toggleStandingsSort('rank')}>
+                    Rank <SortIcon active={standingsSort.key === 'rank'} dir={standingsSort.dir} />
+                  </th>
+                  <th className="sortable sticky-col" onClick={() => toggleStandingsSort('name')}>
+                    Team <SortIcon active={standingsSort.key === 'name'} dir={standingsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleStandingsSort('wins')}>
+                    W <SortIcon active={standingsSort.key === 'wins'} dir={standingsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleStandingsSort('losses')}>
+                    L <SortIcon active={standingsSort.key === 'losses'} dir={standingsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleStandingsSort('winPct')}>
+                    Win%{' '}
+                    <SortIcon active={standingsSort.key === 'winPct'} dir={standingsSort.dir} />
+                  </th>
+                  <th className="sortable" onClick={() => toggleStandingsSort('streak')}>
+                    Streak{' '}
+                    <SortIcon active={standingsSort.key === 'streak'} dir={standingsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleStandingsSort('teamOvr')}>
+                    Team OVR{' '}
+                    <SortIcon active={standingsSort.key === 'teamOvr'} dir={standingsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleStandingsSort('payroll')}>
+                    Payroll{' '}
+                    <SortIcon active={standingsSort.key === 'payroll'} dir={standingsSort.dir} />
+                  </th>
+                  <th
+                    className="sortable"
+                    onClick={() => toggleStandingsSort('playoffStatus')}
+                  >
+                    Playoff Status{' '}
+                    <SortIcon
+                      active={standingsSort.key === 'playoffStatus'}
+                      dir={standingsSort.dir}
+                    />
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {sortedStandings.map((t, rowIdx) => {
+                  const isUser = t.tid === state.userTid;
+                  const showCutoffBorder =
+                    standingsSort.key === 'rank' &&
+                    standingsSort.dir === 'asc' &&
+                    rowIdx === 5;
+                  const overCap =
+                    state.settings.capType !== 'none' && t.payroll > state.settings.salaryCap;
+
+                  return (
+                    <tr
+                      key={t.tid}
+                      className={isUser ? 'row-user' : undefined}
+                      style={
+                        showCutoffBorder
+                          ? { borderBottom: '2px dashed var(--accent-amber)' }
+                          : undefined
+                      }
+                    >
+                      <td className="num" style={{ fontWeight: 700 }}>
+                        {t.rank}
+                      </td>
+                      <td className="sticky-col">
+                        <div className="row-wrap" style={{ gap: 7 }}>
+                          <span className="team-dot" style={{ backgroundColor: t.color }} />
+                          <button
+                            type="button"
+                            className="player-link"
+                            onClick={() => onSelectTeam(t.tid)}
+                          >
+                            {t.name}
+                          </button>
+                          <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                            {t.abbrev}
+                          </span>
+                          {isUser && (
+                            <span
+                              className="badge"
+                              style={{
+                                backgroundColor: 'var(--accent-blue)',
+                                color: '#fff',
+                                fontSize: 9.5,
+                              }}
+                            >
+                              YOU
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="num" style={{ fontWeight: 700 }}>
+                        {t.wins}
+                      </td>
+                      <td className="num">{t.losses}</td>
+                      <td className="num">{formatPct(t.winPct)}</td>
+                      <td>
+                        <span
+                          style={{
+                            fontWeight: 700,
+                            color: t.streak.startsWith('W')
+                              ? 'var(--accent-green)'
+                              : t.streak.startsWith('L')
+                                ? 'var(--accent-red)'
+                                : 'var(--text-muted)',
+                          }}
+                        >
+                          {t.streak}
+                        </span>
+                      </td>
+                      <td className="num">
+                        <span
+                          className={`ovr-pill${t.teamOvr > 100 ? ' ovr-transcendent' : ''}`}
+                          style={getOvrPillStyle(t.teamOvr)}
+                        >
+                          {t.teamOvr}
+                        </span>
+                      </td>
+                      <td
+                        className="num"
+                        style={{
+                          fontVariantNumeric: 'tabular-nums',
+                          color: overCap ? 'var(--accent-red)' : undefined,
+                          fontWeight: overCap ? 700 : 500,
+                        }}
+                      >
+                        {formatMoney(t.payroll)}
+                      </td>
+                      <td>
+                        <span
+                          className="badge"
+                          style={{
+                            backgroundColor: t.rank <= 2
+                              ? 'rgba(245, 158, 11, 0.18)'
+                              : t.rank <= 6
+                                ? 'rgba(34, 160, 85, 0.16)'
+                                : 'var(--bg-surface-alt)',
+                            color: t.rank <= 2
+                              ? 'var(--accent-amber)'
+                              : t.rank <= 6
+                                ? 'var(--accent-green)'
+                                : 'var(--text-muted)',
+                          }}
+                        >
+                          {t.playoffLabel}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div
+            style={{
+              padding: '8px 14px',
+              borderTop: '1px solid var(--border)',
+              fontSize: 12,
+              color: 'var(--text-muted)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 8,
+            }}
+          >
+            <span>Top 6 Cutoff: Seeds #1–#2 earn Semifinals Bye; #3–#6 play Quarterfinals.</span>
+            <span>
+              Salary Cap:{' '}
+              {state.settings.capType === 'none'
+                ? 'Unlimited'
+                : `${formatMoney(state.settings.salaryCap)} (${state.settings.capType})`}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* SEARCH & ROLE FILTER FOR PLAYER TABS */}
+      {(activeTab === 'stats' || activeTab === 'ratings') && (
+        <div className="card" style={{ padding: '10px 14px' }}>
+          <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 10 }}>
+            <div className="row-wrap" style={{ gap: 8, flex: '1 1 280px' }}>
+              <div style={{ position: 'relative', flex: '1 1 200px', maxWidth: 320 }}>
+                <Search
+                  size={14}
+                  style={{
+                    position: 'absolute',
+                    left: 10,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    color: 'var(--text-muted)',
+                    pointerEvents: 'none',
+                  }}
+                />
+                <input
+                  type="text"
+                  className="input"
+                  placeholder="Search IGN, name, or team..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  style={{ width: '100%', paddingLeft: 30 }}
+                />
+              </div>
+
+              <div className="row-wrap" style={{ gap: 4 }}>
+                <button
+                  type="button"
+                  className={`btn btn-sm${roleFilter === 'ALL' ? ' btn-primary' : ''}`}
+                  onClick={() => setRoleFilter('ALL')}
+                >
+                  All
+                </button>
+                {ROLES.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    className={`btn btn-sm${roleFilter === r ? ' btn-primary' : ''}`}
+                    onClick={() => setRoleFilter(r)}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {activeTab === 'stats' && hasPlayoffStats && (
+              <div className="row-wrap" style={{ gap: 4 }}>
+                <button
+                  type="button"
+                  className={`btn btn-sm${statsScope === 'regular' ? ' btn-primary' : ''}`}
+                  onClick={() => setStatsScope('regular')}
+                >
+                  Regular Season
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm${statsScope === 'playoffs' ? ' btn-primary' : ''}`}
+                  onClick={() => setStatsScope('playoffs')}
+                >
+                  Playoffs
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: LEAGUE PLAYER STATS */}
+      {activeTab === 'stats' && (
+        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+          <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
+            <table className="z-table">
+              <thead>
+                <tr>
+                  <th className="sortable sticky-col" onClick={() => toggleStatsSort('ign')}>
+                    IGN <SortIcon active={statsSort.key === 'ign'} dir={statsSort.dir} />
+                  </th>
+                  <th className="sortable" onClick={() => toggleStatsSort('team')}>
+                    Team <SortIcon active={statsSort.key === 'team'} dir={statsSort.dir} />
+                  </th>
+                  <th className="sortable" onClick={() => toggleStatsSort('role')}>
+                    Role <SortIcon active={statsSort.key === 'role'} dir={statsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleStatsSort('gp')}>
+                    GP <SortIcon active={statsSort.key === 'gp'} dir={statsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleStatsSort('wins')}>
+                    W-L <SortIcon active={statsSort.key === 'wins'} dir={statsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleStatsSort('kills')}>
+                    K/D/A <SortIcon active={statsSort.key === 'kills'} dir={statsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleStatsSort('kda')}>
+                    KDA <SortIcon active={statsSort.key === 'kda'} dir={statsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleStatsSort('dpm')}>
+                    DPM <SortIcon active={statsSort.key === 'dpm'} dir={statsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleStatsSort('damageShare')}>
+                    DMG% <SortIcon active={statsSort.key === 'damageShare'} dir={statsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleStatsSort('csm')}>
+                    CS/m <SortIcon active={statsSort.key === 'csm'} dir={statsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleStatsSort('goldDiff15')}>
+                    GD@15{' '}
+                    <SortIcon active={statsSort.key === 'goldDiff15'} dir={statsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleStatsSort('csDiff15')}>
+                    CSD@15 <SortIcon active={statsSort.key === 'csDiff15'} dir={statsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleStatsSort('kp')}>
+                    KP% <SortIcon active={statsSort.key === 'kp'} dir={statsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleStatsSort('vision')}>
+                    Vision <SortIcon active={statsSort.key === 'vision'} dir={statsSort.dir} />
+                  </th>
+                  <th>Compare</th>
+                </tr>
+              </thead>
+              <tbody>
+                {playerStatRows.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={15}
+                      style={{ textAlign: 'center', padding: 20, color: 'var(--text-muted)' }}
+                    >
+                      No player stats recorded yet for this filter.
+                    </td>
+                  </tr>
+                ) : (
+                  playerStatRows.map(({ player: p, team, teamAbbrev, agg, visionPerGame }) => {
+                    const isUser = p.tid === state.userTid;
+                    const avgK = (agg.kills / agg.gp).toFixed(1);
+                    const avgD = (agg.deaths / agg.gp).toFixed(1);
+                    const avgA = (agg.assists / agg.gp).toFixed(1);
+                    return (
+                      <tr key={p.pid} className={isUser ? 'row-user' : undefined}>
+                        <td className="sticky-col">
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                            <PlayerAvatar
+                              avatar={p.avatar}
+                              primaryColor={team?.color}
+                              secondaryColor={team?.secondaryColor}
+                              size={24}
+                            />
+                            <button
+                              type="button"
+                              className="player-link"
+                              onClick={() => onSelectPlayer(p.pid)}
+                            >
+                              {p.ign}
+                            </button>
+                          </div>
+                        </td>
+                        <td>
+                          {team ? (
+                            <button
+                              type="button"
+                              className="player-link"
+                              style={{ fontSize: 12 }}
+                              onClick={() => onSelectTeam(team.tid)}
+                            >
+                              {team.abbrev}
+                            </button>
+                          ) : (
+                            <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>
+                              {teamAbbrev}
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          <span
+                            className="badge role-badge"
+                            style={{ backgroundColor: ROLE_COLORS[p.role] }}
+                          >
+                            {p.role}
+                          </span>
+                        </td>
+                        <td className="num">{agg.gp}</td>
+                        <td className="num">
+                          {agg.wins}-{agg.losses}
+                        </td>
+                        <td className="num" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                          {avgK}/{avgD}/{avgA}
+                        </td>
+                        <td className="num" style={{ fontWeight: 700 }}>
+                          {formatKda(agg.kills, agg.deaths, agg.assists)}
+                        </td>
+                        <td className="num">{Math.round(agg.dpm)}</td>
+                        <td className="num">{formatPct(agg.damageShare)}</td>
+                        <td className="num">{agg.csm.toFixed(1)}</td>
+                        <td
+                          className="num"
+                          style={{
+                            fontWeight: 600,
+                            color:
+                              agg.goldDiff15 >= 0 ? 'var(--accent-green)' : 'var(--accent-red)',
+                          }}
+                        >
+                          {formatSigned(Math.round(agg.goldDiff15))}
+                        </td>
+                        <td
+                          className="num"
+                          style={{
+                            fontWeight: 600,
+                            color:
+                              agg.csDiff15 >= 0 ? 'var(--accent-green)' : 'var(--accent-red)',
+                          }}
+                        >
+                          {formatSigned(agg.csDiff15, 1)}
+                        </td>
+                        <td className="num">{formatPct(agg.kp)}</td>
+                        <td
+                          className="num"
+                          title={`${agg.vspm.toFixed(2)} Vision Score / min`}
+                        >
+                          {visionPerGame.toFixed(1)}
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => onComparePlayer(p.pid)}
+                          >
+                            <GitCompare size={12} /> Compare
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: LEAGUE PLAYER RATINGS */}
+      {activeTab === 'ratings' && (
+        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+          <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
+            <table className="z-table">
+              <thead>
+                <tr>
+                  <th className="sortable sticky-col" onClick={() => toggleRatingsSort('ign')}>
+                    IGN <SortIcon active={ratingsSort.key === 'ign'} dir={ratingsSort.dir} />
+                  </th>
+                  <th className="sortable" onClick={() => toggleRatingsSort('team')}>
+                    Team <SortIcon active={ratingsSort.key === 'team'} dir={ratingsSort.dir} />
+                  </th>
+                  <th className="sortable" onClick={() => toggleRatingsSort('role')}>
+                    Role <SortIcon active={ratingsSort.key === 'role'} dir={ratingsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleRatingsSort('age')}>
+                    Age <SortIcon active={ratingsSort.key === 'age'} dir={ratingsSort.dir} />
+                  </th>
+                  <th className="sortable" onClick={() => toggleRatingsSort('archetype')}>
+                    Archetype{' '}
+                    <SortIcon active={ratingsSort.key === 'archetype'} dir={ratingsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleRatingsSort('ovr')}>
+                    OVR <SortIcon active={ratingsSort.key === 'ovr'} dir={ratingsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleRatingsSort('pot')}>
+                    POT <SortIcon active={ratingsSort.key === 'pot'} dir={ratingsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleRatingsSort('laning')}>
+                    Laning{' '}
+                    <SortIcon active={ratingsSort.key === 'laning'} dir={ratingsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleRatingsSort('teamFighting')}>
+                    Teamfight{' '}
+                    <SortIcon active={ratingsSort.key === 'teamFighting'} dir={ratingsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleRatingsSort('awareness')}>
+                    Awareness{' '}
+                    <SortIcon active={ratingsSort.key === 'awareness'} dir={ratingsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleRatingsSort('mechanics')}>
+                    Mechanics{' '}
+                    <SortIcon active={ratingsSort.key === 'mechanics'} dir={ratingsSort.dir} />
+                  </th>
+                  <th className="sortable" onClick={() => toggleRatingsSort('contract')}>
+                    Contract{' '}
+                    <SortIcon active={ratingsSort.key === 'contract'} dir={ratingsSort.dir} />
+                  </th>
+                  <th>Compare</th>
+                </tr>
+              </thead>
+              <tbody>
+                {playerRatingRows.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={13}
+                      style={{ textAlign: 'center', padding: 20, color: 'var(--text-muted)' }}
+                    >
+                      No active players match your search/filter.
+                    </td>
+                  </tr>
+                ) : (
+                  playerRatingRows.map(({ player: p, team, mechanics }) => {
+                    const isUser = p.tid === state.userTid;
+                    return (
+                      <tr key={p.pid} className={isUser ? 'row-user' : undefined}>
+                        <td className="sticky-col">
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                            <PlayerAvatar
+                              avatar={p.avatar}
+                              primaryColor={team?.color}
+                              secondaryColor={team?.secondaryColor}
+                              size={24}
+                            />
+                            <button
+                              type="button"
+                              className="player-link"
+                              onClick={() => onSelectPlayer(p.pid)}
+                            >
+                              {p.ign}
+                            </button>
+                          </div>
+                        </td>
+                        <td>
+                          {team ? (
+                            <button
+                              type="button"
+                              className="player-link"
+                              style={{ fontSize: 12 }}
+                              onClick={() => onSelectTeam(team.tid)}
+                            >
+                              {team.abbrev}
+                            </button>
+                          ) : (
+                            <span className="badge archetype-badge">FA</span>
+                          )}
+                        </td>
+                        <td>
+                          <span
+                            className="badge role-badge"
+                            style={{ backgroundColor: ROLE_COLORS[p.role] }}
+                          >
+                            {p.role}
+                          </span>
+                        </td>
+                        <td className="num">{p.age}</td>
+                        <td>
+                          <span className="badge archetype-badge">
+                            {ARCHETYPE_LABELS[p.archetype]}
+                          </span>
+                        </td>
+                        <td className="num">
+                          <span
+                            className={`ovr-pill${p.ratings.ovr > 100 ? ' ovr-transcendent' : ''}`}
+                            style={getOvrPillStyle(p.ratings.ovr)}
+                          >
+                            {p.ratings.ovr}
+                          </span>
+                        </td>
+                        <td className="num">
+                          <span
+                            className={`ovr-pill${p.ratings.pot > 100 ? ' ovr-transcendent' : ''}`}
+                            style={getOvrPillStyle(p.ratings.pot)}
+                          >
+                            {p.ratings.pot}
+                          </span>
+                        </td>
+                        <td className="num">{p.ratings.laning}</td>
+                        <td className="num">{p.ratings.teamFighting}</td>
+                        <td className="num">{p.ratings.awareness}</td>
+                        <td className="num">{mechanics}</td>
+                        <td>
+                          {p.tid >= 0 ? (
+                            <span style={{ fontVariantNumeric: 'tabular-nums' }}>
+                              {formatMoney(p.contract.amount)}{' '}
+                              <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                                &apos;{String(p.contract.exp).slice(-2)}
+                              </span>
+                            </span>
+                          ) : (
+                            <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                              Free Agent
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => onComparePlayer(p.pid)}
+                          >
+                            <GitCompare size={12} /> Compare
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

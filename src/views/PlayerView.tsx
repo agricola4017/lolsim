@@ -1,0 +1,1331 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Award,
+  Check,
+  Crown,
+  Edit3,
+  Lock,
+  RotateCcw,
+  Scale,
+  Sparkles,
+  Star,
+  TrendingUp,
+} from 'lucide-react';
+import { PlayerAvatar } from '../components/PlayerAvatar';
+import { calcOvr, calcPlayerValue, limitRating, RATING_GROUPS, RATING_KEYS } from '../engine/ratings';
+import {
+  ARCHETYPE_LABELS,
+  LeagueState,
+  Player,
+  PlayerArchetype,
+  PlayerRatings,
+  PlayerStatsLine,
+  RatingKey,
+  Role,
+  ROLES,
+  SKILL_BADGE_INFO,
+} from '../types';
+import {
+  aggregateStats,
+  formatKda,
+  formatMoney,
+  formatPct,
+  formatSigned,
+  getRatingBarWidth,
+  getRatingColor,
+  getRoleColor,
+} from '../utils/format';
+
+export interface PlayerViewProps {
+  state: LeagueState;
+  pid: number;
+  onSelectPlayer: (pid: number) => void;
+  onSelectTeam: (tid: number) => void;
+  onComparePlayer: (pid: number) => void;
+  onToggleWatch: (pid: number) => void;
+  onGodModeEditPlayer: (
+    pid: number,
+    patch: {
+      ign?: string;
+      age?: number;
+      role?: Role;
+      archetype?: PlayerArchetype;
+      tid?: number;
+      contractAmount?: number;
+      contractExp?: number;
+      ratings?: Partial<Record<RatingKey, number>>;
+      pot?: number;
+      locked?: boolean;
+    }
+  ) => void;
+}
+
+const ROLE_BG: Record<Role, string> = {
+  TOP: '#d97706',
+  JGL: '#059669',
+  MID: '#2563eb',
+  ADC: '#dc2626',
+  SUP: '#7c3aed',
+};
+
+function getRatingHex(val: number): string {
+  if (val > 100) return '#a855f7';
+  if (val >= 85) return '#f59e0b';
+  if (val >= 70) return '#22c55e';
+  if (val >= 55) return '#3b82f6';
+  if (val >= 40) return '#94a3b8';
+  return '#ef4444';
+}
+
+function getOvrPillStyle(val: number): React.CSSProperties {
+  if (val > 100) return {};
+  if (val >= 85) return { background: 'rgba(245, 158, 11, 0.18)', color: '#d97706' };
+  if (val >= 70) return { background: 'rgba(34, 197, 94, 0.18)', color: '#16a34a' };
+  if (val >= 55) return { background: 'rgba(59, 130, 246, 0.16)', color: '#2563eb' };
+  return { background: 'var(--bg-surface-alt)', color: 'var(--text-muted)' };
+}
+
+function buildRatingsDraft(r: PlayerRatings): Record<RatingKey, number> {
+  const out = {} as Record<RatingKey, number>;
+  for (const k of RATING_KEYS) {
+    out[k] = r[k];
+  }
+  return out;
+}
+
+export function PlayerView({
+  state,
+  pid,
+  onSelectPlayer: _onSelectPlayer,
+  onSelectTeam,
+  onComparePlayer,
+  onToggleWatch,
+  onGodModeEditPlayer,
+}: PlayerViewProps) {
+  const player = useMemo(
+    () => state.players.find((p) => p.pid === pid),
+    [state.players, pid]
+  );
+
+  const teamMap = useMemo(
+    () => new Map(state.teams.map((t) => [t.tid, t])),
+    [state.teams]
+  );
+
+  const champMap = useMemo(
+    () => new Map(state.champions.map((c) => [c.id, c])),
+    [state.champions]
+  );
+
+  const [statsMode, setStatsMode] = useState<'regular' | 'playoffs' | 'all'>('regular');
+  const [godEditOpen, setGodEditOpen] = useState(false);
+
+  // God mode editor draft state
+  const [draftIgn, setDraftIgn] = useState('');
+  const [draftAge, setDraftAge] = useState(20);
+  const [draftRole, setDraftRole] = useState<Role>('MID');
+  const [draftArchetype, setDraftArchetype] = useState<PlayerArchetype>('exciting_newbie');
+  const [draftTid, setDraftTid] = useState(-1);
+  const [draftAmount, setDraftAmount] = useState(100);
+  const [draftExp, setDraftExp] = useState(1);
+  const [draftPot, setDraftPot] = useState(75);
+  const [draftLocked, setDraftLocked] = useState(false);
+  const [draftRatings, setDraftRatings] = useState<Record<RatingKey, number>>(() =>
+    player ? buildRatingsDraft(player.ratings) : ({} as Record<RatingKey, number>)
+  );
+
+  const syncDraftFromPlayer = (p: Player) => {
+    setDraftIgn(p.ign);
+    setDraftAge(p.age);
+    setDraftRole(p.role);
+    setDraftArchetype(p.archetype);
+    setDraftTid(p.tid);
+    setDraftAmount(p.contract.amount);
+    setDraftExp(p.contract.exp);
+    setDraftPot(p.ratings.pot);
+    setDraftLocked(Boolean(p.locked));
+    setDraftRatings(buildRatingsDraft(p.ratings));
+  };
+
+  useEffect(() => {
+    setGodEditOpen(false);
+  }, [pid]);
+
+  useEffect(() => {
+    if (player) {
+      syncDraftFromPlayer(player);
+    }
+  }, [pid, player]);
+
+  if (!player) {
+    return (
+      <div className="card">
+        <h2 className="page-title">Player Not Found</h2>
+        <p className="page-subtitle">No player exists with ID #{pid}.</p>
+      </div>
+    );
+  }
+
+  const team = player.tid >= 0 ? teamMap.get(player.tid) : undefined;
+  const tradeValue = calcPlayerValue(player);
+  const godModeEnabled = state.settings.enabled;
+
+  // Previous season ratings entry for YoY deltas
+  const prevRatings = useMemo(() => {
+    const sorted = [...player.ratingsHistory].sort((a, b) => a.season - b.season);
+    for (let i = sorted.length - 1; i >= 0; i--) {
+      if (sorted[i].season < player.ratings.season) {
+        return sorted[i];
+      }
+    }
+    return undefined;
+  }, [player.ratingsHistory, player.ratings.season]);
+
+  // Career OVR/POT trajectory points
+  const trajectoryPoints = useMemo(() => {
+    const bySeason = new Map<number, { season: number; ovr: number; pot: number }>();
+    for (const r of player.ratingsHistory) {
+      bySeason.set(r.season, { season: r.season, ovr: r.ovr, pot: r.pot });
+    }
+    bySeason.set(player.ratings.season, {
+      season: player.ratings.season,
+      ovr: player.ratings.ovr,
+      pot: player.ratings.pot,
+    });
+    return [...bySeason.values()].sort((a, b) => a.season - b.season);
+  }, [player.ratingsHistory, player.ratings]);
+
+  // Top 6 champions for the player's role with mastery + games played
+  const topChampions = useMemo(() => {
+    const playedCounts: Record<string, number> = {};
+    for (const st of player.stats) {
+      for (const [cid, count] of Object.entries(st.champsPlayed ?? {})) {
+        playedCounts[cid] = (playedCounts[cid] ?? 0) + count;
+      }
+    }
+
+    const roleChamps = state.champions.filter((c) => c.roles.includes(player.role));
+    const pool = roleChamps.length >= 6 ? roleChamps : state.champions;
+
+    return pool
+      .map((c) => ({
+        champ: c,
+        mastery: player.champMastery[c.id] ?? 0,
+        games: playedCounts[c.id] ?? 0,
+      }))
+      .sort((a, b) => {
+        if (b.mastery !== a.mastery) return b.mastery - a.mastery;
+        return b.games - a.games;
+      })
+      .slice(0, 6);
+  }, [state.champions, player.role, player.champMastery, player.stats]);
+
+  // Stats filtering
+  const hasPlayoffStats = player.stats.some((s) => s.playoffs && s.gp > 0);
+  const filteredStats: PlayerStatsLine[] = useMemo(() => {
+    const rows = player.stats.filter((s) => {
+      if (s.gp <= 0) return false;
+      if (statsMode === 'regular') return !s.playoffs;
+      if (statsMode === 'playoffs') return s.playoffs;
+      return true;
+    });
+    return [...rows].sort((a, b) => {
+      if (a.season !== b.season) return a.season - b.season;
+      return Number(a.playoffs) - Number(b.playoffs);
+    });
+  }, [player.stats, statsMode]);
+
+  const careerTotals = useMemo(() => {
+    const agg = aggregateStats(filteredStats);
+    const rawGd15Sum = filteredStats.reduce((sum, l) => sum + l.goldDiff15, 0);
+    const rawCsd15Sum = filteredStats.reduce((sum, l) => sum + l.csDiff15, 0);
+    return {
+      ...agg,
+      avgGd15: agg.gp > 0 ? rawGd15Sum / agg.gp : 0,
+      avgCsd15: agg.gp > 0 ? rawCsd15Sum / agg.gp : 0,
+    };
+  }, [filteredStats]);
+
+  // Grouped awards for Awards Shelf
+  const groupedAwards = useMemo(() => {
+    const map = new Map<string, number[]>();
+    for (const aw of player.awards) {
+      const list = map.get(aw.type) ?? [];
+      list.push(aw.season);
+      map.set(aw.type, list);
+    }
+    return [...map.entries()].map(([type, seasons]) => ({
+      type,
+      count: seasons.length,
+      seasons: [...seasons].sort((a, b) => a - b),
+    }));
+  }, [player.awards]);
+
+  const storylineReversed = useMemo(
+    () => [...player.storyline].reverse(),
+    [player.storyline]
+  );
+
+  const previewDraftOvr = useMemo(
+    () => calcOvr(draftRatings, draftRole),
+    [draftRatings, draftRole]
+  );
+
+  const applyPreset = (mode: 'plus15' | 'set100' | 'set250' | 'set1000') => {
+    const next = { ...draftRatings };
+    if (mode === 'plus15') {
+      for (const k of RATING_KEYS) {
+        next[k] = limitRating((next[k] ?? 50) + 15, true);
+      }
+      setDraftPot((prev) => limitRating(prev + 15, true));
+    } else {
+      const val = mode === 'set100' ? 100 : mode === 'set250' ? 250 : 1000;
+      for (const k of RATING_KEYS) {
+        next[k] = val;
+      }
+      setDraftPot(val);
+    }
+    setDraftRatings(next);
+  };
+
+  const handleSaveGodMode = (e: React.FormEvent) => {
+    e.preventDefault();
+    onGodModeEditPlayer(player.pid, {
+      ign: draftIgn.trim() || player.ign,
+      age: Math.max(15, Math.min(99, Math.round(draftAge) || player.age)),
+      role: draftRole,
+      archetype: draftArchetype,
+      tid: draftTid,
+      contractAmount: Math.max(0, Math.round(draftAmount) || 0),
+      contractExp: Math.max(state.season, Math.round(draftExp) || state.season),
+      ratings: draftRatings,
+      pot: limitRating(draftPot, true),
+      locked: draftLocked,
+    });
+    setGodEditOpen(false);
+  };
+
+  const formatTopChamps = (champsPlayed: Record<string, number>) => {
+    const entries = Object.entries(champsPlayed ?? {})
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3);
+    if (entries.length === 0) return '—';
+    return entries
+      .map(([cid, cnt]) => `${champMap.get(cid)?.name ?? cid} (${cnt})`)
+      .join(', ');
+  };
+
+  // SVG Chart geometry
+  const renderTrajectoryChart = () => {
+    if (trajectoryPoints.length < 1) return null;
+    const W = 460;
+    const H = 190;
+    const padL = 36;
+    const padR = 18;
+    const padT = 18;
+    const padB = 28;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+
+    const allVals = trajectoryPoints.flatMap((pt) => [pt.ovr, pt.pot]);
+    const rawMin = Math.min(...allVals);
+    const rawMax = Math.max(...allVals);
+    const minY = Math.max(0, Math.floor((rawMin - 8) / 10) * 10);
+    const maxY = Math.max(minY + 20, Math.ceil((rawMax + 8) / 10) * 10);
+
+    const xFor = (idx: number) =>
+      trajectoryPoints.length === 1
+        ? padL + plotW / 2
+        : padL + (idx / (trajectoryPoints.length - 1)) * plotW;
+
+    const yFor = (val: number) =>
+      padT + plotH - ((val - minY) / Math.max(1, maxY - minY)) * plotH;
+
+    const ovrPolyline = trajectoryPoints
+      .map((pt, i) => `${xFor(i).toFixed(1)},${yFor(pt.ovr).toFixed(1)}`)
+      .join(' ');
+    const potPolyline = trajectoryPoints
+      .map((pt, i) => `${xFor(i).toFixed(1)},${yFor(pt.pot).toFixed(1)}`)
+      .join(' ');
+
+    const yTicks = [minY, Math.round((minY + maxY) / 2), maxY];
+
+    return (
+      <div className="card">
+        <div className="card-title">
+          <span className="row-wrap">
+            <TrendingUp size={16} />
+            OVR / POT Career Trajectory
+          </span>
+          <div className="row-wrap" style={{ fontSize: 11.5, fontWeight: 600 }}>
+            <span style={{ color: 'var(--accent-blue)' }}>● OVR</span>
+            <span style={{ color: 'var(--accent-amber)' }}>--- POT</span>
+          </div>
+        </div>
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          style={{ width: '100%', height: 'auto', display: 'block' }}
+          role="img"
+          aria-label="OVR and POT career trajectory"
+        >
+          {yTicks.map((tick) => {
+            const y = yFor(tick);
+            return (
+              <g key={tick}>
+                <line
+                  x1={padL}
+                  y1={y}
+                  x2={W - padR}
+                  y2={y}
+                  stroke="var(--border)"
+                  strokeDasharray="3 3"
+                />
+                <text
+                  x={padL - 6}
+                  y={y + 4}
+                  textAnchor="end"
+                  fontSize="10"
+                  fill="var(--text-muted)"
+                >
+                  {tick}
+                </text>
+              </g>
+            );
+          })}
+
+          {trajectoryPoints.length > 1 && (
+            <>
+              <polyline
+                fill="none"
+                stroke="var(--accent-amber)"
+                strokeWidth="2"
+                strokeDasharray="5 4"
+                points={potPolyline}
+              />
+              <polyline
+                fill="none"
+                stroke="var(--accent-blue)"
+                strokeWidth="2.5"
+                points={ovrPolyline}
+              />
+            </>
+          )}
+
+          {trajectoryPoints.map((pt, i) => {
+            const x = xFor(i);
+            const yOvr = yFor(pt.ovr);
+            const yPot = yFor(pt.pot);
+            const ovrColor = pt.ovr > 100 ? '#a855f7' : 'var(--accent-blue)';
+            return (
+              <g key={pt.season}>
+                <circle cx={x} cy={yPot} r="3.5" fill="var(--accent-amber)">
+                  <title>{`S${pt.season} POT: ${pt.pot}`}</title>
+                </circle>
+                <circle cx={x} cy={yOvr} r="4.5" fill={ovrColor} stroke="#fff" strokeWidth="1.2">
+                  <title>{`S${pt.season} OVR: ${pt.ovr} | POT: ${pt.pot}`}</title>
+                </circle>
+                <text
+                  x={x}
+                  y={H - 8}
+                  textAnchor="middle"
+                  fontSize="10.5"
+                  fill="var(--text-muted)"
+                >
+                  S{pt.season}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+    );
+  };
+
+  return (
+    <div className="stack">
+      {/* Header Card */}
+      <div className="card">
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 16,
+            alignItems: 'flex-start',
+            justifyContent: 'space-between',
+          }}
+        >
+          {/* Left Identity */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center', minWidth: 0 }}>
+            <PlayerAvatar
+              avatar={player.avatar}
+              primaryColor={team?.color ?? '#475569'}
+              secondaryColor={team?.secondaryColor ?? '#1e293b'}
+              size={88}
+            />
+            <div style={{ minWidth: 0 }}>
+              <div className="row-wrap" style={{ gap: 8 }}>
+                <h1 className="page-title" style={{ margin: 0 }}>
+                  {player.ign}
+                </h1>
+                <span
+                  className={`badge role-badge ${getRoleColor(player.role)}`}
+                  style={{ background: ROLE_BG[player.role] }}
+                >
+                  {player.role}
+                </span>
+                {player.secondaryRole && (
+                  <span
+                    className={`badge ${getRoleColor(player.secondaryRole)}`}
+                    style={{
+                      background: 'var(--bg-surface-alt)',
+                      border: '1px solid var(--border-strong)',
+                      color: 'var(--text-muted)',
+                    }}
+                    title="Secondary Role"
+                  >
+                    2nd: {player.secondaryRole}
+                  </span>
+                )}
+                <span className="badge archetype-badge">
+                  {ARCHETYPE_LABELS[player.archetype]}
+                </span>
+                {player.hof && (
+                  <span
+                    className="badge"
+                    style={{ background: '#d97706', color: '#fff', gap: 4 }}
+                  >
+                    <Crown size={11} />
+                    Hall of Fame
+                  </span>
+                )}
+                {player.godModeEdited && (
+                  <span className="badge god-badge" style={{ gap: 4 }}>
+                    <Sparkles size={11} />
+                    God Edited
+                  </span>
+                )}
+                {player.locked && (
+                  <span
+                    className="badge"
+                    style={{
+                      background: 'var(--bg-surface-alt)',
+                      border: '1px solid var(--border-strong)',
+                      gap: 3,
+                    }}
+                    title="Ratings locked from offseason changes"
+                  >
+                    <Lock size={10} />
+                    Locked
+                  </span>
+                )}
+              </div>
+
+              <div className="page-subtitle" style={{ marginTop: 4 }}>
+                {player.firstName} &lsquo;{player.ign}&rsquo; {player.lastName}
+                {' · '}
+                {team ? (
+                  <button
+                    type="button"
+                    className="player-link"
+                    onClick={() => onSelectTeam(team.tid)}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  >
+                    <span className="team-dot" style={{ background: team.color }} />
+                    {team.name} ({team.abbrev})
+                  </button>
+                ) : player.tid === -1 ? (
+                  <span style={{ fontWeight: 600, color: 'var(--accent-amber)' }}>
+                    Free Agent
+                  </span>
+                ) : (
+                  <span style={{ fontWeight: 600 }}>
+                    Retired{player.retiredYear ? ` (S${player.retiredYear})` : ''}
+                  </span>
+                )}
+              </div>
+
+              <div
+                className="row-wrap"
+                style={{ marginTop: 6, fontSize: 12.5, color: 'var(--text-muted)', gap: 12 }}
+              >
+                <span>
+                  Age <strong>{player.age}</strong> (Born S{player.bornYear})
+                </span>
+                <span>
+                  {player.region} · {player.country}
+                </span>
+                <span>
+                  Contract:{' '}
+                  <strong>
+                    {player.tid === -2
+                      ? 'Retired'
+                      : player.tid === -1
+                        ? `FA (~${formatMoney(player.contract.amount)}/yr)`
+                        : `${formatMoney(player.contract.amount)}/yr thru S${player.contract.exp}`}
+                  </strong>
+                </span>
+                <span>
+                  Trade Value: <strong>{tradeValue}</strong>
+                </span>
+              </div>
+
+              {player.skills.length > 0 && (
+                <div className="row-wrap" style={{ marginTop: 8, gap: 5 }}>
+                  {player.skills.map((sk) => {
+                    const info = SKILL_BADGE_INFO[sk];
+                    return (
+                      <span
+                        key={sk}
+                        className="skill-badge"
+                        title={`${info.name}: ${info.desc}`}
+                        style={{ padding: '2px 6px', fontSize: 11, cursor: 'help' }}
+                      >
+                        {sk} · {info.name}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right OVR/POT & Action Buttons */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-end' }}>
+            <div className="row-wrap" style={{ gap: 10 }}>
+              <div style={{ textAlign: 'center' }}>
+                <div className="kpi-label">OVR</div>
+                <span
+                  className={`ovr-pill ${player.ratings.ovr > 100 ? 'ovr-transcendent' : ''}`}
+                  style={{
+                    fontSize: 18,
+                    padding: '4px 10px',
+                    ...getOvrPillStyle(player.ratings.ovr),
+                  }}
+                >
+                  {player.ratings.ovr}
+                </span>
+              </div>
+              <div style={{ textAlign: 'center' }}>
+                <div className="kpi-label">POT</div>
+                <span
+                  className={`ovr-pill ${player.ratings.pot > 100 ? 'ovr-transcendent' : ''}`}
+                  style={{
+                    fontSize: 18,
+                    padding: '4px 10px',
+                    ...getOvrPillStyle(player.ratings.pot),
+                  }}
+                >
+                  {player.ratings.pot}
+                </span>
+              </div>
+              <div style={{ textAlign: 'center' }}>
+                <div className="kpi-label">Peak</div>
+                <span
+                  className={`ovr-pill ${player.peakOvr > 100 ? 'ovr-transcendent' : ''}`}
+                  style={{
+                    fontSize: 15,
+                    padding: '4px 9px',
+                    ...getOvrPillStyle(player.peakOvr),
+                  }}
+                >
+                  {player.peakOvr}
+                </span>
+              </div>
+            </div>
+
+            <div className="row-wrap" style={{ gap: 6 }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${player.watch ? 'btn-primary' : ''}`}
+                onClick={() => onToggleWatch(player.pid)}
+              >
+                <Star size={14} fill={player.watch ? 'currentColor' : 'none'} />
+                {player.watch ? 'Watching' : 'Watch'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => onComparePlayer(player.pid)}
+              >
+                <Scale size={14} />
+                Compare
+              </button>
+              {godModeEnabled && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-god"
+                  onClick={() => {
+                    if (!godEditOpen) syncDraftFromPlayer(player);
+                    setGodEditOpen((v) => !v);
+                  }}
+                >
+                  <Edit3 size={14} />
+                  {godEditOpen ? 'Close God Editor' : 'Edit Player (God Mode)'}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Inline God Mode Editor */}
+      {godModeEnabled && godEditOpen && (
+        <form className="card god-card stack" onSubmit={handleSaveGodMode}>
+          <div className="card-title">
+            <span className="row-wrap" style={{ color: 'var(--god-purple)' }}>
+              <Sparkles size={16} />
+              God Mode Player Editor — {player.ign}
+            </span>
+            <div className="row-wrap">
+              <span className="badge god-badge">Preview OVR: {previewDraftOvr}</span>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => applyPreset('plus15')}
+              >
+                +15 All
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => applyPreset('set100')}
+              >
+                Set 100
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => applyPreset('set250')}
+              >
+                Set 250
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-god"
+                onClick={() => applyPreset('set1000')}
+              >
+                Set 1000
+              </button>
+            </div>
+          </div>
+
+          <div className="grid-4">
+            <label className="stack" style={{ gap: 4 }}>
+              <span className="kpi-label">IGN</span>
+              <input
+                className="input"
+                type="text"
+                value={draftIgn}
+                onChange={(e) => setDraftIgn(e.target.value)}
+              />
+            </label>
+            <label className="stack" style={{ gap: 4 }}>
+              <span className="kpi-label">Age</span>
+              <input
+                className="input"
+                type="number"
+                min={15}
+                max={99}
+                value={draftAge}
+                onChange={(e) => setDraftAge(Number(e.target.value))}
+              />
+            </label>
+            <label className="stack" style={{ gap: 4 }}>
+              <span className="kpi-label">Role</span>
+              <select
+                className="select"
+                value={draftRole}
+                onChange={(e) => setDraftRole(e.target.value as Role)}
+              >
+                {ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="stack" style={{ gap: 4 }}>
+              <span className="kpi-label">Archetype</span>
+              <select
+                className="select"
+                value={draftArchetype}
+                onChange={(e) => setDraftArchetype(e.target.value as PlayerArchetype)}
+              >
+                {(Object.keys(ARCHETYPE_LABELS) as PlayerArchetype[]).map((arch) => (
+                  <option key={arch} value={arch}>
+                    {ARCHETYPE_LABELS[arch]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="stack" style={{ gap: 4 }}>
+              <span className="kpi-label">Team</span>
+              <select
+                className="select"
+                value={draftTid}
+                onChange={(e) => setDraftTid(Number(e.target.value))}
+              >
+                <option value={-1}>Free Agent</option>
+                <option value={-2}>Retired</option>
+                {state.teams.map((t) => (
+                  <option key={t.tid} value={t.tid}>
+                    {t.abbrev} — {t.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="stack" style={{ gap: 4 }}>
+              <span className="kpi-label">Contract ($K/yr)</span>
+              <input
+                className="input"
+                type="number"
+                min={0}
+                value={draftAmount}
+                onChange={(e) => setDraftAmount(Number(e.target.value))}
+              />
+            </label>
+            <label className="stack" style={{ gap: 4 }}>
+              <span className="kpi-label">Contract Exp (Season)</span>
+              <input
+                className="input"
+                type="number"
+                min={1}
+                value={draftExp}
+                onChange={(e) => setDraftExp(Number(e.target.value))}
+              />
+            </label>
+            <label className="stack" style={{ gap: 4 }}>
+              <span className="kpi-label">POT (Uncapped)</span>
+              <input
+                className="input"
+                type="number"
+                min={0}
+                max={999999}
+                value={draftPot}
+                onChange={(e) => setDraftPot(Number(e.target.value))}
+              />
+            </label>
+          </div>
+
+          <div className="grid-4" style={{ gap: 10 }}>
+            {RATING_GROUPS.map((grp) => (
+              <div
+                key={grp.title}
+                style={{
+                  background: 'var(--bg-surface)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 'var(--radius)',
+                  padding: 10,
+                }}
+              >
+                <div className="kpi-label" style={{ marginBottom: 6 }}>
+                  {grp.title}
+                </div>
+                <div className="stack" style={{ gap: 6 }}>
+                  {grp.keys.map((k) => (
+                    <label
+                      key={k.key}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        fontSize: 12.5,
+                      }}
+                    >
+                      <span>{k.label}</span>
+                      <input
+                        className="input"
+                        type="number"
+                        min={0}
+                        max={999999}
+                        style={{ width: 82, minHeight: 28, padding: '3px 6px', textAlign: 'right' }}
+                        value={draftRatings[k.key] ?? 50}
+                        onChange={(e) =>
+                          setDraftRatings((prev) => ({
+                            ...prev,
+                            [k.key]: Number(e.target.value),
+                          }))
+                        }
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+            <label className="row-wrap" style={{ cursor: 'pointer', fontSize: 13 }}>
+              <input
+                type="checkbox"
+                checked={draftLocked}
+                onChange={(e) => setDraftLocked(e.target.checked)}
+              />
+              <span>Lock ratings (immune to offseason progression/regression)</span>
+            </label>
+            <div className="row-wrap">
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => syncDraftFromPlayer(player)}
+              >
+                <RotateCcw size={13} />
+                Reset
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setGodEditOpen(false)}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-sm btn-god">
+                <Check size={14} />
+                Apply Changes
+              </button>
+            </div>
+          </div>
+        </form>
+      )}
+
+      {/* 4-Group 15 Ratings Card */}
+      <div className="card">
+        <div className="card-title">
+          <span>Player Attributes (15 Ratings)</span>
+          <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 500 }}>
+            {prevRatings ? `YoY deltas vs S${prevRatings.season}` : 'Rookie Season'}
+          </span>
+        </div>
+        <div className="grid-4">
+          {RATING_GROUPS.map((grp) => (
+            <div
+              key={grp.title}
+              style={{
+                background: 'var(--bg-surface-alt)',
+                border: '1px solid var(--border)',
+                borderRadius: 'var(--radius)',
+                padding: 10,
+              }}
+            >
+              <div className="kpi-label" style={{ marginBottom: 8 }}>
+                {grp.title}
+              </div>
+              <div className="stack" style={{ gap: 8 }}>
+                {grp.keys.map(({ key, label }) => {
+                  const val = player.ratings[key];
+                  const delta = prevRatings ? val - prevRatings[key] : 0;
+                  const width = getRatingBarWidth(val);
+                  const isTranscendent = val > 100;
+                  return (
+                    <div key={key} className="rating-bar-wrap">
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          fontSize: 12.5,
+                        }}
+                      >
+                        <span>{label}</span>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                          {prevRatings && delta !== 0 && (
+                            <span
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 700,
+                                color: delta > 0 ? 'var(--accent-green)' : 'var(--accent-red)',
+                              }}
+                            >
+                              ({formatSigned(delta)})
+                            </span>
+                          )}
+                          <span
+                            className={getRatingColor(val)}
+                            style={{
+                              color: getRatingHex(val),
+                              fontWeight: val >= 70 ? 800 : 600,
+                              fontVariantNumeric: 'tabular-nums',
+                            }}
+                          >
+                            {val}
+                          </span>
+                        </span>
+                      </div>
+                      <div
+                        className="rating-bar-track"
+                        style={
+                          isTranscendent
+                            ? { boxShadow: '0 0 8px rgba(168, 85, 247, 0.7)' }
+                            : undefined
+                        }
+                      >
+                        <div
+                          className="rating-bar-fill"
+                          style={{
+                            width: `${width}%`,
+                            background: isTranscendent
+                              ? 'linear-gradient(90deg, #7c3aed, #e879f9)'
+                              : getRatingHex(val),
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Top Champions Pool + Career Trajectory */}
+      <div className="grid-2">
+        <div className="card">
+          <div className="card-title">
+            <span>Top Champions Pool ({player.role})</span>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 500 }}>
+              Mastery 35–100
+            </span>
+          </div>
+          <div className="stack" style={{ gap: 8 }}>
+            {topChampions.map(({ champ, mastery, games }) => (
+              <div key={champ.id} className="rating-bar-wrap">
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    fontSize: 13,
+                  }}
+                >
+                  <span style={{ fontWeight: 600 }}>
+                    {champ.name}{' '}
+                    <span style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 400 }}>
+                      · {champ.champClass}
+                      {games > 0 ? ` · ${games}G` : ''}
+                    </span>
+                  </span>
+                  <span
+                    className={getRatingColor(mastery)}
+                    style={{ color: getRatingHex(mastery), fontWeight: 700 }}
+                  >
+                    {mastery}
+                  </span>
+                </div>
+                <div className="rating-bar-track">
+                  <div
+                    className="rating-bar-fill"
+                    style={{
+                      width: `${getRatingBarWidth(mastery)}%`,
+                      background: getRatingHex(mastery),
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {renderTrajectoryChart()}
+      </div>
+
+      {/* Season-by-Season Stats Table */}
+      <div className="card">
+        <div className="card-title" style={{ flexWrap: 'wrap' }}>
+          <span>Season-by-Season Stats</span>
+          <div className="row-wrap" style={{ gap: 4 }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${statsMode === 'regular' ? 'btn-primary' : ''}`}
+              onClick={() => setStatsMode('regular')}
+            >
+              Regular Season
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${statsMode === 'playoffs' ? 'btn-primary' : ''}`}
+              onClick={() => setStatsMode('playoffs')}
+              disabled={!hasPlayoffStats && statsMode !== 'playoffs'}
+            >
+              Playoffs
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${statsMode === 'all' ? 'btn-primary' : ''}`}
+              onClick={() => setStatsMode('all')}
+            >
+              All
+            </button>
+          </div>
+        </div>
+
+        {filteredStats.length === 0 ? (
+          <p className="page-subtitle">
+            No {statsMode === 'playoffs' ? 'playoff' : 'recorded'} stats yet.
+          </p>
+        ) : (
+          <div className="table-wrap">
+            <table className="z-table">
+              <thead>
+                <tr>
+                  <th className="sticky-col">Season</th>
+                  {statsMode === 'all' && <th>Stage</th>}
+                  <th>Team</th>
+                  <th className="num">GP</th>
+                  <th className="num">W-L</th>
+                  <th className="num">K / D / A</th>
+                  <th className="num">KDA</th>
+                  <th className="num">DPM</th>
+                  <th className="num">DMG%</th>
+                  <th className="num">CS/m</th>
+                  <th className="num">GD@15</th>
+                  <th className="num">CSD@15</th>
+                  <th className="num">KP%</th>
+                  <th className="num">Vision</th>
+                  <th>Most Played Champs</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredStats.map((l, idx) => {
+                  const stTeam = teamMap.get(l.tid);
+                  const mins = l.minutes > 0 ? l.minutes : l.gp * 30;
+                  const kpg = (l.kills / l.gp).toFixed(1);
+                  const dpg = (l.deaths / l.gp).toFixed(1);
+                  const apg = (l.assists / l.gp).toFixed(1);
+                  const dpm = Math.round(l.damage / Math.max(1, mins));
+                  const dmgPct = l.damageShareSum / l.gp;
+                  const csm = (l.cs / Math.max(1, mins)).toFixed(1);
+                  const gd15 = l.goldDiff15 / l.gp;
+                  const csd15 = l.csDiff15 / l.gp;
+                  const kp = l.kpSum / l.gp;
+                  const vis = (l.visionScore / l.gp).toFixed(1);
+
+                  return (
+                    <tr key={`${l.season}-${l.tid}-${l.playoffs ? 'po' : 'reg'}-${idx}`}>
+                      <td className="sticky-col" style={{ fontWeight: 700 }}>
+                        S{l.season}
+                      </td>
+                      {statsMode === 'all' && (
+                        <td>
+                          <span className="badge archetype-badge">
+                            {l.playoffs ? 'Playoffs' : 'Reg'}
+                          </span>
+                        </td>
+                      )}
+                      <td>
+                        {stTeam ? (
+                          <button
+                            type="button"
+                            className="player-link"
+                            onClick={() => onSelectTeam(stTeam.tid)}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                          >
+                            <span className="team-dot" style={{ background: stTeam.color }} />
+                            {stTeam.abbrev}
+                          </button>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td className="num">{l.gp}</td>
+                      <td className="num">
+                        {l.wins}-{l.losses}
+                      </td>
+                      <td className="num">
+                        {kpg} / {dpg} / {apg}
+                      </td>
+                      <td className="num" style={{ fontWeight: 700 }}>
+                        {formatKda(l.kills, l.deaths, l.assists)}
+                      </td>
+                      <td className="num">{dpm}</td>
+                      <td className="num">{formatPct(dmgPct)}</td>
+                      <td className="num">{csm}</td>
+                      <td
+                        className="num"
+                        style={{
+                          color: gd15 >= 0 ? 'var(--accent-green)' : 'var(--accent-red)',
+                        }}
+                      >
+                        {formatSigned(gd15, 0)}
+                      </td>
+                      <td
+                        className="num"
+                        style={{
+                          color: csd15 >= 0 ? 'var(--accent-green)' : 'var(--accent-red)',
+                        }}
+                      >
+                        {formatSigned(csd15, 1)}
+                      </td>
+                      <td className="num">{formatPct(kp)}</td>
+                      <td className="num">{vis}</td>
+                      <td>{formatTopChamps(l.champsPlayed)}</td>
+                    </tr>
+                  );
+                })}
+
+                {/* Career Totals Row */}
+                {careerTotals.gp > 0 && (
+                  <tr style={{ background: 'var(--bg-surface-alt)', fontWeight: 700 }}>
+                    <td className="sticky-col">Career Totals</td>
+                    {statsMode === 'all' && <td>All</td>}
+                    <td>—</td>
+                    <td className="num">{careerTotals.gp}</td>
+                    <td className="num">
+                      {careerTotals.wins}-{careerTotals.losses}
+                    </td>
+                    <td className="num">
+                      {(careerTotals.kills / careerTotals.gp).toFixed(1)} /{' '}
+                      {(careerTotals.deaths / careerTotals.gp).toFixed(1)} /{' '}
+                      {(careerTotals.assists / careerTotals.gp).toFixed(1)}
+                    </td>
+                    <td className="num">
+                      {formatKda(careerTotals.kills, careerTotals.deaths, careerTotals.assists)}
+                    </td>
+                    <td className="num">{Math.round(careerTotals.dpm)}</td>
+                    <td className="num">{formatPct(careerTotals.damageShare)}</td>
+                    <td className="num">{careerTotals.csm.toFixed(1)}</td>
+                    <td
+                      className="num"
+                      style={{
+                        color:
+                          careerTotals.avgGd15 >= 0
+                            ? 'var(--accent-green)'
+                            : 'var(--accent-red)',
+                      }}
+                    >
+                      {formatSigned(careerTotals.avgGd15, 0)}
+                    </td>
+                    <td
+                      className="num"
+                      style={{
+                        color:
+                          careerTotals.avgCsd15 >= 0
+                            ? 'var(--accent-green)'
+                            : 'var(--accent-red)',
+                      }}
+                    >
+                      {formatSigned(careerTotals.avgCsd15, 1)}
+                    </td>
+                    <td className="num">{formatPct(careerTotals.kp)}</td>
+                    <td className="num">
+                      {(careerTotals.visionScore / careerTotals.gp).toFixed(1)}
+                    </td>
+                    <td>—</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Awards Shelf & Storyline Timeline */}
+      <div className="grid-2">
+        <div className="card">
+          <div className="card-title">
+            <span className="row-wrap">
+              <Award size={16} />
+              Awards Shelf ({player.awards.length})
+            </span>
+          </div>
+          {groupedAwards.length === 0 ? (
+            <p className="page-subtitle">No league awards won yet.</p>
+          ) : (
+            <div className="row-wrap" style={{ gap: 8 }}>
+              {groupedAwards.map((g) => {
+                const lower = g.type.toLowerCase();
+                const isMajor =
+                  lower.includes('mvp') || lower.includes('champion');
+                return (
+                  <div
+                    key={g.type}
+                    className="badge"
+                    title={`Seasons: ${g.seasons.map((s) => `S${s}`).join(', ')}`}
+                    style={{
+                      padding: '5px 10px',
+                      fontSize: 12.5,
+                      background: isMajor
+                        ? 'rgba(245, 158, 11, 0.16)'
+                        : 'var(--bg-surface-alt)',
+                      border: `1px solid ${
+                        isMajor ? 'rgba(245, 158, 11, 0.45)' : 'var(--border-strong)'
+                      }`,
+                      color: isMajor ? 'var(--accent-amber)' : 'var(--text-main)',
+                      gap: 6,
+                    }}
+                  >
+                    <span>
+                      {g.count}x {g.type}
+                    </span>
+                    <span style={{ fontSize: 11, opacity: 0.8, fontWeight: 500 }}>
+                      ({g.seasons.map((s) => `S${s}`).join(', ')})
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="card">
+          <div className="card-title">
+            <span>Player Storyline Timeline ({storylineReversed.length})</span>
+          </div>
+          {storylineReversed.length === 0 ? (
+            <p className="page-subtitle">No storyline events recorded yet.</p>
+          ) : (
+            <div
+              className="stack"
+              style={{ gap: 8, maxHeight: 280, overflowY: 'auto', paddingRight: 4 }}
+            >
+              {storylineReversed.map((ev) => (
+                <div
+                  key={ev.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 8,
+                    paddingBottom: 7,
+                    borderBottom: '1px solid var(--border)',
+                    fontSize: 12.5,
+                  }}
+                >
+                  <span
+                    className="badge archetype-badge"
+                    style={{ flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}
+                  >
+                    S{ev.season} D{ev.day}
+                  </span>
+                  <span
+                    className="badge"
+                    style={{
+                      flexShrink: 0,
+                      textTransform: 'uppercase',
+                      fontSize: 10,
+                      background:
+                        ev.type === 'award' || ev.type === 'championship'
+                          ? 'rgba(245, 158, 11, 0.16)'
+                          : ev.type === 'feat' || ev.type === 'breakout'
+                            ? 'rgba(34, 197, 94, 0.16)'
+                            : 'var(--bg-surface-alt)',
+                      color:
+                        ev.type === 'award' || ev.type === 'championship'
+                          ? 'var(--accent-amber)'
+                          : ev.type === 'feat' || ev.type === 'breakout'
+                            ? 'var(--accent-green)'
+                            : 'var(--text-muted)',
+                    }}
+                  >
+                    {ev.type}
+                  </span>
+                  <span>{ev.text}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

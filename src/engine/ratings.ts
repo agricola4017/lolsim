@@ -1,0 +1,385 @@
+import {
+  Player,
+  PlayerArchetype,
+  PlayerRatings,
+  RatingKey,
+  Role,
+  ROLES,
+  SkillBadge,
+} from '../types';
+
+export const RATING_KEYS: RatingKey[] = [
+  'adaptability',
+  'fortitude',
+  'consistency',
+  'teamPlayer',
+  'leadership',
+  'awareness',
+  'laning',
+  'teamFighting',
+  'riskTaking',
+  'positioning',
+  'skillShots',
+  'lastHitting',
+  'summonerSpells',
+  'stamina',
+  'injuryResistance',
+];
+
+export const RATING_GROUPS: {
+  title: string;
+  keys: { key: RatingKey; label: string; short: string }[];
+}[] = [
+  {
+    title: 'Mental',
+    keys: [
+      { key: 'adaptability', label: 'Adaptability', short: 'Adp' },
+      { key: 'fortitude', label: 'Fortitude', short: 'Frt' },
+      { key: 'consistency', label: 'Consistency', short: 'Con' },
+      { key: 'teamPlayer', label: 'Team Player', short: 'TmP' },
+      { key: 'leadership', label: 'Leadership', short: 'Ldr' },
+    ],
+  },
+  {
+    title: 'Tactical',
+    keys: [
+      { key: 'awareness', label: 'Awareness', short: 'Awr' },
+      { key: 'laning', label: 'Laning', short: 'Lan' },
+      { key: 'teamFighting', label: 'Team Fighting', short: 'TmF' },
+      { key: 'riskTaking', label: 'Risk Taking', short: 'Rsk' },
+    ],
+  },
+  {
+    title: 'Mechanical',
+    keys: [
+      { key: 'positioning', label: 'Positioning', short: 'Pos' },
+      { key: 'skillShots', label: 'Skill Shots', short: 'SkS' },
+      { key: 'lastHitting', label: 'Last Hitting', short: 'LsH' },
+      { key: 'summonerSpells', label: 'Summoner Spells', short: 'Sum' },
+    ],
+  },
+  {
+    title: 'Physical',
+    keys: [
+      { key: 'stamina', label: 'Stamina', short: 'Sta' },
+      { key: 'injuryResistance', label: 'Durability', short: 'Dur' },
+    ],
+  },
+];
+
+/**
+ * Clamp a rating safely.
+ * - Normal mode: [0, 100]
+ * - God Mode / uncapped: [0, 999999] (prevents negative, NaN, or Infinity)
+ */
+export function limitRating(value: number, allowUncapped = false): number {
+  if (!Number.isFinite(value)) return 50;
+  const rounded = Math.round(value);
+  if (rounded < 0) return 0;
+  if (allowUncapped) return Math.min(999_999, rounded);
+  return Math.min(100, rounded);
+}
+
+/**
+ * Monotonic saturating transform for match simulation math.
+ * - For r <= 100: linear exact value (0..100).
+ * - For r > 100 (God Mode): smooth logarithmic compression so arbitrarily high
+ *   ratings (e.g. 200, 1000, 99999) strictly dominate without breaking probabilities,
+ *   economy, or causing NaN/Infinity/overflow.
+ *   Examples: 100 -> 100, 150 -> 127.5, 500 -> 170.8, 9999 -> 249.8
+ */
+export function effectiveRating(raw: number): number {
+  if (!Number.isFinite(raw) || raw <= 0) return 0;
+  if (raw <= 100) return raw;
+  return 100 + 25 * Math.log1p((raw - 100) / 25);
+}
+
+/**
+ * Normalized 0..~2.5 rating factor for simulation composites.
+ */
+export function normRating(raw: number): number {
+  return effectiveRating(raw) / 100;
+}
+
+const ROLE_WEIGHTS: Record<Role, Record<RatingKey, number>> = {
+  TOP: {
+    adaptability: 2,
+    fortitude: 2,
+    consistency: 2,
+    teamPlayer: 2,
+    leadership: 3,
+    awareness: 2,
+    laning: 5,
+    teamFighting: 2,
+    riskTaking: 3,
+    positioning: 2,
+    skillShots: 2,
+    lastHitting: 4,
+    summonerSpells: 2,
+    stamina: 1,
+    injuryResistance: 1,
+  },
+  JGL: {
+    adaptability: 2,
+    fortitude: 2,
+    consistency: 2,
+    teamPlayer: 3,
+    leadership: 3,
+    awareness: 4,
+    laning: 1,
+    teamFighting: 2,
+    riskTaking: 3,
+    positioning: 2,
+    skillShots: 2,
+    lastHitting: 1,
+    summonerSpells: 4,
+    stamina: 1,
+    injuryResistance: 1,
+  },
+  MID: {
+    adaptability: 2,
+    fortitude: 2,
+    consistency: 2,
+    teamPlayer: 2,
+    leadership: 2,
+    awareness: 2,
+    laning: 4,
+    teamFighting: 3,
+    riskTaking: 2,
+    positioning: 3,
+    skillShots: 4,
+    lastHitting: 4,
+    summonerSpells: 1,
+    stamina: 1,
+    injuryResistance: 1,
+  },
+  ADC: {
+    adaptability: 2,
+    fortitude: 2,
+    consistency: 3,
+    teamPlayer: 2,
+    leadership: 2,
+    awareness: 2,
+    laning: 4,
+    teamFighting: 4,
+    riskTaking: 1,
+    positioning: 4,
+    skillShots: 2,
+    lastHitting: 4,
+    summonerSpells: 1,
+    stamina: 1,
+    injuryResistance: 1,
+  },
+  SUP: {
+    adaptability: 2,
+    fortitude: 2,
+    consistency: 2,
+    teamPlayer: 4,
+    leadership: 5,
+    awareness: 5,
+    laning: 1,
+    teamFighting: 4,
+    riskTaking: 1,
+    positioning: 3,
+    skillShots: 3,
+    lastHitting: 1,
+    summonerSpells: 1,
+    stamina: 1,
+    injuryResistance: 1,
+  },
+};
+
+/**
+ * Role-specific OVR calculation. Linear even above 100 so God Mode stats show true superhuman OVR.
+ */
+export function calcOvr(ratings: Omit<PlayerRatings, 'ovr' | 'pot' | 'season'> | PlayerRatings, role: Role): number {
+  const weights = ROLE_WEIGHTS[role];
+  let sum = 0;
+  let totalWeight = 0;
+  for (const key of RATING_KEYS) {
+    const val = Number.isFinite(ratings[key]) ? Math.max(0, ratings[key]) : 50;
+    sum += val * weights[key];
+    totalWeight += weights[key];
+  }
+  return Math.round(sum / totalWeight);
+}
+
+/**
+ * Calculate discrete skill badges from player ratings.
+ */
+export function calcSkills(r: PlayerRatings): SkillBadge[] {
+  const badges: SkillBadge[] = [];
+  const sc = (r.awareness * 2 + r.leadership * 2 + r.adaptability) / 5;
+  const tp = (r.teamPlayer * 2 + r.fortitude + r.adaptability) / 4;
+  const jc = (r.awareness * 2 + r.summonerSpells * 2 + r.riskTaking) / 5;
+  const tw = (r.laning + r.awareness + r.lastHitting + r.teamPlayer) / 4;
+  const ck = (r.skillShots * 2 + r.riskTaking + r.laning + r.positioning) / 5;
+  const cs = (r.lastHitting * 3 + r.consistency + r.laning) / 5;
+  const ag = (r.riskTaking * 2 + r.laning + r.skillShots) / 4;
+  const ln = (r.laning * 3 + r.lastHitting + r.skillShots) / 5;
+  const tf = (r.teamFighting * 3 + r.positioning * 2 + r.fortitude) / 6;
+
+  if (sc >= 72) badges.push('SC');
+  if (tp >= 72) badges.push('TP');
+  if (jc >= 72) badges.push('JC');
+  if (tw >= 72) badges.push('Tw');
+  if (ck >= 73) badges.push('CK');
+  if (cs >= 74) badges.push('CS');
+  if (ag >= 74) badges.push('Ag');
+  if (ln >= 74) badges.push('Ln');
+  if (tf >= 74) badges.push('TF');
+
+  return badges;
+}
+
+/**
+ * Role suitability penalty if playing out of primary/secondary role.
+ */
+export function getRoleFitMultiplier(player: Player, assignedRole: Role): number {
+  if (player.role === assignedRole) return 1.0;
+  if (player.secondaryRole === assignedRole) return 0.9;
+  return 0.72;
+}
+
+/**
+ * Compute trade / free-agency value (0..100+ scale) blending OVR, POT, age, and role.
+ */
+export function calcPlayerValue(p: Player): number {
+  const cur = effectiveRating(p.ratings.ovr);
+  const pot = effectiveRating(p.ratings.pot);
+  let blended = cur;
+  if (p.age <= 18) blended = pot * 0.55 + cur * 0.45;
+  else if (p.age === 19) blended = pot * 0.4 + cur * 0.6;
+  else if (p.age === 20) blended = pot * 0.25 + cur * 0.75;
+  else if (p.age <= 22) blended = pot * 0.15 + cur * 0.85;
+  else if (p.age <= 25) blended = cur;
+  else blended = cur * Math.max(0.75, 1 - (p.age - 25) * 0.035);
+
+  // Archetype bonus for late bloomers who haven't peaked yet
+  if (p.archetype === 'late_bloomer' && p.age <= 24) {
+    blended = Math.max(blended, pot * 0.3 + cur * 0.7);
+  }
+  return Math.round(blended * 10) / 10;
+}
+
+/**
+ * Compute fair annual contract demand in $K based on value, role, and league salary bounds.
+ */
+export function calcContractDemand(
+  p: Player,
+  minContract: number,
+  maxContract: number
+): { amount: number; years: number } {
+  const roleMult: Record<Role, number> = {
+    MID: 1.25,
+    ADC: 1.15,
+    TOP: 1.05,
+    JGL: 1.0,
+    SUP: 0.85,
+  };
+  const val = calcPlayerValue(p);
+  // Exponential curve around 50..85 so stars command real cap share
+  const normalized = Math.max(0, (val - 38) / 52);
+  let raw = minContract + Math.pow(normalized, 2.3) * (maxContract - minContract) * roleMult[p.role];
+  if (p.archetype === 'mercenary') raw *= 1.18;
+  const amount = Math.round(Math.max(minContract, Math.min(maxContract, raw)) / 5) * 5;
+  const years =
+    p.archetype === 'mercenary'
+      ? 1
+      : p.age >= 27
+        ? 1
+        : val >= 68
+          ? 3
+          : val >= 56
+            ? 2
+            : 1;
+  return { amount, years };
+}
+
+/**
+ * Archetype attribute biases used when generating new players so shapes feel genuinely distinct.
+ */
+export const ARCHETYPE_BIASES: Record<PlayerArchetype, Partial<Record<RatingKey, number>>> = {
+  exciting_newbie: {
+    skillShots: 10,
+    riskTaking: 12,
+    laning: 7,
+    awareness: -7,
+    consistency: -8,
+    leadership: -8,
+  },
+  high_iq_vet: {
+    awareness: 13,
+    leadership: 12,
+    fortitude: 10,
+    consistency: 10,
+    teamPlayer: 8,
+    skillShots: -6,
+    stamina: -5,
+  },
+  late_bloomer: {
+    adaptability: 10,
+    fortitude: 8,
+    consistency: 6,
+    stamina: 8,
+    injuryResistance: 8,
+  },
+  lane_bully: {
+    laning: 14,
+    lastHitting: 10,
+    riskTaking: 8,
+    skillShots: 6,
+    teamPlayer: -5,
+  },
+  teamfight_carry: {
+    teamFighting: 14,
+    positioning: 12,
+    fortitude: 6,
+    laning: -4,
+  },
+  mechanical_prodigy: {
+    skillShots: 14,
+    positioning: 10,
+    summonerSpells: 10,
+    lastHitting: 8,
+    leadership: -6,
+  },
+  shotcaller: {
+    leadership: 15,
+    awareness: 12,
+    teamPlayer: 10,
+    adaptability: 8,
+    riskTaking: -4,
+  },
+  mercenary: {
+    consistency: 8,
+    laning: 7,
+    teamFighting: 7,
+    fortitude: 6,
+    teamPlayer: -6,
+    leadership: -4,
+  },
+};
+
+/**
+ * Compute starting-5 team OVR cleanly.
+ */
+export function calcTeamOvr(players: Player[], tid: number): number {
+  const starters = getTeamStarters(players, tid);
+  if (starters.length === 0) return 0;
+  const total = starters.reduce((acc, s, idx) => {
+    const fit = getRoleFitMultiplier(s, ROLES[idx]);
+    return acc + s.ratings.ovr * fit;
+  }, 0);
+  return Math.round(total / starters.length);
+}
+
+/**
+ * Return the 5 starters ordered by rosterSlot (0=TOP..4=SUP), auto-filling if needed.
+ */
+export function getTeamStarters(players: Player[], tid: number): Player[] {
+  const roster = players
+    .filter((p) => p.tid === tid)
+    .sort((a, b) => a.rosterSlot - b.rosterSlot);
+  return roster.slice(0, 5);
+}

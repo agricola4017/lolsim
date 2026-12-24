@@ -1,0 +1,53 @@
+import { LeagueState } from '../types';
+
+const STORAGE_KEY = 'lolsim_league_v1';
+const THEME_KEY = 'lolsim_theme_v1';
+
+export function saveLeague(state: LeagueState): void {
+  try {
+    // Cap stored full play-by-play games to keep localStorage fast & within browser quota
+    const serialized = JSON.stringify(state);
+    localStorage.setItem(STORAGE_KEY, serialized);
+  } catch (err) {
+    console.warn('Could not persist full league to localStorage, trimming old play-by-play:', err);
+    try {
+      const trimmed: LeagueState = {
+        ...state,
+        games: state.games.slice(-180).map((g, idx, arr) =>
+          idx < arr.length - 60 ? { ...g, playByPlay: g.playByPlay.slice(0, 3) } : g
+        ),
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(trimmed));
+    } catch (e2) {
+      console.error('Failed to save league:', e2);
+    }
+  }
+}
+
+export function loadLeague(): LeagueState | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as LeagueState;
+    if (!parsed || !Array.isArray(parsed.teams) || !Array.isArray(parsed.players)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function clearLeague(): void {
+  localStorage.removeItem(STORAGE_KEY);
+}
+
+export function loadTheme(): 'light' | 'dark' {
+  const saved = localStorage.getItem(THEME_KEY);
+  if (saved === 'dark' || saved === 'light') return saved;
+  return 'light';
+}
+
+export function saveTheme(theme: 'light' | 'dark'): void {
+  localStorage.setItem(THEME_KEY, theme);
+}

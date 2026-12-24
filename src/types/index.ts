@@ -1,0 +1,476 @@
+export type Role = 'TOP' | 'JGL' | 'MID' | 'ADC' | 'SUP';
+
+export const ROLES: Role[] = ['TOP', 'JGL', 'MID', 'ADC', 'SUP'];
+
+export const ROLE_LABELS: Record<Role, string> = {
+  TOP: 'Top',
+  JGL: 'Jungle',
+  MID: 'Mid',
+  ADC: 'Bot',
+  SUP: 'Support',
+};
+
+export type Region =
+  | 'NA'
+  | 'EU'
+  | 'KR'
+  | 'CN'
+  | 'TW'
+  | 'VN'
+  | 'BR'
+  | 'JP'
+  | 'OCE'
+  | 'TR'
+  | 'LATAM';
+
+export type PlayerArchetype =
+  | 'exciting_newbie'
+  | 'high_iq_vet'
+  | 'late_bloomer'
+  | 'lane_bully'
+  | 'teamfight_carry'
+  | 'mechanical_prodigy'
+  | 'shotcaller'
+  | 'mercenary';
+
+export const ARCHETYPE_LABELS: Record<PlayerArchetype, string> = {
+  exciting_newbie: 'Exciting Newbie',
+  high_iq_vet: 'High-IQ Old Head',
+  late_bloomer: 'Late-Career Peak',
+  lane_bully: 'Lane Bully',
+  teamfight_carry: 'Teamfight Carry',
+  mechanical_prodigy: 'Mechanical Prodigy',
+  shotcaller: 'Master Shotcaller',
+  mercenary: 'Hired Mercenary',
+};
+
+export type SkillBadge = 'SC' | 'TP' | 'JC' | 'Tw' | 'CK' | 'CS' | 'Ag' | 'Ln' | 'TF';
+
+export const SKILL_BADGE_INFO: Record<SkillBadge, { name: string; desc: string }> = {
+  SC: { name: 'Shotcaller', desc: 'Elite macro awareness, leadership, and objective setups' },
+  TP: { name: 'Team Player', desc: 'Elevates teammates through synergy and adaptability' },
+  JC: { name: 'Jungle Control', desc: 'Dominates neutral objectives, smite fights, and pathing' },
+  Tw: { name: 'Tower Siege', desc: 'Relentless map pressure and turret destruction' },
+  CK: { name: 'Assassin / Killer', desc: 'High kill threat and clutch skirmish execution' },
+  CS: { name: 'Farm Machine', desc: 'Clinical last-hitting and gold generation' },
+  Ag: { name: 'Aggressor', desc: 'High-tempo playmaker willing to force fights' },
+  Ln: { name: 'Lane Bully', desc: 'Punishes lane opponents for early CS and gold leads' },
+  TF: { name: 'Teamfight God', desc: 'Takes over 5v5 fights with positioning and output' },
+};
+
+export interface PlayerRatings {
+  season: number;
+  // Mental
+  adaptability: number;
+  fortitude: number;
+  consistency: number;
+  teamPlayer: number;
+  leadership: number;
+  // Tactical
+  awareness: number;
+  laning: number;
+  teamFighting: number;
+  riskTaking: number;
+  // Mechanical
+  positioning: number;
+  skillShots: number;
+  lastHitting: number;
+  summonerSpells: number;
+  // Physical
+  stamina: number;
+  injuryResistance: number;
+  // Computed
+  ovr: number;
+  pot: number;
+}
+
+export type RatingKey = Exclude<keyof PlayerRatings, 'season' | 'ovr' | 'pot'>;
+
+export interface AvatarSpec {
+  skinTone: string;
+  hairColor: string;
+  hairStyle: number; // 0..7
+  eyeColor: string;
+  glasses: number; // 0=none, 1=square, 2=round, 3=visor
+  headset: boolean;
+  expression: number; // 0..3
+  facialHair: number; // 0..3
+  bgPattern: number; // 0..3
+}
+
+export type ChampionClass =
+  | 'Fighter'
+  | 'Tank'
+  | 'Mage'
+  | 'Assassin'
+  | 'Marksman'
+  | 'Support';
+
+export interface Champion {
+  id: string;
+  name: string;
+  primaryRole: Role;
+  roles: Role[];
+  champClass: ChampionClass;
+  early: number; // 1..100
+  mid: number; // 1..100
+  late: number; // 1..100
+  damage: number; // 1..100
+  toughness: number; // 1..100
+  control: number; // 1..100
+  mobility: number; // 1..100
+  utility: number; // 1..100
+}
+
+export interface PlayerContract {
+  amount: number; // in $K per year (e.g., 250 = $250K)
+  exp: number; // final season year covered
+}
+
+export interface PlayerStatsLine {
+  season: number;
+  tid: number;
+  playoffs: boolean;
+  gp: number;
+  wins: number;
+  losses: number;
+  minutes: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  cs: number;
+  csAt15: number;
+  csDiff15: number;
+  gold: number;
+  goldDiff15: number;
+  damage: number;
+  damageShareSum: number;
+  kpSum: number;
+  visionScore: number;
+  wardsPlaced: number;
+  wardsCleared: number;
+  firstBloods: number;
+  soloKills: number;
+  towers: number;
+  dragons: number;
+  heralds: number;
+  barons: number;
+  mvpScoreSum: number;
+  champsPlayed: Record<string, number>;
+}
+
+export interface PlayerAwardEntry {
+  season: number;
+  type: string;
+  tid?: number;
+}
+
+export interface Player {
+  pid: number;
+  firstName: string;
+  lastName: string;
+  ign: string;
+  role: Role;
+  secondaryRole?: Role;
+  age: number;
+  bornYear: number;
+  region: Region;
+  country: string;
+  archetype: PlayerArchetype;
+  avatar: AvatarSpec;
+  tid: number; // >= 0 team id, -1 free agent, -2 retired
+  rosterSlot: number; // 0..4 starter slots matching ROLES, >=5 bench
+  contract: PlayerContract;
+  ratings: PlayerRatings;
+  ratingsHistory: PlayerRatings[];
+  skills: SkillBadge[];
+  champMastery: Record<string, number>; // champId -> 35..100
+  stats: PlayerStatsLine[];
+  awards: PlayerAwardEntry[];
+  storyline: TimelineEvent[];
+  yearsWithTeam: number;
+  peakOvr: number;
+  mentorPid?: number;
+  hof?: boolean;
+  retiredYear?: number;
+  watch?: boolean;
+  locked?: boolean;
+  godModeEdited?: boolean;
+}
+
+export type ScrimFocus =
+  | 'balanced'
+  | 'laning'
+  | 'teamfighting'
+  | 'macro'
+  | 'mechanics'
+  | 'champion_pool';
+
+export const SCRIM_FOCUS_LABELS: Record<ScrimFocus, { name: string; desc: string }> = {
+  balanced: { name: 'Balanced Scrims', desc: 'Even growth across all attributes' },
+  laning: { name: 'Lane Dominance', desc: 'Boosts Laning, Last Hitting & early-game pressure' },
+  teamfighting: { name: '5v5 Teamfighting', desc: 'Boosts Team Fighting, Positioning & Team Player' },
+  macro: { name: 'Macro & Shotcalling', desc: 'Boosts Awareness, Leadership & Adaptability' },
+  mechanics: { name: 'Mechanical Sparring', desc: 'Boosts Skill Shots, Summoner Spells & Risk Taking' },
+  champion_pool: { name: 'Champion Pool Deepening', desc: 'Boosts Adaptability, Consistency & Champion Mastery' },
+};
+
+export interface MentorPair {
+  mentorPid: number;
+  menteePid: number;
+}
+
+export interface TeamSeasonHistory {
+  season: number;
+  wins: number;
+  losses: number;
+  playoffResult: string;
+  teamOvr: number;
+  payroll: number;
+  rosterPids: number[];
+}
+
+export interface Team {
+  tid: number;
+  name: string;
+  abbrev: string;
+  region: Region;
+  color: string;
+  secondaryColor: string;
+  wins: number;
+  losses: number;
+  cash: number; // in $K
+  hype: number; // 0..1
+  scrimFocus: ScrimFocus;
+  mentorPairs: MentorPair[];
+  history: TeamSeasonHistory[];
+}
+
+export interface PlayByPlayEvent {
+  minute: number;
+  type:
+    | 'draft'
+    | 'first_blood'
+    | 'kill'
+    | 'tower'
+    | 'dragon'
+    | 'herald'
+    | 'baron'
+    | 'inhibitor'
+    | 'teamfight'
+    | 'nexus';
+  tid: number; // -1 for neutral/draft
+  text: string;
+  goldDiff: number; // blue - red in gold
+}
+
+export interface GamePlayerBox {
+  pid: number;
+  ign: string;
+  role: Role;
+  champId: string;
+  champName: string;
+  ovr: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  cs: number;
+  csAt15: number;
+  csDiff15: number;
+  gold: number;
+  goldDiff15: number;
+  damage: number;
+  dpm: number;
+  damageShare: number;
+  kp: number;
+  visionScore: number;
+  wardsPlaced: number;
+  wardsCleared: number;
+  firstBlood: boolean;
+  soloKills: number;
+  mvpScore: number;
+}
+
+export interface GameTeamBox {
+  tid: number;
+  won: boolean;
+  kills: number;
+  deaths: number;
+  assists: number;
+  gold: number;
+  damage: number;
+  towers: number;
+  inhibitors: number;
+  dragons: number;
+  heralds: number;
+  barons: number;
+  bans: string[];
+  picks: string[];
+  players: GamePlayerBox[];
+}
+
+export interface GameRecord {
+  gid: number;
+  season: number;
+  day: number;
+  playoffs: boolean;
+  seriesId?: string;
+  roundName?: string;
+  gameNumber?: number;
+  durationMin: number;
+  blue: GameTeamBox;
+  red: GameTeamBox;
+  winnerTid: number;
+  mvpPid: number;
+  playByPlay: PlayByPlayEvent[];
+  goldTimeline: { min: number; diff: number }[];
+}
+
+export interface ScheduleGame {
+  id: string;
+  day: number;
+  blueTid: number;
+  redTid: number;
+  playoffs: boolean;
+  seriesId?: string;
+  roundName?: string;
+  gameNumber?: number;
+  played: boolean;
+  gid?: number;
+}
+
+export interface PlayoffSeries {
+  id: string;
+  round: number; // 0=Quarterfinals, 1=Semifinals, 2=Finals
+  roundName: string;
+  bestOf: number;
+  highSeedTid: number; // -1 if TBD
+  lowSeedTid: number; // -1 if TBD
+  highSeed: number;
+  lowSeed: number;
+  highWins: number;
+  lowWins: number;
+  winnerTid?: number;
+  gids: number[];
+  mvpPid?: number;
+  nextSeriesId?: string;
+  nextSlot?: 'high' | 'low';
+}
+
+export interface AwardRecipient {
+  pid: number;
+  ign: string;
+  tid: number;
+  role: Role;
+  ovr: number;
+  score: number;
+  summary: string;
+}
+
+export interface SeasonAwards {
+  season: number;
+  championTid: number;
+  runnerUpTid: number;
+  mvp?: AwardRecipient;
+  finalsMvp?: AwardRecipient;
+  semifinalsMvps: AwardRecipient[];
+  roy?: AwardRecipient;
+  mip?: AwardRecipient;
+  allLeagueFirst: AwardRecipient[];
+  allLeagueSecond: AwardRecipient[];
+  allLeagueThird: AwardRecipient[];
+  allStarBlue: AwardRecipient[];
+  allStarRed: AwardRecipient[];
+}
+
+export interface TimelineEvent {
+  id: string;
+  season: number;
+  day: number;
+  type:
+    | 'debut'
+    | 'award'
+    | 'championship'
+    | 'trade'
+    | 'signing'
+    | 'release'
+    | 'breakout'
+    | 'mentor'
+    | 'feat'
+    | 'retirement'
+    | 'playoffs'
+    | 'league';
+  text: string;
+  pids?: number[];
+  tids?: number[];
+  gid?: number;
+}
+
+export interface ProgressionReportEntry {
+  pid: number;
+  ign: string;
+  tid: number;
+  role: Role;
+  age: number;
+  archetype: PlayerArchetype;
+  oldOvr: number;
+  newOvr: number;
+  oldPot: number;
+  newPot: number;
+  breakthrough: boolean;
+  mentorBoost: boolean;
+  performanceCushion: boolean;
+  note: string;
+}
+
+export interface GodModeSettings {
+  enabled: boolean;
+  godModeInPast: boolean;
+  salaryCap: number; // in $K, e.g. 2500 = $2.5M
+  capType: 'soft' | 'hard' | 'none';
+  minContract: number; // $K
+  maxContract: number; // $K
+  disableFiring: boolean;
+  forceTrades: boolean;
+  noReleasePenalty: boolean;
+  progressionMultiplier: number; // 0.5..2.0
+  regressionCushionMultiplier: number; // 0.5..2.0
+  breakthroughRate: number; // 0..3.0 multiplier
+  spectatorMode: boolean;
+}
+
+export type LeaguePhase =
+  | 'PRESEASON'
+  | 'REGULAR_SEASON'
+  | 'PLAYOFFS'
+  | 'RESIGNING'
+  | 'FREE_AGENCY';
+
+export const PHASE_LABELS: Record<LeaguePhase, string> = {
+  PRESEASON: 'Preseason',
+  REGULAR_SEASON: 'Regular Season',
+  PLAYOFFS: 'Playoffs',
+  RESIGNING: 'Re-Signing',
+  FREE_AGENCY: 'Free Agency',
+};
+
+export interface LeagueState {
+  version: number;
+  name: string;
+  season: number;
+  day: number;
+  phase: LeaguePhase;
+  userTid: number;
+  teams: Team[];
+  players: Player[];
+  champions: Champion[];
+  schedule: ScheduleGame[];
+  games: GameRecord[];
+  playoffs: PlayoffSeries[];
+  awards: SeasonAwards[];
+  events: TimelineEvent[];
+  nextPid: number;
+  nextGid: number;
+  settings: GodModeSettings;
+  lastProgressionReport: ProgressionReportEntry[];
+}
