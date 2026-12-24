@@ -2,6 +2,7 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { CheckCircle2, AlertCircle, Search, UserPlus, Scale } from 'lucide-react';
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { ArchetypeBadge } from '../components/ArchetypeBadge';
+import { FreeAgentCompare } from '../components/FreeAgentCompare';
 import { calcContractDemand, calcPlayerValue } from '../engine/ratings';
 import { getTeamPayroll } from '../engine/league';
 import {
@@ -61,6 +62,7 @@ export function FreeAgentsView({
   const [affordableOnly, setAffordableOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortKey>('ovr');
   const [sortDesc, setSortDesc] = useState(true);
+  const [comparePid, setComparePid] = useState<number | null>(null);
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
 
   const userTeam = state.teams.find((t) => t.tid === state.userTid);
@@ -590,8 +592,8 @@ export function FreeAgentsView({
                         <div className="cell-inline" style={{ gap: 6 }}>
                           <button
                             className="btn btn-sm"
-                            onClick={() => onComparePlayer(p.pid)}
-                            title="Compare player"
+                            onClick={() => setComparePid(p.pid)}
+                            title={`Compare with your ${p.role}`}
                           >
                             <Scale size={13} />
                             Compare
@@ -775,7 +777,7 @@ export function FreeAgentsView({
                   <button
                     className="btn"
                     style={{ width: '100%', minHeight: 44 }}
-                    onClick={() => onComparePlayer(p.pid)}
+                    onClick={() => setComparePid(p.pid)}
                   >
                     <Scale size={14} />
                     Compare
@@ -794,6 +796,16 @@ export function FreeAgentsView({
           })
         )}
       </div>
+
+      {comparePid !== null && (
+        <FreeAgentCompare
+          state={state}
+          pid={comparePid}
+          onClose={() => setComparePid(null)}
+          onSelectPlayer={onSelectPlayer}
+          onAddToCompare={onComparePlayer}
+        />
+      )}
     </div>
   );
 }

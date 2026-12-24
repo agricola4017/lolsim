@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { ensureInternationalRivals } from '../engine/international';
+import { SeriesGameChip } from '../components/SeriesGameChip';
 import { TeamLogo } from '../components/TeamLogo';
 import { getStandings } from '../engine/league';
 import { getTeamStarters } from '../engine/ratings';
@@ -708,21 +709,14 @@ export const WorldsView: React.FC<WorldsViewProps> = ({
                     : undefined;
                   const isOpen = selectedBoxGid === gid;
                   return (
-                    <button
+                    <SeriesGameChip
                       key={gid}
-                      type="button"
-                      className={`btn btn-sm ${isOpen ? 'btn-primary' : ''}`}
-                      style={{ minHeight: 22, padding: '1px 6px', fontSize: 10.5 }}
+                      number={idx + 1}
+                      game={g}
+                      winner={winP}
+                      active={isOpen}
                       onClick={() => openInlineBoxScore(gid)}
-                      title={
-                        g
-                          ? `Game ${idx + 1}: ${winP?.abbrev ?? ''} Win (${g.blue.kills}-${g.red.kills}) — View Box Score`
-                          : `Game ${idx + 1}`
-                      }
-                    >
-                      G{idx + 1}
-                      {winP ? ` · ${winP.abbrev}` : ''}
-                    </button>
+                    />
                   );
                 })}
               </div>

@@ -128,11 +128,13 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
         (s) => s.winnerTid === undefined && s.highSeedTid >= 0 && s.lowSeedTid >= 0
       ));
 
-  const renderTeamCell = (tid: number, isWinner: boolean) => {
+  const renderTeamCell = (tid: number, winnerTid: number | undefined) => {
+    const isWinner = tid === winnerTid;
+    const isLoser = winnerTid !== undefined && !isWinner;
     const t = teamMap.get(tid);
     const isUser = tid === state.userTid;
     return (
-      <div className="row-wrap" style={{ gap: 6, flexWrap: 'nowrap' }}>
+      <div className="row-wrap" style={{ gap: 6, flexWrap: 'nowrap', opacity: isLoser ? 0.6 : 1 }}>
         {t && (
           <TeamLogo
             abbrev={t.abbrev}
@@ -148,9 +150,10 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
           title={`View ${t?.name ?? `Team ${tid}`} team page`}
           onClick={() => onSelectTeam?.(tid)}
           style={{
-            fontWeight: isWinner ? 800 : isUser ? 700 : 500,
+            fontWeight: isWinner ? 800 : isUser && !isLoser ? 700 : 500,
           }}
         >
+          {isWinner && '✓ '}
           {t?.name ?? `Team ${tid}`}
         </button>
         <LastSeasonBadge state={state} tid={tid} />
@@ -238,9 +241,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             <thead>
               <tr>
                 <th className="sticky-col">{tab === 'regular' ? 'Day' : 'Round'}</th>
+                <th>Result</th>
                 <th>Blue Side</th>
                 <th>Red Side</th>
-                <th>Result</th>
                 <th className="num">Action</th>
               </tr>
             </thead>
@@ -248,25 +251,34 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               {rows.map((row) => {
                 const isUserGame =
                   row.blueTid === state.userTid || row.redTid === state.userTid;
-                const blueWon = Boolean(row.game && row.game.winnerTid === row.blueTid);
-                const redWon = Boolean(row.game && row.game.winnerTid === row.redTid);
-                const winTeam = row.game ? teamMap.get(row.game.winnerTid) : undefined;
+                const won = row.game?.winnerTid === state.userTid;
 
                 return (
                   <tr key={row.key} className={isUserGame ? 'row-user' : ''}>
                     <td className="sticky-col" style={{ fontWeight: 700 }}>
                       {row.label}
                     </td>
-                    <td>{renderTeamCell(row.blueTid, blueWon)}</td>
-                    <td>{renderTeamCell(row.redTid, redWon)}</td>
                     <td>
                       {row.played && row.game ? (
-                        <span>
-                          <strong>{winTeam?.abbrev ?? 'WIN'}</strong>{' '}
-                          <span style={{ color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
-                            {row.game.blue.kills}–{row.game.red.kills} ·{' '}
-                            {formatDuration(row.game.durationMin)}
-                          </span><GameTags game={row.game} />
+                        <span style={{ whiteSpace: 'nowrap' }}>
+                          {isUserGame && (
+                            <strong
+                              style={{
+                                color: won ? 'var(--accent-green)' : 'var(--accent-red)',
+                                marginRight: 6,
+                              }}
+                            >
+                              {won ? 'W' : 'L'}
+                            </strong>
+                          )}
+                          <strong style={{ fontVariantNumeric: 'tabular-nums' }}>
+                            {row.game.blue.kills}–{row.game.red.kills}
+                          </strong>
+                          <span style={{ color: 'var(--text-muted)' }}>
+                            {' '}
+                            · {formatDuration(row.game.durationMin)}
+                          </span>
+                          <GameTags game={row.game} />
                         </span>
                       ) : (
                         <span
@@ -281,6 +293,8 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                         </span>
                       )}
                     </td>
+                    <td>{renderTeamCell(row.blueTid, row.game?.winnerTid)}</td>
+                    <td>{renderTeamCell(row.redTid, row.game?.winnerTid)}</td>
                     <td className="num">
                       {row.played && row.game ? (
                         <button

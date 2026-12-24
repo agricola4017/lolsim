@@ -5,7 +5,6 @@ import {
   BarChart3,
   Bookmark,
   Calendar,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Crown,
@@ -16,7 +15,6 @@ import {
   Home,
   Menu,
   Moon,
-  Play,
   Puzzle,
   Shield,
   Sun,
@@ -78,11 +76,12 @@ import { exportTextFile, toFileSlug } from './utils/exportFile';
 import { LeagueUpgradeCards } from './components/LeagueUpgradeCards';
 import { TeamLogo } from './components/TeamLogo';
 import { QuickPlayerModal } from './components/QuickPlayerModal';
-import {
-  CelebrationModalData,
-  CelebrationOverlay,
-  ToastBanner,
-} from './components/CelebrationOverlay';
+import { CelebrationModalData, CelebrationOverlay } from './components/CelebrationOverlay';
+import { Notices } from './components/Notices';
+import { SaveStatus } from './components/SaveStatus';
+import { PlayAction, PlayButton } from './components/PlayButton';
+import { findGame } from './utils/matchLookup';
+import { getNewGames, getSimNotices, isUserGame, Notice } from './utils/notices';
 import { DashboardView } from './views/DashboardView';
 import { RosterView } from './views/RosterView';
 import { StandingsView } from './views/StandingsView';
@@ -211,6 +210,7 @@ export default function App({ boot }: { boot: BootResult }) {
   const [activeSlotId, setActiveSlotId] = useState<string>(boot.slotId);
   const [state, setState] = useState<LeagueState>(boot.state);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [savedAt, setSavedAt] = useState<Date | null>(null); // null while a save is running
   const [loadError, setLoadError] = useState<string | null>(boot.loadError ?? null);
   const [leagueSlots, setLeagueSlots] = useState<LeagueSlotMeta[]>(() => listLeagueSlots());
   const [theme, setTheme] = useState<'light' | 'dark'>(() => loadTheme());
@@ -231,7 +231,13 @@ export default function App({ boot }: { boot: BootResult }) {
   const [comparePids, setComparePids] = useState<number[]>(initialRoute.comparePids ?? []);
   const [playMenuOpen, setPlayMenuOpen] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [toast, setToast] = useState<ToastBanner | null>(null);
+  const [notices, setNotices] = useState<Notice[]>([]);
+  // A match being watched live, whose result is announced once it ends
+  const [watching, setWatching] = useState<{
+    gid: number;
+    prev: LeagueState;
+    next: LeagueState;
+  } | null>(null);
   const [celebrationModal, setCelebrationModal] = useState<CelebrationModalData | null>(null);
   const [resignModalOpen, setResignModalOpen] = useState(false);
   const [quickScoutPid, setQuickScoutPid] = useState<number | null>(null);
@@ -249,11 +255,21 @@ export default function App({ boot }: { boot: BootResult }) {
     });
   };
 
+  const addNotices = useCallback((added: Notice[]) => {
+    // A new result replaces the last one, so the stack never mixes old and new scores
+    const isResult = (n: Notice) => n.id.startsWith('result-');
+    const ids = new Set(added.map((n) => n.id));
+    const replaced = (n: Notice) => ids.has(n.id) || (isResult(n) && added.some(isResult));
+    setNotices((cur) => [...cur.filter((n) => !replaced(n)), ...added].slice(-3));
+  }, []);
+  const dismissNotice = useCallback((id: string) => {
+    setNotices((cur) => cur.filter((n) => n.id !== id));
+  }, []);
   const showToast = useCallback(
-    (kind: ToastBanner['kind'], title: string, subtitle: string, accentColor?: string) => {
-      setToast({ id: Date.now(), kind, title, subtitle, accentColor });
+    (kind: Notice['kind'], title: string, subtitle: string, accentColor?: string) => {
+      addNotices([{ id: `${kind}-${Date.now()}`, kind, title, subtitle, accentColor }]);
     },
-    []
+    [addNotices]
   );
 
   // Sync browser Back/Forward hash navigation cleanly
@@ -294,9 +310,11 @@ export default function App({ boot }: { boot: BootResult }) {
   }, [state.userTid]);
 
   useEffect(() => {
+    setSavedAt(null);
     void saveLeague(state, activeSlotId).then((res) => {
       if (res.ok && res.superseded) return;
       setSaveError(res.ok ? null : res.error);
+      if (res.ok) setSavedAt(new Date());
       setLeagueSlots(listLeagueSlots());
     });
   }, [state, activeSlotId]);
@@ -360,8 +378,16 @@ export default function App({ boot }: { boot: BootResult }) {
     pushRoute({ view: 'compare', comparePids: pids.slice(0, 4) });
   };
 
+  /**
+   * Celebrate a new phase and open the page that goes with it, or open the user's match after a
+   * single day. With `stay`, only celebrate. Returns the match it opened.
+   */
   const handleSimResultNavigation = useCallback(
-    (prev: LeagueState, next: LeagueState, openUserGameOnSingleDay: boolean) => {
+    (
+      prev: LeagueState,
+      next: LeagueState,
+      { openUserGame = false, stay = false }: { openUserGame?: boolean; stay?: boolean }
+    ): number | undefined => {
       const ordinal = (n: number) =>
         n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`;
 
@@ -387,8 +413,8 @@ export default function App({ boot }: { boot: BootResult }) {
           actionLabel: 'Open Playoffs Bracket',
           onAction: () => pushRoute({ view: 'playoffs' }),
         });
-        pushRoute({ view: 'playoffs' });
-        return;
+        if (!stay) pushRoute({ view: 'playoffs' });
+        return undefined;
       }
 
       if (prev.phase !== 'WORLDS' && next.phase === 'WORLDS') {
@@ -412,9 +438,11 @@ export default function App({ boot }: { boot: BootResult }) {
           actionLabel: 'Open Worlds Bracket',
           onAction: () => pushRoute({ view: 'worlds' }),
         });
-        pushRoute({ view: 'worlds' });
-        return;
+        if (!stay) pushRoute({ view: 'worlds' });
+        return undefined;
       }
+
+      if (stay) return undefined;
 
       if (prev.phase !== 'RESIGNING' && next.phase === 'RESIGNING') {
         const expiring = next.players.filter(
@@ -424,63 +452,60 @@ export default function App({ boot }: { boot: BootResult }) {
           setResignModalOpen(true);
         }
         pushRoute({ view: 'awards' });
-        return;
+        return undefined;
       }
 
-      if (openUserGameOnSingleDay && next.games.length > prev.games.length) {
-        const newGames = next.games.slice(prev.games.length);
-        const userGame = [...newGames]
-          .reverse()
-          .find((g) => g.blue.tid === next.userTid || g.red.tid === next.userTid);
-        if (userGame) {
-          pushRoute({ view: 'game', gid: userGame.gid, live: false });
-        }
-      }
+      const userGame = openUserGame
+        ? getNewGames(prev, next).reverse().find((g) => isUserGame(next, g))
+        : undefined;
+      if (userGame) pushRoute({ view: 'game', gid: userGame.gid, live: false });
+      return userGame?.gid;
     },
     [pushRoute]
   );
 
-  const handleSimNextDay = useCallback(() => {
-    const next = simNextDay(state);
-    setState(next);
-    setPlayMenuOpen(false);
-    handleSimResultNavigation(state, next, true);
-  }, [state, handleSimResultNavigation]);
-
-  const handleLiveSimNextGame = useCallback(() => {
-    const next = simNextDay(state);
-    setState(next);
-    setPlayMenuOpen(false);
-    if (next.games.length > state.games.length) {
-      const newGames = next.games.slice(state.games.length);
-      const userGame = [...newGames]
-        .reverse()
-        .find((g) => g.blue.tid === next.userTid || g.red.tid === next.userTid);
-      const target = userGame ?? newGames[newGames.length - 1];
-      if (target) {
-        pushRoute({ view: 'game', gid: target.gid, live: true });
-        return;
-      }
-    }
-    handleSimResultNavigation(state, next, false);
-  }, [state, pushRoute, handleSimResultNavigation]);
-
-  const handleSimDays = useCallback(
-    (n: number) => {
-      const next = simDays(state, n);
+  /**
+   * Every sim button ends here, so every result is announced. With `live`, the new match is played
+   * back first and its result is held until it ends.
+   */
+  const finishSim = useCallback(
+    (next: LeagueState, opts: { live?: boolean; openUserGame?: boolean } = {}) => {
       setState(next);
       setPlayMenuOpen(false);
-      handleSimResultNavigation(state, next, false);
+      if (opts.live) {
+        const games = getNewGames(state, next).reverse();
+        const target = games.find((g) => isUserGame(next, g)) ?? games[0];
+        if (target) {
+          setWatching({ gid: target.gid, prev: state, next });
+          pushRoute({ view: 'game', gid: target.gid, live: true });
+          return;
+        }
+      }
+      const opened = handleSimResultNavigation(state, next, opts);
+      addNotices(getSimNotices(state, next, opened));
     },
-    [state, handleSimResultNavigation]
+    [state, pushRoute, handleSimResultNavigation, addNotices]
   );
 
-  const handleSimToPhaseEnd = useCallback(() => {
-    const next = simToPhaseEnd(state);
-    setState(next);
-    setPlayMenuOpen(false);
-    handleSimResultNavigation(state, next, false);
-  }, [state, handleSimResultNavigation]);
+  const handleSimNextDay = useCallback(
+    () => finishSim(simNextDay(state), { openUserGame: true }),
+    [state, finishSim]
+  );
+
+  const handleLiveSimNextGame = useCallback(
+    () => finishSim(simNextDay(state), { live: true }),
+    [state, finishSim]
+  );
+
+  const handleSimDays = useCallback(
+    (n: number) => finishSim(simDays(state, n)),
+    [state, finishSim]
+  );
+
+  const handleSimToPhaseEnd = useCallback(
+    () => finishSim(simToPhaseEnd(state)),
+    [state, finishSim]
+  );
 
   const handleSimToSeasonEnd = useCallback(() => {
     let cur = state;
@@ -495,23 +520,22 @@ export default function App({ boot }: { boot: BootResult }) {
       cur = cur.phase === 'WORLDS' ? simRemainingWorlds(cur) : simToPhaseEnd(cur);
       guard++;
     }
-    setState(cur);
-    setPlayMenuOpen(false);
-    const expiring = cur.players.filter(
-      (p) => p.tid === cur.userTid && p.contract.exp <= cur.season
-    );
-    if (cur.phase === 'RESIGNING' && expiring.length > 0 && !cur.settings.spectatorMode) {
-      setResignModalOpen(true);
-    }
-    pushRoute({ view: 'awards' });
-  }, [state, pushRoute]);
+    finishSim(cur);
+  }, [state, finishSim]);
 
   const handleAdvancePhase = useCallback(() => {
-    const next = advancePhase(state);
-    setState(next);
-    setPlayMenuOpen(false);
-    handleSimResultNavigation(state, next, false);
-  }, [state, handleSimResultNavigation]);
+    if (state.phase === 'RESIGNING') {
+      const leaving = state.players
+        .filter((p) => p.tid === state.userTid && p.contract.exp <= state.season)
+        .map((p) => p.ign);
+      const question =
+        leaving.length > 0
+          ? `Move on to free agency? These players will leave your team: ${leaving.join(', ')}.`
+          : 'Move on to free agency? Your expiring contracts are all handled.';
+      if (!window.confirm(question)) return;
+    }
+    finishSim(advancePhase(state));
+  }, [state, finishSim]);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -568,25 +592,17 @@ export default function App({ boot }: { boot: BootResult }) {
     quickScoutPid,
   ]);
 
-  const handleSimPlayoffGame = (seriesId: string, openLive = false) => {
-    const res = simPlayoffGame(state, seriesId);
-    setState(res.nextState);
-    if (openLive && res.game) {
-      openGame(res.game.gid, true);
-    }
-  };
+  const handleSimPlayoffGame = (seriesId: string, live = false) =>
+    finishSim(simPlayoffGame(state, seriesId).nextState, { live });
 
   const handleSimPlayoffSeries = (seriesId: string) => {
-    setState((prev) => {
-      let cur = prev;
-      for (let i = 0; i < 5; i++) {
-        const ser = cur.playoffs.find((s) => s.id === seriesId);
-        if (!ser || ser.winnerTid !== undefined) break;
-        const res = simPlayoffGame(cur, seriesId);
-        cur = res.nextState;
-      }
-      return cur;
-    });
+    let cur = state;
+    for (let i = 0; i < 5; i++) {
+      const ser = cur.playoffs.find((s) => s.id === seriesId);
+      if (!ser || ser.winnerTid !== undefined) break;
+      cur = simPlayoffGame(cur, seriesId).nextState;
+    }
+    finishSim(cur);
   };
 
   const handleToggleWatch = (pid: number) => {
@@ -734,8 +750,101 @@ export default function App({ boot }: { boot: BootResult }) {
   const [liveRevealedGid, setLiveRevealedGid] = useState<number | null>(null);
   const spoilerHiddenGid =
     view === 'game' && autoPlayLive && selectedGid !== liveRevealedGid ? selectedGid : null;
-  const spoilerGame =
-    spoilerHiddenGid !== null ? state.games.find((g) => g.gid === spoilerHiddenGid) : undefined;
+  const spoilerGame = spoilerHiddenGid !== null ? findGame(state, spoilerHiddenGid) : undefined;
+
+  // Announce a match that was watched live once it ends, or once the user leaves it
+  useEffect(() => {
+    if (!watching || spoilerHiddenGid === watching.gid) return;
+    const onScreen = view === 'game' && selectedGid === watching.gid;
+    setWatching(null);
+    handleSimResultNavigation(watching.prev, watching.next, { stay: true });
+    addNotices(getSimNotices(watching.prev, watching.next, onScreen ? watching.gid : undefined));
+  }, [watching, spoilerHiddenGid, view, selectedGid, handleSimResultNavigation, addNotices]);
+
+  /** What the Play button can do in this phase. The first action is the fallback default. */
+  const getPlayActions = (): PlayAction[] => {
+    const season: PlayAction = {
+      id: 'season',
+      label: 'Sim to season end',
+      short: 'Season end',
+      run: handleSimToSeasonEnd,
+    };
+    const day: PlayAction = {
+      id: 'day',
+      label: 'Advance 1 day',
+      short: '1 day',
+      hint: 'S',
+      run: handleSimNextDay,
+    };
+    const live: PlayAction = {
+      id: 'live',
+      label: 'Watch next match',
+      short: 'Watch',
+      run: handleLiveSimNextGame,
+    };
+    const rest = (label: string, short: string): PlayAction => ({
+      id: 'phase',
+      label,
+      short,
+      run: handleSimToPhaseEnd,
+    });
+    switch (state.phase) {
+      case 'PRESEASON':
+        return [{ id: 'start', label: 'Start season', short: 'Start', run: handleAdvancePhase }];
+      case 'REGULAR_SEASON':
+        return [
+          day,
+          live,
+          { id: 'days3', label: 'Advance 3 days', short: '3 days', run: () => handleSimDays(3) },
+          {
+            id: 'days6',
+            label: 'Advance 6 days',
+            short: '6 days',
+            hint: 'Alt+W',
+            run: () => handleSimDays(6),
+          },
+          rest('Sim to playoffs', 'To playoffs'),
+          season,
+        ];
+      case 'PLAYOFFS':
+        return [day, live, rest('Sim to Worlds', 'To Worlds'), season];
+      case 'WORLDS':
+        return [day, live, season];
+      case 'RESIGNING':
+        return [
+          { id: 'next', label: 'Move on to free agency', short: 'Next', run: handleAdvancePhase },
+        ];
+      case 'FREE_AGENCY':
+        return [
+          {
+            id: 'next',
+            label: `Advance to Season ${state.season + 1}`,
+            short: 'Next',
+            run: handleAdvancePhase,
+          },
+        ];
+    }
+  };
+
+  const getPlayLinks = (): { label: string; run: () => void }[] => {
+    if (state.phase === 'PLAYOFFS') {
+      return [{ label: 'Open playoffs bracket', run: () => navigate('playoffs') }];
+    }
+    if (state.phase === 'WORLDS') {
+      return [{ label: 'Open Worlds bracket', run: () => navigate('worlds') }];
+    }
+    if (state.phase === 'RESIGNING') {
+      const openResign = () => {
+        setResignModalOpen(true);
+        setPlayMenuOpen(false);
+      };
+      return [{ label: 'Re-sign expiring players', run: openResign }];
+    }
+    if (state.phase === 'FREE_AGENCY') {
+      return [{ label: 'Browse free agents', run: () => navigate('free_agents') }];
+    }
+    return [];
+  };
 
   /** A team's record, leaving out the game being watched live until it finishes. */
   const shownRecord = (team: { tid: number; wins: number; losses: number }): string => {
@@ -823,130 +932,20 @@ export default function App({ boot }: { boot: BootResult }) {
 
         {/* Classic ZenGM Play Dropdown */}
         <div className="play-menu-wrap" ref={playMenuRef}>
-          <button
-            className={`btn-play ${state.settings.spectatorMode ? 'spectator' : ''}`}
-            onClick={() => setPlayMenuOpen((v) => !v)}
-            title="Play / Simulate (Alt+P menu · S = Sim 1 Day · Alt+W = Sim 6 Days)"
-          >
-            <Play size={14} fill="currentColor" />
-            <span>{state.settings.spectatorMode ? 'Spectate' : 'Play'}</span>
-            <ChevronDown size={14} />
-          </button>
-
-          {playMenuOpen && (
-            <div className="play-dropdown">
-              {state.phase === 'PRESEASON' && (
-                <button onClick={handleAdvancePhase}>
-                  <span>Start Season {state.season}</span>
-                  <span>→</span>
-                </button>
-              )}
-              {state.phase === 'REGULAR_SEASON' && (
-                <>
-                  <button onClick={handleSimNextDay}>
-                    <span>Sim 1 Match Day</span>
-                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}><span className="hint-mouse">[S] </span>+1d</span>
-                  </button>
-                  <button onClick={handleLiveSimNextGame}>
-                    <span>Live Sim Next Game</span>
-                    <span style={{ fontSize: 11, color: 'var(--accent-blue)', fontWeight: 700 }}>LIVE</span>
-                  </button>
-                  <button onClick={() => handleSimDays(3)}>
-                    <span>Sim 3 Match Days</span>
-                    <span>+3d</span>
-                  </button>
-                  <button onClick={() => handleSimDays(6)}>
-                    <span>Sim 6 Match Days</span>
-                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}><span className="hint-mouse">[Alt+W] </span>+6d</span>
-                  </button>
-                  <button onClick={handleSimToPhaseEnd}>
-                    <span>Sim to Playoffs</span>
-                    <span>⚡</span>
-                  </button>
-                  <button onClick={handleSimToSeasonEnd}>
-                    <span>End Season (to Awards)</span>
-                    <span>🏅</span>
-                  </button>
-                </>
-              )}
-              {state.phase === 'PLAYOFFS' && (
-                <>
-                  <button onClick={handleSimNextDay}>
-                    <span>Sim Next Playoff Game Day</span>
-                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}><span className="hint-mouse">[S] </span>+1g</span>
-                  </button>
-                  <button onClick={handleLiveSimNextGame}>
-                    <span>Live Sim Next Playoff Game</span>
-                    <span style={{ fontSize: 11, color: 'var(--accent-blue)', fontWeight: 700 }}>LIVE</span>
-                  </button>
-                  <button onClick={handleSimToPhaseEnd}>
-                    <span>Sim Remaining Playoffs</span>
-                    <span>🏆</span>
-                  </button>
-                  <button onClick={handleSimToSeasonEnd}>
-                    <span>End Season (to Awards)</span>
-                    <span>🏅</span>
-                  </button>
-                  <button onClick={() => navigate('playoffs')}>
-                    <span>Open Bracket (Watch Live)</span>
-                    <span>👀</span>
-                  </button>
-                </>
-              )}
-              {state.phase === 'WORLDS' && (
-                <>
-                  <button onClick={handleSimNextDay}>
-                    <span>Sim Next Worlds Game Day</span>
-                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}><span className="hint-mouse">[S] </span>+1g</span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      const next = simRemainingWorlds(state);
-                      setState(next);
-                      setPlayMenuOpen(false);
-                      handleSimResultNavigation(state, next, false);
-                    }}
-                  >
-                    <span>End Season (Sim Worlds → Awards)</span>
-                    <span>🏅</span>
-                  </button>
-                  <button onClick={() => navigate('worlds')}>
-                    <span>Open Worlds Bracket</span>
-                    <span>👀</span>
-                  </button>
-                </>
-              )}
-              {state.phase === 'RESIGNING' && (
-                <>
-                  <button
-                    onClick={() => {
-                      setResignModalOpen(true);
-                      setPlayMenuOpen(false);
-                    }}
-                  >
-                    <span>Re-Sign Expiring Contracts</span>
-                    <span>✍</span>
-                  </button>
-                  <button onClick={handleAdvancePhase}>
-                    <span>Proceed to Free Agency</span>
-                    <span>→</span>
-                  </button>
-                </>
-              )}
-              {state.phase === 'FREE_AGENCY' && (
-                <>
-                  <button onClick={() => navigate('free_agents')}>
-                    <span>Browse Free Agents</span>
-                    <span>📋</span>
-                  </button>
-                  <button onClick={handleAdvancePhase}>
-                    <span>Advance to Season {state.season + 1}</span>
-                    <span>→</span>
-                  </button>
-                </>
-              )}
-            </div>
-          )}
+          <PlayButton
+            actions={getPlayActions()}
+            links={getPlayLinks()}
+            menuLabel={
+              state.phase === 'RESIGNING'
+                ? 'Re-signing'
+                : state.phase === 'FREE_AGENCY'
+                  ? 'Free agency'
+                  : undefined
+            }
+            spectator={state.settings.spectatorMode}
+            open={playMenuOpen}
+            onToggle={() => setPlayMenuOpen((v) => !v)}
+          />
         </div>
 
         <div className="topbar-meta">
@@ -960,6 +959,8 @@ export default function App({ boot }: { boot: BootResult }) {
         </div>
 
         <div className="topbar-spacer" />
+
+        <SaveStatus savedAt={savedAt} failed={saveError !== null} />
 
         {state.settings.enabled && (
           <button
@@ -1352,13 +1353,11 @@ export default function App({ boot }: { boot: BootResult }) {
           {view === 'worlds' && (
             <WorldsView
               state={state}
-              onSimWorldsGame={(seriesId) =>
-                setState((prev) => simWorldsGame(prev, seriesId).nextState)
+              onSimWorldsGame={(seriesId, live) =>
+                finishSim(simWorldsGame(state, seriesId).nextState, { live })
               }
-              onSimWorldsSeries={(seriesId) =>
-                setState((prev) => simWorldsSeries(prev, seriesId))
-              }
-              onSimRemainingWorlds={() => setState((prev) => simRemainingWorlds(prev))}
+              onSimWorldsSeries={(seriesId) => finishSim(simWorldsSeries(state, seriesId))}
+              onSimRemainingWorlds={() => finishSim(simRemainingWorlds(state))}
               onSelectGame={(gid) => openGame(gid, false)}
               onSelectTeam={(tid) => navigate('roster', tid)}
             />
@@ -1510,9 +1509,12 @@ export default function App({ boot }: { boot: BootResult }) {
       </div>
 
       {/* Animated Signing Toasts, Season End / Qualification Celebrations & Re-Sign Contracts Event */}
+      <Notices
+        notices={notices}
+        onDismiss={dismissNotice}
+        onOpenGame={(gid) => openGame(gid, false)}
+      />
       <CelebrationOverlay
-        toast={toast}
-        onDismissToast={() => setToast(null)}
         modal={celebrationModal}
         onDismissModal={() => setCelebrationModal(null)}
         resignModalOpen={resignModalOpen}

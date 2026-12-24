@@ -1,17 +1,10 @@
-import React, { useEffect } from 'react';
-import { Award, CheckCircle2, Crown, FileSignature, Sparkles, Trophy, X } from 'lucide-react';
+import React from 'react';
+import { Award, Crown, FileSignature, Trophy, X } from 'lucide-react';
 import { Player, Team } from '../types';
 import { calcContractDemand } from '../engine/ratings';
 import { formatMoney } from '../utils/format';
 import { PlayerAvatar } from './PlayerAvatar';
 
-export interface ToastBanner {
-  id: number;
-  kind: 'signing' | 'trade' | 'quest' | 'info';
-  title: string;
-  subtitle: string;
-  accentColor?: string;
-}
 
 export interface CelebrationModalData {
   kind: 'playoff_qual' | 'champion' | 'worlds_champion';
@@ -25,8 +18,6 @@ export interface CelebrationModalData {
 }
 
 export interface CelebrationOverlayProps {
-  toast: ToastBanner | null;
-  onDismissToast: () => void;
   modal: CelebrationModalData | null;
   onDismissModal: () => void;
   // Interactive Re-Sign Expiring Contracts Event modal
@@ -45,8 +36,6 @@ export interface CelebrationOverlayProps {
 const CONFETTI_COLORS = ['#2563eb', '#22a055', '#f59e0b', '#a855f7', '#ef4444', '#06b6d4'];
 
 export const CelebrationOverlay: React.FC<CelebrationOverlayProps> = ({
-  toast,
-  onDismissToast,
   modal,
   onDismissModal,
   resignModalOpen,
@@ -60,67 +49,8 @@ export const CelebrationOverlay: React.FC<CelebrationOverlayProps> = ({
   onProceedToFA,
   onCloseResignModal,
 }) => {
-  // Auto-dismiss toasts after 3.6s
-  useEffect(() => {
-    if (!toast) return;
-    const t = window.setTimeout(onDismissToast, 3600);
-    return () => window.clearTimeout(t);
-  }, [toast, onDismissToast]);
-
   return (
     <>
-      {/* Animated Slide-In Signing / Trade Toast */}
-      {toast && (
-        <div
-          key={toast.id}
-          className="lolsim-toast"
-          style={{ borderLeft: `4px solid ${toast.accentColor ?? 'var(--accent-green)'}` }}
-          role="status"
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span
-              style={{
-                width: 30,
-                height: 30,
-                borderRadius: '50%',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                background: `${toast.accentColor ?? '#22a055'}22`,
-                color: toast.accentColor ?? 'var(--accent-green)',
-                flexShrink: 0,
-              }}
-            >
-              {toast.kind === 'signing' ? (
-                <FileSignature size={16} />
-              ) : toast.kind === 'trade' ? (
-                <Sparkles size={16} />
-              ) : (
-                <CheckCircle2 size={16} />
-              )}
-            </span>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 800, fontSize: 13 }}>{toast.title}</div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{toast.subtitle}</div>
-            </div>
-            <button
-              type="button"
-              onClick={onDismissToast}
-              style={{
-                background: 'none',
-                border: 'none',
-                cursor: 'pointer',
-                color: 'var(--text-muted)',
-                padding: 4,
-              }}
-              aria-label="Dismiss notification"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Season End / Playoff Qualification / Championship Celebration Modal */}
       {modal && (
         <div className="lolsim-modal-backdrop" onClick={onDismissModal}>

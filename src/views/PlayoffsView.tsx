@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Award, Calendar, Eye, FastForward, Play, Sparkles, Trophy } from 'lucide-react';
 import { getStandings } from '../engine/league';
 import { SeasonSummaryPanel } from '../components/SeasonSummaryPanel';
+import { SeriesGameChip } from '../components/SeriesGameChip';
 import { TeamLogo } from '../components/TeamLogo';
 import { GameRecord, LeagueState, PlayoffSeries, Team } from '../types';
 import { formatPct } from '../utils/format';
@@ -756,23 +757,14 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
               <div className="row-wrap" style={{ gap: 4, width: '100%' }}>
                 {series.gids.map((gid, idx) => {
                   const g = gameMap.get(gid);
-                  const winTeam = g ? teamMap.get(g.winnerTid) : undefined;
                   return (
-                    <button
+                    <SeriesGameChip
                       key={gid}
-                      type="button"
-                      className="btn btn-sm"
-                      style={{ minHeight: 22, padding: '1px 6px', fontSize: 10.5 }}
+                      number={idx + 1}
+                      game={g}
+                      winner={g && teamMap.get(g.winnerTid)}
                       onClick={() => onSelectGame(gid)}
-                      title={
-                        g
-                          ? `Game ${idx + 1}: ${winTeam?.abbrev ?? ''} Win (${g.blue.kills}-${g.red.kills})`
-                          : `Game ${idx + 1}`
-                      }
-                    >
-                      G{idx + 1}
-                      {winTeam ? ` · ${winTeam.abbrev}` : ''}
-                    </button>
+                    />
                   );
                 })}
               </div>

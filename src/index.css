@@ -210,6 +210,20 @@ textarea {
 .btn-play.spectator {
   background: var(--accent-red);
 }
+.play-split {
+  display: flex;
+}
+.play-main {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+.play-arrow {
+  border-radius: 0 var(--radius) var(--radius) 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.35);
+  padding: 7px 9px;
+}
+.play-label-short {
+  display: none;
+}
 
 .play-dropdown {
   position: absolute;
@@ -240,6 +254,26 @@ textarea {
 }
 .play-dropdown button:hover {
   background: var(--bg-hover);
+}
+.play-row {
+  display: flex;
+  min-width: 290px;
+  white-space: nowrap;
+}
+.play-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.play-dropdown .play-default {
+  width: auto;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.play-dropdown .play-default[aria-pressed='true'] {
+  color: var(--accent-green);
+  font-weight: 700;
 }
 
 /* Sidebar */
@@ -845,19 +879,74 @@ textarea {
   }
 }
 
-.lolsim-toast {
+.save-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  font-size: 11.5px;
+  white-space: nowrap;
+  opacity: 0.8;
+}
+.save-status.failed {
+  color: #fca5a5;
+  font-weight: 700;
+  opacity: 1;
+}
+.notice-stack {
   position: fixed;
   bottom: 20px;
   right: 20px;
   z-index: 400;
-  max-width: 360px;
-  width: calc(100vw - 32px);
+  width: 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+.notice-card {
+  display: flex;
+  align-items: flex-start;
   background: var(--bg-surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
-  padding: 11px 13px;
   box-shadow: var(--shadow-md);
   animation: lolsimSlideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: auto;
+}
+.notice-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 4px 10px 12px;
+  background: none;
+  border: none;
+  color: var(--text-main);
+  font: inherit;
+  text-align: left;
+}
+button.notice-body {
+  cursor: pointer;
+}
+button.notice-body:hover {
+  background: var(--bg-hover);
+}
+.notice-subtitle {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.notice-close {
+  background: none;
+  border: none;
+  padding: 10px;
+  color: var(--text-muted);
+  cursor: pointer;
 }
 
 .lolsim-modal-backdrop {
@@ -1304,12 +1393,33 @@ textarea {
   }
 
   /* Keep toasts above bottom navigation bar */
-  .lolsim-toast {
+  .notice-stack {
     bottom: calc(var(--mobile-nav-total-h) + 10px);
     left: 10px;
     right: 10px;
     width: auto;
-    max-width: none;
+  }
+  .play-label-full,
+  .save-time {
+    display: none;
+  }
+  .play-label-short {
+    display: inline;
+  }
+  /* Room is tight, so the word shows for a moment after each save and the check mark stays */
+  .save-word {
+    overflow: hidden;
+    max-width: 0;
+    animation: saveWordFade 2.5s ease-out;
+  }
+  @keyframes saveWordFade {
+    0%,
+    85% {
+      max-width: 50px;
+    }
+    100% {
+      max-width: 0;
+    }
   }
 
   .mobile-bottom-nav {
