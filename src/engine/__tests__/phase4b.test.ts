@@ -41,9 +41,15 @@ describe('Phase 4B — Strategic AI, Star Ambition & International Worlds', () =
 
   it('2. BBGM-style What Would Make This Work generates rational accepted counter-offers', () => {
     const state = createNewLeague();
-    const partnerStar = state.players
-      .filter((p) => p.tid === 1)
-      .sort((a, b) => b.ratings.ovr - a.ratings.ovr)[0];
+    // A solid partner starter, and one better player on the user's team who could pay for them
+    const byOvr = (tid: number) =>
+      state.players.filter((p) => p.tid === tid).sort((a, b) => b.ratings.ovr - a.ratings.ovr);
+    const partnerStar = byOvr(1)[0];
+    partnerStar.ratings = { ...partnerStar.ratings, ovr: 60, pot: 62 };
+    partnerStar.age = 23;
+    const payer = byOvr(0)[0];
+    payer.ratings = { ...payer.ratings, ovr: 62, pot: 64 };
+    payer.age = 23;
 
     // Proposing nothing for partner's best player should be declined
     const initial = evaluateTrade(state, 0, 1, [], [partnerStar.pid]);
@@ -53,14 +59,9 @@ describe('Phase 4B — Strategic AI, Star Ambition & International Worlds', () =
     expect(counters.length).toBeGreaterThanOrEqual(1);
 
     // Every generated counter-offer should be accepted by evaluateTrade!
-    const evalCounter = evaluateTrade(
-      state,
-      0,
-      1,
-      counters[0].userGivesPids,
-      counters[0].partnerGivesPids
-    );
-    expect(evalCounter.accepted).toBe(true);
+    for (const c of counters) {
+      expect(evaluateTrade(state, 0, 1, c.userGivesPids, c.partnerGivesPids).accepted).toBe(true);
+    }
   });
 
   it('3. Anti-Waste Star Ambition triggers trade request when a 65+ OVR star suffers on a 2-12 team', () => {

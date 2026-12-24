@@ -218,6 +218,8 @@ export function GodModeView({
   const [resetTid, setResetTid] = useState<number>(state.userTid);
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmAutoPlay, setConfirmAutoPlay] = useState<number | null>(null);
+  const [confirmDeleteSlotId, setConfirmDeleteSlotId] = useState<string | null>(null);
+  const [confirmImport, setConfirmImport] = useState(false);
   const [newSlotName, setNewSlotName] = useState('');
   const [newSlotTid, setNewSlotTid] = useState<number>(state.userTid);
 
@@ -461,6 +463,7 @@ export function GodModeView({
     reader.onload = () => {
       if (typeof reader.result === 'string') {
         setImportJson(reader.result);
+        setConfirmImport(false);
       }
     };
     reader.readAsText(file);
@@ -471,6 +474,12 @@ export function GodModeView({
       setBanner({ ok: false, text: 'Paste or upload a League JSON file first.' });
       return;
     }
+    // Importing replaces the league in this save slot, so ask first
+    if (!confirmImport) {
+      setConfirmImport(true);
+      return;
+    }
+    setConfirmImport(false);
     const res = onImportLeague(importJson);
     if (res.ok) {
       setImportJson('');
@@ -1756,7 +1765,7 @@ export function GodModeView({
               rows={4}
               placeholder="Paste exported league JSON here, or choose a .json file below..."
               value={importJson}
-              onChange={(e) => setImportJson(e.target.value)}
+              onChange={(e) => { setImportJson(e.target.value); setConfirmImport(false); }}
               style={{ width: '100%', resize: 'vertical', fontFamily: 'monospace', fontSize: 12 }}
             />
 
@@ -1769,7 +1778,7 @@ export function GodModeView({
               />
               <button className="btn btn-sm btn-success" onClick={handleImportSubmit}>
                 <Upload size={14} />
-                Import League
+                {confirmImport ? 'Replace this league? Click again' : 'Import League'}
               </button>
             </div>
           </div>
@@ -1877,6 +1886,15 @@ export function GodModeView({
                         Switch
                       </button>
                     )}
+                    {confirmDeleteSlotId === slot.id && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => setConfirmDeleteSlotId(null)}
+                      >
+                        Cancel
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn btn-sm btn-danger"
@@ -1888,6 +1906,11 @@ export function GodModeView({
                       }
                       onClick={() => {
                         if (!onDeleteLeagueSlot || effectiveSlots.length <= 1) return;
+                        if (confirmDeleteSlotId !== slot.id) {
+                          setConfirmDeleteSlotId(slot.id);
+                          return;
+                        }
+                        setConfirmDeleteSlotId(null);
                         onDeleteLeagueSlot(slot.id);
                         setBanner({
                           ok: true,
@@ -1896,7 +1919,7 @@ export function GodModeView({
                       }}
                     >
                       <Trash2 size={13} />
-                      Delete
+                      {confirmDeleteSlotId === slot.id ? 'Delete forever' : 'Delete'}
                     </button>
                   </div>
                 </div>

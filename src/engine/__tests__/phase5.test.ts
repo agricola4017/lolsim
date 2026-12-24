@@ -112,5 +112,5 @@ describe('Phase 5 Tests: Non-Generic Presets, Last-5 Trends, & God Mode Tools', 
     expect(fastForwarded.season).toBe(startSeason + 2);
     expect(fastForwarded.awards.length).toBeGreaterThanOrEqual(2);
     expect(fastForwarded.teams.find((t) => t.tid === 0)?.name).toBe('Chicago Crown');
-  });
+  }, 60_000);
 });

@@ -29,16 +29,21 @@ import {
   TimelineEvent,
 } from '../types';
 import {
-  calcStrategyAdjustedValue,
+  calcTradeValue,
   computeTeamStrategy,
   evaluateStarAmbition,
+  isTradeCapOk,
+  isTradeRosterOk,
+  MAX_AI_ROSTER,
   refreshAllTeamStrategies,
+  TRADE_ACCEPT_RATIO,
 } from './aiStrategy';
 import { computeSeasonAwards, detectGameFeats, evaluateHallOfFame } from './awards';
 import { simulateGame } from './gameSim';
 import {
   buildWorldsTournament,
   ensureInternationalRivals,
+  evolveInternationalRivals,
   simRemainingWorlds,
   simWorldsGame,
 } from './international';
@@ -762,38 +767,113 @@ function accumulateBox(
   line.champsPlayed[pb.champName] = (line.champsPlayed[pb.champName] ?? 0) + 1;
 }
 
+/** True when the user sets this team's lineup by hand (AI teams are always auto-sorted). */
+function isUserManaged(state: LeagueState, tid: number): boolean {
+  return tid === state.userTid && !state.settings.spectatorMode;
+}
+
 /**
- * Ensure a team always has 5 playable starters (auto-fills from FA if somehow short).
+ * Close gaps in a roster after players leave or arrive, WITHOUT moving starters who still have a
+ * slot. Slots 0-4 are roles (TOP..SUP), so shifting everyone up would put them in the wrong role.
+ * An empty starter slot goes to the best-fitting bench player. With no bench it stays empty.
  */
-function ensureTeamStarters(state: LeagueState, tid: number): Player[] {
-  let starters = getTeamStarters(state.players, tid);
-  while (starters.length < 5) {
-    const neededRole = ROLES[starters.length];
-    const fa = state.players
-      .filter((p) => p.tid === -1)
-      .sort((a, b) => (a.role === neededRole ? 10 : 0) + a.ratings.ovr - ((b.role === neededRole ? 10 : 0) + b.ratings.ovr))
-      .pop();
-    if (fa) {
-      fa.tid = tid;
-      fa.rosterSlot = starters.length;
-      fa.contract = { amount: state.settings.minContract, exp: state.season };
+export function repairRosterSlots(players: Player[], tid: number): void {
+  const roster = players
+    .filter((p) => p.tid === tid)
+    .sort((a, b) => a.rosterSlot - b.rosterSlot);
+  const lineup: (Player | undefined)[] = ROLES.map(() => undefined);
+  const bench: Player[] = [];
+  for (const p of roster) {
+    if (p.rosterSlot >= 0 && p.rosterSlot < 5 && !lineup[p.rosterSlot]) lineup[p.rosterSlot] = p;
+    else bench.push(p);
+  }
+  // Natural-role replacements first, so one gap doesn't take another gap's specialist
+  for (const naturalOnly of [true, false]) {
+    ROLES.forEach((role, slot) => {
+      if (lineup[slot]) return;
+      const options = naturalOnly ? bench.filter((p) => p.role === role) : bench;
+      const best = [...options].sort(
+        (a, b) =>
+          b.ratings.ovr * getRoleFitMultiplier(b, role) -
+          a.ratings.ovr * getRoleFitMultiplier(a, role)
+      )[0];
+      if (!best) return;
+      lineup[slot] = best;
+      bench.splice(bench.indexOf(best), 1);
+    });
+  }
+  lineup.forEach((p, slot) => {
+    if (p) p.rosterSlot = slot;
+  });
+  bench.forEach((p, idx) => {
+    p.rosterSlot = 5 + idx;
+  });
+}
+
+/** Tidy a roster after any move: AI teams re-optimize, the user's own lineup is kept. */
+function tidyRoster(state: LeagueState, tid: number): void {
+  if (tid < 0) return;
+  if (isUserManaged(state, tid)) repairRosterSlots(state.players, tid);
+  else autoSortTeamRosterInPlace(state.players, tid);
+}
+
+/** Drop mentor pairs and focus prospects who are no longer on the team. */
+function dropDepartedDevSlots(state: LeagueState, tid: number): void {
+  const team = state.teams.find((t) => t.tid === tid);
+  if (!team) return;
+  const onTeam = new Set(state.players.filter((p) => p.tid === tid).map((p) => p.pid));
+  team.mentorPairs = team.mentorPairs.filter(
+    (pair) => onTeam.has(pair.mentorPid) && onTeam.has(pair.menteePid)
+  );
+  team.focusPids = (team.focusPids ?? []).filter((id) => onTeam.has(id));
+}
+
+/**
+ * Ensure a team always has 5 playable starters. If short, signs free agents for the roles that are
+ * missing, at their normal asking price on a 1-year deal.
+ */
+export function ensureTeamStarters(state: LeagueState, tid: number): Player[] {
+  let roster = state.players.filter((p) => p.tid === tid);
+  if (roster.length >= 5) return getTeamStarters(state.players, tid);
+
+  const { minContract, maxContract, salaryCap, capType } = state.settings;
+  while (roster.length < 5) {
+    const neededRole =
+      ROLES.find((role) => !roster.some((p) => p.role === role)) ??
+      ROLES.find((_, slot) => !roster.some((p) => p.rosterSlot === slot)) ??
+      ROLES[roster.length];
+    const room = capType === 'hard' ? salaryCap - getTeamPayroll(state, tid) : Infinity;
+    const pick = state.players
+      .filter((p) => p.tid === -1 && p.role === neededRole)
+      .map((p) => ({ p, amount: calcContractDemand(p, minContract, maxContract).amount }))
+      .filter((c) => c.amount <= room)
+      .sort((a, b) => b.p.ratings.ovr - a.p.ratings.ovr)[0];
+    if (pick) {
+      pick.p.tid = tid;
+      pick.p.rosterSlot = 5 + roster.length;
+      pick.p.yearsWithTeam = 0;
+      pick.p.contract = { amount: pick.amount, exp: state.season };
     } else {
       const emerg = generatePlayer({
         pid: state.nextPid++,
         season: state.season,
         role: neededRole,
         age: 19,
-        targetOvr: 48,
+        targetOvr: 44,
         tid,
-        rosterSlot: starters.length,
+        rosterSlot: 5 + roster.length,
         champions: state.champions,
         settings: state.settings,
+        usedIgns: new Set(state.players.map((p) => p.ign.toLowerCase())),
       });
+      emerg.contract = { amount: minContract, exp: state.season };
+      emerg.yearsWithTeam = 0;
       state.players.push(emerg);
     }
-    starters = getTeamStarters(state.players, tid);
+    roster = state.players.filter((p) => p.tid === tid);
   }
-  return starters;
+  autoSortTeamRosterInPlace(state.players, tid);
+  return getTeamStarters(state.players, tid);
 }
 
 function buildPlayoffBracket(state: LeagueState): PlayoffSeries[] {
@@ -1137,6 +1217,8 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
     standings.find((s) => s.tid !== championTid && s.tid !== runnerUpTid)?.tid ??
     championTid;
 
+  // A qualified team may have released players since its last game
+  for (const tid of [championTid, runnerUpTid, thirdSeedTid]) ensureTeamStarters(state, tid);
   state.worlds = buildWorldsTournament(state, championTid, runnerUpTid, thirdSeedTid);
   state.phase = 'WORLDS';
   state.events.push({
@@ -1352,6 +1434,11 @@ export function autoSortTeamRoster(state: LeagueState, tid: number): LeagueState
   return next;
 }
 
+/** First season a deal signed now covers. After Worlds, new deals start next season. */
+export function firstContractSeason(state: LeagueState): number {
+  return state.season + (state.phase === 'RESIGNING' || state.phase === 'FREE_AGENCY' ? 1 : 0);
+}
+
 function runAiOffseasonSignings(state: LeagueState): void {
   const skipUser = !state.settings.spectatorMode;
 
@@ -1371,17 +1458,20 @@ function runAiOffseasonSignings(state: LeagueState): void {
       for (const need of roleStrengths) {
         const payroll = getTeamPayroll(state, team.tid);
         const rosterCount = state.players.filter((p) => p.tid === team.tid).length;
+        // Hard cap: a team over the cap may still fill an empty role with a cheap player at the minimum
+        const offerFor = (p: Player): number | null => {
+          const { minContract, maxContract, salaryCap, capType } = state.settings;
+          const { amount } = calcContractDemand(p, minContract, maxContract);
+          if (capType !== 'hard' || payroll + amount <= salaryCap) return amount;
+          return need.missing && amount <= minContract * 2 ? minContract : null;
+        };
         if (pass === 0 && !need.missing && need.eff >= 45) continue;
         if (pass === 1 && (rosterCount >= 7 || need.eff >= 54)) continue;
 
         const candidates = state.players
           .filter((p) => p.tid === -1)
           .filter((p) => p.role === need.role || p.secondaryRole === need.role)
-          .filter((p) => {
-            if (state.settings.capType !== 'hard') return true;
-            const d = calcContractDemand(p, state.settings.minContract, state.settings.maxContract);
-            return payroll + d.amount <= state.settings.salaryCap;
-          })
+          .filter((p) => offerFor(p) !== null)
           .sort((a, b) => {
             const fitA = getRoleFitMultiplier(a, need.role);
             const fitB = getRoleFitMultiplier(b, need.role);
@@ -1396,19 +1486,20 @@ function runAiOffseasonSignings(state: LeagueState): void {
         if (pass === 1 && pickEff <= need.eff + 2 && pick.ratings.pot < 62) continue;
 
         const demand = calcContractDemand(pick, state.settings.minContract, state.settings.maxContract);
+        const amount = offerFor(pick) ?? demand.amount;
         pick.tid = team.tid;
         pick.rosterSlot = rosterCount;
         pick.yearsWithTeam = 0;
         pick.contract = {
-          amount: demand.amount,
-          exp: state.season + demand.years - 1,
+          amount,
+          exp: firstContractSeason(state) + demand.years - 1,
         };
         pick.storyline.push({
           id: `sign-${state.season}-${pick.pid}-${team.tid}`,
           season: state.season,
           day: state.day,
           type: 'signing',
-          text: `Signed a ${demand.years}yr / $${demand.amount}K deal with ${team.name} to strengthen ${need.role}.`,
+          text: `Signed a ${demand.years}yr / $${amount}K deal with ${team.name} to strengthen ${need.role}.`,
           pids: [pick.pid],
           tids: [team.tid],
         });
@@ -1451,7 +1542,18 @@ export function advancePhase(state: LeagueState): LeagueState {
   if (next.phase === 'RESIGNING') {
     // AI teams auto-re-sign key expiring players (except restless stars requesting a trade!)
     const skipUser = !next.settings.spectatorMode;
-    for (const p of next.players) {
+    const { minContract, maxContract, salaryCap, capType } = next.settings;
+    // Under a hard cap, teams re-sign their best players first until the money runs out
+    const committed = new Map(
+      next.teams.map((t) => [
+        t.tid,
+        next.players
+          .filter((p) => p.tid === t.tid && p.contract.exp > next.season)
+          .reduce((sum, p) => sum + p.contract.amount, 0),
+      ])
+    );
+    const byValue = [...next.players].sort((a, b) => calcPlayerValue(b) - calcPlayerValue(a));
+    for (const p of byValue) {
       if (p.tid < 0) continue;
       if (p.contract.exp > next.season) continue;
 
@@ -1470,9 +1572,12 @@ export function advancePhase(state: LeagueState): LeagueState {
         continue;
       }
 
+      const demand = calcContractDemand(p, minContract, maxContract);
+      const payroll = committed.get(p.tid) ?? 0;
+      const affordable = capType !== 'hard' || payroll + demand.amount <= salaryCap;
       const keep = p.ratings.ovr >= 49 || (p.age <= 21 && p.ratings.pot >= 60);
-      if (keep) {
-        const demand = calcContractDemand(p, next.settings.minContract, next.settings.maxContract);
+      if (keep && affordable) {
+        committed.set(p.tid, payroll + demand.amount);
         p.contract = {
           amount: demand.amount,
           exp: next.season + demand.years,
@@ -1483,6 +1588,8 @@ export function advancePhase(state: LeagueState): LeagueState {
         p.yearsWithTeam = 0;
       }
     }
+
+    for (const t of next.teams) tidyRoster(next, t.tid);
 
     // Inject fresh rookie class into Free Agency (18 new 17-20yo prospects: mostly 34-50 OVR, rare 54-60 ready-now star, high upside!)
     const usedIgns = new Set(next.players.map((p) => p.ign.toLowerCase()));
@@ -1558,19 +1665,14 @@ export function advancePhase(state: LeagueState): LeagueState {
       }
     }
 
-    // Clean invalid mentor pairs & focus prospects
-    const activeMap = new Map(next.players.map((p) => [p.pid, p]));
+    // Clean invalid mentor pairs & focus prospects, and fill slots left by retirements
     for (const t of next.teams) {
-      t.mentorPairs = t.mentorPairs.filter((pair) => {
-        const m = activeMap.get(pair.mentorPid);
-        const y = activeMap.get(pair.menteePid);
-        return m && y && m.tid === t.tid && y.tid === t.tid;
-      });
-      t.focusPids = (t.focusPids ?? []).filter((pid) => {
-        const pl = activeMap.get(pid);
-        return pl && pl.tid === t.tid;
-      });
+      dropDepartedDevSlots(next, t.tid);
+      tidyRoster(next, t.tid);
     }
+
+    // International rivals age, turn over and keep pace with the league's best teams
+    evolveInternationalRivals(next);
 
     // Advance to next season!
     next.season += 1;
@@ -1610,6 +1712,11 @@ export function swapRosterSlots(
   const a = next.players.find((p) => p.pid === pidA && p.tid === tid);
   const b = next.players.find((p) => p.pid === pidB && p.tid === tid);
   if (!a || !b) return state;
+  // Number the roster exactly as it is shown, so duplicate slots can't turn a swap into a no-op
+  const roster = next.players
+    .filter((p) => p.tid === tid)
+    .sort((x, y) => x.rosterSlot - y.rosterSlot);
+  if (roster.length >= 5) roster.forEach((p, idx) => (p.rosterSlot = idx));
   const tmp = a.rosterSlot;
   a.rosterSlot = b.rosterSlot;
   b.rosterSlot = tmp;
@@ -1710,6 +1817,9 @@ export function toggleFocusProspect(
   return next;
 }
 
+/** Sorts a new arrival behind the current bench until the roster is tidied. */
+const NEW_ARRIVAL_SLOT = 99;
+
 export function signFreeAgent(
   state: LeagueState,
   tid: number,
@@ -1738,16 +1848,16 @@ export function signFreeAgent(
     };
   }
 
-  const rosterCount = next.players.filter((p) => p.tid === tid).length;
   const isResign = player.tid === tid;
   player.tid = tid;
   if (!isResign) {
-    player.rosterSlot = rosterCount;
+    player.rosterSlot = NEW_ARRIVAL_SLOT;
     player.yearsWithTeam = 0;
+    tidyRoster(next, tid);
   }
   player.contract = {
     amount,
-    exp: next.season + years - 1 + (next.phase === 'RESIGNING' ? 1 : 0),
+    exp: firstContractSeason(next) + years - 1,
   };
 
   const ev: TimelineEvent = {
@@ -1794,17 +1904,8 @@ export function releasePlayer(
   }
 
   if (team) {
-    team.mentorPairs = team.mentorPairs.filter(
-      (pair) => pair.mentorPid !== pid && pair.menteePid !== pid
-    );
-    team.focusPids = (team.focusPids ?? []).filter((id) => id !== pid);
-    // Compact remaining roster slots cleanly
-    const remaining = next.players
-      .filter((p) => p.tid === prevTid)
-      .sort((a, b) => a.rosterSlot - b.rosterSlot);
-    remaining.forEach((p, idx) => {
-      p.rosterSlot = idx;
-    });
+    dropDepartedDevSlots(next, prevTid);
+    tidyRoster(next, prevTid);
 
     const ev: TimelineEvent = {
       id: `rel-${next.season}-${next.day}-${pid}-${Date.now()}`,
@@ -1841,21 +1942,14 @@ export function evaluateTrade(
   // Strategy-aware valuation from AI partner's perspective!
   const aValue =
     Math.round(
-      aPlayers.reduce((s, p) => s + calcStrategyAdjustedValue(p, partnerStrategy, false), 0) * 10
+      aPlayers.reduce((s, p) => s + calcTradeValue(p, partnerStrategy, false), 0) * 10
     ) / 10;
   const bValue =
     Math.round(
-      bPlayers.reduce((s, p) => s + calcStrategyAdjustedValue(p, partnerStrategy, true), 0) * 10
+      bPlayers.reduce((s, p) => s + calcTradeValue(p, partnerStrategy, true), 0) * 10
     ) / 10;
 
-  const aSalaryOut = aPlayers.reduce((s, p) => s + p.contract.amount, 0);
-  const bSalaryOut = bPlayers.reduce((s, p) => s + p.contract.amount, 0);
-
-  const aNewPayroll = getTeamPayroll(state, teamATid) - aSalaryOut + bSalaryOut;
-  const bNewPayroll = getTeamPayroll(state, teamBTid) - bSalaryOut + aSalaryOut;
-  const capOk =
-    state.settings.capType !== 'hard' ||
-    (aNewPayroll <= state.settings.salaryCap && bNewPayroll <= state.settings.salaryCap);
+  const capOk = isTradeCapOk(state, teamATid, teamBTid, aGivesPids, bGivesPids);
 
   if (state.settings.enabled && state.settings.forceTrades) {
     return {
@@ -1877,8 +1971,18 @@ export function evaluateTrade(
     };
   }
 
+  if (!isTradeRosterOk(state, teamBTid, aPlayers.length, bPlayers.length)) {
+    return {
+      accepted: false,
+      reason: `${partnerTeam?.abbrev ?? 'They'} must keep between 5 and ${MAX_AI_ROSTER} players after the trade.`,
+      aValue,
+      bValue,
+      capOk: true,
+    };
+  }
+
   // AI (Team B) accepts if receiving >= 93% of outgoing value
-  if (aValue >= bValue * 0.93) {
+  if (aValue >= bValue * TRADE_ACCEPT_RATIO) {
     return {
       accepted: true,
       reason: 'Both front offices like the value of this deal!',
@@ -1887,7 +1991,7 @@ export function evaluateTrade(
       capOk: true,
     };
   }
-  const gap = Math.round((bValue * 0.93 - aValue) * 10) / 10;
+  const gap = Math.max(0.1, Math.round((bValue * TRADE_ACCEPT_RATIO - aValue) * 10) / 10);
   return {
     accepted: false,
     reason: `They decline — you need roughly +${gap} more trade value.`,
@@ -1919,6 +2023,7 @@ export function executeTrade(
     const p = next.players.find((x) => x.pid === pid && x.tid === teamATid);
     if (p) {
       p.tid = teamBTid;
+      p.rosterSlot = NEW_ARRIVAL_SLOT;
       p.yearsWithTeam = 0;
       movedA.push(p.ign);
       if (!next.rivalryTracker) next.rivalryTracker = createEmptyRivalryTracker();
@@ -1940,6 +2045,7 @@ export function executeTrade(
     const p = next.players.find((x) => x.pid === pid && x.tid === teamBTid);
     if (p) {
       p.tid = teamATid;
+      p.rosterSlot = NEW_ARRIVAL_SLOT;
       p.yearsWithTeam = 0;
       movedB.push(p.ign);
       if (!next.rivalryTracker) next.rivalryTracker = createEmptyRivalryTracker();
@@ -1959,16 +2065,8 @@ export function executeTrade(
   }
 
   for (const tid of [teamATid, teamBTid]) {
-    if (tid !== next.userTid || next.settings.spectatorMode) {
-      autoSortTeamRosterInPlace(next.players, tid);
-    } else {
-      const roster = next.players
-        .filter((p) => p.tid === tid)
-        .sort((a, b) => a.rosterSlot - b.rosterSlot);
-      roster.forEach((p, idx) => {
-        p.rosterSlot = idx;
-      });
-    }
+    dropDepartedDevSlots(next, tid);
+    tidyRoster(next, tid);
   }
 
   next.events.push({
@@ -2121,13 +2219,13 @@ export function godModeEditPlayer(
   if (patch.role !== undefined) p.role = patch.role;
   if (patch.archetype !== undefined) p.archetype = patch.archetype;
   if (patch.tid !== undefined && patch.tid !== p.tid) {
+    const prevTid = p.tid;
     p.tid = patch.tid;
     p.yearsWithTeam = 0;
-    if (patch.tid >= 0) {
-      p.rosterSlot = next.players.filter((x) => x.tid === patch.tid && x.pid !== p.pid).length;
-    } else {
-      p.rosterSlot = 5;
-    }
+    p.rosterSlot = patch.tid >= 0 ? NEW_ARRIVAL_SLOT : 5;
+    dropDepartedDevSlots(next, prevTid);
+    tidyRoster(next, prevTid);
+    tidyRoster(next, patch.tid);
   }
   if (patch.contractAmount !== undefined && Number.isFinite(patch.contractAmount)) {
     p.contract.amount = Math.max(0, Math.round(patch.contractAmount));

@@ -322,10 +322,14 @@ export function computeLiveAwardRaces(state: LeagueState): LiveAwardRaces {
   // 1. MVP Race (top 10)
   const mvpRace = byAwardScore.slice(0, 10).map((c) => c.recipient);
 
-  // 2. ROY Race (top 5 rookies: no prior regular-season stats before current season)
+  // 2. ROY Race (top 5 rookies: young players with no earlier regular-season games).
+  // In a league's first season nobody has earlier games, so only the youngest count.
+  const isFirstSeason = state.teams.every((t) => !t.history.some((h) => h.season < state.season));
+  const maxRookieAge = isFirstSeason ? 19 : 22;
   const royRace = byAwardScore
     .filter(
       (c) =>
+        c.player.age <= maxRookieAge &&
         c.player.stats.filter((s) => !s.playoffs && s.season < state.season).length === 0
     )
     .slice(0, 5)
@@ -733,41 +737,51 @@ export function evaluateHallOfFame(player: Player): { eligible: boolean; score: 
       t === 'semi_mvp'
     ) {
       awardScore += 10;
-    } else if (t === 'mvp' || t === 'season_mvp' || t === 'regular_season_mvp') {
+    } else if (
+      t === 'mvp' ||
+      t === 'season_mvp' ||
+      t === 'regular_season_mvp' ||
+      t === 'regular season mvp'
+    ) {
       awardScore += 32;
     } else if (
       t === 'champion' ||
       t === 'championship' ||
       t === 'title' ||
-      t === 'worlds'
+      t === 'worlds' ||
+      t === 'worlds champion' ||
+      t === 'worlds finals mvp'
     ) {
       awardScore += 22;
     } else if (
       t === 'all_league_1' ||
       t === 'allleaguefirst' ||
       t === 'all_league_first' ||
-      t === 'all-league 1st'
+      t === 'all-league 1st' ||
+      t === '1st team all-league'
     ) {
       awardScore += 14;
     } else if (
       t === 'all_league_2' ||
       t === 'allleaguesecond' ||
       t === 'all_league_second' ||
-      t === 'all-league 2nd'
+      t === 'all-league 2nd' ||
+      t === '2nd team all-league'
     ) {
       awardScore += 9;
     } else if (
       t === 'all_league_3' ||
       t === 'allleaguethird' ||
       t === 'all_league_third' ||
-      t === 'all-league 3rd'
+      t === 'all-league 3rd' ||
+      t === '3rd team all-league'
     ) {
       awardScore += 5;
     } else if (t === 'all_star' || t === 'allstar' || t === 'all-star') {
       awardScore += 3;
-    } else if (t === 'roy' || t === 'rookie_of_the_year') {
+    } else if (t === 'roy' || t === 'rookie_of_the_year' || t === 'rookie of the year') {
       awardScore += 6;
-    } else if (t === 'mip' || t === 'most_improved') {
+    } else if (t === 'mip' || t === 'most_improved' || t === 'most improved player') {
       awardScore += 5;
     }
   }

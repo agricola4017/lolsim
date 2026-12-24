@@ -1,6 +1,7 @@
 import { TEAM_PRESETS } from '../data/names';
 import { LeagueState } from '../types';
 import { refreshAllTeamStrategies } from './aiStrategy';
+import { evaluateHallOfFame } from './awards';
 import { INTERNATIONAL_PRESETS } from './international';
 import { createNewLeague, rebalanceExistingLeagueRatings } from './league';
 import { refreshFranchiseQuests } from './quests';
@@ -142,6 +143,11 @@ export function hydrateLeague(parsed: LeagueState): LeagueState {
     }
 
     migrated.version = 3;
+  }
+
+  // Retired players were once judged without most of their awards. This only ever adds inductees.
+  for (const p of migrated.players) {
+    if (p.tid === -2 && !p.hof && evaluateHallOfFame(p).eligible) p.hof = true;
   }
 
   refreshAllTeamStrategies(migrated);

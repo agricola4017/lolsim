@@ -146,9 +146,9 @@ export function aggregateStats(lines: PlayerStatsLine[]): {
   let assists = 0;
   let cs = 0;
   let csAt15 = 0;
-  let csDiff15Sum = 0;
+  let csDiff15 = 0;
   let gold = 0;
-  let goldDiff15Sum = 0;
+  let goldDiff15 = 0;
   let damage = 0;
   let damageShareSum = 0;
   let kpSum = 0;
@@ -170,10 +170,11 @@ export function aggregateStats(lines: PlayerStatsLine[]): {
     deaths += l.deaths;
     assists += l.assists;
     cs += l.cs;
-    csAt15 += l.csAt15 * l.gp; // approximate weighted sum or direct sum depending on usage
-    csDiff15Sum += l.csDiff15 * l.gp;
+    // Stats lines store season totals, so these add up directly. Callers divide by gp.
+    csAt15 += l.csAt15;
+    csDiff15 += l.csDiff15;
     gold += l.gold;
-    goldDiff15Sum += l.goldDiff15 * l.gp;
+    goldDiff15 += l.goldDiff15;
     damage += l.damage;
     damageShareSum += l.damageShareSum;
     kpSum += l.kpSum;
@@ -193,8 +194,6 @@ export function aggregateStats(lines: PlayerStatsLine[]): {
   const damageShare = gp > 0 ? damageShareSum / gp : 0;
   const kp = gp > 0 ? kpSum / gp : 0;
   const vspm = minutes > 0 ? visionScore / minutes : 0;
-  const csDiff15 = gp > 0 ? csDiff15Sum / gp : 0;
-  const goldDiff15 = gp > 0 ? goldDiff15Sum / gp : 0;
   const avgMvpScore = gp > 0 ? mvpScoreSum / gp : 0;
 
   return {

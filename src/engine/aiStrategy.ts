@@ -80,6 +80,62 @@ export function calcStrategyAdjustedValue(
   return Math.round(Math.max(5, base * mult) * 10) / 10;
 }
 
+/** Rating points below this are replacement level: free agents that good are always available. */
+const REPLACEMENT_VALUE = 40;
+
+/** Share of the outgoing value an AI team needs back to accept a trade. */
+export const TRADE_ACCEPT_RATIO = 0.93;
+
+/** Most players an AI team will hold after a trade. */
+export const MAX_AI_ROSTER = 10;
+
+/**
+ * What a player is worth in a trade. Only value above replacement level counts, and it rises
+ * steeply, because just five players can start. Several average players can't add up to a star.
+ */
+export function calcTradeValue(
+  player: Player,
+  strategy: TeamStrategy,
+  isOutgoingForOwner = false
+): number {
+  const above = Math.max(
+    0,
+    calcStrategyAdjustedValue(player, strategy, isOutgoingForOwner) - REPLACEMENT_VALUE
+  );
+  return Math.max(0.5, Math.round(100 * Math.pow(above / 40, 1.7) * 10) / 10);
+}
+
+/** Hard cap rule: a team must end under the cap, or at least not add salary. */
+export function isTradeCapOk(
+  state: LeagueState,
+  teamATid: number,
+  teamBTid: number,
+  aGivesPids: number[],
+  bGivesPids: number[]
+): boolean {
+  if (state.settings.capType !== 'hard') return true;
+  const salary = (match: (p: Player) => boolean) =>
+    state.players.filter(match).reduce((sum, p) => sum + p.contract.amount, 0);
+  const aOut = salary((p) => p.tid === teamATid && aGivesPids.includes(p.pid));
+  const bOut = salary((p) => p.tid === teamBTid && bGivesPids.includes(p.pid));
+  const fits = (tid: number, change: number) =>
+    change <= 0 || salary((p) => p.tid === tid) + change <= state.settings.salaryCap;
+  return fits(teamATid, bOut - aOut) && fits(teamBTid, aOut - bOut);
+}
+
+/** An AI team must be able to field a lineup afterwards, and won't hoard players. */
+export function isTradeRosterOk(
+  state: LeagueState,
+  aiTid: number,
+  incoming: number,
+  outgoing: number
+): boolean {
+  const before = state.players.filter((p) => p.tid === aiTid).length;
+  const after = before - outgoing + incoming;
+  if (after < before && after < 5) return false;
+  return after <= before || after <= MAX_AI_ROSTER;
+}
+
 export interface TradeCounterOffer {
   label: string;
   userGivesPids: number[];
@@ -109,18 +165,22 @@ export function findTradeCounterOffers(
   const partnerOut = partnerRoster.filter((p) => partnerGivesPids.includes(p.pid));
   const userOut = userRoster.filter((p) => userGivesPids.includes(p.pid));
 
-  const outVal = partnerOut.reduce((s, p) => s + calcStrategyAdjustedValue(p, strategy, true), 0);
-  const inVal = userOut.reduce((s, p) => s + calcStrategyAdjustedValue(p, strategy, false), 0);
+  const outVal = partnerOut.reduce((s, p) => s + calcTradeValue(p, strategy, true), 0);
+  const inVal = userOut.reduce((s, p) => s + calcTradeValue(p, strategy, false), 0);
 
-  const targetNeeded = outVal * 0.94;
+  const targetNeeded = outVal * (TRADE_ACCEPT_RATIO + 0.01);
   const gap = targetNeeded - inVal;
-  if (gap <= 0) return [];
+
+  // Never suggest a deal the league would then refuse
+  const isLegal = (userPids: number[], partnerPids: number[]) =>
+    isTradeCapOk(state, userTid, partnerTid, userPids, partnerPids) &&
+    isTradeRosterOk(state, partnerTid, userPids.length, partnerPids.length);
 
   const availableUserPlayers = userRoster
     .filter((p) => !userGivesPids.includes(p.pid))
     .map((p) => ({
       player: p,
-      val: calcStrategyAdjustedValue(p, strategy, false),
+      val: calcTradeValue(p, strategy, false),
     }))
     .sort((a, b) => Math.abs(a.val - gap) - Math.abs(b.val - gap));
 
@@ -129,7 +189,11 @@ export function findTradeCounterOffers(
   // Option 1 & 2: Add a single user player that bridges the value gap cleanly
   for (const cand of availableUserPlayers) {
     if (offers.length >= 2) break;
-    if (inVal + cand.val >= targetNeeded && cand.val <= gap * 2.2 + 25) {
+    if (
+      inVal + cand.val >= targetNeeded &&
+      cand.val <= gap * 2.2 + 25 &&
+      isLegal([...userGivesPids, cand.player.pid], partnerGivesPids)
+    ) {
       offers.push({
         label: `Add ${cand.player.ign} (${cand.player.role}, ${cand.player.ratings.ovr} OVR)`,
         userGivesPids: [...userGivesPids, cand.player.pid],
@@ -142,32 +206,40 @@ export function findTradeCounterOffers(
   // Option 3: If user is asking for multiple players from partner, suggest dropping the smallest piece
   if (partnerGivesPids.length >= 2) {
     const sortedPartnerOut = [...partnerOut].sort(
-      (a, b) => calcStrategyAdjustedValue(a, strategy, true) - calcStrategyAdjustedValue(b, strategy, true)
+      (a, b) => calcTradeValue(a, strategy, true) - calcTradeValue(b, strategy, true)
     );
     const dropped = sortedPartnerOut[0];
-    const reducedOut = outVal - calcStrategyAdjustedValue(dropped, strategy, true);
-    if (inVal >= reducedOut * 0.94) {
+    const reducedOut = outVal - calcTradeValue(dropped, strategy, true);
+    const reducedPids = partnerGivesPids.filter((id) => id !== dropped.pid);
+    if (
+      inVal >= reducedOut * (TRADE_ACCEPT_RATIO + 0.01) &&
+      isLegal(userGivesPids, reducedPids)
+    ) {
       offers.push({
         label: `Remove ${dropped.ign} from ${partner.abbrev}'s side`,
         userGivesPids: [...userGivesPids],
-        partnerGivesPids: partnerGivesPids.filter((id) => id !== dropped.pid),
+        partnerGivesPids: reducedPids,
         reason: `Keeping ${dropped.ign} brings the value close enough for ${partner.abbrev} to accept.`,
       });
     }
   }
 
-  // Fallback Option: Add user's top 2 available assets if gap is huge (e.g. trading for an 80-OVR superstar)
-  if (offers.length === 0 && availableUserPlayers.length >= 2) {
+  // Fallback Option: package the user's top 2-4 available assets if the gap is huge (e.g. a superstar)
+  if (offers.length === 0) {
     const topByVal = [...availableUserPlayers].sort((a, b) => b.val - a.val);
-    const a = topByVal[0];
-    const b = topByVal[1];
-    if (inVal + a.val + b.val >= targetNeeded) {
+    for (let size = 2; size <= Math.min(4, topByVal.length); size++) {
+      const pack = topByVal.slice(0, size);
+      const userPids = [...userGivesPids, ...pack.map((c) => c.player.pid)];
+      if (inVal + pack.reduce((s, c) => s + c.val, 0) < targetNeeded) continue;
+      if (!isLegal(userPids, partnerGivesPids)) continue;
+      const names = pack.map((c) => c.player.ign).join(' + ');
       offers.push({
-        label: `Add ${a.player.ign} + ${b.player.ign}`,
-        userGivesPids: [...userGivesPids, a.player.pid, b.player.pid],
+        label: `Add ${names}`,
+        userGivesPids: userPids,
         partnerGivesPids: [...partnerGivesPids],
-        reason: `A blockbuster package featuring ${a.player.ign} and ${b.player.ign} meets ${partner.abbrev}'s price.`,
+        reason: `A blockbuster package of ${names} meets ${partner.abbrev}'s price.`,
       });
+      break;
     }
   }
 

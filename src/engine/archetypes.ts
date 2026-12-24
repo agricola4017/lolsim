@@ -242,6 +242,21 @@ export function getArchetypeAgeBaseline(archetype: PlayerArchetype, age: number)
   }
 }
 
+/**
+ * Yearly growth taken off every player so the league keeps its scale as seasons pass
+ * (50s average starter, 70s star, 80s superstar). Tuned by simulating many 25-season leagues:
+ * without it the average starter climbs from 55 to 75. Elite players find it harder still.
+ */
+export function getGrowthDrag(age: number, ovr: number): number {
+  const byAge = age <= 20 ? 4.5 : age <= 22 ? 5.5 : age <= 25 ? 4.5 : 2.5;
+  return byAge + Math.max(0, ovr - 60) * 0.05;
+}
+
+/** Average yearly change of a regular starter from form, playing time and luck, before growth drag. */
+function averageSeasonChange(age: number): number {
+  return age <= 22 ? 3.8 : age <= 25 ? 2.7 : 0.6;
+}
+
 export interface TrajectoryPoint {
   age: number;
   seasonOffset: number;
@@ -274,11 +289,19 @@ export function projectPlayerTrajectory(
 
   for (let yr = 1; yr <= 5; yr++) {
     const nextAge = player.age + yr;
-    const base = getArchetypeAgeBaseline(player.archetype, nextAge);
-    const potPull = Math.max(0, pot - curExp) * (nextAge <= 22 ? 0.34 : nextAge <= 25 ? 0.18 : 0.06);
+    const lateBloomer = player.archetype === 'late_bloomer';
+    // Same ingredients as runOffseasonProgression, using average luck
+    const base =
+      getArchetypeAgeBaseline(player.archetype, nextAge) * 0.35 +
+      (allowUncapped
+        ? 0
+        : averageSeasonChange(nextAge) - getGrowthDrag(nextAge, curExp));
+    const potPull =
+      Math.max(0, pot - curExp) *
+      (nextAge <= 21 ? 0.14 : nextAge <= 24 || lateBloomer ? 0.09 : 0.03);
     const devBoost = (hasMentor ? 1.1 : 0) + (isFocus ? 0.9 : 0);
 
-    const expDelta = base + potPull * 0.7 + (nextAge <= 25 ? devBoost * 0.65 : devBoost * 0.25);
+    const expDelta = base + potPull + (nextAge <= 25 ? devBoost * 0.65 : devBoost * 0.25);
     const upDelta =
       Math.max(expDelta + 2.2, base + potPull + devBoost + (ARCHETYPE_PROFILES[player.archetype].breakthroughBonus * 35));
 

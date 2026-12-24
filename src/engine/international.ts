@@ -2,6 +2,7 @@ import {
   GameRecord,
   InternationalTeam,
   LeagueState,
+  Player,
   Region,
   ROLES,
   Team,
@@ -10,8 +11,8 @@ import {
   WorldsTournament,
 } from '../types';
 import { simulateGame } from './gameSim';
-import { generatePlayer } from './league';
-import { getTeamStarters } from './ratings';
+import { ensureTeamStarters, generatePlayer } from './league';
+import { calcOvr, calcSkills, calcTeamOvr, getTeamStarters, limitRating, RATING_KEYS } from './ratings';
 
 export const INTERNATIONAL_PRESETS: {
   id: string;
@@ -94,7 +95,7 @@ export const INTERNATIONAL_PRESETS: {
 ];
 
 /**
- * Ensure persistent International Rival orgs exist in the league (reused & aged across seasons!).
+ * Ensure persistent International Rival orgs exist in the league (evolveInternationalRivals ages them).
  */
 export function ensureInternationalRivals(state: LeagueState): InternationalTeam[] {
   if (state.internationalRivals && state.internationalRivals.length === 5) {
@@ -140,6 +141,75 @@ export function ensureInternationalRivals(state: LeagueState): InternationalTeam
 
   state.internationalRivals = rivals;
   return rivals;
+}
+
+/** Move every rating by the same amount, keeping the player's shape. */
+function shiftRatings(p: Player, delta: number): void {
+  for (const key of RATING_KEYS) {
+    p.ratings[key] = limitRating(p.ratings[key] + delta + (Math.random() - 0.5) * 4, false);
+  }
+  p.ratings.ovr = calcOvr(p.ratings, p.role);
+  p.ratings.pot = Math.max(p.ratings.ovr, p.ratings.pot);
+  p.skills = calcSkills(p.ratings, p.role);
+  p.peakOvr = Math.max(p.peakOvr, p.ratings.ovr);
+}
+
+/**
+ * Offseason for the international teams: everyone ages a year, older players retire, a few leave,
+ * and prospects replace them. Each team then trains toward a strength set by the league's three
+ * best teams, so Worlds stays hard as the league gets better or worse. Call before `season` advances.
+ */
+export function evolveInternationalRivals(state: LeagueState): void {
+  const rivals = ensureInternationalRivals(state);
+  const nextSeason = state.season + 1;
+  const topThree = state.teams
+    .map((t) => calcTeamOvr(state.players, t.tid))
+    .sort((a, b) => b - a)
+    .slice(0, 3);
+  const leagueTop = topThree.reduce((s, v) => s + v, 0) / Math.max(1, topThree.length);
+  const usedIgns = new Set([
+    ...state.players.map((p) => p.ign.toLowerCase()),
+    ...rivals.flatMap((r) => r.starters.map((p) => p.ign.toLowerCase())),
+  ]);
+  let nextPid = Math.max(799_999, ...rivals.flatMap((r) => r.starters.map((p) => p.pid))) + 1;
+
+  for (const rival of rivals) {
+    const preset = INTERNATIONAL_PRESETS.find((p) => p.id === rival.id);
+    // Presets run from 55 to 63. The strongest sit just above the league's best, the weakest below.
+    const targetOvr = Math.max(50, Math.min(92, leagueTop + ((preset?.targetOvr ?? 59) - 60)));
+
+    rival.starters = rival.starters.map((p, slot) => {
+      const age = p.age + 1;
+      const leaves = age >= 30 || Math.random() < (age >= 27 ? 0.35 : 0.08);
+      if (leaves) {
+        return generatePlayer({
+          pid: nextPid++,
+          season: nextSeason,
+          role: ROLES[slot],
+          region: rival.region,
+          age: 18 + Math.floor(Math.random() * 4),
+          targetOvr: Math.round(targetOvr - 2 + Math.random() * 5),
+          tid: -1,
+          rosterSlot: slot,
+          champions: state.champions,
+          settings: state.settings,
+          usedIgns,
+        });
+      }
+      p.age = age;
+      p.ratings = { ...p.ratings, season: nextSeason };
+      return p;
+    });
+
+    const current = rival.starters.reduce((s, p) => s + p.ratings.ovr, 0) / rival.starters.length;
+    const delta = targetOvr - current;
+    for (const p of rival.starters) {
+      shiftRatings(p, delta + (Math.random() - 0.5) * 5);
+      const last = p.ratingsHistory[p.ratingsHistory.length - 1];
+      if (last?.season === nextSeason) p.ratingsHistory.pop();
+      p.ratingsHistory.push({ ...p.ratings });
+    }
+  }
 }
 
 /**
@@ -327,6 +397,13 @@ export function simWorldsGame(
   const blueP = pMap.get(ser.blueId);
   const redP = pMap.get(ser.redId);
   if (!blueP || !redP) return { nextState: state };
+
+  // Older saves can hold a team that entered Worlds with fewer than 5 players
+  for (const team of [blueP, redP]) {
+    if (team.starters.length < 5 && team.tid !== undefined) {
+      team.starters = ensureTeamStarters(next, team.tid).map((p) => structuredClone(p));
+    }
+  }
 
   const blueTid = blueP.tid ?? 5000;
   const redTid = redP.tid ?? 6000;

@@ -90,6 +90,21 @@ function weightedPick<T>(items: T[], weights: number[]): T {
   return items[items.length - 1];
 }
 
+// Junglers and supports roam with the play, so they join more kills than solo laners
+const ASSIST_WEIGHT: Record<Role, number> = { TOP: 0.85, JGL: 1.25, MID: 1, ADC: 0.95, SUP: 1.6 };
+
+/** Pick up to `count` different players to share an assist. */
+function pickAssisters<T extends { role: Role }>(pool: T[], count: number): T[] {
+  const left = [...pool];
+  const picked: T[] = [];
+  while (picked.length < count && left.length > 0) {
+    const next = weightedPick(left, left.map((p) => ASSIST_WEIGHT[p.role]));
+    picked.push(next);
+    left.splice(left.indexOf(next), 1);
+  }
+  return picked;
+}
+
 function buildDraft(
   blueStarters: Player[],
   redStarters: Player[],
@@ -535,10 +550,9 @@ export function simulateGame(params: {
             const assistCount = isTeamfight
               ? Math.min(assistPool.length, 2 + Math.floor(Math.random() * 3))
               : Math.min(assistPool.length, 1 + Math.floor(Math.random() * 2));
-            const shuffled = [...assistPool].sort(() => Math.random() - 0.5);
-            for (let a = 0; a < assistCount; a++) {
-              shuffled[a].assists += 1;
-              shuffled[a].gold += 150 / Math.max(1, assistCount);
+            for (const helper of pickAssisters(assistPool, assistCount)) {
+              helper.assists += 1;
+              helper.gold += 150 / Math.max(1, assistCount);
             }
           }
 
@@ -591,7 +605,10 @@ export function simulateGame(params: {
           killer.gold += 300;
           victim.deaths += 1;
           victim.deadUntil = minute + deathDuration;
-          const allyAssist = loseAlive.find((p) => p.player.pid !== killer.player.pid);
+          const [allyAssist] = pickAssisters(
+            loseAlive.filter((p) => p.player.pid !== killer.player.pid),
+            1
+          );
           if (allyAssist) {
             allyAssist.assists += 1;
             allyAssist.gold += 150;

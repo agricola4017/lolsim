@@ -11,13 +11,13 @@ import {
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { TeamLogo } from '../components/TeamLogo';
 import {
+  calcTradeValue,
   computeTeamStrategy,
   findTradeCounterOffers,
   TradeCounterOffer,
 } from '../engine/aiStrategy';
 import { evaluateTrade, getTeamPayroll } from '../engine/league';
-import { calcPlayerValue } from '../engine/ratings';
-import { LeagueState, Player, Role, Team, TEAM_STRATEGY_LABELS } from '../types';
+import { LeagueState, Player, Role, Team, TEAM_STRATEGY_LABELS, TeamStrategy } from '../types';
 import { formatMoney } from '../utils/format';
 
 export interface TradeViewProps {
@@ -55,6 +55,8 @@ interface RosterTradeCardProps {
   onTogglePid: (pid: number) => void;
   onSelectPlayer: (pid: number) => void;
   isUser: boolean;
+  /** Values are shown the way the AI partner sees them, so they add up to the totals above. */
+  partnerStrategy: TeamStrategy;
 }
 
 function RosterTradeCard({
@@ -64,6 +66,7 @@ function RosterTradeCard({
   onTogglePid,
   onSelectPlayer,
   isUser,
+  partnerStrategy,
 }: RosterTradeCardProps) {
   const selectedSet = new Set(selectedPids);
   const payroll = players.reduce((s, p) => s + p.contract.amount, 0);
@@ -116,7 +119,7 @@ function RosterTradeCard({
             ) : (
               players.map((p) => {
                 const checked = selectedSet.has(p.pid);
-                const val = calcPlayerValue(p);
+                const val = calcTradeValue(p, partnerStrategy, !isUser);
                 return (
                   <tr
                     key={p.pid}
@@ -681,6 +684,7 @@ export function TradeView({
           onTogglePid={toggleUserPid}
           onSelectPlayer={onSelectPlayer}
           isUser={true}
+          partnerStrategy={partnerStrategy}
         />
         <RosterTradeCard
           team={partnerTeam}
@@ -689,6 +693,7 @@ export function TradeView({
           onTogglePid={togglePartnerPid}
           onSelectPlayer={onSelectPlayer}
           isUser={false}
+          partnerStrategy={partnerStrategy}
         />
       </div>
     </div>

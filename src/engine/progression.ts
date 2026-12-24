@@ -15,6 +15,7 @@ import {
   checkArchetypeEvolution,
   evaluateMentorCompatibility,
   getArchetypeAgeBaseline,
+  getGrowthDrag,
 } from './archetypes';
 import {
   calcOvr,
@@ -322,7 +323,8 @@ export function runOffseasonProgression(state: LeagueState): {
       mentorOvrBonus +
       (isFocus ? 1.1 : 0) +
       (hasMomentumToken ? 2.4 : 0) +
-      jumpRoll.delta;
+      jumpRoll.delta -
+      (allowUncapped ? 0 : getGrowthDrag(p.age, oldOvr));
 
     // Soft dampening above 76 OVR so 80s superstars & 90s generational gods stay truly rare
     if (!allowUncapped && oldOvr >= 76 && baseChange > 0) {

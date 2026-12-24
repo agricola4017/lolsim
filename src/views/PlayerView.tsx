@@ -106,21 +106,36 @@ function buildRatingsDraft(r: PlayerRatings): Record<RatingKey, number> {
   return out;
 }
 
-export function PlayerView({
+/** Looks the player up first, so the page below never renders (or skips hooks) without one. */
+export function PlayerView(props: PlayerViewProps) {
+  const { state, pid } = props;
+  const player = useMemo(
+    () => state.players.find((p) => p.pid === pid),
+    [state.players, pid]
+  );
+
+  if (!player) {
+    return (
+      <div className="card">
+        <h2 className="page-title">Player Not Found</h2>
+        <p className="page-subtitle">No player exists with ID #{pid}.</p>
+      </div>
+    );
+  }
+  return <PlayerProfile {...props} player={player} />;
+}
+
+function PlayerProfile({
   state,
   pid,
+  player,
   onSelectPlayer,
   onSelectTeam,
   onComparePlayer,
   onToggleWatch,
   onGodModeEditPlayer,
   onGodModeSendToFA,
-}: PlayerViewProps) {
-  const player = useMemo(
-    () => state.players.find((p) => p.pid === pid),
-    [state.players, pid]
-  );
-
+}: PlayerViewProps & { player: Player }) {
   const teamMap = useMemo(
     () => new Map(state.teams.map((t) => [t.tid, t])),
     [state.teams]
@@ -145,7 +160,7 @@ export function PlayerView({
   const [draftPot, setDraftPot] = useState(75);
   const [draftLocked, setDraftLocked] = useState(false);
   const [draftRatings, setDraftRatings] = useState<Record<RatingKey, number>>(() =>
-    player ? buildRatingsDraft(player.ratings) : ({} as Record<RatingKey, number>)
+    buildRatingsDraft(player.ratings)
   );
 
   const syncDraftFromPlayer = (p: Player) => {
@@ -166,19 +181,8 @@ export function PlayerView({
   }, [pid]);
 
   useEffect(() => {
-    if (player) {
-      syncDraftFromPlayer(player);
-    }
+    syncDraftFromPlayer(player);
   }, [pid, player]);
-
-  if (!player) {
-    return (
-      <div className="card">
-        <h2 className="page-title">Player Not Found</h2>
-        <p className="page-subtitle">No player exists with ID #{pid}.</p>
-      </div>
-    );
-  }
 
   const team = player.tid >= 0 ? teamMap.get(player.tid) : undefined;
   const tradeValue = calcPlayerValue(player);

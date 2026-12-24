@@ -369,7 +369,9 @@ export function calcTeamOvr(players: Player[], tid: number): number {
   const starters = getTeamStarters(players, tid);
   if (starters.length === 0) return 0;
   const total = starters.reduce((acc, s, idx) => {
-    const fit = getRoleFitMultiplier(s, ROLES[idx]);
+    // A short roster has empty slots, so list position no longer matches the role
+    const slot = starters.length === 5 ? idx : Math.min(4, Math.max(0, s.rosterSlot));
+    const fit = getRoleFitMultiplier(s, ROLES[slot]);
     return acc + s.ratings.ovr * fit;
   }, 0);
   return Math.round(total / starters.length);
