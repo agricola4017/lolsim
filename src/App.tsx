@@ -66,6 +66,7 @@ import {
   setActiveLeagueSlotId,
 } from './engine/storage';
 import { LeagueState, PHASE_LABELS } from './types';
+import { TeamLogo } from './components/TeamLogo';
 import { DashboardView } from './views/DashboardView';
 import { RosterView } from './views/RosterView';
 import { StandingsView } from './views/StandingsView';
@@ -813,31 +814,75 @@ export default function App() {
                 const blueT = teamById.get(g.blue.tid);
                 const redT = teamById.get(g.red.tid);
                 const isUser = g.blue.tid === state.userTid || g.red.tid === state.userTid;
+                const userWon = isUser && g.winnerTid === state.userTid;
                 const hidden = spoilerHiddenGid === g.gid;
+                const userOutcomeClass =
+                  !hidden && isUser ? (userWon ? 'user-win' : 'user-loss') : '';
+
                 return (
                   <div
                     key={g.gid}
-                    className={`ticker-card ${isUser ? 'user-game' : ''}`}
+                    className={`ticker-card ${isUser ? 'user-game' : ''} ${userOutcomeClass}`}
                     onClick={() => openGame(g.gid, false)}
                   >
                     <div className={`ticker-row ${!hidden && g.blue.won ? 'winner' : ''}`}>
-                      <span>
-                        {blueT?.abbrev ?? 'BLU'}
+                      <span className="ticker-team-cell">
+                        <TeamLogo
+                          abbrev={blueT?.abbrev ?? 'BLU'}
+                          color={blueT?.color ?? '#2563eb'}
+                          secondaryColor={blueT?.secondaryColor}
+                          size={16}
+                        />
+                        <span>{blueT?.abbrev ?? 'BLU'}</span>
+                        {blueT && (
+                          <span className="ticker-rec">
+                            ({blueT.wins}-{blueT.losses})
+                          </span>
+                        )}
                         {!hidden && g.blue.won && <span className="ticker-win-pill">W</span>}
                       </span>
                       <span>{hidden ? '—' : g.blue.kills}</span>
                     </div>
-                    <div className={`ticker-row ${!hidden && g.red.won ? 'winner' : ''}`}>
-                      <span>
-                        {redT?.abbrev ?? 'RED'}
+                    <div className={`ticker-row ${!hidden && g.red.won ? 'winner' : ''}`} style={{ marginTop: 2 }}>
+                      <span className="ticker-team-cell">
+                        <TeamLogo
+                          abbrev={redT?.abbrev ?? 'RED'}
+                          color={redT?.color ?? '#dc2626'}
+                          secondaryColor={redT?.secondaryColor}
+                          size={16}
+                        />
+                        <span>{redT?.abbrev ?? 'RED'}</span>
+                        {redT && (
+                          <span className="ticker-rec">
+                            ({redT.wins}-{redT.losses})
+                          </span>
+                        )}
                         {!hidden && g.red.won && <span className="ticker-win-pill">W</span>}
                       </span>
                       <span>{hidden ? '—' : g.red.kills}</span>
                     </div>
                     <div className="ticker-sub">
-                      {hidden
-                        ? 'LIVE WATCHING'
-                        : `${g.playoffs ? `${g.roundName} G${g.gameNumber}` : `Day ${g.day}`} · ${g.durationMin}m`}
+                      <span>
+                        {hidden
+                          ? 'LIVE WATCHING'
+                          : `${g.playoffs ? `${g.roundName} G${g.gameNumber}` : `Day ${g.day}`} · ${g.durationMin}m`}
+                      </span>
+                      {isUser && (
+                        <span
+                          className="ticker-you-pill"
+                          style={
+                            !hidden
+                              ? {
+                                  background: userWon
+                                    ? 'var(--accent-green)'
+                                    : 'var(--accent-red)',
+                                }
+                              : undefined
+                          }
+                        >
+                          {hidden ? 'YOURS' : userWon ? 'YOUR W' : 'YOUR L'}
+                        </span>
+                      )}
                     </div>
                   </div>
                 );
