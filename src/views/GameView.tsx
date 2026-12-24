@@ -239,6 +239,28 @@ export const GameView: React.FC<GameViewProps> = ({
     [game, eventIdx]
   );
 
+  // Real-time Win Probability (Blue % vs Red %) updating log-by-log
+  const blueWinProb = useMemo(() => {
+    if (!game || !liveSnap) return 50;
+    if (liveFinished) return game.blue.won ? 100 : 0;
+    const goldTerm = liveSnap.goldDiff / 2600;
+    const towerTerm = (liveSnap.blueTowers - liveSnap.redTowers) * 0.28;
+    const dragonTerm = (liveSnap.blueDragons - liveSnap.redDragons) * 0.22;
+    const baronTerm = (liveSnap.blueBarons - liveSnap.redBarons) * 0.55;
+    const killTerm = (liveSnap.blueKills - liveSnap.redKills) * 0.06;
+    const z = Math.max(-4.5, Math.min(4.5, goldTerm + towerTerm + dragonTerm + baronTerm + killTerm));
+    const pct = Math.round((1 / (1 + Math.exp(-z))) * 100);
+    return Math.max(3, Math.min(97, pct));
+  }, [game, liveSnap, liveFinished]);
+
+  // Progressive player stats advancing log-by-log during live mode
+  const liveProgressRatio = useMemo(() => {
+    if (!game || !liveSnap || liveFinished) return 1;
+    const byTime = liveSnap.minute / Math.max(1, game.durationMin);
+    const byIdx = eventIdx / Math.max(1, lastEventIdx);
+    return Math.max(0.02, Math.min(0.98, byTime * 0.65 + byIdx * 0.35));
+  }, [game, liveSnap, liveFinished, eventIdx, lastEventIdx]);
+
   // Gold Differential Timeline SVG geometry (must stay above early return per Rules of Hooks)
   const timelineData = useMemo(() => {
     if (!game) return [{ min: 0, diff: 0 }];
@@ -358,6 +380,11 @@ export const GameView: React.FC<GameViewProps> = ({
   const clipIdPrefix = `gold-clip-${game.gid}`;
 
   const renderSideBySideScoreboard = () => {
+    const scaleStat = (val: number) =>
+      liveFinished ? val : Math.round(val * liveProgressRatio);
+    const scaleGold = (val: number) =>
+      liveFinished ? val : Math.round(500 + Math.max(0, val - 500) * liveProgressRatio);
+
     return (
       <div className="card">
         <div className="card-title">
@@ -367,15 +394,15 @@ export const GameView: React.FC<GameViewProps> = ({
             </span>
             {blueTeam && <span className="team-dot" style={{ background: blueTeam.color }} />}
             <span>{blueTeam?.abbrev ?? 'BLU'}</span>
-            {game.blue.won && (
+            {liveFinished && game.blue.won && (
               <span className="badge" style={{ background: 'var(--row-success)', color: 'var(--accent-green)' }}>
                 WIN
               </span>
             )}
             <span style={{ color: 'var(--text-muted)', fontWeight: 700, fontSize: 13 }}>
-              {game.blue.kills} – {game.red.kills}
+              {displayBlue.kills} – {displayRed.kills}
             </span>
-            {game.red.won && (
+            {liveFinished && game.red.won && (
               <span className="badge" style={{ background: 'var(--row-success)', color: 'var(--accent-green)' }}>
                 WIN
               </span>
@@ -387,7 +414,8 @@ export const GameView: React.FC<GameViewProps> = ({
             </span>
           </div>
           <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>
-            {formatGoldShort(game.blue.gold)}g vs {formatGoldShort(game.red.gold)}g · {formatDuration(game.durationMin)}
+            {formatGoldShort(displayBlue.gold)}g vs {formatGoldShort(displayRed.gold)}g ·{' '}
+            {liveFinished ? formatDuration(game.durationMin) : `${liveSnap.minute}:00 LIVE`}
           </span>
         </div>
 
@@ -411,9 +439,11 @@ export const GameView: React.FC<GameViewProps> = ({
             <tbody>
               {game.blue.players.map((bp: GamePlayerBox, idx: number) => {
                 const rp = game.red.players[idx];
-                const bMvp = bp.pid === game.mvpPid;
-                const rMvp = rp?.pid === game.mvpPid;
-                const laneGoldDiff = rp ? bp.gold - rp.gold : 0;
+                const bMvp = liveFinished && bp.pid === game.mvpPid;
+                const rMvp = liveFinished && rp?.pid === game.mvpPid;
+                const bGold = scaleGold(bp.gold);
+                const rGold = rp ? scaleGold(rp.gold) : 500;
+                const laneGoldDiff = rp ? bGold - rGold : 0;
                 return (
                   <tr key={bp.pid}>
                     <td>
@@ -434,10 +464,10 @@ export const GameView: React.FC<GameViewProps> = ({
                     </td>
                     <td style={{ fontWeight: 600 }}>{bp.champName}</td>
                     <td className="num" style={{ fontWeight: 700 }}>
-                      {bp.kills}/{bp.deaths}/{bp.assists}
+                      {scaleStat(bp.kills)}/{scaleStat(bp.deaths)}/{scaleStat(bp.assists)}
                     </td>
-                    <td className="num">{bp.cs}</td>
-                    <td className="num">{formatGoldShort(bp.gold)}</td>
+                    <td className="num">{scaleStat(bp.cs)}</td>
+                    <td className="num">{formatGoldShort(bGold)}</td>
 
                     <td style={{ textAlign: 'center', background: 'var(--bg-surface-alt)' }}>
                       <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
@@ -466,10 +496,10 @@ export const GameView: React.FC<GameViewProps> = ({
                       </div>
                     </td>
 
-                    <td className="num">{rp ? formatGoldShort(rp.gold) : '—'}</td>
-                    <td className="num">{rp ? rp.cs : '—'}</td>
+                    <td className="num">{rp ? formatGoldShort(rGold) : '—'}</td>
+                    <td className="num">{rp ? scaleStat(rp.cs) : '—'}</td>
                     <td className="num" style={{ fontWeight: 700 }}>
-                      {rp ? `${rp.kills}/${rp.deaths}/${rp.assists}` : '—'}
+                      {rp ? `${scaleStat(rp.kills)}/${scaleStat(rp.deaths)}/${scaleStat(rp.assists)}` : '—'}
                     </td>
                     <td style={{ fontWeight: 600 }}>{rp?.champName ?? '—'}</td>
                     <td style={{ textAlign: 'right' }}>
@@ -501,6 +531,111 @@ export const GameView: React.FC<GameViewProps> = ({
       </div>
     );
   };
+
+  const renderPlayByPlayCard = (focused = false) => (
+    <div
+      className="card"
+      style={
+        focused
+          ? { borderColor: 'var(--accent-blue)', boxShadow: 'var(--shadow-md)' }
+          : undefined
+      }
+    >
+      <div className="card-title">
+        <span className="row-wrap" style={{ gap: 6 }}>
+          {focused && <Flame size={15} style={{ color: 'var(--accent-amber)' }} />}
+          Chronological Play-by-Play Log
+        </span>
+        <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 500 }}>
+          {visibleEvents.length} / {game.playByPlay.length} events
+        </span>
+      </div>
+
+      <div
+        ref={logContainerRef}
+        style={{
+          maxHeight: focused ? 320 : 400,
+          overflowY: 'auto',
+          border: '1px solid var(--border)',
+          borderRadius: 'var(--radius)',
+        }}
+      >
+        {visibleEvents.map((ev, idx) => {
+          const meta = EVENT_META[ev.type];
+          const evTeam = ev.tid >= 0 ? teamMap.get(ev.tid) : undefined;
+          const isLatestLive = liveMode && idx === visibleEvents.length - 1;
+          const isBlueGold = ev.goldDiff > 0;
+          const isRedGold = ev.goldDiff < 0;
+
+          return (
+            <div
+              key={`${ev.minute}-${ev.type}-${idx}`}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                padding: isLatestLive ? '10px 12px' : '7px 10px',
+                borderBottom: '1px solid var(--border)',
+                background: isLatestLive ? 'var(--row-user)' : undefined,
+                borderLeft: isLatestLive ? '3px solid var(--accent-blue)' : undefined,
+                fontSize: isLatestLive ? 13 : 12.5,
+                fontWeight: isLatestLive ? 600 : 400,
+              }}
+            >
+              <div className="row-wrap" style={{ gap: 8, flex: 1, minWidth: 0 }}>
+                <span
+                  style={{
+                    fontWeight: 800,
+                    fontVariantNumeric: 'tabular-nums',
+                    minWidth: 32,
+                    color: 'var(--text-muted)',
+                  }}
+                >
+                  {ev.minute}m
+                </span>
+                <span
+                  className="badge"
+                  style={{
+                    background: meta.bg,
+                    color: meta.color,
+                    minWidth: 76,
+                    justifyContent: 'center',
+                  }}
+                >
+                  {meta.label}
+                </span>
+                {evTeam && (
+                  <span
+                    className="team-dot"
+                    style={{ background: evTeam.color }}
+                    title={evTeam.name}
+                  />
+                )}
+                <span style={{ flex: 1, minWidth: 160 }}>{ev.text}</span>
+              </div>
+
+              <span
+                style={{
+                  fontVariantNumeric: 'tabular-nums',
+                  fontWeight: 700,
+                  fontSize: 12,
+                  whiteSpace: 'nowrap',
+                  color: isBlueGold
+                    ? 'var(--accent-blue)'
+                    : isRedGold
+                      ? 'var(--accent-red)'
+                      : 'var(--text-muted)',
+                }}
+              >
+                {formatGoldDiffShort(ev.goldDiff)}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
 
   const renderBoxScoreTable = (teamBox: GameTeamBox, team: Team | undefined, sideLabel: string) => {
     const isBlue = sideLabel === 'BLUE';
@@ -687,7 +822,7 @@ export const GameView: React.FC<GameViewProps> = ({
         </div>
       </div>
 
-      {/* Live Play-by-Play Control Bar */}
+      {/* Live Play-by-Play Control Bar + Live Win Probability Bar */}
       {liveMode && (
         <div
           className="card"
@@ -705,13 +840,13 @@ export const GameView: React.FC<GameViewProps> = ({
                   color: '#fff',
                 }}
               >
-                {liveFinished ? 'FINAL' : 'LIVE SPECTATOR'}
+                {liveFinished ? 'FINAL' : 'LIVE SIM'}
               </span>
               <span style={{ fontSize: 13, fontWeight: 700 }}>
                 Minute {liveSnap.minute}:00
               </span>
               <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                Event {Math.min(eventIdx + 1, game.playByPlay.length)} / {game.playByPlay.length}
+                Log {Math.min(eventIdx + 1, game.playByPlay.length)} / {game.playByPlay.length}
               </span>
             </div>
 
@@ -733,7 +868,7 @@ export const GameView: React.FC<GameViewProps> = ({
                 disabled={liveFinished}
               >
                 <SkipForward size={13} />
-                Next Event
+                Next Log
               </button>
 
               <div className="row-wrap" style={{ gap: 4 }}>
@@ -759,12 +894,57 @@ export const GameView: React.FC<GameViewProps> = ({
                 onClick={skipToFinal}
               >
                 <FastForward size={13} />
-                Skip to Final Box Score
+                Skip to Final
               </button>
+            </div>
+          </div>
+
+          {/* Live Win Probability Bar */}
+          <div style={{ marginTop: 12 }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                fontSize: 12,
+                fontWeight: 800,
+                marginBottom: 4,
+              }}
+            >
+              <span style={{ color: 'var(--accent-blue)' }}>
+                {blueTeam?.abbrev ?? 'BLU'} Win Prob: {blueWinProb}%
+              </span>
+              <span style={{ color: 'var(--text-muted)', fontWeight: 600, fontSize: 11.5 }}>
+                {formatGoldDiffShort(liveSnap.goldDiff)} Gold
+              </span>
+              <span style={{ color: 'var(--accent-red)' }}>
+                {100 - blueWinProb}% :{redTeam?.abbrev ?? 'RED'}
+              </span>
+            </div>
+            <div
+              style={{
+                height: 10,
+                width: '100%',
+                borderRadius: 999,
+                overflow: 'hidden',
+                display: 'flex',
+                background: 'var(--accent-red)',
+              }}
+            >
+              <div
+                style={{
+                  width: `${blueWinProb}%`,
+                  background: 'var(--accent-blue)',
+                  transition: 'width 0.3s ease',
+                }}
+              />
             </div>
           </div>
         </div>
       )}
+
+      {/* When Live Sim is active, focus the Chronological Play-by-Play Log + Live Scoreboard right at the top! */}
+      {liveMode && renderPlayByPlayCard(true)}
+      {liveMode && renderSideBySideScoreboard()}
 
       {/* Scoreboard Card */}
       <div className="card">
@@ -1078,12 +1258,21 @@ export const GameView: React.FC<GameViewProps> = ({
         </svg>
       </div>
 
-      {/* Left-to-Right Basic Scoreboard + Detailed Advanced Box Scores Below */}
-      {liveFinished ? (
+      {/* Left-to-Right Basic Scoreboard (when not already shown live at top) + Detailed Advanced Box Scores Below */}
+      {liveFinished && (
         <div className="stack">
-          {renderSideBySideScoreboard()}
+          {!liveMode && renderSideBySideScoreboard()}
           <div style={{ marginTop: 4 }}>
-            <h2 style={{ margin: '0 0 10px', fontSize: 15, fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+            <h2
+              style={{
+                margin: '0 0 10px',
+                fontSize: 15,
+                fontWeight: 800,
+                color: 'var(--text-muted)',
+                textTransform: 'uppercase',
+                letterSpacing: '0.4px',
+              }}
+            >
               Advanced Match Stats
             </h2>
             <div className="stack">
@@ -1092,150 +1281,10 @@ export const GameView: React.FC<GameViewProps> = ({
             </div>
           </div>
         </div>
-      ) : (
-        <div className="card">
-          <div className="card-title">
-            <span className="row-wrap" style={{ gap: 6 }}>
-              <Flame size={15} style={{ color: 'var(--accent-amber)' }} />
-              Live Match Lineups (Box Score Unlocks at Nexus Fall)
-            </span>
-            <button type="button" className="btn btn-sm btn-success" onClick={skipToFinal}>
-              Reveal Final Box Score
-            </button>
-          </div>
-          <div className="grid-2">
-            {[
-              { box: game.blue, team: blueTeam, label: 'Blue Side' },
-              { box: game.red, team: redTeam, label: 'Red Side' },
-            ].map((side) => (
-              <div key={side.label} className="table-wrap">
-                <table className="z-table">
-                  <thead>
-                    <tr>
-                      <th>Role</th>
-                      <th>Player</th>
-                      <th>Champion</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {side.box.players.map((pb) => (
-                      <tr key={pb.pid}>
-                        <td>
-                          <span className="badge role-badge" style={{ background: ROLE_BG[pb.role] }}>
-                            {pb.role}
-                          </span>
-                        </td>
-                        <td>
-                          <button
-                            type="button"
-                            className="player-link"
-                            onClick={() => onSelectPlayer(pb.pid)}
-                          >
-                            {pb.ign}
-                          </button>
-                        </td>
-                        <td>{pb.champName}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ))}
-          </div>
-        </div>
       )}
 
-      {/* Chronological Play-by-Play Log */}
-      <div className="card">
-        <div className="card-title">
-          <span>Chronological Play-by-Play Log</span>
-          <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 500 }}>
-            {visibleEvents.length} events
-          </span>
-        </div>
-
-        <div
-          ref={logContainerRef}
-          style={{
-            maxHeight: 400,
-            overflowY: 'auto',
-            border: '1px solid var(--border)',
-            borderRadius: 'var(--radius)',
-          }}
-        >
-          {visibleEvents.map((ev, idx) => {
-            const meta = EVENT_META[ev.type];
-            const evTeam = ev.tid >= 0 ? teamMap.get(ev.tid) : undefined;
-            const isLatestLive = liveMode && idx === visibleEvents.length - 1;
-            const isBlueGold = ev.goldDiff > 0;
-            const isRedGold = ev.goldDiff < 0;
-
-            return (
-              <div
-                key={`${ev.minute}-${ev.type}-${idx}`}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 10,
-                  padding: '8px 10px',
-                  borderBottom: '1px solid var(--border)',
-                  background: isLatestLive ? 'var(--row-user)' : undefined,
-                  fontSize: 12.5,
-                }}
-              >
-                <div className="row-wrap" style={{ gap: 8, flex: 1, minWidth: 0 }}>
-                  <span
-                    style={{
-                      fontWeight: 800,
-                      fontVariantNumeric: 'tabular-nums',
-                      minWidth: 32,
-                      color: 'var(--text-muted)',
-                    }}
-                  >
-                    {ev.minute}m
-                  </span>
-                  <span
-                    className="badge"
-                    style={{
-                      background: meta.bg,
-                      color: meta.color,
-                      minWidth: 76,
-                      justifyContent: 'center',
-                    }}
-                  >
-                    {meta.label}
-                  </span>
-                  {evTeam && (
-                    <span
-                      className="team-dot"
-                      style={{ background: evTeam.color }}
-                      title={evTeam.name}
-                    />
-                  )}
-                  <span style={{ flex: 1, minWidth: 160 }}>{ev.text}</span>
-                </div>
-
-                <span
-                  style={{
-                    fontVariantNumeric: 'tabular-nums',
-                    fontWeight: 700,
-                    fontSize: 12,
-                    whiteSpace: 'nowrap',
-                    color: isBlueGold
-                      ? 'var(--accent-blue)'
-                      : isRedGold
-                        ? 'var(--accent-red)'
-                        : 'var(--text-muted)',
-                  }}
-                >
-                  {formatGoldDiffShort(ev.goldDiff)}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+      {/* Chronological Play-by-Play Log (shown below when not in Live Mode) */}
+      {!liveMode && renderPlayByPlayCard(false)}
     </div>
   );
 };

@@ -340,6 +340,24 @@ export default function App() {
     handleSimResultNavigation(state, next, true);
   }, [state, handleSimResultNavigation]);
 
+  const handleLiveSimNextGame = useCallback(() => {
+    const next = simNextDay(state);
+    setState(next);
+    setPlayMenuOpen(false);
+    if (next.games.length > state.games.length) {
+      const newGames = next.games.slice(state.games.length);
+      const userGame = [...newGames]
+        .reverse()
+        .find((g) => g.blue.tid === next.userTid || g.red.tid === next.userTid);
+      const target = userGame ?? newGames[newGames.length - 1];
+      if (target) {
+        pushRoute({ view: 'game', gid: target.gid, live: true });
+        return;
+      }
+    }
+    handleSimResultNavigation(state, next, false);
+  }, [state, pushRoute, handleSimResultNavigation]);
+
   const handleSimDays = useCallback(
     (n: number) => {
       const next = simDays(state, n);
@@ -641,6 +659,10 @@ export default function App() {
                     <span>Sim 1 Match Day</span>
                     <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>[S] +1d</span>
                   </button>
+                  <button onClick={handleLiveSimNextGame}>
+                    <span>Live Sim Next Game</span>
+                    <span style={{ fontSize: 11, color: 'var(--accent-blue)', fontWeight: 700 }}>LIVE</span>
+                  </button>
                   <button onClick={() => handleSimDays(3)}>
                     <span>Sim 3 Match Days</span>
                     <span>+3d</span>
@@ -664,6 +686,10 @@ export default function App() {
                   <button onClick={handleSimNextDay}>
                     <span>Sim Next Playoff Game Day</span>
                     <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>[S] +1g</span>
+                  </button>
+                  <button onClick={handleLiveSimNextGame}>
+                    <span>Live Sim Next Playoff Game</span>
+                    <span style={{ fontSize: 11, color: 'var(--accent-blue)', fontWeight: 700 }}>LIVE</span>
                   </button>
                   <button onClick={handleSimToPhaseEnd}>
                     <span>Sim Remaining Playoffs</span>
