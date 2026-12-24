@@ -262,54 +262,6 @@ export default function App() {
     saveTheme(theme);
   }, [theme]);
 
-  useEffect(() => {
-    const onDocClick = (e: MouseEvent) => {
-      if (playMenuRef.current && !playMenuRef.current.contains(e.target as Node)) {
-        setPlayMenuOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.altKey && e.key.toLowerCase() === 'p') {
-        e.preventDefault();
-        setPlayMenuOpen((v) => !v);
-        return;
-      }
-
-      // Ignore single-key shortcuts while typing in form inputs
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName?.toLowerCase();
-      if (
-        tag === 'input' ||
-        tag === 'textarea' ||
-        tag === 'select' ||
-        target?.isContentEditable
-      ) {
-        return;
-      }
-
-      // Press 'S' to Sim 1 Day (or Next Playoff/Worlds Day / Start Season)
-      if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 's') {
-        e.preventDefault();
-        setState((prev) => simNextDay(prev));
-        setPlayMenuOpen(false);
-        return;
-      }
-
-      // Press 'Alt+W' to Sim 1 Week (6 Match Days)
-      if (e.altKey && e.key.toLowerCase() === 'w') {
-        e.preventDefault();
-        setState((prev) => (prev.phase === 'REGULAR_SEASON' ? simDays(prev, 6) : simNextDay(prev)));
-        setPlayMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onDocClick);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onDocClick);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, []);
-
   const userTeam = useMemo(
     () => state.teams.find((t) => t.tid === state.userTid) ?? state.teams[0],
     [state.teams, state.userTid]
@@ -353,25 +305,125 @@ export default function App() {
     pushRoute({ view: 'compare', comparePids: pids.slice(0, 4) });
   };
 
-  const handleSimNextDay = () => {
-    setState((prev) => simNextDay(prev));
-    setPlayMenuOpen(false);
-  };
+  const handleSimResultNavigation = useCallback(
+    (prev: LeagueState, next: LeagueState, openUserGameOnSingleDay: boolean) => {
+      if (prev.phase !== 'PLAYOFFS' && next.phase === 'PLAYOFFS') {
+        pushRoute({ view: 'playoffs' });
+        return;
+      }
+      if (prev.phase !== 'WORLDS' && next.phase === 'WORLDS') {
+        pushRoute({ view: 'worlds' });
+        return;
+      }
+      if (prev.phase !== 'RESIGNING' && next.phase === 'RESIGNING') {
+        pushRoute({ view: 'awards' });
+        return;
+      }
+      if (openUserGameOnSingleDay && next.games.length > prev.games.length) {
+        const newGames = next.games.slice(prev.games.length);
+        const userGame = [...newGames]
+          .reverse()
+          .find((g) => g.blue.tid === next.userTid || g.red.tid === next.userTid);
+        if (userGame) {
+          pushRoute({ view: 'game', gid: userGame.gid, live: false });
+        }
+      }
+    },
+    [pushRoute]
+  );
 
-  const handleSimDays = (n: number) => {
-    setState((prev) => simDays(prev, n));
+  const handleSimNextDay = useCallback(() => {
+    const next = simNextDay(state);
+    setState(next);
     setPlayMenuOpen(false);
-  };
+    handleSimResultNavigation(state, next, true);
+  }, [state, handleSimResultNavigation]);
 
-  const handleSimToPhaseEnd = () => {
-    setState((prev) => simToPhaseEnd(prev));
-    setPlayMenuOpen(false);
-  };
+  const handleSimDays = useCallback(
+    (n: number) => {
+      const next = simDays(state, n);
+      setState(next);
+      setPlayMenuOpen(false);
+      handleSimResultNavigation(state, next, false);
+    },
+    [state, handleSimResultNavigation]
+  );
 
-  const handleAdvancePhase = () => {
-    setState((prev) => advancePhase(prev));
+  const handleSimToPhaseEnd = useCallback(() => {
+    const next = simToPhaseEnd(state);
+    setState(next);
     setPlayMenuOpen(false);
-  };
+    handleSimResultNavigation(state, next, false);
+  }, [state, handleSimResultNavigation]);
+
+  const handleSimToSeasonEnd = useCallback(() => {
+    let cur = state;
+    let guard = 0;
+    while (
+      (cur.phase === 'PRESEASON' ||
+        cur.phase === 'REGULAR_SEASON' ||
+        cur.phase === 'PLAYOFFS' ||
+        cur.phase === 'WORLDS') &&
+      guard < 80
+    ) {
+      cur = cur.phase === 'WORLDS' ? simRemainingWorlds(cur) : simToPhaseEnd(cur);
+      guard++;
+    }
+    setState(cur);
+    setPlayMenuOpen(false);
+    pushRoute({ view: 'awards' });
+  }, [state, pushRoute]);
+
+  const handleAdvancePhase = useCallback(() => {
+    const next = advancePhase(state);
+    setState(next);
+    setPlayMenuOpen(false);
+    handleSimResultNavigation(state, next, false);
+  }, [state, handleSimResultNavigation]);
+
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (playMenuRef.current && !playMenuRef.current.contains(e.target as Node)) {
+        setPlayMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        setPlayMenuOpen((v) => !v);
+        return;
+      }
+
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (
+        tag === 'input' ||
+        tag === 'textarea' ||
+        tag === 'select' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        handleSimNextDay();
+        return;
+      }
+
+      if (e.altKey && e.key.toLowerCase() === 'w') {
+        e.preventDefault();
+        if (state.phase === 'REGULAR_SEASON') handleSimDays(6);
+        else handleSimNextDay();
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [handleSimNextDay, handleSimDays, state.phase]);
 
   const handleSimPlayoffGame = (seriesId: string, openLive = false) => {
     const res = simPlayoffGame(state, seriesId);
@@ -600,6 +652,10 @@ export default function App() {
                     <span>Sim to Playoffs</span>
                     <span>⚡</span>
                   </button>
+                  <button onClick={handleSimToSeasonEnd}>
+                    <span>End Season (to Awards)</span>
+                    <span>🏅</span>
+                  </button>
                 </>
               )}
               {state.phase === 'PLAYOFFS' && (
@@ -611,6 +667,10 @@ export default function App() {
                   <button onClick={handleSimToPhaseEnd}>
                     <span>Sim Remaining Playoffs</span>
                     <span>🏆</span>
+                  </button>
+                  <button onClick={handleSimToSeasonEnd}>
+                    <span>End Season (to Awards)</span>
+                    <span>🏅</span>
                   </button>
                   <button onClick={() => navigate('playoffs')}>
                     <span>Open Bracket (Watch Live)</span>
@@ -624,9 +684,16 @@ export default function App() {
                     <span>Sim Next Worlds Game Day</span>
                     <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>[S] +1g</span>
                   </button>
-                  <button onClick={() => setState((prev) => simRemainingWorlds(prev))}>
-                    <span>Sim Remaining Worlds</span>
-                    <span>🌍</span>
+                  <button
+                    onClick={() => {
+                      const next = simRemainingWorlds(state);
+                      setState(next);
+                      setPlayMenuOpen(false);
+                      handleSimResultNavigation(state, next, false);
+                    }}
+                  >
+                    <span>End Season (Sim Worlds → Awards)</span>
+                    <span>🏅</span>
                   </button>
                   <button onClick={() => navigate('worlds')}>
                     <span>Open Worlds Bracket</span>

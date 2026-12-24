@@ -84,20 +84,28 @@ export function AwardsHistoryView({
   onSelectPlayer,
   onSelectTeam,
 }: AwardsHistoryViewProps) {
-  const [activeTab, setActiveTab] = useState<AwardsTab>('races');
+  const [activeTab, setActiveTab] = useState<AwardsTab>(() =>
+    state.awards.length > 0 &&
+    (state.phase === 'RESIGNING' || state.phase === 'FREE_AGENCY' || state.phase === 'WORLDS')
+      ? 'history'
+      : 'races'
+  );
   const [selectedSeason, setSelectedSeason] = useState<number>(() =>
     state.awards.length > 0 ? state.awards[state.awards.length - 1].season : state.season
   );
   const [progFilter, setProgFilter] = useState<ProgFilter>('all');
 
   useEffect(() => {
-    if (
-      state.awards.length > 0 &&
-      !state.awards.some((a) => a.season === selectedSeason)
-    ) {
-      setSelectedSeason(state.awards[state.awards.length - 1].season);
+    if (state.awards.length > 0) {
+      const latest = state.awards[state.awards.length - 1].season;
+      if (state.phase === 'RESIGNING' || !state.awards.some((a) => a.season === selectedSeason)) {
+        setSelectedSeason(latest);
+      }
+      if (state.phase === 'RESIGNING') {
+        setActiveTab('history');
+      }
     }
-  }, [state.awards, selectedSeason]);
+  }, [state.awards, state.phase, selectedSeason]);
 
   const teamMap = useMemo(
     () => new Map(state.teams.map((t) => [t.tid, t])),
