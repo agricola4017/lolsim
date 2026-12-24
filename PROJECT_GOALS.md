@@ -43,6 +43,13 @@
      - **Playoff Revenge Arc:** *"`[Team Z]` eliminated you in last season's Playoffs — knock them out or sweep them this year."*
      - **Franchise & Youth Milestones:** *"Raise a rookie from `<58` to `70+ OVR`"*, *"Defeat the defending champions"*, *"Win a title with a homegrown superstar."*
    - **Reward Suite:** Completing quests grants a tailored mix of **Org Cash / Bonus Budget** (fund mercenaries & facilities), **Team Hype / Prestige** (improves Free Agent willingness to sign), **Development Momentum / Scrim Tokens** (small targeted progression/breakthrough boost for your roster or a chosen prospect), and permanent **Storyline & Trophy Room entries**.
+12. **League History Puzzles, Lore Trivia & Pick'Em (Rewarding League Knowledge)**
+   - Instead of draft-focused minigames, reward players who closely follow their own save's evolving history with dynamically generated history challenges built straight from their league's real players, stats, teams, and awards:
+     - **Immaculate League Grid (3×3):** Fill cells intersecting franchises, roles, awards, and milestones from your save's history.
+     - **Mystery Player ("Guess the Legend"):** Deduce a historical or active player from masked career stats, accolades, and hot/cold hints (Role, Region, Peak OVR, Debut Era).
+     - **League History Trivia & Stat Showdowns:** Auto-generated quizzes from your own save (*"Who won S2027 Finals MVP?"*, *"Who had the higher VORP in S2028?"*, *"Who knocked you out in S2026?"*).
+     - **Playoff Bracket Pick'Em:** Predict series winners & Finals MVP each postseason.
+   - **Rewards:** Earn **Historian Rank**, **Org Cash**, **Team Hype**, and **Development Momentum Tokens** for knowing your league's lore!
 
 ---
 
@@ -120,6 +127,7 @@ Goal: A playable, genuinely fun, end-to-end League of Legends management sim ske
 - [ ] **4.2 Multi-Region Ecosystem & International Tournaments:** Optional multi-region league mode (NA, EU, LCK, LPL, Wildcard) with Spring/Summer splits, **MSI**, and **Worlds** (Group Stage + Knockout Bracket), cross-region mercenary signings, import rules, and language/YWT team synergy.
 - [ ] **4.3 Power Rankings & Monte Carlo Odds:** Live Power Rankings with simulated Playoff % and Championship % odds.
 - [ ] **4.5 Strategic AI Front Offices, Rookie Draft & Anti-Waste Star Ambition:** Dynamic AI franchise windows (`Win Now`, `2–3yr Retool`, `5yr Rebuild`), strategy-aware rational mid-season trade AI (with counter-offers & Trade Deadline), optional Rookie/Academy Draft for parity, and superstar trade-request / contender-seeking behavior so top talent doesn't waste away on perennial bottom teams.
+- [ ] **4.6 League History Puzzles, Lore Trivia & Playoff Pick'Em:** Dynamically generated history minigames drawn directly from your own save's players, records, and seasons—**3×3 Immaculate League Grid**, **Mystery Player ("Guess the Legend")**, **Save-History Trivia & Stat Showdowns**, and **Playoff Pick'Em**—rewarding Historian Rank, Org Cash, Team Hype, and Development Momentum Tokens.
 
 ### Phase 5: Extensive God Mode & Customizability
 - [ ] **5.1 League Economy & Rules Configuration:** Hard/soft/no salary cap, luxury tax, min/max contracts, roster size limits, progression/regression multipliers, POT breakthrough rate, injury/retirement toggles.
