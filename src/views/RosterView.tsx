@@ -452,16 +452,18 @@ export const RosterView: React.FC<RosterViewProps> = ({
             {canManage && (
               <button
                 type="button"
-                className="btn btn-sm btn-danger"
+                className={`btn btn-sm ${state.settings.enabled ? 'btn-god' : 'btn-danger'}`}
                 onClick={() => onReleasePlayer(p.pid)}
                 disabled={Boolean(p.locked && !state.settings.enabled)}
                 title={
                   p.locked && !state.settings.enabled
                     ? 'Player is locked'
-                    : 'Release to Free Agency'
+                    : state.settings.enabled
+                      ? 'God Mode: Send to Free Agency with no release penalty'
+                      : 'Release to Free Agency'
                 }
               >
-                Release
+                {state.settings.enabled ? 'Send to FA (No Penalty)' : 'Release'}
               </button>
             )}
           </div>

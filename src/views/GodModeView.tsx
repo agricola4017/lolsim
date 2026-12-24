@@ -71,6 +71,7 @@ export interface GodModeViewProps {
   onImportLeague: (json: string) => { ok: boolean; error?: string };
   onResetLeague: (userTid: number) => void;
   onRebalanceRatings?: () => void;
+  onSendToFreeAgency?: (pid: number) => void;
 }
 
 const ALL_REGIONS: Region[] = [
@@ -134,6 +135,7 @@ export function GodModeView({
   onImportLeague,
   onResetLeague,
   onRebalanceRatings,
+  onSendToFreeAgency,
 }: GodModeViewProps) {
   const { settings } = state;
   const isGod = settings.enabled;
@@ -147,10 +149,10 @@ export function GodModeView({
   const [faArchetype, setFaArchetype] = useState<PlayerArchetype | 'ANY'>('ANY');
   const [faMinAge, setFaMinAge] = useState(17);
   const [faMaxAge, setFaMaxAge] = useState(25);
-  const [faMinOvr, setFaMinOvr] = useState(55);
-  const [faMaxOvr, setFaMaxOvr] = useState(85);
-  const [faMinPot, setFaMinPot] = useState(65);
-  const [faMaxPot, setFaMaxPot] = useState(95);
+  const [faMinOvr, setFaMinOvr] = useState(42);
+  const [faMaxOvr, setFaMaxOvr] = useState(65);
+  const [faMinPot, setFaMinPot] = useState(54);
+  const [faMaxPot, setFaMaxPot] = useState(80);
 
   // Section 3: Filtered Bulk Release state
   const [relTid, setRelTid] = useState<number | 'ALL'>('ALL');
@@ -1030,6 +1032,29 @@ export function GodModeView({
                 >
                   Set 9999
                 </button>
+                {onSendToFreeAgency && (
+                  <button
+                    className="btn btn-sm btn-danger"
+                    disabled={!isGod || activeEditorPlayer.tid < 0}
+                    onClick={() => {
+                      onSendToFreeAgency(activeEditorPlayer.pid);
+                      setDraft({ ...currentDraft, tid: -1 });
+                      setBanner({
+                        ok: true,
+                        text: `Sent ${activeEditorPlayer.ign} to Free Agency (no release penalty).`,
+                      });
+                    }}
+                    title={
+                      !isGod
+                        ? 'Enable God Mode first'
+                        : activeEditorPlayer.tid < 0
+                          ? 'Player is already in Free Agency or Retired'
+                          : 'Immediately move player to Free Agency with zero cash/cap penalty'
+                    }
+                  >
+                    Send to Free Agency (No Penalty)
+                  </button>
+                )}
               </div>
             </div>
 

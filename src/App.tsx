@@ -516,7 +516,9 @@ export default function App() {
               onRemoveMentorPair={(tid, menteePid) =>
                 setState((prev) => removeMentorPair(prev, tid, menteePid))
               }
-              onReleasePlayer={(pid) => setState((prev) => releasePlayer(prev, pid))}
+              onReleasePlayer={(pid) =>
+                setState((prev) => releasePlayer(prev, pid, prev.settings.enabled ? true : undefined))
+              }
               onResignPlayer={(pid) => {
                 const res = signFreeAgent(state, state.userTid, pid);
                 if (res.ok) setState(res.state);
@@ -622,6 +624,7 @@ export default function App() {
               onGodModeEditPlayer={(pid, patch) =>
                 setState((prev) => godModeEditPlayer(prev, pid, patch))
               }
+              onGodModeSendToFA={(pid) => setState((prev) => releasePlayer(prev, pid, true))}
             />
           )}
 
@@ -689,6 +692,7 @@ export default function App() {
               onImportLeague={handleImportLeague}
               onResetLeague={handleResetLeague}
               onRebalanceRatings={() => setState((prev) => rebalanceExistingLeagueRatings(prev))}
+              onSendToFreeAgency={(pid) => setState((prev) => releasePlayer(prev, pid, true))}
             />
           )}
         </main>

@@ -67,6 +67,7 @@ export interface PlayerViewProps {
       locked?: boolean;
     }
   ) => void;
+  onGodModeSendToFA?: (pid: number) => void;
 }
 
 const ROLE_BG: Record<Role, string> = {
@@ -110,6 +111,7 @@ export function PlayerView({
   onComparePlayer,
   onToggleWatch,
   onGodModeEditPlayer,
+  onGodModeSendToFA,
 }: PlayerViewProps) {
   const player = useMemo(
     () => state.players.find((p) => p.pid === pid),
@@ -699,17 +701,29 @@ export function PlayerView({
                 Compare
               </button>
               {godModeEnabled && (
-                <button
-                  type="button"
-                  className="btn btn-sm btn-god"
-                  onClick={() => {
-                    if (!godEditOpen) syncDraftFromPlayer(player);
-                    setGodEditOpen((v) => !v);
-                  }}
-                >
-                  <Edit3 size={14} />
-                  {godEditOpen ? 'Close God Editor' : 'Edit Player (God Mode)'}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-god"
+                    onClick={() => {
+                      if (!godEditOpen) syncDraftFromPlayer(player);
+                      setGodEditOpen((v) => !v);
+                    }}
+                  >
+                    <Edit3 size={14} />
+                    {godEditOpen ? 'Close God Editor' : 'Edit Player (God Mode)'}
+                  </button>
+                  {onGodModeSendToFA && player.tid >= 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-danger"
+                      onClick={() => onGodModeSendToFA(player.pid)}
+                      title="Immediately send player to Free Agency with zero penalty"
+                    >
+                      Send to FA (No Penalty)
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </div>
