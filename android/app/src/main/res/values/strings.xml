@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">LoLSim</string>
+    <string name="title_activity_main">LoLSim</string>
+    <string name="package_name">com.agricola4017.lolsim</string>
+    <string name="custom_url_scheme">com.agricola4017.lolsim</string>
+</resources>

@@ -24,3 +24,20 @@ npm run typecheck
 npm test
 npm run build
 ```
+
+## Android APK Packaging & Mobile Play
+
+LoLSim ships with a native **Capacitor 8 Android** wrapper (`com.agricola4017.lolsim`), custom adaptive launcher icons, Android hardware-back gesture routing, and an offline **PWA** manifest + service worker.
+
+### 1. Build an Installable `.apk` Locally
+```bash
+npm run apk:debug
+```
+This builds the production Vite bundle, syncs assets & icons into `android/`, compiles the APK via Gradle, and outputs:
+- `releases/LoLSim-android.apk` *(ready to transfer to your Android phone via USB, Google Drive, Quick Share, or `adb install -r releases/LoLSim-android.apk`)*
+
+### 2. Automated Cloud APK Builds (GitHub Actions)
+Every push to `main` (or manual **Run workflow** dispatch) triggers `.github/workflows/build-android-apk.yml`, uploading `LoLSim-Android-Debug-APK` as a downloadable artifact in GitHub Actions.
+
+### 3. Transferring Your PC League Save to Your Phone
+Open **God Mode & Config → Export JSON** on PC, send the `.json` file to your phone, and tap **Import League** inside the Android app!
