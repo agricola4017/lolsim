@@ -36,13 +36,10 @@
 10. **Holistic All-Time Lore, Dream Matchups & Deep Advanced Analytics**
    - **All-Time Leaderboards:** GOAT Rankings, Best Teams of All Time, Best Single-Season Performances, and a **Dream Matchup Simulator** to pit your roster (or any historical squad) against legendary teams from league history!
    - **BBGM-Depth Advanced Stats:** Track a rich suite of advanced metrics—**LoL VORP**, **Win Shares / Impact Rating**, **Lane / Teamfight / Macro Ratings**, **Damage per Gold (Efficiency)**, **Kill Share / Death Share / DMG%**, **Solo Kill & First Blood %**, **Clutch / Playoff Rating**, and **always-available mid-season & post-season league-wide player comparisons**.
-11. **Dynamic Rivalry & Storyline Quests**
-   - Automatically generate organic quests from actual league history rather than artificial fetch tasks:
-     - **Nemesis Player:** *"Break the curse — `[Player X]` has beaten your squad 4x in a row."*
-     - **Bogey Team / All-Time Rival:** *"`[Team Y]` has beaten you 6x all-time — flip the script."*
-     - **Playoff Revenge Arc:** *"`[Team Z]` eliminated you in last season's Playoffs — knock them out or sweep them this year."*
-     - **Franchise & Youth Milestones:** *"Raise a rookie from `<58` to `70+ OVR`"*, *"Defeat the defending champions"*, *"Win a title with a homegrown superstar."*
-   - **Reward Suite:** Completing quests grants a tailored mix of **Org Cash / Bonus Budget** (fund mercenaries & facilities), **Team Hype / Prestige** (improves Free Agent willingness to sign), **Development Momentum / Scrim Tokens** (small targeted progression/breakthrough boost for your roster or a chosen prospect), and permanent **Storyline & Trophy Room entries**.
+11. **Deep Rivalries, High-Stakes Showdowns & Storyline Quests**
+   - **Organic Rivalry Heat (`0–100`) & Tiers:** Track Team×Team and same-role Player×Player heat fueled by Playoff Bo5s, Game 5 *Silver Scrapes* classics, Finals rematches, solo kills, MVP race duels, and **Ex-Team Betrayals / Revenge Games** (`Spark` → `Heated Rivalry` → `Bitter Feud` → `Historic Dynasty Clash`).
+   - **Real In-Game Stakes & Spotlight Commentary:** High-heat rivalry games, Revenge Games (traded/former stars facing their old org), **Master vs. Apprentice** clashes (former mentor vs. mentee), and **Streak Bounties** (7+ win streaks) receive marquee tags, special play-by-play commentary, and high-pressure `fortitude`/`leadership` performance swings.
+   - **Dynamic Rivalry & Storyline Quests:** Auto-spawn organic quests from league history (*Nemesis Player*, *Bogey Team*, *Playoff Revenge*, *Master vs. Apprentice*, *Streak Bounty*, *Youth Breakthrough*, *Giant Slayer*) rewarding **Org Cash / Bonus Budget**, **Team Hype / FA Prestige**, **Development Momentum Tokens**, and permanent **Legacy Badges** (*Reverse Sweep Hero*, *Silver Scrapes Legend*, *Rivalry Finisher*).
 12. **League History Puzzles, Lore Trivia & Pick'Em (Rewarding League Knowledge)**
    - Instead of draft-focused minigames, reward players who closely follow their own save's evolving history with dynamically generated history challenges built straight from their league's real players, stats, teams, and awards:
      - **Immaculate League Grid (3×3):** Fill cells intersecting franchises, roles, awards, and milestones from your save's history.
@@ -128,6 +125,7 @@ Goal: A playable, genuinely fun, end-to-end League of Legends management sim ske
 - [ ] **4.3 Power Rankings & Monte Carlo Odds:** Live Power Rankings with simulated Playoff % and Championship % odds.
 - [ ] **4.5 Strategic AI Front Offices, Rookie Draft & Anti-Waste Star Ambition:** Dynamic AI franchise windows (`Win Now`, `2–3yr Retool`, `5yr Rebuild`), strategy-aware rational mid-season trade AI (with counter-offers & Trade Deadline), optional Rookie/Academy Draft for parity, and superstar trade-request / contender-seeking behavior so top talent doesn't waste away on perennial bottom teams.
 - [ ] **4.6 League History Puzzles, Lore Trivia & Playoff Pick'Em:** Dynamically generated history minigames drawn directly from your own save's players, records, and seasons—**3×3 Immaculate League Grid**, **Mystery Player ("Guess the Legend")**, **Save-History Trivia & Stat Showdowns**, and **Playoff Pick'Em**—rewarding Historian Rank, Org Cash, Team Hype, and Development Momentum Tokens.
+- [ ] **4.7 Deep Rivalries & High-Stakes Engine:** Rivalry Heat (`0–100`) & escalating tiers (`Spark` → `Historic Dynasty Clash`), Revenge Games (ex-players vs former org), **Master vs. Apprentice** mentor/mentee showdowns, **Streak Bounties**, high-pressure `fortitude`/clutch match modifiers, *Silver Scrapes* Game 5 & Reverse-Sweep commentary/badges, and a dedicated Rivalry Legacy Ledger with clickable classic games.
 
 ### Phase 5: Extensive God Mode & Customizability
 - [ ] **5.1 League Economy & Rules Configuration:** Hard/soft/no salary cap, luxury tax, min/max contracts, roster size limits, progression/regression multipliers, POT breakthrough rate, injury/retirement toggles.
