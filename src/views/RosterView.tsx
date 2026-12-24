@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowLeftRight,
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   GitCompare,
   GraduationCap,
+  GripVertical,
   Sparkles,
   UserCheck,
-  X,
 } from 'lucide-react';
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { getStandings, getTeamPayroll } from '../engine/league';
@@ -134,30 +135,60 @@ export const RosterView: React.FC<RosterViewProps> = ({
   const capType = state.settings.capType;
   const capDiff = cap - payroll;
 
-  const [swapSourcePid, setSwapSourcePid] = useState<number | null>(null);
+  const [dragPid, setDragPid] = useState<number | null>(null);
+  const [dragOverPid, setDragOverPid] = useState<number | null>(null);
 
-  // Clear active swap when switching teams
+  // Clear active drag when switching teams
   useEffect(() => {
-    setSwapSourcePid(null);
+    setDragPid(null);
+    setDragOverPid(null);
   }, [team.tid]);
 
-  const swapSourcePlayer = useMemo(
-    () => (swapSourcePid !== null ? roster.find((p) => p.pid === swapSourcePid) : undefined),
-    [roster, swapSourcePid]
-  );
-
-  const handleSwapClick = (pid: number) => {
+  const handleDragStart = (pid: number, e: React.DragEvent) => {
     if (!canManage) return;
-    if (swapSourcePid === null) {
-      setSwapSourcePid(pid);
-      return;
+    setDragPid(pid);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', String(pid));
+  };
+
+  const handleDragOver = (targetPid: number, e: React.DragEvent) => {
+    if (!canManage || dragPid === null || dragPid === targetPid) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (dragOverPid !== targetPid) setDragOverPid(targetPid);
+  };
+
+  const handleDrop = (targetPid: number, e: React.DragEvent) => {
+    e.preventDefault();
+    if (!canManage) return;
+    const sourcePid = dragPid ?? Number(e.dataTransfer.getData('text/plain'));
+    if (sourcePid && sourcePid !== targetPid) {
+      onSwapSlots(team.tid, sourcePid, targetPid);
     }
-    if (swapSourcePid === pid) {
-      setSwapSourcePid(null);
-      return;
+    setDragPid(null);
+    setDragOverPid(null);
+  };
+
+  const handleDragEnd = () => {
+    setDragPid(null);
+    setDragOverPid(null);
+  };
+
+  const handleMoveAdjacent = (pid: number, dir: -1 | 1) => {
+    if (!canManage) return;
+    const idx = roster.findIndex((p) => p.pid === pid);
+    const targetIdx = idx + dir;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= roster.length) return;
+    onSwapSlots(team.tid, pid, roster[targetIdx].pid);
+  };
+
+  const handlePromoteToNaturalRole = (p: Player) => {
+    if (!canManage) return;
+    const naturalSlot = ROLES.indexOf(p.role);
+    const targetStarter = starters[naturalSlot];
+    if (targetStarter && targetStarter.pid !== p.pid) {
+      onSwapSlots(team.tid, p.pid, targetStarter.pid);
     }
-    onSwapSlots(team.tid, swapSourcePid, pid);
-    setSwapSourcePid(null);
   };
 
   const outOfRoleCount = starters.filter((p, idx) => p.role !== ROLES[idx]).length;
@@ -179,7 +210,8 @@ export const RosterView: React.FC<RosterViewProps> = ({
       outOfRole,
       agg,
       isExpiring: p.contract.exp <= state.season,
-      isSwapSource: swapSourcePid === p.pid,
+      isDragging: dragPid === p.pid,
+      isDragOver: dragOverPid === p.pid && dragPid !== p.pid,
       isMentor: team.mentorPairs.some((mp) => mp.mentorPid === p.pid),
       isMentee: team.mentorPairs.some((mp) => mp.menteePid === p.pid),
     };
@@ -192,27 +224,54 @@ export const RosterView: React.FC<RosterViewProps> = ({
       outOfRole,
       agg,
       isExpiring,
-      isSwapSource,
+      isDragging,
+      isDragOver,
       isMentor,
       isMentee,
     } = getPlayerRowMeta(p, slotIdx, isStarter);
 
+    const gd15Avg = agg.gp > 0 ? Math.round(agg.goldDiff15 / agg.gp) : 0;
+
     return (
       <tr
         key={p.pid}
-        className={isSwapSource ? 'row-warning' : isUserTeam && isStarter ? 'row-user' : undefined}
+        draggable={canManage}
+        onDragStart={(e) => handleDragStart(p.pid, e)}
+        onDragOver={(e) => handleDragOver(p.pid, e)}
+        onDragLeave={() => {
+          if (dragOverPid === p.pid) setDragOverPid(null);
+        }}
+        onDrop={(e) => handleDrop(p.pid, e)}
+        onDragEnd={handleDragEnd}
+        className={isDragOver ? 'row-warning' : isUserTeam && isStarter ? 'row-user' : undefined}
+        style={{
+          cursor: canManage ? (isDragging ? 'grabbing' : 'grab') : undefined,
+          opacity: isDragging ? 0.45 : 1,
+          outline: isDragOver ? '2px solid var(--accent-blue)' : undefined,
+          outlineOffset: -2,
+        }}
+        title={canManage ? 'Drag onto another player row to swap lineup slots' : undefined}
       >
         <td>
-          {slotRole ? (
-            <span
-              className="badge role-badge"
-              style={{ backgroundColor: ROLE_COLORS[slotRole] }}
-            >
-              {slotRole}
-            </span>
-          ) : (
-            <span className="badge archetype-badge">BN</span>
-          )}
+          <div className="cell-inline" style={{ gap: 5 }}>
+            {canManage && (
+              <GripVertical
+                size={14}
+                style={{ color: 'var(--text-muted)', flexShrink: 0 }}
+                aria-hidden="true"
+              />
+            )}
+            {slotRole ? (
+              <span
+                className="badge role-badge"
+                style={{ backgroundColor: ROLE_COLORS[slotRole] }}
+              >
+                {slotRole}
+              </span>
+            ) : (
+              <span className="badge archetype-badge">BN</span>
+            )}
+          </div>
         </td>
 
         <td className="sticky-col">
@@ -391,36 +450,16 @@ export const RosterView: React.FC<RosterViewProps> = ({
             color:
               agg.gp === 0
                 ? 'var(--text-muted)'
-                : agg.goldDiff15 >= 0
+                : gd15Avg >= 0
                   ? 'var(--accent-green)'
                   : 'var(--accent-red)',
           }}
         >
-          {agg.gp > 0 ? formatSigned(Math.round(agg.goldDiff15)) : '—'}
+          {agg.gp > 0 ? formatSigned(gd15Avg) : '—'}
         </td>
 
         <td>
           <div className="cell-inline">
-            {canManage && (
-              <button
-                type="button"
-                className={`btn btn-sm ${
-                  isSwapSource ? 'btn-danger' : swapSourcePid !== null ? 'btn-primary' : ''
-                }`}
-                onClick={() => handleSwapClick(p.pid)}
-                title={
-                  isSwapSource
-                    ? 'Cancel swap'
-                    : swapSourcePid !== null
-                      ? 'Swap Here'
-                      : 'Swap lineup slot'
-                }
-              >
-                <ArrowLeftRight size={12} />
-                {isSwapSource ? 'Cancel' : swapSourcePid !== null ? 'Here' : 'Swap'}
-              </button>
-            )}
-
             <button
               type="button"
               className="btn btn-sm"
@@ -473,10 +512,11 @@ export const RosterView: React.FC<RosterViewProps> = ({
       outOfRole,
       agg,
       isExpiring,
-      isSwapSource,
       isMentor,
       isMentee,
     } = getPlayerRowMeta(p, slotIdx, isStarter);
+    const rosterIdx = isStarter ? slotIdx : 5 + slotIdx;
+    const gd15Avg = agg.gp > 0 ? Math.round(agg.goldDiff15 / agg.gp) : 0;
 
     return (
       <div
@@ -484,16 +524,8 @@ export const RosterView: React.FC<RosterViewProps> = ({
         className="card"
         style={{
           padding: 12,
-          borderColor: isSwapSource
-            ? 'var(--accent-amber)'
-            : isUserTeam && isStarter
-              ? 'var(--accent-blue)'
-              : undefined,
-          backgroundColor: isSwapSource
-            ? 'var(--row-warning)'
-            : isUserTeam && isStarter
-              ? 'var(--row-user)'
-              : undefined,
+          borderColor: isUserTeam && isStarter ? 'var(--accent-blue)' : undefined,
+          backgroundColor: isUserTeam && isStarter ? 'var(--row-user)' : undefined,
         }}
       >
         {/* Card Header: Avatar + IGN + Slot/Role + OVR/POT */}
@@ -655,12 +687,12 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 color:
                   agg.gp === 0
                     ? 'var(--text-muted)'
-                    : agg.goldDiff15 >= 0
+                    : gd15Avg >= 0
                       ? 'var(--accent-green)'
                       : 'var(--accent-red)',
               }}
             >
-              {agg.gp > 0 ? formatSigned(Math.round(agg.goldDiff15)) : '—'}
+              {agg.gp > 0 ? formatSigned(gd15Avg) : '—'}
             </div>
           </div>
         </div>
@@ -689,17 +721,40 @@ export const RosterView: React.FC<RosterViewProps> = ({
           }}
         >
           {canManage && (
-            <button
-              type="button"
-              className={`btn ${
-                isSwapSource ? 'btn-danger' : swapSourcePid !== null ? 'btn-primary' : ''
-              }`}
-              style={{ flex: '1 1 90px', minHeight: 44 }}
-              onClick={() => handleSwapClick(p.pid)}
-            >
-              <ArrowLeftRight size={14} />
-              {isSwapSource ? 'Cancel' : swapSourcePid !== null ? 'Swap Here' : 'Swap'}
-            </button>
+            <>
+              <button
+                type="button"
+                className="btn"
+                style={{ minHeight: 44, minWidth: 44 }}
+                disabled={rosterIdx <= 0}
+                onClick={() => handleMoveAdjacent(p.pid, -1)}
+                title="Move up one slot"
+                aria-label="Move up"
+              >
+                <ArrowUp size={15} />
+              </button>
+              <button
+                type="button"
+                className="btn"
+                style={{ minHeight: 44, minWidth: 44 }}
+                disabled={rosterIdx >= roster.length - 1}
+                onClick={() => handleMoveAdjacent(p.pid, 1)}
+                title="Move down one slot"
+                aria-label="Move down"
+              >
+                <ArrowDown size={15} />
+              </button>
+              {!isStarter && (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ flex: '1 1 95px', minHeight: 44 }}
+                  onClick={() => handlePromoteToNaturalRole(p)}
+                >
+                  Start {p.role}
+                </button>
+              )}
+            </>
           )}
 
           <button
@@ -774,10 +829,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
             <button
               type="button"
               className="btn btn-primary btn-sm"
-              onClick={() => {
-                setSwapSourcePid(null);
-                onAutoSortRoster(team.tid);
-              }}
+              onClick={() => onAutoSortRoster(team.tid)}
               title="Optimally assign the best 5 starters by role fit and OVR"
             >
               <Sparkles size={13} />
@@ -860,38 +912,6 @@ export const RosterView: React.FC<RosterViewProps> = ({
         </div>
       </div>
 
-      {/* Active Swap Banner */}
-      {swapSourcePlayer && (
-        <div
-          className="card"
-          style={{
-            borderColor: 'var(--accent-blue)',
-            backgroundColor: 'var(--row-user)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 10,
-            padding: '10px 14px',
-          }}
-        >
-          <div className="row-wrap" style={{ gap: 8 }}>
-            <ArrowLeftRight size={16} color="var(--accent-blue)" />
-            <span>
-              Selected <strong>{swapSourcePlayer.ign}</strong> ({swapSourcePlayer.role}). Tap{' '}
-              <strong>&quot;Swap Here&quot;</strong> on another player to switch lineup slots.
-            </span>
-          </div>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => setSwapSourcePid(null)}
-          >
-            <X size={13} /> Cancel Swap
-          </button>
-        </div>
-      )}
-
       {/* Roster Warning if < 5 */}
       {roster.length < 5 && (
         <div
@@ -926,7 +946,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
           <strong style={{ fontSize: 15 }}>Starters &amp; Bench</strong>
           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
             {canManage
-              ? 'Click Swap on any player, then Swap Here to reorder slots'
+              ? 'Drag any player row onto another slot to swap starters & bench'
               : 'Read-only view (switch to your team or enable God Mode to edit)'}
           </span>
         </div>
