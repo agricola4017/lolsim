@@ -497,100 +497,86 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
     [state.teams]
   );
 
-  // Sort experienced mentors first (age >= 21, then highest Awareness + Leadership)
+  // Exclude players already in an active mentor/mentee pair (1 mentor <-> 1 mentee strictly!)
+  const pairedPids = useMemo(() => {
+    const set = new Set<number>();
+    for (const pair of team.mentorPairs) {
+      set.add(pair.mentorPid);
+      set.add(pair.menteePid);
+    }
+    return set;
+  }, [team.mentorPairs]);
+
+  // Sort available experienced mentors first (age >= 21, then highest Awareness + Leadership)
   const mentorCandidates = useMemo(() => {
-    return [...roster].sort((a, b) => {
-      const aVet = a.age >= 21 ? 1 : 0;
-      const bVet = b.age >= 21 ? 1 : 0;
-      if (aVet !== bVet) return bVet - aVet;
-      const aScore = a.ratings.awareness + a.ratings.leadership + a.age * 1.5;
-      const bScore = b.ratings.awareness + b.ratings.leadership + b.age * 1.5;
-      return bScore - aScore || b.ratings.ovr - a.ratings.ovr;
-    });
-  }, [roster]);
+    return roster
+      .filter((p) => !pairedPids.has(p.pid))
+      .sort((a, b) => {
+        const aVet = a.age >= 21 ? 1 : 0;
+        const bVet = b.age >= 21 ? 1 : 0;
+        if (aVet !== bVet) return bVet - aVet;
+        const aScore = a.ratings.awareness + a.ratings.leadership + a.age * 1.5;
+        const bScore = b.ratings.awareness + b.ratings.leadership + b.age * 1.5;
+        return bScore - aScore || b.ratings.ovr - a.ratings.ovr;
+      });
+  }, [roster, pairedPids]);
 
   const menteeCandidates = useMemo(() => {
-    return [...roster].sort((a, b) => a.age - b.age || b.ratings.pot - a.ratings.pot);
-  }, [roster]);
+    return roster
+      .filter((p) => !pairedPids.has(p.pid))
+      .sort((a, b) => a.age - b.age || b.ratings.pot - a.ratings.pot);
+  }, [roster, pairedPids]);
 
-  // Default Mentor & Mentee selections
+  // Default Mentor & Mentee selections (auto-advance when a pair is created!)
   const [mentorPid, setMentorPid] = useState<number>(0);
   const [menteePid, setMenteePid] = useState<number>(0);
 
   useEffect(() => {
-    if (roster.length === 0) {
-      setMentorPid(0);
+    if (mentorCandidates.length < 2) {
+      setMentorPid(mentorCandidates[0]?.pid ?? 0);
       setMenteePid(0);
       return;
     }
 
-    if (!roster.some((p) => p.pid === mentorPid)) {
-      setMentorPid(mentorCandidates[0].pid);
+    const nextMentor = mentorCandidates.some((p) => p.pid === mentorPid)
+      ? mentorPid
+      : mentorCandidates[0].pid;
+    if (nextMentor !== mentorPid) {
+      setMentorPid(nextMentor);
     }
-    if (!roster.some((p) => p.pid === menteePid)) {
-      const defaultMentorId = roster.some((p) => p.pid === mentorPid)
-        ? mentorPid
-        : mentorCandidates[0].pid;
+
+    if (
+      !menteeCandidates.some((p) => p.pid === menteePid) ||
+      menteePid === nextMentor
+    ) {
       const candidate =
-        menteeCandidates.find((p) => p.pid !== defaultMentorId) ?? menteeCandidates[0];
-      setMenteePid(candidate.pid);
+        menteeCandidates.find((p) => p.pid !== nextMentor) ?? menteeCandidates[0];
+      setMenteePid(candidate?.pid ?? 0);
     }
-  }, [roster, mentorPid, menteePid, mentorCandidates, menteeCandidates]);
+  }, [mentorPid, menteePid, mentorCandidates, menteeCandidates]);
 
   const bestSuggestedPair = useMemo(() => {
-    if (roster.length < 2) return null;
+    if (mentorCandidates.length < 2) return null;
 
-    const existingPairKeys = new Set(
-      team.mentorPairs.map((pair) => `${pair.mentorPid}:${pair.menteePid}`)
-    );
-    const activeMentees = new Set(team.mentorPairs.map((pair) => pair.menteePid));
+    let best: { mentorPid: number; menteePid: number; score: number; tie: number } | null = null;
 
-    let bestUnpaired: { mentorPid: number; menteePid: number; score: number; tie: number } | null =
-      null;
-    let bestAny: { mentorPid: number; menteePid: number; score: number; tie: number } | null =
-      null;
-
-    for (const mentor of roster) {
-      for (const mentee of roster) {
+    for (const mentor of mentorCandidates) {
+      for (const mentee of menteeCandidates) {
         if (mentor.pid === mentee.pid) continue;
         if (mentor.age < mentee.age + 2 || mentee.age > 24) continue;
 
         const compat = evaluateMentorCompatibility(mentor, mentee);
         const tie =
           compat.transferableSkills.length * 100 +
-          mentee.ratings.pot * 2 +
-          (mentor.age - mentee.age);
-        const entry = {
-          mentorPid: mentor.pid,
-          menteePid: mentee.pid,
-          score: compat.score,
-          tie,
-        };
-
-        if (
-          !bestAny ||
-          entry.score > bestAny.score ||
-          (entry.score === bestAny.score && entry.tie > bestAny.tie)
-        ) {
-          bestAny = entry;
-        }
-
-        const isExactPaired = existingPairKeys.has(`${mentor.pid}:${mentee.pid}`);
-        const isMenteeTaken = activeMentees.has(mentee.pid);
-        if (!isExactPaired && !isMenteeTaken) {
-          if (
-            !bestUnpaired ||
-            entry.score > bestUnpaired.score ||
-            (entry.score === bestUnpaired.score && entry.tie > bestUnpaired.tie)
-          ) {
-            bestUnpaired = entry;
-          }
+          mentee.ratings.pot -
+          mentee.age * 2;
+        if (!best || compat.score > best.score || (compat.score === best.score && tie > best.tie)) {
+          best = { mentorPid: mentor.pid, menteePid: mentee.pid, score: compat.score, tie };
         }
       }
     }
-
-    return bestUnpaired ?? bestAny;
-  }, [roster, team.mentorPairs]);
+    return best;
+  }, [mentorCandidates, menteeCandidates]);
 
   const selectedMentor = useMemo(
     () => roster.find((p) => p.pid === mentorPid),

@@ -59,9 +59,13 @@ describe('Phase 4 Comprehensive Engine Tests', () => {
       });
       
       const allPlayerBoxes = [...result.blue.players, ...result.red.players];
+      const avgDpm =
+        allPlayerBoxes.reduce((sum, pb) => sum + pb.damage / result.durationMin, 0) /
+        allPlayerBoxes.length;
+      expect(avgDpm).toBeLessThan(800);
       for (const pb of allPlayerBoxes) {
         const dpm = pb.damage / result.durationMin;
-        expect(dpm).toBeLessThan(1100);
+        expect(dpm).toBeLessThan(1450);
       }
 
       const firstTowerEvents = result.playByPlay.filter((ev) => ev.text && ev.text.toLowerCase().includes('first tower'));

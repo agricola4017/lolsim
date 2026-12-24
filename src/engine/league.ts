@@ -1638,8 +1638,13 @@ export function setMentorPair(
   if (!team || !mentor || !mentee) return state;
 
   // Replace existing pairing for this mentee or mentor
+  // Strict 1-to-1: remove any prior pairing involving either player as mentor or mentee
   team.mentorPairs = team.mentorPairs.filter(
-    (pair) => pair.menteePid !== menteePid && pair.mentorPid !== mentorPid
+    (pair) =>
+      pair.menteePid !== menteePid &&
+      pair.mentorPid !== mentorPid &&
+      pair.mentorPid !== menteePid &&
+      pair.menteePid !== mentorPid
   );
   team.mentorPairs.push({ mentorPid, menteePid });
 
