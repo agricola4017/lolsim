@@ -23,6 +23,8 @@ export interface GameViewProps {
   state: LeagueState;
   gid: number | null;
   autoPlayLive?: boolean;
+  /** Called when a game opened live reaches its end, so its result can be shown elsewhere. */
+  onLiveFinished?: (gid: number) => void;
   onSelectGame: (gid: number) => void;
   onSelectPlayer: (pid: number) => void;
   onBack: () => void;
@@ -164,6 +166,7 @@ export const GameView: React.FC<GameViewProps> = ({
   state,
   gid,
   autoPlayLive = false,
+  onLiveFinished,
   onSelectGame,
   onSelectPlayer,
   onBack,
@@ -175,16 +178,13 @@ export const GameView: React.FC<GameViewProps> = ({
   }, [state.teams]);
 
   const game = useMemo(() => {
-    if (state.games.length === 0) return undefined;
-    if (gid !== null) {
-      const found = state.games.find((g) => g.gid === gid);
-      if (found) return found;
-    }
+    if (gid !== null) return state.games.find((g) => g.gid === gid);
     return state.games[state.games.length - 1];
   }, [state.games, gid]);
 
   const [liveMode, setLiveMode] = useState<boolean>(Boolean(autoPlayLive));
   const [eventIdx, setEventIdx] = useState<number>(0);
+  const [liveGid, setLiveGid] = useState<number | null>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(Boolean(autoPlayLive));
   const [speedMs, setSpeedMs] = useState<900 | 350 | 120>(900);
   const logContainerRef = useRef<HTMLDivElement | null>(null);
@@ -192,6 +192,7 @@ export const GameView: React.FC<GameViewProps> = ({
   // Sync live mode state when selected game or autoPlayLive changes
   useEffect(() => {
     if (!game) return;
+    setLiveGid(autoPlayLive ? game.gid : null);
     if (autoPlayLive) {
       setLiveMode(true);
       setEventIdx(0);
@@ -240,6 +241,12 @@ export const GameView: React.FC<GameViewProps> = ({
 
   const lastEventIdx = game ? Math.max(0, game.playByPlay.length - 1) : 0;
   const liveFinished = !liveMode || eventIdx >= lastEventIdx;
+
+  // liveGid is set together with the live state, so this can't fire on the previous game's state
+  useEffect(() => {
+    if (liveGid !== null && liveGid === game?.gid && liveFinished) onLiveFinished?.(liveGid);
+  }, [liveGid, game?.gid, liveFinished, onLiveFinished]);
+
   const liveSnap = useMemo(
     () => (game ? computeLiveSnapshot(game, eventIdx) : null),
     [game, eventIdx]
@@ -282,6 +289,7 @@ export const GameView: React.FC<GameViewProps> = ({
   }, [game, liveFinished, liveSnap]);
 
   if (!game || !liveSnap) {
+    const latestGame = recentGames[0];
     return (
       <div className="stack">
         <div className="page-header">
@@ -291,10 +299,24 @@ export const GameView: React.FC<GameViewProps> = ({
           </button>
         </div>
         <div className="card">
-          <div className="card-title">No Games Played Yet</div>
+          <div className="card-title">
+            {latestGame ? 'Box Score Not Available' : 'No Games Played Yet'}
+          </div>
           <p style={{ margin: 0, color: 'var(--text-muted)' }}>
-            Simulate a day or series to view box scores, gold charts, and live play-by-play broadcasts.
+            {latestGame
+              ? 'This game is no longer in your save, so its box score can’t be shown.'
+              : 'Simulate a day or series to view box scores, gold charts, and live play-by-play broadcasts.'}
           </p>
+          {latestGame && (
+            <button
+              type="button"
+              className="btn"
+              style={{ marginTop: 12 }}
+              onClick={() => onSelectGame(latestGame.gid)}
+            >
+              Open Latest Game
+            </button>
+          )}
         </div>
       </div>
     );

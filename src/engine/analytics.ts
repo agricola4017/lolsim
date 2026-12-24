@@ -30,12 +30,29 @@ function round2(v: number): number {
   return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0;
 }
 
+// Set against simulated regular seasons so an average starter's VORP is similar in every role
 const ROLE_EXPECTED_DPM: Record<Role, number> = {
-  TOP: 520,
+  TOP: 490,
   JGL: 460,
   MID: 610,
   ADC: 640,
-  SUP: 220,
+  SUP: 136,
+};
+
+const ROLE_EXPECTED_KP: Record<Role, number> = {
+  TOP: 0.56,
+  JGL: 0.62,
+  MID: 0.62,
+  ADC: 0.62,
+  SUP: 0.62,
+};
+
+const ROLE_EXPECTED_DAMAGE_SHARE: Record<Role, number> = {
+  TOP: 0.2,
+  JGL: 0.22,
+  MID: 0.22,
+  ADC: 0.22,
+  SUP: 0.06,
 };
 
 const ROLE_EXPECTED_CSM: Record<Role, number> = {
@@ -107,9 +124,9 @@ export function computeAdvancedMetrics(
   const tfRaw =
     50 +
     (dpmRatio - 1) * 28 +
-    (agg.kp - 0.62) * 45 +
+    (agg.kp - ROLE_EXPECTED_KP[role]) * 45 +
     (kdaSafe - 3.2) * 5.2 +
-    (agg.damageShare - (role === 'SUP' ? 0.1 : 0.22)) * 55;
+    (agg.damageShare - ROLE_EXPECTED_DAMAGE_SHARE[role]) * 55;
   const teamfightRating = round1(clamp(tfRaw, 15, 115));
 
   // 3. Macro / Objective Rating (Vision vs role, Dragons/Barons/Towers per game, Win%)

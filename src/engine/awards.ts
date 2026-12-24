@@ -338,23 +338,22 @@ export function computeLiveAwardRaces(state: LeagueState): LiveAwardRaces {
   // 3. MIP Race (top 5 most improved vs prior season)
   const mipEntries: { score: number; recipient: AwardRecipient }[] = [];
   for (const c of candidates) {
-    const priorStats = aggregateSeasonStats(
-      c.player.stats,
-      state.season - 1,
-      false,
-      c.tid
-    );
+    const priorSeason = state.season - 1;
+    const priorStats = aggregateSeasonStats(c.player.stats, priorSeason, false, -1);
     if (!priorStats || priorStats.gp <= 0) continue;
 
-    const priorTeam = teamMap.get(priorStats.tid);
-    const priorHistory = priorTeam?.history.find((h) => h.season === state.season - 1);
-    const priorTeamGp = priorHistory
-      ? Math.max(priorStats.gp, priorHistory.wins + priorHistory.losses)
-      : priorStats.gp;
-    const priorWinPct =
-      priorHistory && priorHistory.wins + priorHistory.losses > 0
-        ? priorHistory.wins / (priorHistory.wins + priorHistory.losses)
-        : priorStats.wins / priorStats.gp;
+    // Judge last season by the teams they played for then, weighted by games for each
+    let priorTeamGp = priorStats.gp;
+    let weightedWinPct = 0;
+    for (const line of c.player.stats) {
+      if (line.season !== priorSeason || line.playoffs || line.gp <= 0) continue;
+      const record = teamMap.get(line.tid)?.history.find((h) => h.season === priorSeason);
+      const teamGames = record ? record.wins + record.losses : 0;
+      priorTeamGp = Math.max(priorTeamGp, teamGames);
+      weightedWinPct +=
+        line.gp * (record && teamGames > 0 ? record.wins / teamGames : line.wins / line.gp);
+    }
+    const priorWinPct = weightedWinPct / priorStats.gp;
 
     const priorAwardScore = computePlayerAwardScore(
       c.player,
@@ -362,8 +361,9 @@ export function computeLiveAwardRaces(state: LeagueState): LiveAwardRaces {
       priorWinPct,
       priorTeamGp
     );
+    // A rookie can have two entries for one season; the later one is what they played with
     const prevOvr =
-      c.player.ratingsHistory.find((r) => r.season === state.season - 1)?.ovr ??
+      c.player.ratingsHistory.filter((r) => r.season === priorSeason).pop()?.ovr ??
       c.player.ratings.ovr;
     const ovrJump = c.player.ratings.ovr - prevOvr;
     const scoreJump = c.awardScore - priorAwardScore;

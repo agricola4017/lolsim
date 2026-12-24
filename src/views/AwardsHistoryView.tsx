@@ -96,17 +96,22 @@ export function AwardsHistoryView({
   );
   const [progFilter, setProgFilter] = useState<ProgFilter>('all');
 
+  const latestAwardSeason = state.awards[state.awards.length - 1]?.season;
+
   useEffect(() => {
-    if (state.awards.length > 0) {
-      const latest = state.awards[state.awards.length - 1].season;
-      if (state.phase === 'RESIGNING' || !state.awards.some((a) => a.season === selectedSeason)) {
-        setSelectedSeason(latest);
-      }
-      if (state.phase === 'RESIGNING') {
-        setActiveTab('history');
-      }
+    if (latestAwardSeason === undefined) return;
+    if (!state.awards.some((a) => a.season === selectedSeason)) {
+      setSelectedSeason(latestAwardSeason);
     }
-  }, [state.awards, state.phase, selectedSeason]);
+  }, [state.awards, latestAwardSeason, selectedSeason]);
+
+  // Open on the new awards when Re-Signing starts, then leave the picker to the user
+  useEffect(() => {
+    if (state.phase === 'RESIGNING' && latestAwardSeason !== undefined) {
+      setSelectedSeason(latestAwardSeason);
+      setActiveTab('history');
+    }
+  }, [state.phase, latestAwardSeason]);
 
   const teamMap = useMemo(
     () => new Map(state.teams.map((t) => [t.tid, t])),

@@ -208,7 +208,7 @@ export function updateDeepRivalriesAfterGame(state: LeagueState, game: GameRecor
         pidA: pA.pid,
         pidB: pB.pid,
         role: ROLES[slot],
-        heat: isMasterApprentice ? 30 : 0,
+        heat: isMasterApprentice ? MASTER_APPRENTICE_HEAT : 0,
         games: 0,
         winsA: 0,
         winsB: 0,
@@ -304,6 +304,29 @@ export function updateDeepRivalriesAfterSeries(state: LeagueState, series: Playo
     for (const p of state.players.filter((pl) => pl.tid === series.winnerTid && pl.rosterSlot < 5)) {
       p.awards.push({ season: state.season, type: 'Reverse Sweep Hero', tid: series.winnerTid });
     }
+  }
+}
+
+/** Share of its heat a rivalry keeps over an offseason. */
+const OFFSEASON_HEAT_KEPT = 0.6;
+/** Former mentor and student never cool below this. */
+const MASTER_APPRENTICE_HEAT = 30;
+
+/**
+ * Cool every rivalry between seasons, so only pairs that keep meeting in big games stay at the top.
+ */
+export function coolRivalriesForOffseason(state: LeagueState): void {
+  const abbrev = (tid: number, fallback: string) =>
+    state.teams.find((t) => t.tid === tid)?.abbrev ?? fallback;
+
+  for (const riv of Object.values(state.rivalryTracker?.teamRivalries ?? {})) {
+    riv.heat = Math.round(riv.heat * OFFSEASON_HEAT_KEPT);
+    riv.tier = heatToTier(riv.heat);
+    riv.title = buildRivalryTitle(abbrev(riv.tidA, 'T1'), abbrev(riv.tidB, 'T2'), riv.tier);
+  }
+  for (const pr of Object.values(state.rivalryTracker?.playerRivalries ?? {})) {
+    const floor = pr.isMasterApprentice ? Math.min(pr.heat, MASTER_APPRENTICE_HEAT) : 0;
+    pr.heat = Math.max(floor, Math.round(pr.heat * OFFSEASON_HEAT_KEPT));
   }
 }
 

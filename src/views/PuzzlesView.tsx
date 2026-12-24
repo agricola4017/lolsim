@@ -22,6 +22,7 @@ import {
   getHistorianRank,
   MysteryClueResult,
   pickMysteryPlayer,
+  puzzleRewardKey,
 } from '../engine/puzzles';
 import { LeagueState, Player, Role } from '../types';
 import { formatMoney, getRatingColor } from '../utils/format';
@@ -78,8 +79,8 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
     triviaAttempted: 0,
     streak: 0,
   };
-  const solvedIdsSet = useMemo(
-    () => new Set(lore.solvedPuzzleIds),
+  const claimedRewards = useMemo(
+    () => new Set(lore.solvedPuzzleIds.map(puzzleRewardKey)),
     [lore.solvedPuzzleIds]
   );
   const rank = useMemo(() => getHistorianRank(lore.points), [lore.points]);
@@ -115,6 +116,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
   const [wrongMsg, setWrongMsg] = useState<string | null>(null);
   const [showHints, setShowHints] = useState(false);
   const [gridJustWon, setGridJustWon] = useState(false);
+  const [gridPaid, setGridPaid] = useState(false);
 
   // Reset local grid progress if season changes and yields a different puzzle id
   useEffect(() => {
@@ -124,10 +126,11 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
     setWrongCellKey(null);
     setWrongMsg(null);
     setGridJustWon(false);
+    setGridPaid(false);
   }, [gridPuzzle.id]);
 
   const solvedCellCount = Object.keys(solvedCells).length;
-  const gridAlreadyRewarded = solvedIdsSet.has(gridPuzzle.id);
+  const gridAlreadyRewarded = claimedRewards.has(puzzleRewardKey(gridPuzzle.id));
 
   const gridSearchResults = useMemo(() => {
     if (!activeCell) return [];
@@ -162,6 +165,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
       if (Object.keys(nextSolved).length === 9) {
         setGridJustWon(true);
         if (!gridAlreadyRewarded) {
+          setGridPaid(true);
           onRecordPuzzleReward(gridPuzzle.id, 30, 150, 1);
         }
       }
@@ -193,21 +197,31 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
   // =========================================================================
   // TAB 2: Guess the Legend (Mystery Player)
   // =========================================================================
-  const mysteryTarget = useMemo(
-    () => pickMysteryPlayer(state, mysterySeed),
-    [state, mysterySeed]
-  );
   const mysteryPuzzleId = `mystery-s${state.season}-${mysterySeed}`;
-  const mysteryAlreadyRewarded = solvedIdsSet.has(mysteryPuzzleId);
+  const mysteryAlreadyRewarded = claimedRewards.has(puzzleRewardKey(mysteryPuzzleId));
+
+  // The answer is picked once per puzzle. Simming a day must not swap it while clues are showing.
+  const [mysteryPick, setMysteryPick] = useState(() => ({
+    puzzleId: mysteryPuzzleId,
+    pid: pickMysteryPlayer(state, mysterySeed).pid,
+  }));
+  let mysteryPid = mysteryPick.pid;
+  if (mysteryPick.puzzleId !== mysteryPuzzleId) {
+    mysteryPid = pickMysteryPlayer(state, mysterySeed).pid;
+    setMysteryPick({ puzzleId: mysteryPuzzleId, pid: mysteryPid });
+  }
+  const mysteryTarget = playerMap.get(mysteryPid) ?? state.players[0];
 
   const [mysteryGuesses, setMysteryGuesses] = useState<MysteryClueResult[]>([]);
   const [mysterySearch, setMysterySearch] = useState('');
   const [mysteryGaveUp, setMysteryGaveUp] = useState(false);
+  const [mysteryPaid, setMysteryPaid] = useState(false);
 
   useEffect(() => {
     setMysteryGuesses([]);
     setMysterySearch('');
     setMysteryGaveUp(false);
+    setMysteryPaid(false);
   }, [mysteryPuzzleId]);
 
   const mysteryWon = mysteryGuesses.some((g) => g.correct);
@@ -242,6 +256,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
     setMysterySearch('');
 
     if (result.correct && !mysteryAlreadyRewarded) {
+      setMysteryPaid(true);
       onRecordPuzzleReward(mysteryPuzzleId, 25, 120, 1);
     }
   };
@@ -254,15 +269,18 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
     [state, triviaSeed]
   );
   const [triviaSelections, setTriviaSelections] = useState<Record<string, number>>({});
+  const [triviaPaid, setTriviaPaid] = useState<ReadonlySet<string>>(new Set());
 
   useEffect(() => {
     setTriviaSelections({});
+    setTriviaPaid(new Set());
   }, [triviaSeed, state.season]);
 
   const handleTriviaAnswer = (qId: string, optionIdx: number, correctIdx: number) => {
     if (triviaSelections[qId] !== undefined) return;
     setTriviaSelections((prev) => ({ ...prev, [qId]: optionIdx }));
-    if (optionIdx === correctIdx && !solvedIdsSet.has(qId)) {
+    if (optionIdx === correctIdx && !claimedRewards.has(puzzleRewardKey(qId))) {
+      setTriviaPaid((prev) => new Set(prev).add(qId));
       onRecordPuzzleReward(qId, 10, 50, 0);
     }
   };
@@ -433,12 +451,12 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
                         border: '1px solid rgba(34, 160, 85, 0.4)',
                       }}
                     >
-                      Reward Claimed
+                      Season Reward Claimed
                     </span>
                   )}
                 </div>
                 <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-muted)', marginTop: 2 }}>
-                  Fill all 9 cells with players matching both row &amp; column criteria to earn +30 Lore Pts, +$150K Cash &amp; +1 Dev Momentum Token.
+                  Fill all 9 cells with players matching both row &amp; column criteria to earn +30 Lore Pts, +$150K Cash &amp; +1 Dev Momentum Token. Pays once per season.
                 </div>
               </div>
 
@@ -476,7 +494,9 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, color: 'var(--accent-green)' }}>
                   <Trophy size={18} />
-                  Immaculate Grid Completed! +30 Lore Pts · +$150K Cash · +1 Dev Momentum Token!
+                  {gridPaid
+                    ? 'Immaculate Grid Completed! +30 Lore Pts · +$150K Cash · +1 Dev Momentum Token!'
+                    : "Immaculate Grid Completed! You already claimed this season's grid reward."}
                 </div>
                 <button type="button" className="btn btn-sm btn-success" onClick={handleNewGrid}>
                   <RefreshCw size={13} />
@@ -899,12 +919,12 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
                         border: '1px solid rgba(34, 160, 85, 0.4)',
                       }}
                     >
-                      Reward Claimed
+                      Season Reward Claimed
                     </span>
                   )}
                 </div>
                 <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-muted)', marginTop: 2 }}>
-                  Identify the mystery league player in 6 tries! Solve to earn +25 Lore Pts, +$120K Cash &amp; +1 Dev Momentum Token.
+                  Identify the mystery league player in 6 tries! Solve to earn +25 Lore Pts, +$120K Cash &amp; +1 Dev Momentum Token. Pays once per season.
                 </div>
               </div>
 
@@ -1051,7 +1071,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
                       }}
                     >
                       {mysteryWon
-                        ? `Solved in ${mysteryGuesses.length}/${MAX_MYSTERY_GUESSES} guesses! (+25 Lore Pts · +$120K · +1 Token)`
+                        ? `Solved in ${mysteryGuesses.length}/${MAX_MYSTERY_GUESSES} guesses! ${mysteryPaid ? '(+25 Lore Pts · +$120K · +1 Token)' : "(You already claimed this season's reward)"}`
                         : mysteryGaveUp
                           ? 'Mystery Legend Revealed'
                           : 'Out of Guesses! The Mystery Legend was:'}
@@ -1265,7 +1285,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
               <div>
                 <span>Save-History Trivia</span>
                 <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-muted)', marginTop: 2 }}>
-                  Generated live from your league&apos;s champions, MVPs, VORP/DPM leaders, and roster stars. Each correct answer awards +10 Lore Pts &amp; +{formatMoney(50)} Cash!
+                  Generated live from your league&apos;s champions, MVPs, VORP/DPM leaders, and roster stars. Each correct answer awards +10 Lore Pts &amp; +{formatMoney(50)} Cash, once per season for each type of question!
                 </div>
               </div>
               <button
@@ -1288,7 +1308,8 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
                   const chosen = triviaSelections[q.id];
                   const isAnswered = chosen !== undefined;
                   const isCorrect = isAnswered && chosen === q.correctIndex;
-                  const previouslySolved = solvedIdsSet.has(q.id);
+                  const previouslySolved =
+                    claimedRewards.has(puzzleRewardKey(q.id)) && !triviaPaid.has(q.id);
 
                   return (
                     <div

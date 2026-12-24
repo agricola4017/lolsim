@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -119,7 +119,7 @@ const ALL_REGIONS: Region[] = [
 
 const ALL_ARCHETYPES = Object.keys(ARCHETYPE_LABELS) as PlayerArchetype[];
 
-interface PlayerDraft {
+interface PlayerFields {
   pid: number;
   ign: string;
   age: number;
@@ -133,7 +133,12 @@ interface PlayerDraft {
   ratings: Record<RatingKey, number>;
 }
 
-function buildDraftFromPlayer(p: Player): PlayerDraft {
+/** Unsaved edits, plus the player's values when the editing started. */
+interface PlayerDraft extends PlayerFields {
+  base: PlayerFields;
+}
+
+function readPlayerFields(p: Player): PlayerFields {
   const ratings = {} as Record<RatingKey, number>;
   for (const k of RATING_KEYS) {
     ratings[k] = p.ratings[k];
@@ -150,6 +155,39 @@ function buildDraftFromPlayer(p: Player): PlayerDraft {
     pot: p.ratings.pot,
     locked: Boolean(p.locked),
     ratings,
+  };
+}
+
+function buildDraftFromPlayer(p: Player): PlayerDraft {
+  const fields = readPlayerFields(p);
+  return { ...fields, base: fields };
+}
+
+/**
+ * Bring a draft up to date with the player. Anything that changed in the league since the editing
+ * started (age, ratings, team, contract) wins, and the other unsaved edits stay.
+ */
+function refreshDraft(draft: PlayerDraft, p: Player): PlayerDraft {
+  const now = readPlayerFields(p);
+  const { base } = draft;
+  const pick = <T,>(edited: T, before: T, current: T): T => (current === before ? edited : current);
+  const ratings = {} as Record<RatingKey, number>;
+  for (const k of RATING_KEYS) {
+    ratings[k] = pick(draft.ratings[k], base.ratings[k], now.ratings[k]);
+  }
+  return {
+    pid: now.pid,
+    ign: pick(draft.ign, base.ign, now.ign),
+    age: pick(draft.age, base.age, now.age),
+    role: pick(draft.role, base.role, now.role),
+    archetype: pick(draft.archetype, base.archetype, now.archetype),
+    tid: pick(draft.tid, base.tid, now.tid),
+    contractAmount: pick(draft.contractAmount, base.contractAmount, now.contractAmount),
+    contractExp: pick(draft.contractExp, base.contractExp, now.contractExp),
+    pot: pick(draft.pot, base.pot, now.pot),
+    locked: pick(draft.locked, base.locked, now.locked),
+    ratings,
+    base: now,
   };
 }
 
@@ -239,6 +277,17 @@ export function GodModeView({
   );
   const [editTeamCash, setEditTeamCash] = useState<number>(initialEditTeam?.cash ?? 1000);
   const [editTeamHype, setEditTeamHype] = useState<number>(initialEditTeam?.hype ?? 0.5);
+
+  // Cash and hype change as the league sims, so don't let a later save restore old values
+  const editTeam = state.teams.find((t) => t.tid === editTeamTid);
+  const liveCash = editTeam?.cash;
+  const liveHype = editTeam?.hype;
+  useEffect(() => {
+    if (liveCash !== undefined) setEditTeamCash(liveCash);
+  }, [liveCash, editTeamTid]);
+  useEffect(() => {
+    if (liveHype !== undefined) setEditTeamHype(liveHype);
+  }, [liveHype, editTeamTid]);
 
   const handleSelectEditTeam = (tid: number) => {
     setEditTeamTid(tid);
@@ -342,7 +391,9 @@ export function GodModeView({
 
   const currentDraft = useMemo(() => {
     if (!activeEditorPlayer) return null;
-    if (draft && draft.pid === activeEditorPlayer.pid) return draft;
+    if (draft && draft.pid === activeEditorPlayer.pid) {
+      return refreshDraft(draft, activeEditorPlayer);
+    }
     return buildDraftFromPlayer(activeEditorPlayer);
   }, [activeEditorPlayer, draft]);
 
@@ -450,7 +501,9 @@ export function GodModeView({
       locked: currentDraft.locked,
     });
 
-    setDraft({ ...currentDraft, ratings: sanitizedRatings, pot: newPot });
+    // Show the player as saved, since saving can adjust values such as age or contract end
+    setSelectedPid(currentDraft.pid);
+    setDraft(null);
     setBanner({
       ok: true,
       text: `Saved ${currentDraft.ign} (OVR ${newOvr} / POT ${newPot}).`,

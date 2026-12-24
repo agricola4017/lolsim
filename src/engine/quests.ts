@@ -203,6 +203,15 @@ export function refreshFranchiseQuests(state: LeagueState): void {
   const userTid = state.userTid;
   const userRoster = state.players.filter((p) => p.tid === userTid);
 
+  // Close Youth Breakthrough quests whose prospect left the team, so a new one can start
+  const userPids = new Set(userRoster.map((p) => p.pid));
+  state.quests = state.quests.filter(
+    (q) =>
+      q.completed ||
+      q.type !== 'youth_breakthrough' ||
+      (q.targetPid !== undefined && userPids.has(q.targetPid))
+  );
+
   // Check active Youth Breakthrough quests
   for (const q of state.quests) {
     if (q.completed || q.type !== 'youth_breakthrough' || q.targetPid === undefined) continue;

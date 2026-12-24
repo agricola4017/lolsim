@@ -1,5 +1,5 @@
 import { TEAM_PRESETS } from '../data/names';
-import { LeagueState } from '../types';
+import { LeagueState, PHASE_LABELS } from '../types';
 import { refreshAllTeamStrategies } from './aiStrategy';
 import { evaluateHallOfFame } from './awards';
 import { INTERNATIONAL_PRESETS } from './international';
@@ -53,6 +53,36 @@ export interface LeagueSlotMeta {
   updatedAt: number;
   /** True once the newest copy of this slot lives in IndexedDB rather than localStorage. */
   inDb?: boolean;
+}
+
+const REQUIRED_LISTS = [
+  'teams', 'players', 'champions', 'schedule', 'games', 'playoffs', 'awards', 'events',
+] as const;
+const REQUIRED_NUMBERS = ['season', 'day', 'userTid', 'nextPid', 'nextGid'] as const;
+
+/** Say why a parsed file can't be used as a league, or return null if it can. */
+export function findLeagueFileProblem(parsed: unknown): string | null {
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return 'This is not a LoLSim league file.';
+  }
+  const file = parsed as Partial<Record<keyof LeagueState, unknown>>;
+  if (!Array.isArray(file.teams) && !Array.isArray(file.players)) {
+    return 'This is not a LoLSim league file.';
+  }
+  const missing: string[] = [
+    ...REQUIRED_LISTS.filter((k) => !Array.isArray(file[k])),
+    ...REQUIRED_NUMBERS.filter((k) => !Number.isFinite(file[k])),
+  ];
+  if (typeof file.phase !== 'string' || !(file.phase in PHASE_LABELS)) missing.push('phase');
+  if (typeof file.settings !== 'object' || file.settings === null) missing.push('settings');
+  if (missing.length > 0) {
+    return `This league file is incomplete (missing ${missing.join(', ')}). Nothing was changed.`;
+  }
+  const { teams, players, userTid } = parsed as LeagueState;
+  if (players.length === 0 || !teams.some((t) => t.tid === userTid)) {
+    return 'This league file has no players or is missing your team. Nothing was changed.';
+  }
+  return null;
 }
 
 /** Fill in fields older saves lack and run version migrations. Mutates its argument. */

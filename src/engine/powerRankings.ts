@@ -1,4 +1,4 @@
-import { LeagueState, TeamIconId } from '../types';
+import { LeagueState, PlayoffSeries, TeamIconId } from '../types';
 import { calcTeamOvr } from './ratings';
 
 export interface PowerRankingRow {
@@ -24,6 +24,7 @@ export interface PowerRankingRow {
 
 /**
  * Compute live Power Rankings + 200-trial Monte Carlo Playoff % & Title % Odds!
+ * Once the bracket is set, the odds follow the real series and only simulate what is left.
  */
 export function computePowerRankings(state: LeagueState, trials = 200): PowerRankingRow[] {
   const seasonGames = state.games.filter((g) => g.season === state.season && !g.playoffs);
@@ -85,18 +86,54 @@ export function computePowerRankings(state: LeagueState, trials = 200): PowerRan
     return 1 / (1 + Math.exp(-diff / noise));
   };
 
-  const simBo5 = (aTid: number, bTid: number): number => {
-    let aw = 0;
-    let bw = 0;
+  const simBo5 = (aTid: number, bTid: number, aWins = 0, bWins = 0): number => {
+    let aw = aWins;
+    let bw = bWins;
     const p = winProb(aTid, bTid, 7);
     while (aw < 3 && bw < 3) {
       if (Math.random() < p) aw++;
       else bw++;
     }
-    return aw === 3 ? aTid : bTid;
+    return aw >= 3 ? aTid : bTid;
+  };
+
+  const bracket = [...state.playoffs].sort((a, b) => a.round - b.round);
+  const qualified = new Set<number>();
+  const eliminated = new Set<number>();
+  for (const s of bracket) {
+    for (const tid of [s.highSeedTid, s.lowSeedTid]) {
+      if (tid < 0) continue;
+      qualified.add(tid);
+      if (s.winnerTid !== undefined && s.winnerTid !== tid) eliminated.add(tid);
+    }
+  }
+  const championTid = bracket.find((s) => s.nextSeriesId === undefined)?.winnerTid;
+
+  /** Play out what is left of the real bracket and return the champion. */
+  const simBracket = (): number => {
+    const advanced = new Map<string, number>();
+    const entrant = (s: PlayoffSeries, slot: 'high' | 'low'): number => {
+      const tid = slot === 'high' ? s.highSeedTid : s.lowSeedTid;
+      return tid >= 0 ? tid : (advanced.get(`${s.id}:${slot}`) ?? -1);
+    };
+    let champ = -1;
+    for (const s of bracket) {
+      const winner =
+        s.winnerTid ?? simBo5(entrant(s, 'high'), entrant(s, 'low'), s.highWins, s.lowWins);
+      if (s.nextSeriesId) advanced.set(`${s.nextSeriesId}:${s.nextSlot}`, winner);
+      else champ = winner;
+    }
+    return champ;
   };
 
   for (let tr = 0; tr < trials; tr++) {
+    if (bracket.length > 0) {
+      for (const tid of qualified) playoffHits.set(tid, (playoffHits.get(tid) ?? 0) + 1);
+      const winner = simBracket();
+      titleHits.set(winner, (titleHits.get(winner) ?? 0) + 1);
+      continue;
+    }
+
     const simWins = new Map<number, number>();
     for (const x of teamBase) simWins.set(x.team.tid, x.team.wins);
 
@@ -147,7 +184,15 @@ export function computePowerRankings(state: LeagueState, trials = 200): PowerRan
 
     const l5Wins = entry.last5.filter((r) => r === 'W').length;
     let blurb = '';
-    if (entry.last5.length >= 4 && l5Wins >= 4) {
+    if (entry.team.tid === championTid) {
+      blurb = `Season ${state.season} champions${star ? `, led by ${star.ign} (${star.ratings.ovr} OVR)` : ''}.`;
+    } else if (bracket.length > 0 && !qualified.has(entry.team.tid)) {
+      blurb = 'Missed the playoffs; planning for next season.';
+    } else if (eliminated.has(entry.team.tid)) {
+      blurb = 'Knocked out of the playoffs.';
+    } else if (bracket.length > 0) {
+      blurb = `Still alive in the playoffs (${titlePct < 1 ? 'under 1' : titlePct}% title odds).`;
+    } else if (entry.last5.length >= 4 && l5Wins >= 4) {
       blurb = `Red-hot ${l5Wins}-${entry.last5.length - l5Wins} surge${star ? ` behind ${star.ign} (${star.ratings.ovr} OVR)` : ''}.`;
     } else if (entry.last5.length >= 4 && l5Wins <= 1) {
       blurb = `Slumping (${l5Wins}-${entry.last5.length - l5Wins} last ${entry.last5.length}); needs a spark to stabilize.`;

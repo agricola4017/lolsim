@@ -301,6 +301,16 @@ export function generateSaveTrivia(state: LeagueState, seedOffset = 0): TriviaQu
 }
 
 /**
+ * What a puzzle's reward is limited by. Regenerating a puzzle changes the number at the end of its
+ * id, so dropping that number leaves one reward per puzzle type per season.
+ */
+export function puzzleRewardKey(puzzleId: string): string {
+  return /^(?:(?:grid|mystery)-s\d+|triv-(?:vorp|dpm|ovr|userstar)-\d+)-\d+$/.test(puzzleId)
+    ? puzzleId.replace(/-\d+$/, '')
+    : puzzleId;
+}
+
+/**
  * Award Historian Points + Franchise Rewards (Cash, Hype, Dev Momentum Token) for solving a puzzle!
  */
 export function recordPuzzleReward(
@@ -320,7 +330,8 @@ export function recordPuzzleReward(
       streak: 0,
     };
   }
-  if (next.loreProgress.solvedPuzzleIds.includes(puzzleId)) {
+  const rewardKey = puzzleRewardKey(puzzleId);
+  if (next.loreProgress.solvedPuzzleIds.some((id) => puzzleRewardKey(id) === rewardKey)) {
     return state;
   }
 

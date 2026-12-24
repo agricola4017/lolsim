@@ -61,6 +61,7 @@ import {
   BootResult,
   createNewSlotId,
   deleteLeagueSlot,
+  findLeagueFileProblem,
   hydrateLeague,
   LeagueSlotMeta,
   listLeagueSlots,
@@ -607,13 +608,15 @@ export default function App({ boot }: { boot: BootResult }) {
 
   const handleImportLeague = (json: string): { ok: boolean; error?: string } => {
     try {
-      const parsed = JSON.parse(json) as LeagueState;
-      if (!parsed || !Array.isArray(parsed.teams) || !Array.isArray(parsed.players)) {
-        return { ok: false, error: 'Invalid LoLSim league JSON structure.' };
-      }
-      const imported = hydrateLeague(parsed);
+      const parsed: unknown = JSON.parse(json);
+      const problem = findLeagueFileProblem(parsed);
+      if (problem) return { ok: false, error: problem };
+      const imported = hydrateLeague(parsed as LeagueState);
       setState(imported);
       setSelectedTid(imported.userTid);
+      setSelectedPid(imported.players[0].pid);
+      setSelectedGid(null);
+      setComparePids([]);
       return { ok: true };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : 'Failed to parse JSON.' };
@@ -719,7 +722,28 @@ export default function App({ boot }: { boot: BootResult }) {
   );
 
   // Mask live-watched game score in ticker so watching a game doesn't spoil the final result!
-  const spoilerHiddenGid = view === 'game' && autoPlayLive ? selectedGid : null;
+  const [liveRevealedGid, setLiveRevealedGid] = useState<number | null>(null);
+  const spoilerHiddenGid =
+    view === 'game' && autoPlayLive && selectedGid !== liveRevealedGid ? selectedGid : null;
+  const spoilerGame =
+    spoilerHiddenGid !== null ? state.games.find((g) => g.gid === spoilerHiddenGid) : undefined;
+
+  /** A team's record, leaving out the game being watched live until it finishes. */
+  const shownRecord = (team: { tid: number; wins: number; losses: number }): string => {
+    const g = spoilerGame;
+    const counted =
+      g && !g.playoffs && g.season === state.season && (g.blue.tid === team.tid || g.red.tid === team.tid);
+    const won = counted && g.winnerTid === team.tid;
+    return `${team.wins - (won ? 1 : 0)}-${team.losses - (counted && !won ? 1 : 0)}`;
+  };
+
+  const shownPhase = !spoilerGame
+    ? state.phase
+    : !spoilerGame.playoffs
+      ? 'REGULAR_SEASON'
+      : state.playoffs.some((s) => s.gids.includes(spoilerGame.gid))
+        ? 'PLAYOFFS'
+        : 'WORLDS';
 
   const scrollTicker = (dir: -1 | 1) => {
     if (tickerRef.current) {
@@ -918,10 +942,11 @@ export default function App({ boot }: { boot: BootResult }) {
 
         <div className="topbar-meta">
           <strong>
-            S{state.season} · {PHASE_LABELS[state.phase]}
+            S{state.season} · {PHASE_LABELS[shownPhase]}
           </strong>
           <span>
-            {userTeam.abbrev} ({userTeam.wins}-{userTeam.losses}) · {seasonDaySummary}
+            {userTeam.abbrev} ({shownRecord(userTeam)}) ·{' '}
+            {spoilerGame ? 'Watching live' : seasonDaySummary}
           </span>
         </div>
 
@@ -1098,7 +1123,7 @@ export default function App({ boot }: { boot: BootResult }) {
                           <span>{blueT?.abbrev ?? 'BLU'}</span>
                           {blueT && (
                             <span className="ticker-rec">
-                              ({blueT.wins}-{blueT.losses})
+                              ({shownRecord(blueT)})
                             </span>
                           )}
                           {!hidden && g.blue.won && <span className="ticker-win-pill">W</span>}
@@ -1117,7 +1142,7 @@ export default function App({ boot }: { boot: BootResult }) {
                           <span>{redT?.abbrev ?? 'RED'}</span>
                           {redT && (
                             <span className="ticker-rec">
-                              ({redT.wins}-{redT.losses})
+                              ({shownRecord(redT)})
                             </span>
                           )}
                           {!hidden && g.red.won && <span className="ticker-win-pill">W</span>}
@@ -1331,6 +1356,7 @@ export default function App({ boot }: { boot: BootResult }) {
               state={state}
               gid={selectedGid}
               autoPlayLive={autoPlayLive}
+              onLiveFinished={setLiveRevealedGid}
               onSelectGame={(gid) => openGame(gid, false)}
               onSelectPlayer={openPlayer}
               onBack={() => window.history.back()}

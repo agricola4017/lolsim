@@ -55,6 +55,7 @@ import {
   updateRivalriesAndQuestsAfterGame,
 } from './quests';
 import {
+  coolRivalriesForOffseason,
   updateDeepRivalriesAfterGame,
   updateDeepRivalriesAfterSeries,
 } from './rivalries';
@@ -243,6 +244,8 @@ export function generatePlayer(params: {
   settings: GodModeSettings;
   usedIgns?: Set<string>;
   allowUncapped?: boolean;
+  /** Hit targetOvr exactly instead of drifting toward it (God Mode asks for a set range). */
+  exactOvr?: boolean;
 }): Player {
   const {
     pid,
@@ -301,6 +304,17 @@ export function generatePlayer(params: {
     if (Math.abs(shift) >= 2) {
       for (const key of RATING_KEYS) {
         rawAttrs[key] = compressNaturalSpike(rawAttrs[key] + shift, false);
+      }
+    }
+  }
+
+  if (params.targetOvr !== undefined && params.exactOvr) {
+    // Attributes that hit the cap absorb part of each shift, so repeat until the rating lands
+    for (let i = 0; i < 100; i++) {
+      const diff = params.targetOvr - calcOvr(rawAttrs, role);
+      if (diff === 0) break;
+      for (const key of RATING_KEYS) {
+        rawAttrs[key] = limitRating(rawAttrs[key] + diff, allowUncapped);
       }
     }
   }
@@ -1673,6 +1687,7 @@ export function advancePhase(state: LeagueState): LeagueState {
 
     // International rivals age, turn over and keep pace with the league's best teams
     evolveInternationalRivals(next);
+    coolRivalriesForOffseason(next);
 
     // Advance to next season!
     next.season += 1;
@@ -2143,6 +2158,7 @@ export function godModeBulkAddFreeAgents(
       settings: next.settings,
       usedIgns,
       allowUncapped,
+      exactOvr: true,
     });
     if (allowUncapped) p.godModeEdited = true;
     next.players.push(p);
