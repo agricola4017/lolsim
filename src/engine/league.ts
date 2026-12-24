@@ -31,6 +31,12 @@ import { computeSeasonAwards, detectGameFeats, evaluateHallOfFame } from './awar
 import { simulateGame } from './gameSim';
 import { runOffseasonProgression } from './progression';
 import {
+  createEmptyRivalryTracker,
+  recordPlayoffEliminationQuest,
+  refreshFranchiseQuests,
+  updateRivalriesAndQuestsAfterGame,
+} from './quests';
+import {
   ARCHETYPE_BIASES,
   calcContractDemand,
   calcOvr,
@@ -89,19 +95,90 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
+const IGN_PREFIXES = [
+  'Kuro', 'Vex', 'Sol', 'Nox', 'Zeph', 'Arc', 'Kael', 'Ryn', 'Drav', 'Jyn',
+  'Vyn', 'Lyra', 'Syr', 'Thal', 'Cael', 'Orin', 'Fael', 'Pyro', 'Kyr', 'Valk',
+  'Taro', 'Sora', 'Ren', 'Jin', 'Kai', 'Haru', 'Yuki', 'Miro', 'Dax', 'Riven',
+  'Talon', 'Brim', 'Gale', 'Ash', 'Frost', 'Onyx', 'Apex', 'Echo', 'Nova', 'Pulse',
+  'Blitz', 'Viper', 'Shade', 'Volt', 'Aegis', 'Mori', 'Kova', 'Sable', 'Cinder', 'Rift',
+];
+
+const IGN_SUFFIXES = [
+  'is', 'en', 'on', 'ix', 'ar', 'os', 'yn', 'ek', 'or', 'us',
+  'a', 'o', 'ax', 'ex', 'in', 'ir', 'al', 'el', 'an', 'uk',
+  'z', 'x', 'ai', 'io', 'eo', 'ox', 'yx', 'er', 'ic', 'ov',
+];
+
 function pickUniqueIgn(used: Set<string>, pid: number): string {
-  for (let i = 0; i < 20; i++) {
+  // 1. Try curated GAMER_TAGS first
+  for (let i = 0; i < 18; i++) {
     const candidate = randItem(GAMER_TAGS);
     if (!used.has(candidate.toLowerCase())) {
       used.add(candidate.toLowerCase());
       return candidate;
     }
   }
-  const base = randItem(GAMER_TAGS);
+  // 2. Synthesize fresh, authentic esports handles (thousands of unique combos!)
+  for (let i = 0; i < 60; i++) {
+    const pre = randItem(IGN_PREFIXES);
+    const suf = randItem(IGN_SUFFIXES);
+    const candidate = pre.endsWith(suf[0]) ? `${pre}${suf.slice(1)}` : `${pre}${suf}`;
+    if (candidate.length >= 3 && candidate.length <= 11 && !used.has(candidate.toLowerCase())) {
+      used.add(candidate.toLowerCase());
+      return candidate;
+    }
+  }
+  // 3. Guaranteed fallback with unique suffix
+  const base = randItem(IGN_PREFIXES);
   const tag = `${base}${pid}`;
   used.add(tag.toLowerCase());
   return tag;
 }
+
+/**
+ * Soft-compress extreme natural single-stat spikes so:
+ * - 30..75 spikes are common and create rich player shapes (e.g. 50 OVR with 72 Laning / 30 Teamfight)
+ * - 80-84 is very rare (elite specialist / star)
+ * - 85-89 is ultra-rare
+ * - 90-95 is generational
+ * - 96-100 is league-breaking once-in-an-era
+ */
+function compressNaturalSpike(val: number, allowUncapped: boolean): number {
+  if (allowUncapped) return limitRating(val, true);
+  if (val <= 74) return limitRating(val, false);
+  // Diminishing compression above 74: 80->78, 90->83, 100->87, 115->92
+  const excess = val - 74;
+  const compressed = 74 + Math.round(excess * 0.52);
+  // Tiny generational spark (<1.5%) can push elite spikes into 88-95
+  const spark = val >= 84 && Math.random() < 0.015 ? randInt(4, 10) : 0;
+  return limitRating(compressed + spark, false);
+}
+
+/**
+ * Distinct stat distribution shapes layered on top of archetypes so players with the
+ * exact same OVR play completely differently!
+ */
+const STAT_SHAPES: {
+  strengths: RatingKey[];
+  weaknesses: RatingKey[];
+}[] = [
+  // Lane Kingdom / Weak Teamfight
+  { strengths: ['laning', 'lastHitting', 'skillShots'], weaknesses: ['teamFighting', 'teamPlayer', 'awareness'] },
+  // 5v5 Teamfight Carry / Weak Laning
+  { strengths: ['teamFighting', 'positioning', 'fortitude'], weaknesses: ['laning', 'riskTaking', 'summonerSpells'] },
+  // Brainy Macro Shotcaller / Weak Hands
+  { strengths: ['awareness', 'leadership', 'teamPlayer', 'adaptability'], weaknesses: ['skillShots', 'lastHitting', 'laning'] },
+  // Coin-Flip Mechanical Assassin / Low Consistency
+  { strengths: ['skillShots', 'riskTaking', 'summonerSpells'], weaknesses: ['consistency', 'fortitude', 'teamPlayer'] },
+  // Rock-Solid Weakside Tank / Low Risk
+  { strengths: ['fortitude', 'consistency', 'teamPlayer', 'stamina'], weaknesses: ['riskTaking', 'skillShots', 'lastHitting'] },
+  // Objective / Smite Specialist
+  { strengths: ['awareness', 'summonerSpells', 'adaptability'], weaknesses: ['lastHitting', 'laning', 'positioning'] },
+  // Late-Game Scaling Farmer
+  { strengths: ['lastHitting', 'positioning', 'consistency'], weaknesses: ['riskTaking', 'leadership', 'laning'] },
+  // Balanced All-Rounder (subtle variance)
+  { strengths: ['adaptability', 'consistency'], weaknesses: ['riskTaking'] },
+];
 
 function chooseArchetypeForAge(age: number): PlayerArchetype {
   if (age <= 19) {
@@ -168,29 +245,57 @@ export function generatePlayer(params: {
   const used = params.usedIgns ?? new Set<string>();
   const ign = pickUniqueIgn(used, pid);
 
-  const baseOvr = params.targetOvr ?? clamp(Math.round(54 + (Math.random() - 0.35) * 26), 36, 86);
+  // Rebalanced BBGM scale: 50s average starter, 60s great, 70s star, 80s superstar, 90-100 generational
+  const baseOvr =
+    params.targetOvr ??
+    clamp(Math.round(46 + (Math.random() - 0.38) * 24), 30, 78);
   const biases = ARCHETYPE_BIASES[archetype] ?? {};
+  // Pick a distinct stat distribution shape (and random intensity 0.65..1.45) so
+  // e.g. a 50 OVR player can have 72 Laning and 30 Team Fighting!
+  const shape = randItem(STAT_SHAPES);
+  const shapeIntensity = 0.7 + Math.random() * 0.85;
+  const spikeStrength = Math.round(13 * shapeIntensity);
+  const spikeWeakness = Math.round(13 * shapeIntensity);
 
   const rawAttrs = {} as Record<RatingKey, number>;
   for (const key of RATING_KEYS) {
     const bias = biases[key] ?? 0;
-    const jitter = (Math.random() - 0.5) * 18;
-    rawAttrs[key] = limitRating(baseOvr + bias + jitter, allowUncapped);
+    const shapeOffset = shape.strengths.includes(key)
+      ? spikeStrength + randInt(0, 7)
+      : shape.weaknesses.includes(key)
+        ? -(spikeWeakness + randInt(0, 6))
+        : 0;
+    const jitter = (Math.random() - 0.5) * 14;
+    const raw = baseOvr + bias * 0.75 + shapeOffset + jitter;
+    rawAttrs[key] = compressNaturalSpike(raw, allowUncapped);
+  }
+
+  // Re-center gently toward targetOvr ONLY if caller requested a specific targetOvr (preserves spikes!)
+  if (params.targetOvr !== undefined && !allowUncapped) {
+    const initialOvr = calcOvr(rawAttrs, role);
+    const shift = Math.round((params.targetOvr - initialOvr) * 0.85);
+    if (Math.abs(shift) >= 2) {
+      for (const key of RATING_KEYS) {
+        rawAttrs[key] = compressNaturalSpike(rawAttrs[key] + shift, false);
+      }
+    }
   }
 
   const ovr = calcOvr(rawAttrs, role);
   let pot = params.targetPot;
   if (pot === undefined) {
+    // Rare generational POT (82-94), solid star POT (65-78), normal starter POT (52-64)
+    const generationalRoll = age <= 20 && Math.random() < 0.04 ? randInt(16, 28) : 0;
     const youthUpside =
       age <= 18
-        ? randInt(8, 24)
+        ? randInt(6, 20) + generationalRoll
         : age <= 20
-          ? randInt(5, 18)
+          ? randInt(4, 15) + Math.round(generationalRoll * 0.7)
           : age <= 22
-            ? randInt(2, 12)
+            ? randInt(2, 10)
             : archetype === 'late_bloomer' && age <= 25
-              ? randInt(6, 15)
-              : randInt(0, 4);
+              ? randInt(5, 14)
+              : randInt(0, 3);
     pot = limitRating(Math.max(ovr, ovr + youthUpside), allowUncapped);
   } else {
     pot = limitRating(Math.max(ovr, pot), allowUncapped);
@@ -338,26 +443,39 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
   const usedIgns = new Set<string>();
   let nextPid = 1;
 
-  // Give the user's team an intentionally "average with intriguing pieces" tier (~60 OVR)
-  // while other teams vary from rebuilding (54) to title contenders (72)
+  // Rebalanced BBGM tiering:
+  // User's team starts right around league average (~51 OVR),
+  // contenders sit around 58-63 OVR, rebuilders around 45-49 OVR, with rare 70s stars & 1-2 80s superstars!
   const teamTargetOvrs = teams.map((_, idx) => {
-    if (idx === userTid) return 61;
-    const spread = [72, 69, 67, 65, 63, 60, 58, 56, 54, 53];
+    if (idx === userTid) return 51;
+    const spread = [61, 58, 56, 54, 53, 51, 49, 48, 46, 45];
     return spread[idx % spread.length];
   });
+
+  // Seed 2 franchise superstars (78-83 OVR) and 5 stars (69-75 OVR) across non-user teams
+  const starSlots = new Map<string, number>();
+  let seededStars = 0;
+  for (let idx = 0; idx < teams.length && seededStars < 7; idx++) {
+    if (idx === userTid) continue;
+    const slot = seededStars % 5;
+    starSlots.set(`${idx}-${slot}`, seededStars < 2 ? randInt(78, 83) : randInt(69, 75));
+    seededStars++;
+  }
 
   for (const team of teams) {
     const baseTeamOvr = teamTargetOvrs[team.tid];
     // 5 starters (one per role)
     ROLES.forEach((role, slot) => {
       const age = slot === 4 ? randInt(19, 27) : randInt(18, 26);
-      const ovrJitter = randInt(-6, 8);
+      const starOverride = starSlots.get(`${team.tid}-${slot}`);
+      const ovrJitter = randInt(-6, 7);
+      const targetOvr = starOverride ?? clamp(baseTeamOvr + ovrJitter, 39, 68);
       const p = generatePlayer({
         pid: nextPid++,
         season,
         role,
         age,
-        targetOvr: clamp(baseTeamOvr + ovrJitter, 46, 84),
+        targetOvr,
         tid: team.tid,
         rosterSlot: slot,
         champions,
@@ -367,7 +485,7 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
       players.push(p);
     });
 
-    // 2 bench players (young prospect + veteran/flex backup)
+    // 2 bench players (raw young prospect 36-47 OVR with real upside + backup 43-51 OVR)
     for (let b = 0; b < 2; b++) {
       const isProspect = b === 0;
       const p = generatePlayer({
@@ -375,8 +493,8 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
         season,
         role: randItem(ROLES),
         age: isProspect ? randInt(17, 19) : randInt(22, 27),
-        targetOvr: isProspect ? randInt(46, 56) : randInt(52, 61),
-        targetPot: isProspect ? randInt(68, 86) : undefined,
+        targetOvr: isProspect ? randInt(36, 47) : randInt(43, 51),
+        targetPot: isProspect ? randInt(56, 78) : undefined,
         archetype: isProspect ? randItem(['exciting_newbie', 'mechanical_prodigy', 'late_bloomer']) : undefined,
         tid: team.tid,
         rosterSlot: 5 + b,
@@ -388,19 +506,19 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
     }
   }
 
-  // Generate 35 Free Agents (mix of exciting rookies, late bloomers, high-IQ vets & mercenaries)
+  // Generate 35 Free Agents (raw youth 34-47, average pros 46-56, occasional 58-66 mercenaries)
   for (let i = 0; i < 35; i++) {
     const role = ROLES[i % 5];
     const roll = Math.random();
-    const isMercenary = roll < 0.2;
-    const isRookie = roll >= 0.2 && roll < 0.6;
+    const isMercenary = roll < 0.18;
+    const isRookie = roll >= 0.18 && roll < 0.62;
     const p = generatePlayer({
       pid: nextPid++,
       season,
       role,
       age: isRookie ? randInt(17, 19) : isMercenary ? randInt(23, 28) : randInt(20, 27),
-      targetOvr: isMercenary ? randInt(62, 73) : isRookie ? randInt(45, 58) : randInt(50, 65),
-      targetPot: isRookie ? randInt(66, 88) : undefined,
+      targetOvr: isMercenary ? randInt(56, 65) : isRookie ? randInt(34, 47) : randInt(42, 54),
+      targetPot: isRookie ? randInt(54, 79) : undefined,
       archetype: isMercenary
         ? 'mercenary'
         : isRookie
@@ -417,8 +535,8 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
 
   const schedule = generateRegularSeasonSchedule(teams, season);
 
-  return {
-    version: 1,
+  const initialState: LeagueState = {
+    version: 2,
     name: options?.name ?? 'Premier Rift League',
     season,
     day: 0,
@@ -446,7 +564,15 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
     settings,
     lastProgressionReport: [],
     progressionHistory: {},
+    quests: [],
+    rivalryTracker: createEmptyRivalryTracker(),
+    devMomentumTokens: 0,
+    boostedPids: [],
+    historicalSnapshots: [],
   };
+
+  refreshFranchiseQuests(initialState);
+  return initialState;
 }
 
 export function getTeamPayroll(state: LeagueState, tid: number): number {
@@ -537,6 +663,9 @@ function recordGameStatsIntoState(state: LeagueState, game: GameRecord): void {
       }
     }
   }
+
+  // Update Head-to-Head Rivalries & Dynamic Quests
+  updateRivalriesAndQuestsAfterGame(state, game);
 }
 
 function createEmptyStatsLine(season: number, tid: number, playoffs: boolean): PlayerStatsLine {
@@ -788,6 +917,9 @@ function finalizeSeriesIfDone(state: LeagueState, series: PlayoffSeries): void {
     }
   }
 
+  // Check if user was eliminated to spawn a Playoff Revenge quest!
+  recordPlayoffEliminationQuest(state, series);
+
   // Advance winner to next round series
   if (series.nextSeriesId) {
     const next = state.playoffs.find((s) => s.id === series.nextSeriesId);
@@ -909,25 +1041,53 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
     p.awards.push({ season: state.season, type: 'Champion', tid: championTid });
   }
 
-  // Record Team Season History
+  // Record Team Season History & Frozen Historical Roster Snapshots (for Best Teams of All Time & Dream Matchups!)
   const standings = getStandings(state);
+  if (!state.historicalSnapshots) state.historicalSnapshots = [];
   for (const t of state.teams) {
     let playoffResult = 'Missed Playoffs';
-    if (t.tid === championTid) playoffResult = 'Champion';
-    else if (t.tid === runnerUpTid) playoffResult = 'Finals';
-    else if (state.playoffs.some((s) => s.round === 1 && (s.highSeedTid === t.tid || s.lowSeedTid === t.tid))) {
+    let poBonus = 0;
+    if (t.tid === championTid) {
+      playoffResult = 'Champion';
+      poBonus = 22;
+    } else if (t.tid === runnerUpTid) {
+      playoffResult = 'Finals';
+      poBonus = 13;
+    } else if (state.playoffs.some((s) => s.round === 1 && (s.highSeedTid === t.tid || s.lowSeedTid === t.tid))) {
       playoffResult = 'Semifinals';
+      poBonus = 7;
     } else if (state.playoffs.some((s) => s.round === 0 && (s.highSeedTid === t.tid || s.lowSeedTid === t.tid))) {
       playoffResult = 'Quarterfinals';
+      poBonus = 3;
     }
 
     const stRow = standings.find((x) => x.tid === t.tid);
+    const teamOvr = stRow?.teamOvr ?? calcTeamOvr(state.players, t.tid);
+    const gp = Math.max(1, t.wins + t.losses);
+    const winPct = t.wins / gp;
+    const starters = getTeamStarters(state.players, t.tid).map((p) => structuredClone(p));
+
+    state.historicalSnapshots.push({
+      season: state.season,
+      tid: t.tid,
+      teamName: t.name,
+      abbrev: t.abbrev,
+      color: t.color,
+      secondaryColor: t.secondaryColor,
+      wins: t.wins,
+      losses: t.losses,
+      playoffResult,
+      teamOvr,
+      dominanceScore: Math.round((winPct * 55 + teamOvr * 0.65 + poBonus) * 10) / 10,
+      starters,
+    });
+
     t.history.push({
       season: state.season,
       wins: t.wins,
       losses: t.losses,
       playoffResult,
-      teamOvr: stRow?.teamOvr ?? calcTeamOvr(state.players, t.tid),
+      teamOvr,
       payroll: getTeamPayroll(state, t.tid),
       rosterPids: state.players.filter((p) => p.tid === t.tid).map((p) => p.pid),
     });
@@ -1147,8 +1307,8 @@ export function advancePhase(state: LeagueState): LeagueState {
         continue;
       }
 
-      // AI keeps solid starters (OVR >= 58 or high POT youth)
-      const keep = p.ratings.ovr >= 58 || (p.age <= 21 && p.ratings.pot >= 70);
+      // AI keeps solid starters (rebalanced for 50s average: OVR >= 49 or high POT youth >= 60)
+      const keep = p.ratings.ovr >= 49 || (p.age <= 21 && p.ratings.pot >= 60);
       if (keep) {
         const demand = calcContractDemand(p, next.settings.minContract, next.settings.maxContract);
         p.contract = {
@@ -1162,16 +1322,17 @@ export function advancePhase(state: LeagueState): LeagueState {
       }
     }
 
-    // Inject fresh rookie class into Free Agency (18 new 17-20yo prospects)
+    // Inject fresh rookie class into Free Agency (18 new 17-20yo prospects: mostly 34-50 OVR, rare 54-60 ready-now star, high upside!)
     const usedIgns = new Set(next.players.map((p) => p.ign.toLowerCase()));
     for (let i = 0; i < 18; i++) {
+      const isBlueChip = i === 0 || (i <= 2 && Math.random() < 0.45);
       const p = generatePlayer({
         pid: next.nextPid++,
         season: next.season + 1,
         role: ROLES[i % 5],
         age: randInt(17, 20),
-        targetOvr: randInt(46, 62),
-        targetPot: randInt(64, 90),
+        targetOvr: isBlueChip ? randInt(50, 58) : randInt(34, 48),
+        targetPot: isBlueChip ? randInt(68, 86) : randInt(50, 74),
         archetype: randItem(['exciting_newbie', 'mechanical_prodigy', 'late_bloomer', 'lane_bully', 'teamfight_carry']),
         tid: -1,
         rosterSlot: 5,
@@ -1207,9 +1368,9 @@ export function advancePhase(state: LeagueState): LeagueState {
           ? 0.75
           : p.age >= 30
             ? 0.35
-            : p.age >= 28 && p.ratings.ovr < 56
+            : p.age >= 28 && p.ratings.ovr < 47
               ? 0.45
-              : p.tid === -1 && p.age >= 25 && p.ratings.ovr < 50
+              : p.tid === -1 && p.age >= 25 && p.ratings.ovr < 43
                 ? 0.65
                 : 0;
 
@@ -1258,6 +1419,9 @@ export function advancePhase(state: LeagueState): LeagueState {
     }
     next.playoffs = [];
     next.schedule = generateRegularSeasonSchedule(next.teams, next.season);
+    // Refresh franchise quests (check Youth Breakthrough completion & spawn new seasonal quests)
+    refreshFranchiseQuests(next);
+
     next.phase = 'PRESEASON';
     next.events.push({
       id: `newseason-${next.season}`,
@@ -1799,5 +1963,41 @@ export function godModeSwitchTeam(state: LeagueState, tid: number): LeagueState 
   const next = cloneState(state);
   if (!next.teams.some((t) => t.tid === tid)) return state;
   next.userTid = tid;
+  return next;
+}
+
+/**
+ * Rebalance an existing saved league's players from older inflated OVRs (~62 avg)
+ * to the BBGM scale (50s avg, 60s great, 70s star, 80s superstar, 90-100 generational)
+ * without losing your playtest history! Preserves God Mode >100 players untouched.
+ */
+export function rebalanceExistingLeagueRatings(state: LeagueState): LeagueState {
+  const next = cloneState(state);
+  const active = next.players.filter((p) => p.tid >= 0 && !p.godModeEdited);
+  if (active.length === 0) return next;
+  const avgOvr = active.reduce((s, p) => s + p.ratings.ovr, 0) / active.length;
+  const delta = Math.round(52 - avgOvr);
+  if (Math.abs(delta) < 2) return next;
+
+  for (const p of next.players) {
+    if (p.tid === -2 || p.godModeEdited || p.ratings.ovr > 100) continue;
+    for (const key of RATING_KEYS) {
+      p.ratings[key] = limitRating(p.ratings[key] + delta, false);
+    }
+    p.ratings.ovr = calcOvr(p.ratings, p.role);
+    p.ratings.pot = limitRating(Math.max(p.ratings.ovr, p.ratings.pot + delta), false);
+    p.skills = calcSkills(p.ratings);
+    if (p.ratingsHistory.length > 0) {
+      p.ratingsHistory[p.ratingsHistory.length - 1] = { ...p.ratings };
+    }
+  }
+
+  next.events.push({
+    id: `rebal-${Date.now()}`,
+    season: next.season,
+    day: next.day,
+    type: 'league',
+    text: `League OVR scale rebalanced by ${delta > 0 ? `+${delta}` : delta} points to BBGM tiers (50s average, 60s great, 70s star, 80s superstar, 90-100 generational).`,
+  });
   return next;
 }

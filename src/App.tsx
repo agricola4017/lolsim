@@ -2,16 +2,20 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   ArrowLeftRight,
+  Bookmark,
   Calendar,
   ChevronDown,
   Crown,
+  Flame,
   GitCompare,
+  History,
   Home,
   Menu,
   Moon,
   Play,
   Shield,
   Sun,
+  Swords,
   TrendingUp,
   Trophy,
   UserPlus,
@@ -26,6 +30,7 @@ import {
   godModeBulkRelease,
   godModeEditPlayer,
   godModeSwitchTeam,
+  rebalanceExistingLeagueRatings,
   releasePlayer,
   removeMentorPair,
   setMentorPair,
@@ -39,6 +44,7 @@ import {
   toggleFocusProspect,
   updateGodModeSettings,
 } from './engine/league';
+import { claimQuestReward, spendDevMomentumToken } from './engine/quests';
 import { loadLeague, loadTheme, saveLeague, saveTheme } from './engine/storage';
 import { LeagueState, PHASE_LABELS } from './types';
 import { DashboardView } from './views/DashboardView';
@@ -54,11 +60,16 @@ import { FreeAgentsView } from './views/FreeAgentsView';
 import { TradeView } from './views/TradeView';
 import { GodModeView } from './views/GodModeView';
 import { DevelopmentView } from './views/DevelopmentView';
+import { LoreAndDreamView } from './views/LoreAndDreamView';
+import { QuestsView } from './views/QuestsView';
+import { TeamHistoryView } from './views/TeamHistoryView';
 
 type ViewId =
   | 'dashboard'
   | 'roster'
   | 'development'
+  | 'team_history'
+  | 'watch_list'
   | 'standings'
   | 'playoffs'
   | 'schedule'
@@ -66,6 +77,8 @@ type ViewId =
   | 'player'
   | 'compare'
   | 'awards'
+  | 'lore'
+  | 'quests'
   | 'free_agents'
   | 'trade'
   | 'god_mode';
@@ -232,7 +245,12 @@ export default function App() {
     setView('dashboard');
   };
 
-  const navItems: { section: string; items: { id: ViewId; label: string; icon: typeof Home; god?: boolean }[] }[] = [
+  const claimableQuestCount = useMemo(
+    () => (state.quests ?? []).filter((q) => q.completed && !q.claimed).length,
+    [state.quests]
+  );
+
+  const navItems: { section: string; items: { id: ViewId; label: string; icon: typeof Home; god?: boolean; badge?: number }[] }[] = [
     {
       section: 'League',
       items: [
@@ -241,6 +259,7 @@ export default function App() {
         { id: 'playoffs', label: 'Playoffs Bracket', icon: Crown },
         { id: 'schedule', label: 'Schedule & Games', icon: Calendar },
         { id: 'awards', label: 'Awards & History', icon: Award },
+        { id: 'lore', label: 'GOAT & Dream Matchups', icon: Swords },
       ],
     },
     {
@@ -248,6 +267,8 @@ export default function App() {
       items: [
         { id: 'roster', label: 'Roster', icon: Users },
         { id: 'development', label: 'Development & Scrims', icon: TrendingUp },
+        { id: 'quests', label: 'Rivalry Quests', icon: Flame, badge: claimableQuestCount || undefined },
+        { id: 'team_history', label: 'Team Legends & History', icon: History },
         { id: 'free_agents', label: 'Free Agents', icon: UserPlus },
         { id: 'trade', label: 'Trade Machine', icon: ArrowLeftRight },
       ],
@@ -256,6 +277,7 @@ export default function App() {
       section: 'Scouting',
       items: [
         { id: 'compare', label: 'Compare Players', icon: GitCompare },
+        { id: 'watch_list', label: 'Flagged / Watch List', icon: Bookmark },
       ],
     },
     {
@@ -417,12 +439,17 @@ export default function App() {
                   key={item.id}
                   className={`sidebar-link ${view === item.id ? 'active' : ''} ${item.god ? 'god-mode' : ''}`}
                   onClick={() => {
-                    if (item.id === 'roster') setSelectedTid(state.userTid);
+                    if (item.id === 'roster' || item.id === 'team_history') setSelectedTid(state.userTid);
                     navigate(item.id);
                   }}
                 >
                   <Icon size={16} />
-                  <span>{item.label}</span>
+                  <span style={{ flex: 1 }}>{item.label}</span>
+                  {item.badge !== undefined && item.badge > 0 && (
+                    <span className="badge" style={{ background: 'var(--accent-green)', color: '#fff' }}>
+                      {item.badge}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -520,6 +547,38 @@ export default function App() {
               onSelectTeam={(tid) => navigate('roster', tid)}
               onSelectPlayer={openPlayer}
               onComparePlayer={addComparePlayer}
+              onToggleWatch={handleToggleWatch}
+            />
+          )}
+
+          {view === 'lore' && (
+            <LoreAndDreamView
+              state={state}
+              onSelectPlayer={openPlayer}
+              onSelectTeam={(tid) => navigate('roster', tid)}
+            />
+          )}
+
+          {view === 'quests' && (
+            <QuestsView
+              state={state}
+              onClaimQuest={(qid) => setState((prev) => claimQuestReward(prev, qid))}
+              onSpendToken={(pid) => setState((prev) => spendDevMomentumToken(prev, pid))}
+              onSelectPlayer={openPlayer}
+              onSelectTeam={(tid) => navigate('roster', tid)}
+            />
+          )}
+
+          {(view === 'team_history' || view === 'watch_list') && (
+            <TeamHistoryView
+              key={view}
+              state={state}
+              initialTab={view === 'watch_list' ? 'watch' : 'players'}
+              selectedTid={selectedTid}
+              onSelectTid={setSelectedTid}
+              onSelectPlayer={openPlayer}
+              onComparePlayer={addComparePlayer}
+              onToggleWatch={handleToggleWatch}
             />
           )}
 
@@ -629,6 +688,7 @@ export default function App() {
               onExportLeague={handleExportLeague}
               onImportLeague={handleImportLeague}
               onResetLeague={handleResetLeague}
+              onRebalanceRatings={() => setState((prev) => rebalanceExistingLeagueRatings(prev))}
             />
           )}
         </main>

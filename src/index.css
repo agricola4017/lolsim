@@ -631,6 +631,30 @@ textarea {
   box-shadow: 0 0 8px rgba(168, 85, 247, 0.45);
 }
 
+/* Rebalanced BBGM Rating Color Tiers */
+.rating-tier-god { color: #a855f7; font-weight: 800; text-shadow: 0 0 8px rgba(168, 85, 247, 0.45); }
+.rating-tier-gen { color: #06b6d4; font-weight: 800; }
+.rating-tier-super { color: #d97706; font-weight: 800; }
+[data-theme='dark'] .rating-tier-super { color: #facc15; }
+.rating-tier-star { color: #059669; font-weight: 700; }
+[data-theme='dark'] .rating-tier-star { color: #34d399; }
+.rating-tier-great { color: #16a34a; font-weight: 700; }
+[data-theme='dark'] .rating-tier-great { color: #4ade80; }
+.rating-tier-avg { color: #2563eb; font-weight: 600; }
+[data-theme='dark'] .rating-tier-avg { color: #60a5fa; }
+.rating-tier-bench { color: var(--text-muted); font-weight: 600; }
+.rating-tier-low { color: #dc2626; font-weight: 600; }
+[data-theme='dark'] .rating-tier-low { color: #f87171; }
+
+/* Role Badge Color Classes (matching getRoleColor) */
+.bg-rose-600 { background-color: #e11d48; color: #fff; }
+.bg-emerald-600 { background-color: #059669; color: #fff; }
+.bg-indigo-600 { background-color: #4f46e5; color: #fff; }
+.bg-amber-600 { background-color: #d97706; color: #fff; }
+.bg-cyan-600 { background-color: #0891b2; color: #fff; }
+.bg-slate-600 { background-color: #475569; color: #fff; }
+.text-white { color: #fff; }
+
 .rating-bar-wrap {
   display: flex;
   flex-direction: column;

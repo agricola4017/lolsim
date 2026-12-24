@@ -219,15 +219,15 @@ export function calcSkills(r: PlayerRatings): SkillBadge[] {
   const ln = (r.laning * 3 + r.lastHitting + r.skillShots) / 5;
   const tf = (r.teamFighting * 3 + r.positioning * 2 + r.fortitude) / 6;
 
-  if (sc >= 72) badges.push('SC');
-  if (tp >= 72) badges.push('TP');
-  if (jc >= 72) badges.push('JC');
-  if (tw >= 72) badges.push('Tw');
-  if (ck >= 73) badges.push('CK');
-  if (cs >= 74) badges.push('CS');
-  if (ag >= 74) badges.push('Ag');
-  if (ln >= 74) badges.push('Ln');
-  if (tf >= 74) badges.push('TF');
+  if (sc >= 63) badges.push('SC');
+  if (tp >= 63) badges.push('TP');
+  if (jc >= 63) badges.push('JC');
+  if (tw >= 63) badges.push('Tw');
+  if (ck >= 64) badges.push('CK');
+  if (cs >= 65) badges.push('CS');
+  if (ag >= 65) badges.push('Ag');
+  if (ln >= 65) badges.push('Ln');
+  if (tf >= 65) badges.push('TF');
 
   return badges;
 }
@@ -278,9 +278,9 @@ export function calcContractDemand(
     SUP: 0.85,
   };
   const val = calcPlayerValue(p);
-  // Exponential curve around 50..85 so stars command real cap share
-  const normalized = Math.max(0, (val - 38) / 52);
-  let raw = minContract + Math.pow(normalized, 2.3) * (maxContract - minContract) * roleMult[p.role];
+  // Rebalanced for BBGM scale: 50s average (~$180K-$320K), 60s great (~$400K-$650K), 70s star ($750K-$1.05M), 80s+ max
+  const normalized = Math.max(0, (val - 32) / 48);
+  let raw = minContract + Math.pow(normalized, 2.2) * (maxContract - minContract) * roleMult[p.role];
   if (p.archetype === 'mercenary') raw *= 1.18;
   const amount = Math.round(Math.max(minContract, Math.min(maxContract, raw)) / 5) * 5;
   const years =
@@ -288,9 +288,9 @@ export function calcContractDemand(
       ? 1
       : p.age >= 27
         ? 1
-        : val >= 68
+        : val >= 60
           ? 3
-          : val >= 56
+          : val >= 49
             ? 2
             : 1;
   return { amount, years };

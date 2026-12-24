@@ -4,11 +4,14 @@ import {
   ArrowRight,
   Award,
   Calendar,
+  Crown,
   FastForward,
   GraduationCap,
+  History,
   Newspaper,
   Play,
   Sparkles,
+  Swords,
   Trophy,
 } from 'lucide-react';
 import { PlayerAvatar } from '../components/PlayerAvatar';
@@ -189,6 +192,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   );
 
   const latestEvents = useMemo(() => state.events.slice(-12).reverse(), [state.events]);
+
+  const activeQuests = useMemo(() => {
+    const list = (state.quests ?? []).filter((q) => !q.claimed);
+    return [...list]
+      .sort((a, b) => {
+        // Claimable (completed && !claimed) first, then highest completion ratio
+        if (a.completed !== b.completed) return a.completed ? -1 : 1;
+        const ra = a.goal > 0 ? a.progress / a.goal : 0;
+        const rb = b.goal > 0 ? b.progress / b.goal : 0;
+        return rb - ra;
+      })
+      .slice(0, 3);
+  }, [state.quests]);
 
   const topBreakthroughs: ProgressionReportEntry[] = useMemo(() => {
     if (state.phase !== 'PRESEASON' || state.lastProgressionReport.length === 0) return [];
@@ -407,6 +423,147 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         >
           Open Development Hub <ArrowRight size={13} />
         </button>
+      </div>
+
+      {/* Active Rivalry Quests & Legacy Shortcuts */}
+      <div className="card">
+        <div className="card-title" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <span className="row-wrap" style={{ gap: 7 }}>
+            <Swords size={16} color="var(--accent-amber)" />
+            <span>Active Rivalry Quests</span>
+            {activeQuests.some((q) => q.completed && !q.claimed) && (
+              <span
+                className="badge"
+                style={{
+                  background: 'rgba(34, 160, 85, 0.18)',
+                  color: 'var(--accent-green)',
+                }}
+              >
+                Reward Ready
+              </span>
+            )}
+          </span>
+          <div className="row-wrap" style={{ gap: 6 }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => onNavigate('team_history')}
+            >
+              <History size={13} /> Team Legends &amp; Watch List
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => onNavigate('lore')}
+            >
+              <Crown size={13} /> GOAT &amp; Dream Matchups
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              onClick={() => onNavigate('quests')}
+            >
+              Open Quests <ArrowRight size={13} />
+            </button>
+          </div>
+        </div>
+
+        {activeQuests.length === 0 ? (
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+            No active rivalry quests right now. Play matches or check the Rivalry Quests hub as
+            rivalries heat up.
+          </div>
+        ) : (
+          <div className="grid-3" style={{ gap: 10 }}>
+            {activeQuests.map((q) => {
+              const pct = q.goal > 0 ? Math.min(100, Math.round((q.progress / q.goal) * 100)) : 0;
+              const isClaimable = q.completed && !q.claimed;
+              return (
+                <div
+                  key={q.id}
+                  style={{
+                    padding: '9px 11px',
+                    borderRadius: 'var(--radius)',
+                    border: `1px solid ${isClaimable ? 'var(--accent-green)' : 'var(--border)'}`,
+                    background: isClaimable ? 'var(--row-success)' : 'var(--bg-surface-alt)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <div>
+                    <div
+                      className="row-wrap"
+                      style={{ justifyContent: 'space-between', gap: 6, alignItems: 'flex-start' }}
+                    >
+                      <strong style={{ fontSize: 13 }}>{q.title}</strong>
+                      <span
+                        className="badge"
+                        style={
+                          isClaimable
+                            ? {
+                                background: 'var(--accent-green)',
+                                color: '#fff',
+                                fontSize: 10,
+                              }
+                            : {
+                                background: 'rgba(37, 99, 235, 0.14)',
+                                color: 'var(--accent-blue)',
+                                fontSize: 10,
+                              }
+                        }
+                      >
+                        {isClaimable ? 'CLAIMABLE' : `${q.progress}/${q.goal}`}
+                      </span>
+                    </div>
+                    <div
+                      style={{
+                        fontSize: 11.5,
+                        color: 'var(--text-muted)',
+                        marginTop: 3,
+                        lineHeight: 1.35,
+                      }}
+                    >
+                      {q.description}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="rating-bar-track" style={{ height: 5 }}>
+                      <div
+                        className="rating-bar-fill"
+                        style={{
+                          width: `${pct}%`,
+                          background: isClaimable
+                            ? 'var(--accent-green)'
+                            : 'var(--accent-amber)',
+                        }}
+                      />
+                    </div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        fontSize: 11,
+                        color: 'var(--text-muted)',
+                        marginTop: 4,
+                      }}
+                    >
+                      <span>
+                        Progress: {q.progress}/{q.goal}
+                      </span>
+                      <span>
+                        +{formatMoney(q.reward.cashK)}
+                        {q.reward.devTokens > 0 ? ` · +${q.reward.devTokens} Token` : ''}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Preseason Offseason Breakthroughs & Risers Highlight */}

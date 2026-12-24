@@ -1,4 +1,6 @@
 import { LeagueState } from '../types';
+import { rebalanceExistingLeagueRatings } from './league';
+import { refreshFranchiseQuests } from './quests';
 
 const STORAGE_KEY = 'lolsim_league_v1';
 const THEME_KEY = 'lolsim_theme_v1';
@@ -43,7 +45,34 @@ export function loadLeague(): LeagueState | null {
           ? { [parsed.season]: parsed.lastProgressionReport }
           : {};
     }
-    return parsed;
+    if (!parsed.quests) parsed.quests = [];
+    if (!parsed.rivalryTracker) {
+      parsed.rivalryTracker = { teamWinsVs: {}, teamLossesTo: {}, playerLossesTo: {} };
+    }
+    if (parsed.devMomentumTokens === undefined) parsed.devMomentumTokens = 0;
+    if (!parsed.boostedPids) parsed.boostedPids = [];
+    if (!parsed.historicalSnapshots) parsed.historicalSnapshots = [];
+
+    // Automatic non-destructive migration for existing v1 playtest leagues -> v2 BBGM scale
+    let migrated = parsed;
+    if ((migrated.version ?? 1) < 2) {
+      migrated = rebalanceExistingLeagueRatings(migrated);
+      // Deduplicate any colliding IGNs from v1
+      const seen = new Set<string>();
+      for (const p of migrated.players) {
+        const key = p.ign.toLowerCase();
+        if (seen.has(key)) {
+          p.ign = `${p.ign}${p.pid % 97}`;
+        }
+        seen.add(p.ign.toLowerCase());
+      }
+      migrated.version = 2;
+    }
+
+    if ((migrated.quests ?? []).length === 0) {
+      refreshFranchiseQuests(migrated);
+    }
+    return migrated;
   } catch {
     return null;
   }

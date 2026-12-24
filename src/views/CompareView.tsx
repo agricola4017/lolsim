@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Plus, Scale, Search, Sparkles, X } from 'lucide-react';
 import { PlayerAvatar } from '../components/PlayerAvatar';
+import { AdvancedMetrics, computeAdvancedMetrics } from '../engine/analytics';
 import { computeLiveAwardRaces } from '../engine/awards';
 import { calcPlayerValue, RATING_GROUPS } from '../engine/ratings';
 import { ARCHETYPE_LABELS, LeagueState, Player, Role } from '../types';
@@ -63,6 +64,7 @@ interface PlayerComputedStats {
   csd15: number | null;
   kp: number | null;
   visPg: number | null;
+  adv: AdvancedMetrics;
 }
 
 export function CompareView({
@@ -187,6 +189,7 @@ export function CompareView({
           : p.stats.filter((s) => s.gp > 0);
 
       const agg = aggregateStats(lines);
+      const adv = computeAdvancedMetrics(p, lines, p.stats);
       if (agg.gp <= 0) {
         out.set(p.pid, {
           gp: 0,
@@ -203,6 +206,7 @@ export function CompareView({
           csd15: null,
           kp: null,
           visPg: null,
+          adv,
         });
         continue;
       }
@@ -225,6 +229,7 @@ export function CompareView({
         csd15: rawCsd15Sum / agg.gp,
         kp: agg.kp,
         visPg: agg.visionScore / agg.gp,
+        adv,
       });
     }
     return out;
@@ -396,6 +401,124 @@ export function CompareView({
       getCell: (_p, s) => ({
         num: s.visPg,
         display: s.visPg !== null ? s.visPg.toFixed(1) : '—',
+      }),
+    },
+  ];
+
+  const advancedRows: CompareRowDef[] = [
+    {
+      key: 'vorp',
+      label: 'VORP',
+      getCell: (_p, s) => ({
+        num: s.adv.gp > 0 ? s.adv.vorp : null,
+        display: s.adv.gp > 0 ? <strong>{formatSigned(s.adv.vorp, 2)}</strong> : '—',
+      }),
+    },
+    {
+      key: 'winShares',
+      label: 'Win Shares',
+      getCell: (_p, s) => ({
+        num: s.adv.gp > 0 ? s.adv.winShares : null,
+        display: s.adv.gp > 0 ? s.adv.winShares.toFixed(2) : '—',
+      }),
+    },
+    {
+      key: 'wsPer18',
+      label: 'WS/18',
+      getCell: (_p, s) => ({
+        num: s.adv.gp > 0 ? s.adv.wsPer18 : null,
+        display: s.adv.gp > 0 ? s.adv.wsPer18.toFixed(2) : '—',
+      }),
+    },
+    {
+      key: 'laneRating',
+      label: 'Lane Rating',
+      getCell: (_p, s) => ({
+        num: s.adv.gp > 0 ? s.adv.laneRating : null,
+        display:
+          s.adv.gp > 0 ? (
+            <span className={getRatingColor(s.adv.laneRating)}>
+              {s.adv.laneRating.toFixed(1)}
+            </span>
+          ) : (
+            '—'
+          ),
+      }),
+    },
+    {
+      key: 'teamfightRating',
+      label: 'Teamfight Rating',
+      getCell: (_p, s) => ({
+        num: s.adv.gp > 0 ? s.adv.teamfightRating : null,
+        display:
+          s.adv.gp > 0 ? (
+            <span className={getRatingColor(s.adv.teamfightRating)}>
+              {s.adv.teamfightRating.toFixed(1)}
+            </span>
+          ) : (
+            '—'
+          ),
+      }),
+    },
+    {
+      key: 'macroRating',
+      label: 'Macro Rating',
+      getCell: (_p, s) => ({
+        num: s.adv.gp > 0 ? s.adv.macroRating : null,
+        display:
+          s.adv.gp > 0 ? (
+            <span className={getRatingColor(s.adv.macroRating)}>
+              {s.adv.macroRating.toFixed(1)}
+            </span>
+          ) : (
+            '—'
+          ),
+      }),
+    },
+    {
+      key: 'dmgPerGold',
+      label: 'DMG / Gold',
+      getCell: (_p, s) => ({
+        num: s.adv.gp > 0 ? s.adv.dmgPerGold : null,
+        display: s.adv.gp > 0 ? s.adv.dmgPerGold.toFixed(2) : '—',
+      }),
+    },
+    {
+      key: 'killShare',
+      label: 'Kill Share',
+      getCell: (_p, s) => ({
+        num: s.adv.gp > 0 ? s.adv.killShare : null,
+        display: s.adv.gp > 0 ? formatPct(s.adv.killShare) : '—',
+      }),
+    },
+    {
+      key: 'soloKillRate',
+      label: 'Solo Kills / G',
+      getCell: (_p, s) => ({
+        num: s.adv.gp > 0 ? s.adv.soloKillRate : null,
+        display: s.adv.gp > 0 ? s.adv.soloKillRate.toFixed(2) : '—',
+      }),
+    },
+    {
+      key: 'firstBloodRate',
+      label: 'First Blood %',
+      getCell: (_p, s) => ({
+        num: s.adv.gp > 0 ? s.adv.firstBloodRate : null,
+        display: s.adv.gp > 0 ? formatPct(s.adv.firstBloodRate) : '—',
+      }),
+    },
+    {
+      key: 'clutchRating',
+      label: 'Playoff Clutch',
+      getCell: (_p, s) => ({
+        num: s.adv.hasPlayoffSample ? s.adv.clutchRating : null,
+        display: s.adv.hasPlayoffSample ? (
+          <span className={getRatingColor(s.adv.clutchRating)}>
+            {s.adv.clutchRating.toFixed(1)}
+          </span>
+        ) : (
+          '—'
+        ),
       }),
     },
   ];
@@ -751,6 +874,25 @@ export function CompareView({
                   </td>
                 </tr>
                 {renderSectionRows(performanceRows)}
+
+                {/* Section 2.5: Advanced Analytics (BBGM) */}
+                <tr>
+                  <td
+                    colSpan={selectedPlayers.length + 1}
+                    style={{
+                      background: 'var(--bg-surface-alt)',
+                      fontWeight: 800,
+                      fontSize: 11.5,
+                      textTransform: 'uppercase',
+                      letterSpacing: 0.5,
+                      color: 'var(--text-muted)',
+                    }}
+                  >
+                    Advanced Analytics (BBGM) (
+                    {statScope === 'season' ? `Season ${state.season}` : 'Career'})
+                  </td>
+                </tr>
+                {renderSectionRows(advancedRows)}
 
                 {/* Section 3: All 15 Ratings */}
                 {RATING_GROUPS.map((grp) => (

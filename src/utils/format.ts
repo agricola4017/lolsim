@@ -58,21 +58,26 @@ export function formatDuration(min: number): string {
 }
 
 /**
- * Get rating color CSS class / hex based on value:
- * <40: muted/red
- * 40-54: amber/neutral
- * 55-69: blue
- * 70-84: green
- * 85-100: emerald/gold
- * >100: vivid purple/transcendent God Mode color
+ * Get rating color CSS class based on rebalanced BBGM tiers:
+ * <40: below replacement (red)
+ * 40-49: raw / bench (amber/muted)
+ * 50-59: average pro (blue)
+ * 60-69: great starter (green)
+ * 70-79: star (emerald)
+ * 80-89: superstar (gold)
+ * 90-100: generational (cyan glow)
+ * >100: God Mode transcendent (purple glow)
  */
 export function getRatingColor(val: number): string {
-  if (val > 100) return 'text-purple-400 font-extrabold drop-shadow-[0_0_8px_rgba(168,85,247,0.6)]';
-  if (val >= 85) return 'text-amber-400 font-bold';
-  if (val >= 70) return 'text-emerald-400 font-semibold';
-  if (val >= 55) return 'text-blue-400 font-medium';
-  if (val >= 40) return 'text-slate-300';
-  return 'text-rose-400';
+  if (!Number.isFinite(val)) return 'rating-tier-low';
+  if (val > 100) return 'rating-tier-god';
+  if (val >= 90) return 'rating-tier-gen';
+  if (val >= 80) return 'rating-tier-super';
+  if (val >= 70) return 'rating-tier-star';
+  if (val >= 60) return 'rating-tier-great';
+  if (val >= 50) return 'rating-tier-avg';
+  if (val >= 40) return 'rating-tier-bench';
+  return 'rating-tier-low';
 }
 
 /**

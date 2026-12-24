@@ -409,15 +409,15 @@ export function simulateGame(params: {
       const bAlive = bp.deadUntil <= minute;
       const rAlive = rp.deadUntil <= minute;
 
-      // CS & Gold
+      // CS & Gold (calibrated so 50s average pro = authentic pro CS/m, 70s-80s stars = elite)
       const bCsRate =
         ROLE_CS_PER_MIN[role] *
-        (0.78 + normRating(bp.farmPower) * 0.28 + laneEdgeBlue * (minute <= 15 ? 0.85 : 0.35)) *
+        (0.84 + normRating(bp.farmPower) * 0.28 + laneEdgeBlue * (minute <= 15 ? 0.85 : 0.35)) *
         (bAlive ? 1 : 0.15) *
         (!rAlive ? 1.15 : 1);
       const rCsRate =
         ROLE_CS_PER_MIN[role] *
-        (0.78 + normRating(rp.farmPower) * 0.28 - laneEdgeBlue * (minute <= 15 ? 0.85 : 0.35)) *
+        (0.84 + normRating(rp.farmPower) * 0.28 - laneEdgeBlue * (minute <= 15 ? 0.85 : 0.35)) *
         (rAlive ? 1 : 0.15) *
         (!bAlive ? 1.15 : 1);
 
@@ -433,19 +433,19 @@ export function simulateGame(params: {
       rp.gold += 122 + supPassive + rCsGain * 20.5;
 
       // Lane trading / poke damage
-      const stageScale = minute < 15 ? 240 : minute < 26 ? 410 : 540;
+      const stageScale = minute < 15 ? 255 : minute < 26 ? 430 : 565;
       if (bAlive) {
         bp.damage +=
           stageScale *
           bp.carryWeight *
-          (0.75 + normRating(bp.laningPower) * 0.28) *
+          (0.82 + normRating(bp.laningPower) * 0.28) *
           (0.75 + Math.random() * 0.5);
       }
       if (rAlive) {
         rp.damage +=
           stageScale *
           rp.carryWeight *
-          (0.75 + normRating(rp.laningPower) * 0.28) *
+          (0.82 + normRating(rp.laningPower) * 0.28) *
           (0.75 + Math.random() * 0.5);
       }
 

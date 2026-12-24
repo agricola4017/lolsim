@@ -69,17 +69,88 @@ const RATING_SHORT_LABEL: Record<RatingKey, string> = RATING_GROUPS.flatMap((g) 
   {} as Record<RatingKey, string>
 );
 
-function gaussian(mean = 0, std = 1): number {
-  let u = 0;
-  let v = 0;
-  while (u === 0) u = Math.random();
-  while (v === 0) v = Math.random();
-  return mean + std * Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+/**
+ * Diminishing-returns playing time bonus:
+ * - Modest swing (~[-0.4, +2.2]) so games played meaningfully nudge growth
+ *   without dominating RNG/archetypes or stranding bench prospects.
+ *   0 GP -> -0.4, 5 GP -> +0.71, 10 GP -> +1.34, 18 GP -> +1.85, 30 GP -> +2.11
+ */
+export function calcPlayingTimeDelta(gp: number): number {
+  if (gp <= 0) return -0.4;
+  return -0.4 + 2.6 * (1 - Math.exp(-gp / 9));
 }
 
 /**
- * Compute how well a player performed in the just-completed season (0..1.5 scale).
+ * Non-flat, heavy-tailed BBGM-style RNG progression roll!
+ * Most years are modest/flat, while uncommon big jumps (+6..+18) let even low-OVR
+ * prospects leap into the 50–60+ OVR tier (or good players leap into 70+ stardom).
  */
+export function rollHeavyTailedJump(params: {
+  age: number;
+  archetype: Player['archetype'];
+  ovr: number;
+  potGap: number;
+  bonusJumpProb: number; // from mentor, focus, performance, momentum token
+}): { delta: number; tier: 'mega_leap' | 'big_jump' | 'rise' | 'flat' | 'dip' } {
+  const { age, archetype, ovr, potGap, bonusJumpProb } = params;
+  const isYouth = age <= 22 || (archetype === 'late_bloomer' && age <= 26);
+  const isPrime = !isYouth && age <= 25;
+
+  // Low-OVR young prospects get a slight boost to jump toward the 50–60 OVR floor
+  const lowOvrUpside = isYouth && ovr < 50 ? 0.04 : 0;
+  const potUpside = potGap >= 14 ? 0.04 : potGap >= 7 ? 0.02 : 0;
+  const r = Math.random();
+
+  if (isYouth) {
+    const megaProb = Math.min(0.12, 0.035 + bonusJumpProb * 0.4 + lowOvrUpside * 0.5 + potUpside * 0.5);
+    const bigProb = Math.min(0.24, 0.12 + bonusJumpProb * 0.6 + lowOvrUpside + potUpside);
+    const riseProb = 0.18;
+    const flatProb = 0.50;
+
+    if (r < megaProb) {
+      // Electric leap! (+10 to +17 OVR — can launch a 40 OVR straight to 52-57 OVR!)
+      return { delta: 10 + Math.random() * 7, tier: 'mega_leap' };
+    }
+    if (r < megaProb + bigProb) {
+      // Notable jump (+5.5 to +9.5 OVR)
+      return { delta: 5.5 + Math.random() * 4, tier: 'big_jump' };
+    }
+    if (r < megaProb + bigProb + riseProb) {
+      return { delta: 2.5 + Math.random() * 2.8, tier: 'rise' };
+    }
+    if (r < megaProb + bigProb + riseProb + flatProb) {
+      // Flat / modest year (-1.8 to +2.2)
+      return { delta: -1.8 + Math.random() * 4.0, tier: 'flat' };
+    }
+    // Stagnation / bust dip (-2.5 to -6.0)
+    return { delta: -(2.5 + Math.random() * 3.5), tier: 'dip' };
+  }
+
+  if (isPrime) {
+    const surgeProb = Math.min(0.14, 0.05 + bonusJumpProb * 0.45 + potUpside * 0.5);
+    if (r < surgeProb) {
+      return { delta: 4.5 + Math.random() * 5.0, tier: 'big_jump' };
+    }
+    if (r < surgeProb + 0.18) {
+      return { delta: 1.5 + Math.random() * 2.5, tier: 'rise' };
+    }
+    if (r < surgeProb + 0.72) {
+      return { delta: -2.0 + Math.random() * 3.6, tier: 'flat' };
+    }
+    return { delta: -(2.2 + Math.random() * 3.8), tier: 'dip' };
+  }
+
+  // Veterans (26+): occasional renaissance, mostly flat or steady decline
+  const renaisProb = Math.min(0.08, 0.03 + bonusJumpProb * 0.25);
+  if (r < renaisProb) {
+    return { delta: 2.0 + Math.random() * 3.0, tier: 'rise' };
+  }
+  if (r < renaisProb + 0.42) {
+    return { delta: -2.2 + Math.random() * 2.8, tier: 'flat' };
+  }
+  return { delta: -(2.2 + Math.random() * 4.2), tier: 'dip' };
+}
+
 function calcSeasonPerformanceFactor(player: Player, season: number, team?: Team): {
   perfScore: number;
   gp: number;
@@ -122,14 +193,13 @@ function calcSeasonPerformanceFactor(player: Player, season: number, team?: Team
 }
 
 /**
- * Run interactive offseason progression:
- * - Archetype-driven aging & peak windows
- * - Regular-season & playoff Playing Time XP
- * - Team Scrim Focus & Focus Prospects (up to 2 per team)
- * - Veteran Mentorship with live compatibility & Skill Badge transfer
- * - Dynamic POT-cap breakthroughs
- * - Performance- and team-success-cushioned regression
- * - Safe preservation of uncapped God Mode stats (>100)
+ * Run interactive offseason progression with:
+ * - Rebalanced BBGM OVR/POT tiers (50s avg, 60s great, 70s star, 80s superstar, 90-100 generational)
+ * - Non-flat heavy-tailed jumps (flat baseline + uncommon +6..+17 leaps from low OVRs)
+ * - Diminishing-returns playing time impact (~[-0.4, +2.2])
+ * - Archetype DNA, Scrim Focus, Focus Prospects, Veteran Mentors & Quest Momentum Tokens
+ * - Performance-cushioned aging regression
+ * - Safe preservation of uncapped God Mode (>100) stats
  */
 export function runOffseasonProgression(state: LeagueState): {
   report: ProgressionReportEntry[];
@@ -140,8 +210,8 @@ export function runOffseasonProgression(state: LeagueState): {
   const nextSeason = state.season + 1;
   const teamMap = new Map<number, Team>(state.teams.map((t) => [t.tid, t]));
   const playerMap = new Map<number, Player>(state.players.map((p) => [p.pid, p]));
+  const boostedSet = new Set<number>(state.boostedPids ?? []);
 
-  // Build mentee -> mentor map from team mentorPairs
   const menteeToMentor = new Map<number, Player>();
   for (const team of state.teams) {
     for (const pair of team.mentorPairs) {
@@ -158,7 +228,7 @@ export function runOffseasonProgression(state: LeagueState): {
   const breakthroughMult = state.settings.breakthroughRate;
 
   for (const p of state.players) {
-    if (p.tid === -2) continue; // retired
+    if (p.tid === -2) continue;
 
     const oldOvr = p.ratings.ovr;
     const oldPot = p.ratings.pot;
@@ -167,8 +237,8 @@ export function runOffseasonProgression(state: LeagueState): {
     const mentor = menteeToMentor.get(p.pid);
     const profile = ARCHETYPE_PROFILES[p.archetype];
     const isFocus = Boolean(team?.focusPids?.includes(p.pid));
+    const hasMomentumToken = boostedSet.has(p.pid);
 
-    // Increment age & tenure
     p.age += 1;
     if (p.tid >= 0) {
       p.yearsWithTeam += 1;
@@ -176,7 +246,6 @@ export function runOffseasonProgression(state: LeagueState): {
       p.yearsWithTeam = 0;
     }
 
-    // If locked in God Mode, preserve snapshot without altering ratings
     if (p.locked) {
       const snap: PlayerRatings = { ...p.ratings, season: nextSeason };
       p.ratings = snap;
@@ -192,98 +261,115 @@ export function runOffseasonProgression(state: LeagueState): {
     const hasUncappedRatings = RATING_KEYS.some((k) => p.ratings[k] > 100);
     const allowUncapped = hasUncappedRatings;
 
-    let baseChange = getArchetypeAgeBaseline(p.archetype, p.age);
+    // Gentle archetype age trend (scaled modestly so heavy-tailed RNG drives real drama)
+    let ageTrend = getArchetypeAgeBaseline(p.archetype, p.age) * 0.35;
+    // Soft ceiling drag at 80+ so 90-100 generational peaks remain rare & magical
+    if (!allowUncapped && oldOvr >= 78 && ageTrend > 0) {
+      ageTrend *= 0.4;
+    }
+
     const potGap = Math.max(0, effectiveRating(p.ratings.pot) - effectiveRating(p.ratings.ovr));
+    const potPull =
+      potGap > 0
+        ? potGap * (p.age <= 21 ? 0.14 : p.age <= 24 || p.archetype === 'late_bloomer' ? 0.09 : 0.03)
+        : 0;
 
-    // Potential pull (stronger for youth and late bloomers)
-    if (potGap > 0) {
-      const youngFactor =
-        p.age <= 20
-          ? 0.48
-          : p.age <= 22 || (p.archetype === 'late_bloomer' && p.age <= 26)
-            ? 0.34
-            : 0.14;
-      baseChange += potGap * youngFactor * (0.45 + Math.random() * 0.85);
-    }
-
-    // Regular season & playoff Playing Time XP
-    const playoffXp = playoffGp >= 6 ? 1.1 : playoffGp >= 3 ? 0.6 : 0;
+    // Diminishing-returns playing time swing (~[-0.4, +2.2])
     const playingTimeBonus =
-      (gp >= 15 ? 2.1 : gp >= 10 ? 1.3 : gp >= 4 ? 0.5 : -0.6) + playoffXp;
-    if (p.age <= 24 || p.archetype === 'late_bloomer') {
-      baseChange += playingTimeBonus;
-    } else if (playoffXp > 0) {
-      baseChange += playoffXp * 0.6;
-    }
+      p.age <= 25 || p.archetype === 'late_bloomer'
+        ? calcPlayingTimeDelta(gp)
+        : Math.max(0, calcPlayingTimeDelta(gp) * 0.4);
 
-    // Focus Prospect scrim reps boost
-    if (isFocus) {
-      baseChange += p.age <= 24 ? 1.9 : 1.0;
-    }
-
-    // Performance & team success boost / regression cushion
-    let performanceCushion = false;
-    if (gp >= 6) {
-      const perfDelta = (perfScore - 0.58) * 4.2 + (teamSuccess - 0.5) * 2.5 + playoffXp * 0.5;
-      if (perfDelta > 0) {
-        if (baseChange < 0) {
-          // Cushion negative aging regression!
-          baseChange = Math.min(1.8, baseChange + perfDelta * cushionMult);
-          performanceCushion = true;
-        } else {
-          baseChange += perfDelta * 0.7;
-        }
-      }
-    }
-
-    // Veteran Mentorship compatibility boost & potential Skill Badge transfer
+    // Mentor compatibility
     let mentorBoost = false;
     let mentorMentalBonus = 0;
+    let mentorOvrBonus = 0;
     let transferredSkill: SkillBadge | undefined;
     if (mentor) {
       const compat = evaluateMentorCompatibility(mentor, p);
-      mentorMentalBonus = compat.expectedMentalBoost;
-      baseChange += compat.expectedOvrBonus * 0.65;
+      mentorMentalBonus = compat.expectedMentalBoost * 0.7;
+      mentorOvrBonus = compat.expectedOvrBonus * 0.5;
       mentorBoost = true;
-
-      // Chance to transfer one of mentor's signature skills directly to mentee!
       if (
         compat.transferableSkills.length > 0 &&
-        Math.random() < 0.22 + (compat.score / 100) * 0.35
+        Math.random() < 0.2 + (compat.score / 100) * 0.3
       ) {
         transferredSkill =
           compat.transferableSkills[Math.floor(Math.random() * compat.transferableSkills.length)];
       }
     }
 
-    // Random variance (slightly wider for youth so exciting jumps happen!)
-    const noise = gaussian(0, p.age <= 22 ? 3.1 : 2.1);
-    baseChange =
-      (baseChange + noise) * (baseChange >= 0 ? progMult : 1 / Math.max(0.5, progMult));
+    // Bonus jump probability from coaching, mentorship, performance & quest tokens
+    const bonusJumpProb =
+      profile.breakthroughBonus * 0.5 +
+      (mentorBoost ? 0.03 : 0) +
+      (isFocus ? 0.035 : 0) +
+      (hasMomentumToken ? 0.09 : 0) +
+      (gp >= 8 && perfScore > 0.8 ? 0.035 : 0);
 
-    // Check for POT-cap breakthrough!
+    // Heavy-tailed RNG roll!
+    const jumpRoll = rollHeavyTailedJump({
+      age: p.age,
+      archetype: p.archetype,
+      ovr: oldOvr,
+      potGap,
+      bonusJumpProb,
+    });
+
+    let baseChange =
+      ageTrend +
+      potPull +
+      playingTimeBonus +
+      mentorOvrBonus +
+      (isFocus ? 1.1 : 0) +
+      (hasMomentumToken ? 2.4 : 0) +
+      jumpRoll.delta;
+
+    // Soft dampening above 76 OVR so 80s superstars & 90s generational gods stay truly rare
+    if (!allowUncapped && oldOvr >= 76 && baseChange > 0) {
+      const damp = oldOvr >= 88 ? 0.35 : oldOvr >= 82 ? 0.52 : 0.72;
+      baseChange *= damp;
+    }
+
+    // Performance & team success cushion against negative aging regression
+    let performanceCushion = false;
+    if (gp >= 6) {
+      const playoffFactor = playoffGp >= 6 ? 0.8 : playoffGp >= 3 ? 0.4 : 0;
+      const perfDelta = (perfScore - 0.58) * 3.4 + (teamSuccess - 0.5) * 1.8 + playoffFactor;
+      if (perfDelta > 0) {
+        if (baseChange < 0) {
+          baseChange = Math.min(1.2, baseChange + perfDelta * cushionMult);
+          performanceCushion = true;
+        } else {
+          baseChange += perfDelta * 0.35;
+        }
+      }
+    }
+
+    baseChange *= baseChange >= 0 ? progMult : 1 / Math.max(0.5, progMult);
+
+    // POT-cap breakthrough check (more likely on big jumps/mega leaps!)
     const breakthroughChance =
-      (0.05 +
+      (0.04 +
         profile.breakthroughBonus +
-        (perfScore > 0.82 ? 0.08 : 0) +
-        (mentorBoost ? 0.06 : 0) +
-        (isFocus ? 0.07 : 0) +
-        (gp >= 14 ? 0.04 : 0)) *
+        (jumpRoll.tier === 'mega_leap' ? 0.45 : jumpRoll.tier === 'big_jump' ? 0.16 : 0) +
+        (perfScore > 0.82 ? 0.06 : 0) +
+        (mentorBoost ? 0.04 : 0) +
+        (isFocus ? 0.05 : 0) +
+        (hasMomentumToken ? 0.12 : 0)) *
       breakthroughMult;
 
     let breakthrough = false;
     let newPot = p.ratings.pot;
     if (p.age <= 27 && Math.random() < breakthroughChance) {
-      const jump = Math.round(5 + Math.random() * 11);
+      const jump = Math.round(4 + Math.random() * 9);
       newPot = limitRating(Math.max(p.ratings.pot, p.ratings.ovr) + jump, allowUncapped);
-      baseChange += 3.2 + Math.random() * 4.5;
       breakthrough = true;
     }
 
     const scrimKeys = team ? SCRIM_BONUSES[team.scrimFocus] : [];
     const skillTargetKeys = transferredSkill ? SKILL_TO_RATINGS[transferredSkill] : [];
 
-    // Apply per-attribute updates and track deltas
     const nextRatings: PlayerRatings = {
       ...p.ratings,
       season: nextSeason,
@@ -293,37 +379,30 @@ export function runOffseasonProgression(state: LeagueState): {
     for (const key of RATING_KEYS) {
       let delta = baseChange * (0.65 + Math.random() * 0.7);
 
-      // Archetype signature rating affinity
       if (profile.signatureRatings.includes(key) && delta > 0) {
-        delta *= 1.15;
+        delta *= 1.12;
       }
-
-      // Scrim focus boost
       if (scrimKeys.includes(key)) {
-        delta += (isFocus ? 2.2 : 1.5) + Math.random() * 1.8;
+        delta += (isFocus ? 1.5 : 1.0) + Math.random() * 1.3;
       }
-
-      // Mentor skill transfer targeted boost
       if (skillTargetKeys.includes(key)) {
-        delta += 4.5 + Math.random() * 3.5;
+        delta += 3.5 + Math.random() * 3.0;
       }
 
-      // Mental stats resist aging decline and benefit extra from mentors
       if (MENTAL_KEYS.includes(key)) {
         if (delta < 0) {
           delta *= profile.mentalDeclineFactor;
         }
         if (mentorBoost) {
-          delta += mentorMentalBonus * (0.55 + Math.random() * 0.55);
+          delta += mentorMentalBonus * (0.5 + Math.random() * 0.5);
         }
-        if (p.age >= 24 && p.age <= 31 && Math.random() < 0.45) {
+        if (p.age >= 24 && p.age <= 31 && Math.random() < 0.35) {
           delta += 1;
         }
       } else if (MECH_KEYS.includes(key) && delta < 0) {
         delta *= profile.mechDeclineFactor;
       }
 
-      // Durability / Stamina shift more slowly
       if (key === 'injuryResistance' || key === 'stamina') {
         delta *= 0.4;
       }
@@ -340,12 +419,11 @@ export function runOffseasonProgression(state: LeagueState): {
 
     nextRatings.ovr = calcOvr(nextRatings, p.role);
 
-    // POT evolves realistically, and players can break past their old POT!
     if (nextRatings.ovr > newPot) {
       if (nextRatings.ovr > oldPot + 1) breakthrough = true;
       newPot = nextRatings.ovr;
     } else if (p.age > 24 && p.archetype !== 'late_bloomer') {
-      newPot = Math.max(nextRatings.ovr, Math.round(newPot - (p.age - 23) * 0.9));
+      newPot = Math.max(nextRatings.ovr, Math.round(newPot - (p.age - 23) * 0.8));
     } else if (p.age > 27) {
       newPot = Math.max(nextRatings.ovr, Math.round(newPot - 2));
     }
@@ -358,10 +436,7 @@ export function runOffseasonProgression(state: LeagueState): {
       p.peakOvr = nextRatings.ovr;
     }
 
-    // Detect newly unlocked skill badge
     const newSkill = p.skills.find((sk) => !oldSkills.has(sk));
-
-    // Check archetype evolution (e.g. Exciting Newbie -> High-IQ Vet / Shotcaller)
     const evolvedArchetype = checkArchetypeEvolution(p);
     if (evolvedArchetype) {
       const oldArchLabel = ARCHETYPE_LABELS[p.archetype];
@@ -376,15 +451,14 @@ export function runOffseasonProgression(state: LeagueState): {
         tids: p.tid >= 0 ? [p.tid] : undefined,
       };
       p.storyline.push(evoEv);
-      if (p.tid === state.userTid || nextRatings.ovr >= 70) {
+      if (p.tid === state.userTid || nextRatings.ovr >= 62) {
         events.push(evoEv);
       }
     }
 
-    // Champion pool growth (extra if scrimFocus === 'champion_pool' or focus prospect)
     const masteryDelta = (team?.scrimFocus === 'champion_pool' ? 4 : 1) + (isFocus ? 2 : 0);
     for (const cid of Object.keys(p.champMastery)) {
-      const target = Math.min(99, effectiveRating(nextRatings.ovr) + 8);
+      const target = Math.min(99, effectiveRating(nextRatings.ovr) + 18);
       const cur = p.champMastery[cid];
       if (cur < target) {
         p.champMastery[cid] = Math.min(99, Math.round(cur + masteryDelta + Math.random() * 2));
@@ -404,7 +478,9 @@ export function runOffseasonProgression(state: LeagueState): {
       .map((d) => ({ label: d.label, delta: d.delta }));
 
     const notes: string[] = [];
-    if (breakthrough) notes.push('POT Breakthrough!');
+    if (jumpRoll.tier === 'mega_leap' && deltaOvr >= 7) notes.push('Massive Breakout Leap!');
+    else if (breakthrough) notes.push('POT Breakthrough!');
+    if (hasMomentumToken) notes.push('Quest Momentum Boost');
     if (mentorBoost && mentor) notes.push(`Mentored by ${mentor.ign}`);
     if (isFocus) notes.push('Focus Prospect');
     if (performanceCushion) notes.push('Play cushioned aging');
@@ -435,18 +511,17 @@ export function runOffseasonProgression(state: LeagueState): {
         evolvedArchetype,
         note:
           notes.join(' · ') ||
-          (deltaOvr >= 3 ? 'Strong offseason' : deltaOvr <= -3 ? 'Decline' : 'Steady'),
+          (deltaOvr >= 5 ? 'Big Jump' : deltaOvr >= 2 ? 'Steady Growth' : deltaOvr <= -3 ? 'Decline' : 'Flat'),
       });
     }
 
-    // Storyline event for major breakthroughs or mentor skill unlocks
-    if (breakthrough && deltaOvr >= 3) {
+    if ((breakthrough || jumpRoll.tier === 'mega_leap') && deltaOvr >= 5) {
       const ev: TimelineEvent = {
         id: `brk-${nextSeason}-${p.pid}`,
         season: nextSeason,
         day: 0,
         type: 'breakout',
-        text: `${p.ign} shattered expectations with a breakout offseason (${oldOvr} → ${nextRatings.ovr} OVR, POT ${newPot})${mentor ? ` under ${mentor.ign}'s mentorship` : ''}!`,
+        text: `${p.ign} exploded in the offseason (${oldOvr} → ${nextRatings.ovr} OVR, POT ${newPot})${mentor ? ` under ${mentor.ign}'s mentorship` : ''}!`,
         pids: mentor ? [p.pid, mentor.pid] : [p.pid],
         tids: p.tid >= 0 ? [p.tid] : undefined,
       };
@@ -466,6 +541,9 @@ export function runOffseasonProgression(state: LeagueState): {
       if (p.tid === state.userTid) events.push(ev);
     }
   }
+
+  // Consume spent momentum tokens after offseason runs
+  state.boostedPids = [];
 
   report.sort((a, b) => b.newOvr - b.oldOvr - (a.newOvr - a.oldOvr));
   return { report, events };

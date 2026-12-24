@@ -70,6 +70,7 @@ export interface GodModeViewProps {
   onExportLeague: () => void;
   onImportLeague: (json: string) => { ok: boolean; error?: string };
   onResetLeague: (userTid: number) => void;
+  onRebalanceRatings?: () => void;
 }
 
 const ALL_REGIONS: Region[] = [
@@ -132,6 +133,7 @@ export function GodModeView({
   onExportLeague,
   onImportLeague,
   onResetLeague,
+  onRebalanceRatings,
 }: GodModeViewProps) {
   const { settings } = state;
   const isGod = settings.enabled;
@@ -1370,6 +1372,47 @@ export function GodModeView({
               </button>
             </div>
           </div>
+        </div>
+
+        <div
+          style={{
+            marginTop: 14,
+            padding: 12,
+            border: '1px solid var(--god-purple-border)',
+            borderRadius: 'var(--radius)',
+            background: 'var(--god-purple-bg)',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+          }}
+        >
+          <div style={{ flex: '1 1 320px' }}>
+            <div style={{ fontWeight: 700, marginBottom: 3 }}>
+              BBGM Rating Scale Migration (Existing Saves)
+            </div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+              Rescales older saves to the BBGM scale (50s avg / 60s great / 70s star / 80s
+              superstar) without resetting league history or touching &gt;100 God Mode edits.
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn btn-god"
+            disabled={!onRebalanceRatings}
+            onClick={() => {
+              if (!onRebalanceRatings) return;
+              onRebalanceRatings();
+              setBanner({
+                ok: true,
+                text: 'Rebalanced existing league ratings to the BBGM scale (50s avg) while preserving history and >100 God Mode edits.',
+              });
+            }}
+          >
+            <Sparkles size={15} />
+            Rebalance Existing League to BBGM Scale (50s Avg)
+          </button>
         </div>
       </div>
     </div>

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, GitCompare, Search } from 'lucide-react';
 import { PlayerAvatar } from '../components/PlayerAvatar';
+import { AdvancedMetrics, computeAdvancedMetrics } from '../engine/analytics';
 import { getStandings } from '../engine/league';
 import {
   ARCHETYPE_LABELS,
@@ -16,6 +17,7 @@ import {
   formatMoney,
   formatPct,
   formatSigned,
+  getRatingColor,
 } from '../utils/format';
 
 export interface StandingsViewProps {
@@ -23,6 +25,7 @@ export interface StandingsViewProps {
   onSelectTeam: (tid: number) => void;
   onSelectPlayer: (pid: number) => void;
   onComparePlayer: (pid: number) => void;
+  onToggleWatch?: (pid: number) => void;
 }
 
 type TabId = 'standings' | 'stats' | 'ratings';
@@ -54,6 +57,23 @@ type StatsSortKey =
   | 'csDiff15'
   | 'kp'
   | 'vision';
+
+type AdvStatsSortKey =
+  | 'ign'
+  | 'team'
+  | 'role'
+  | 'gp'
+  | 'vorp'
+  | 'winShares'
+  | 'wsPer18'
+  | 'laneRating'
+  | 'teamfightRating'
+  | 'macroRating'
+  | 'dmgPerGold'
+  | 'killShare'
+  | 'soloKillRate'
+  | 'firstBloodRate'
+  | 'clutchRating';
 
 type RatingsSortKey =
   | 'ign'
@@ -143,11 +163,13 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
   onSelectTeam,
   onSelectPlayer,
   onComparePlayer,
+  onToggleWatch,
 }) => {
   const [activeTab, setActiveTab] = useState<TabId>('standings');
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<Role | 'ALL'>('ALL');
   const [statsScope, setStatsScope] = useState<'regular' | 'playoffs'>('regular');
+  const [statsMode, setStatsMode] = useState<'standard' | 'advanced'>('standard');
 
   const [standingsSort, setStandingsSort] = useState<{ key: StandingsSortKey; dir: SortDir }>({
     key: 'rank',
@@ -155,6 +177,10 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
   });
   const [statsSort, setStatsSort] = useState<{ key: StatsSortKey; dir: SortDir }>({
     key: 'kda',
+    dir: 'desc',
+  });
+  const [advStatsSort, setAdvStatsSort] = useState<{ key: AdvStatsSortKey; dir: SortDir }>({
+    key: 'vorp',
     dir: 'desc',
   });
   const [ratingsSort, setRatingsSort] = useState<{ key: RatingsSortKey; dir: SortDir }>({
@@ -225,12 +251,14 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
         if (agg.gp === 0) return null;
         const team = p.tid >= 0 ? teamMap.get(p.tid) : undefined;
         const visionPerGame = agg.visionScore / agg.gp;
+        const adv: AdvancedMetrics = computeAdvancedMetrics(p, lines, p.stats);
         return {
           player: p,
           team,
           teamAbbrev: team ? team.abbrev : p.tid === -1 ? 'FA' : 'RET',
           agg,
           visionPerGame,
+          adv,
         };
       })
       .filter((r): r is NonNullable<typeof r> => r !== null)
@@ -282,6 +310,51 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
     });
     return rows;
   }, [state.players, state.season, statsScope, hasPlayoffStats, teamMap, searchQuery, roleFilter, statsSort]);
+
+  // Advanced BBGM Player Stats rows (same filtered pool, sorted by advStatsSort)
+  const advPlayerStatRows = useMemo(() => {
+    const rows = [...playerStatRows];
+    const { key, dir } = advStatsSort;
+    const mult = dir === 'asc' ? 1 : -1;
+    rows.sort((a, b) => {
+      switch (key) {
+        case 'ign':
+          return a.player.ign.localeCompare(b.player.ign) * mult;
+        case 'team':
+          return a.teamAbbrev.localeCompare(b.teamAbbrev) * mult;
+        case 'role':
+          return (ROLES.indexOf(a.player.role) - ROLES.indexOf(b.player.role)) * mult;
+        case 'gp':
+          return (a.adv.gp - b.adv.gp) * mult;
+        case 'vorp':
+          return (a.adv.vorp - b.adv.vorp) * mult;
+        case 'winShares':
+          return (a.adv.winShares - b.adv.winShares) * mult;
+        case 'wsPer18':
+          return (a.adv.wsPer18 - b.adv.wsPer18) * mult;
+        case 'laneRating':
+          return (a.adv.laneRating - b.adv.laneRating) * mult;
+        case 'teamfightRating':
+          return (a.adv.teamfightRating - b.adv.teamfightRating) * mult;
+        case 'macroRating':
+          return (a.adv.macroRating - b.adv.macroRating) * mult;
+        case 'dmgPerGold':
+          return (a.adv.dmgPerGold - b.adv.dmgPerGold) * mult;
+        case 'killShare':
+          return (a.adv.killShare - b.adv.killShare) * mult;
+        case 'soloKillRate':
+          return (a.adv.soloKillRate - b.adv.soloKillRate) * mult;
+        case 'firstBloodRate':
+          return (a.adv.firstBloodRate - b.adv.firstBloodRate) * mult;
+        case 'clutchRating': {
+          const av = a.adv.hasPlayoffSample ? a.adv.clutchRating : -1;
+          const bv = b.adv.hasPlayoffSample ? b.adv.clutchRating : -1;
+          return (av - bv) * mult;
+        }
+      }
+    });
+    return rows;
+  }, [playerStatRows, advStatsSort]);
 
   // League Player Ratings rows (all active players, tid !== -2)
   const playerRatingRows = useMemo(() => {
@@ -363,6 +436,42 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
       prev.key === key
         ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
         : { key, dir: key === 'ign' || key === 'team' || key === 'role' ? 'asc' : 'desc' }
+    );
+  };
+
+  const toggleAdvStatsSort = (key: AdvStatsSortKey) => {
+    setAdvStatsSort((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
+        : { key, dir: key === 'ign' || key === 'team' || key === 'role' ? 'asc' : 'desc' }
+    );
+  };
+
+  const renderWatchBtn = (p: Player) => {
+    if (!onToggleWatch) return null;
+    const watched = Boolean(p.watch);
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggleWatch(p.pid);
+        }}
+        title={watched ? 'Remove from Watch List' : 'Flag / Add to Watch List'}
+        aria-label={watched ? `Unwatch ${p.ign}` : `Watch ${p.ign}`}
+        style={{
+          background: 'none',
+          border: 'none',
+          padding: '0 2px',
+          cursor: 'pointer',
+          fontSize: 14,
+          lineHeight: 1,
+          color: watched ? '#f59e0b' : 'var(--text-muted)',
+          opacity: watched ? 1 : 0.45,
+        }}
+      >
+        ★
+      </button>
     );
   };
 
@@ -647,22 +756,43 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
               </div>
             </div>
 
-            {activeTab === 'stats' && hasPlayoffStats && (
-              <div className="row-wrap" style={{ gap: 4 }}>
-                <button
-                  type="button"
-                  className={`btn btn-sm${statsScope === 'regular' ? ' btn-primary' : ''}`}
-                  onClick={() => setStatsScope('regular')}
-                >
-                  Regular Season
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-sm${statsScope === 'playoffs' ? ' btn-primary' : ''}`}
-                  onClick={() => setStatsScope('playoffs')}
-                >
-                  Playoffs
-                </button>
+            {activeTab === 'stats' && (
+              <div className="row-wrap" style={{ gap: 8 }}>
+                <div className="row-wrap" style={{ gap: 4 }}>
+                  <button
+                    type="button"
+                    className={`btn btn-sm${statsMode === 'standard' ? ' btn-primary' : ''}`}
+                    onClick={() => setStatsMode('standard')}
+                  >
+                    Standard Stats
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-sm${statsMode === 'advanced' ? ' btn-primary' : ''}`}
+                    onClick={() => setStatsMode('advanced')}
+                  >
+                    Advanced Stats (BBGM)
+                  </button>
+                </div>
+
+                {hasPlayoffStats && (
+                  <div className="row-wrap" style={{ gap: 4 }}>
+                    <button
+                      type="button"
+                      className={`btn btn-sm${statsScope === 'regular' ? ' btn-primary' : ''}`}
+                      onClick={() => setStatsScope('regular')}
+                    >
+                      Regular Season
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn btn-sm${statsScope === 'playoffs' ? ' btn-primary' : ''}`}
+                      onClick={() => setStatsScope('playoffs')}
+                    >
+                      Playoffs
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -670,7 +800,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
       )}
 
       {/* TAB 2: LEAGUE PLAYER STATS */}
-      {activeTab === 'stats' && (
+      {activeTab === 'stats' && statsMode === 'standard' && (
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
             <table className="z-table">
@@ -742,6 +872,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                       <tr key={p.pid} className={isUser ? 'row-user' : undefined}>
                         <td className="sticky-col">
                           <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                            {renderWatchBtn(p)}
                             <PlayerAvatar
                               avatar={p.avatar}
                               primaryColor={team?.color}
@@ -840,6 +971,198 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
         </div>
       )}
 
+      {/* TAB 2 (ALT): ADVANCED STATS (BBGM) */}
+      {activeTab === 'stats' && statsMode === 'advanced' && (
+        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+          <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
+            <table className="z-table">
+              <thead>
+                <tr>
+                  <th className="sortable sticky-col" onClick={() => toggleAdvStatsSort('ign')}>
+                    IGN <SortIcon active={advStatsSort.key === 'ign'} dir={advStatsSort.dir} />
+                  </th>
+                  <th className="sortable" onClick={() => toggleAdvStatsSort('team')}>
+                    Team <SortIcon active={advStatsSort.key === 'team'} dir={advStatsSort.dir} />
+                  </th>
+                  <th className="sortable" onClick={() => toggleAdvStatsSort('role')}>
+                    Role <SortIcon active={advStatsSort.key === 'role'} dir={advStatsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleAdvStatsSort('gp')}>
+                    GP <SortIcon active={advStatsSort.key === 'gp'} dir={advStatsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleAdvStatsSort('vorp')}>
+                    VORP <SortIcon active={advStatsSort.key === 'vorp'} dir={advStatsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleAdvStatsSort('winShares')}>
+                    WS <SortIcon active={advStatsSort.key === 'winShares'} dir={advStatsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleAdvStatsSort('wsPer18')}>
+                    WS/18 <SortIcon active={advStatsSort.key === 'wsPer18'} dir={advStatsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleAdvStatsSort('laneRating')}>
+                    Lane Rtg{' '}
+                    <SortIcon active={advStatsSort.key === 'laneRating'} dir={advStatsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleAdvStatsSort('teamfightRating')}>
+                    TF Rtg{' '}
+                    <SortIcon
+                      active={advStatsSort.key === 'teamfightRating'}
+                      dir={advStatsSort.dir}
+                    />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleAdvStatsSort('macroRating')}>
+                    Macro Rtg{' '}
+                    <SortIcon active={advStatsSort.key === 'macroRating'} dir={advStatsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleAdvStatsSort('dmgPerGold')}>
+                    DMG/Gold{' '}
+                    <SortIcon active={advStatsSort.key === 'dmgPerGold'} dir={advStatsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleAdvStatsSort('killShare')}>
+                    Kill%{' '}
+                    <SortIcon active={advStatsSort.key === 'killShare'} dir={advStatsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleAdvStatsSort('soloKillRate')}>
+                    SoloK/G{' '}
+                    <SortIcon active={advStatsSort.key === 'soloKillRate'} dir={advStatsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleAdvStatsSort('firstBloodRate')}>
+                    FB%{' '}
+                    <SortIcon
+                      active={advStatsSort.key === 'firstBloodRate'}
+                      dir={advStatsSort.dir}
+                    />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleAdvStatsSort('clutchRating')}>
+                    Clutch{' '}
+                    <SortIcon active={advStatsSort.key === 'clutchRating'} dir={advStatsSort.dir} />
+                  </th>
+                  <th>Compare</th>
+                </tr>
+              </thead>
+              <tbody>
+                {advPlayerStatRows.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={16}
+                      style={{ textAlign: 'center', padding: 20, color: 'var(--text-muted)' }}
+                    >
+                      No advanced player stats recorded yet for this filter.
+                    </td>
+                  </tr>
+                ) : (
+                  advPlayerStatRows.map(({ player: p, team, teamAbbrev, adv }) => {
+                    const isUser = p.tid === state.userTid;
+                    return (
+                      <tr key={p.pid} className={isUser ? 'row-user' : undefined}>
+                        <td className="sticky-col">
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                            {renderWatchBtn(p)}
+                            <PlayerAvatar
+                              avatar={p.avatar}
+                              primaryColor={team?.color}
+                              secondaryColor={team?.secondaryColor}
+                              size={24}
+                            />
+                            <button
+                              type="button"
+                              className="player-link"
+                              onClick={() => onSelectPlayer(p.pid)}
+                            >
+                              {p.ign}
+                            </button>
+                          </div>
+                        </td>
+                        <td>
+                          {team ? (
+                            <button
+                              type="button"
+                              className="player-link"
+                              style={{ fontSize: 12 }}
+                              onClick={() => onSelectTeam(team.tid)}
+                            >
+                              {team.abbrev}
+                            </button>
+                          ) : (
+                            <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>
+                              {teamAbbrev}
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          <span
+                            className="badge role-badge"
+                            style={{ backgroundColor: ROLE_COLORS[p.role] }}
+                          >
+                            {p.role}
+                          </span>
+                        </td>
+                        <td className="num">{adv.gp}</td>
+                        <td
+                          className="num"
+                          style={{
+                            fontWeight: 700,
+                            color:
+                              adv.vorp > 0
+                                ? 'var(--accent-green)'
+                                : adv.vorp < 0
+                                  ? 'var(--accent-red)'
+                                  : undefined,
+                          }}
+                        >
+                          {formatSigned(adv.vorp, 2)}
+                        </td>
+                        <td className="num" style={{ fontWeight: 700 }}>
+                          {adv.winShares.toFixed(2)}
+                        </td>
+                        <td className="num">{adv.wsPer18.toFixed(2)}</td>
+                        <td className="num">
+                          <span className={getRatingColor(adv.laneRating)}>
+                            {adv.laneRating.toFixed(1)}
+                          </span>
+                        </td>
+                        <td className="num">
+                          <span className={getRatingColor(adv.teamfightRating)}>
+                            {adv.teamfightRating.toFixed(1)}
+                          </span>
+                        </td>
+                        <td className="num">
+                          <span className={getRatingColor(adv.macroRating)}>
+                            {adv.macroRating.toFixed(1)}
+                          </span>
+                        </td>
+                        <td className="num">{adv.dmgPerGold.toFixed(2)}</td>
+                        <td className="num">{formatPct(adv.killShare)}</td>
+                        <td className="num">{adv.soloKillRate.toFixed(2)}</td>
+                        <td className="num">{formatPct(adv.firstBloodRate)}</td>
+                        <td className="num">
+                          {adv.hasPlayoffSample ? (
+                            <span className={getRatingColor(adv.clutchRating)}>
+                              {adv.clutchRating.toFixed(1)}
+                            </span>
+                          ) : (
+                            <span style={{ color: 'var(--text-muted)' }}>—</span>
+                          )}
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => onComparePlayer(p.pid)}
+                          >
+                            <GitCompare size={12} /> Compare
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {/* TAB 3: LEAGUE PLAYER RATINGS */}
       {activeTab === 'ratings' && (
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
@@ -909,6 +1232,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                       <tr key={p.pid} className={isUser ? 'row-user' : undefined}>
                         <td className="sticky-col">
                           <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                            {renderWatchBtn(p)}
                             <PlayerAvatar
                               avatar={p.avatar}
                               primaryColor={team?.color}

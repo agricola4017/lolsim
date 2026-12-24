@@ -462,6 +462,59 @@ export const PHASE_LABELS: Record<LeaguePhase, string> = {
   FREE_AGENCY: 'Free Agency',
 };
 
+export type QuestType =
+  | 'nemesis_player'
+  | 'bogey_team'
+  | 'playoff_revenge'
+  | 'youth_breakthrough'
+  | 'giant_slayer';
+
+export interface QuestReward {
+  cashK: number;
+  hype: number;
+  devTokens: number;
+  badge: string;
+}
+
+export interface RivalryQuest {
+  id: string;
+  type: QuestType;
+  title: string;
+  description: string;
+  seasonCreated: number;
+  targetTid?: number;
+  targetPid?: number;
+  progress: number;
+  goal: number;
+  completed: boolean;
+  completedSeason?: number;
+  claimed: boolean;
+  reward: QuestReward;
+}
+
+export interface RivalryTracker {
+  teamWinsVs: Record<number, number>;
+  teamLossesTo: Record<number, number>;
+  playerLossesTo: Record<number, number>;
+  lastPlayoffEliminatorTid?: number;
+  lastPlayoffEliminatedSeason?: number;
+}
+
+export interface HistoricalRosterSnapshot {
+  season: number;
+  tid: number;
+  teamName: string;
+  abbrev: string;
+  color: string;
+  secondaryColor: string;
+  wins: number;
+  losses: number;
+  playoffResult: string;
+  teamOvr: number;
+  dominanceScore: number;
+  starters: Player[];
+}
+
 export interface LeagueState {
   version: number;
   name: string;
@@ -482,4 +535,9 @@ export interface LeagueState {
   settings: GodModeSettings;
   lastProgressionReport: ProgressionReportEntry[];
   progressionHistory?: Record<number, ProgressionReportEntry[]>;
+  quests?: RivalryQuest[];
+  rivalryTracker?: RivalryTracker;
+  devMomentumTokens?: number;
+  boostedPids?: number[];
+  historicalSnapshots?: HistoricalRosterSnapshot[];
 }

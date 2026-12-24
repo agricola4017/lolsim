@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
   Award,
   Check,
   Crown,
@@ -14,6 +15,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { PlayerAvatar } from '../components/PlayerAvatar';
+import { getPlayerAdvancedStats } from '../engine/analytics';
 import {
   ARCHETYPE_PROFILES,
   getPlayerDevStatus,
@@ -282,6 +284,15 @@ export function PlayerView({
       avgCsd15: agg.gp > 0 ? rawCsd15Sum / agg.gp : 0,
     };
   }, [filteredStats]);
+
+  const seasonAdv = useMemo(
+    () => getPlayerAdvancedStats(player, state.season, false),
+    [player, state.season]
+  );
+  const careerAdv = useMemo(
+    () => getPlayerAdvancedStats(player, undefined, false),
+    [player]
+  );
 
   // Grouped awards for Awards Shelf
   const groupedAwards = useMemo(() => {
@@ -1426,6 +1437,298 @@ export function PlayerView({
         </div>
 
         {renderTrajectoryChart()}
+      </div>
+
+      {/* Advanced Analytics (Season vs Career) Card */}
+      <div className="card">
+        <div className="card-title" style={{ flexWrap: 'wrap' }}>
+          <span className="row-wrap" style={{ gap: 7 }}>
+            <Activity size={16} color="var(--accent-blue)" />
+            <span>Advanced Analytics (Season vs Career)</span>
+          </span>
+          <span className="badge archetype-badge">
+            S{state.season}: {seasonAdv.gp} GP • Career: {careerAdv.gp} GP
+          </span>
+        </div>
+
+        {seasonAdv.gp === 0 && careerAdv.gp === 0 ? (
+          <p className="page-subtitle">
+            No recorded games yet. VORP, Win Shares, and BBGM ratings appear once matches are played.
+          </p>
+        ) : (
+          <div className="stack" style={{ gap: 12 }}>
+            <div className="grid-4" style={{ gap: 10 }}>
+              <div className="kpi-tile" style={{ background: 'var(--bg-surface-alt)' }}>
+                <div className="kpi-label">VORP (S{state.season} / Career)</div>
+                <div
+                  className="kpi-val"
+                  style={{
+                    fontSize: 18,
+                    color:
+                      (seasonAdv.gp > 0 ? seasonAdv.vorp : careerAdv.vorp) >= 0
+                        ? 'var(--accent-green)'
+                        : 'var(--accent-red)',
+                  }}
+                >
+                  {seasonAdv.gp > 0 ? formatSigned(seasonAdv.vorp, 2) : '—'}{' '}
+                  <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 600 }}>
+                    / {careerAdv.gp > 0 ? formatSigned(careerAdv.vorp, 2) : '—'}
+                  </span>
+                </div>
+                <div className="kpi-sub">Value Over Replacement</div>
+              </div>
+
+              <div className="kpi-tile" style={{ background: 'var(--bg-surface-alt)' }}>
+                <div className="kpi-label">Win Shares (S{state.season} / Career)</div>
+                <div className="kpi-val" style={{ fontSize: 18 }}>
+                  {seasonAdv.gp > 0 ? seasonAdv.winShares.toFixed(2) : '—'}{' '}
+                  <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 600 }}>
+                    / {careerAdv.gp > 0 ? careerAdv.winShares.toFixed(2) : '—'}
+                  </span>
+                </div>
+                <div className="kpi-sub">
+                  {seasonAdv.gp > 0
+                    ? `${seasonAdv.wsPer18.toFixed(2)} WS/18 pace`
+                    : `${careerAdv.wsPer18.toFixed(2)} career WS/18`}
+                </div>
+              </div>
+
+              <div className="kpi-tile" style={{ background: 'var(--bg-surface-alt)' }}>
+                <div className="kpi-label">
+                  Lane / TF / Macro ({seasonAdv.gp > 0 ? `S${state.season}` : 'Career'})
+                </div>
+                <div className="kpi-val" style={{ fontSize: 17 }}>
+                  {(() => {
+                    const m = seasonAdv.gp > 0 ? seasonAdv : careerAdv;
+                    return (
+                      <>
+                        <span className={getRatingColor(m.laneRating)}>
+                          {m.laneRating.toFixed(0)}
+                        </span>
+                        <span style={{ color: 'var(--text-muted)' }}> / </span>
+                        <span className={getRatingColor(m.teamfightRating)}>
+                          {m.teamfightRating.toFixed(0)}
+                        </span>
+                        <span style={{ color: 'var(--text-muted)' }}> / </span>
+                        <span className={getRatingColor(m.macroRating)}>
+                          {m.macroRating.toFixed(0)}
+                        </span>
+                      </>
+                    );
+                  })()}
+                </div>
+                <div className="kpi-sub">50 = League Avg · 65+ Elite</div>
+              </div>
+
+              <div className="kpi-tile" style={{ background: 'var(--bg-surface-alt)' }}>
+                <div className="kpi-label">Clutch Rating (Playoffs)</div>
+                <div className="kpi-val" style={{ fontSize: 18 }}>
+                  {careerAdv.hasPlayoffSample ? (
+                    <span className={getRatingColor(careerAdv.clutchRating)}>
+                      {careerAdv.clutchRating.toFixed(1)}
+                    </span>
+                  ) : (
+                    <span style={{ color: 'var(--text-muted)' }}>—</span>
+                  )}
+                </div>
+                <div className="kpi-sub">
+                  {careerAdv.hasPlayoffSample ? 'Playoff elevation index' : 'No playoff sample yet'}
+                </div>
+              </div>
+            </div>
+
+            <div className="table-wrap">
+              <table className="z-table">
+                <thead>
+                  <tr>
+                    <th className="sticky-col">Advanced Metric</th>
+                    <th className="num">Season {state.season}</th>
+                    <th className="num">Career</th>
+                    <th className="sticky-col">Efficiency &amp; Impact</th>
+                    <th className="num">Season {state.season}</th>
+                    <th className="num">Career</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className="sticky-col" style={{ fontWeight: 600 }}>
+                      VORP
+                    </td>
+                    <td
+                      className="num"
+                      style={{
+                        fontWeight: 700,
+                        color:
+                          seasonAdv.vorp > 0
+                            ? 'var(--accent-green)'
+                            : seasonAdv.vorp < 0
+                              ? 'var(--accent-red)'
+                              : undefined,
+                      }}
+                    >
+                      {seasonAdv.gp > 0 ? formatSigned(seasonAdv.vorp, 2) : '—'}
+                    </td>
+                    <td
+                      className="num"
+                      style={{
+                        fontWeight: 700,
+                        color:
+                          careerAdv.vorp > 0
+                            ? 'var(--accent-green)'
+                            : careerAdv.vorp < 0
+                              ? 'var(--accent-red)'
+                              : undefined,
+                      }}
+                    >
+                      {careerAdv.gp > 0 ? formatSigned(careerAdv.vorp, 2) : '—'}
+                    </td>
+                    <td className="sticky-col" style={{ fontWeight: 600 }}>
+                      DMG / Gold
+                    </td>
+                    <td className="num">
+                      {seasonAdv.gp > 0 ? seasonAdv.dmgPerGold.toFixed(2) : '—'}
+                    </td>
+                    <td className="num">
+                      {careerAdv.gp > 0 ? careerAdv.dmgPerGold.toFixed(2) : '—'}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="sticky-col" style={{ fontWeight: 600 }}>
+                      Win Shares (WS/18)
+                    </td>
+                    <td className="num">
+                      {seasonAdv.gp > 0
+                        ? `${seasonAdv.winShares.toFixed(2)} (${seasonAdv.wsPer18.toFixed(2)})`
+                        : '—'}
+                    </td>
+                    <td className="num">
+                      {careerAdv.gp > 0
+                        ? `${careerAdv.winShares.toFixed(2)} (${careerAdv.wsPer18.toFixed(2)})`
+                        : '—'}
+                    </td>
+                    <td className="sticky-col" style={{ fontWeight: 600 }}>
+                      Kill Share
+                    </td>
+                    <td className="num">
+                      {seasonAdv.gp > 0 ? formatPct(seasonAdv.killShare) : '—'}
+                    </td>
+                    <td className="num">
+                      {careerAdv.gp > 0 ? formatPct(careerAdv.killShare) : '—'}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="sticky-col" style={{ fontWeight: 600 }}>
+                      Lane Rating
+                    </td>
+                    <td className="num">
+                      {seasonAdv.gp > 0 ? (
+                        <span className={getRatingColor(seasonAdv.laneRating)}>
+                          {seasonAdv.laneRating.toFixed(1)}
+                        </span>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className="num">
+                      {careerAdv.gp > 0 ? (
+                        <span className={getRatingColor(careerAdv.laneRating)}>
+                          {careerAdv.laneRating.toFixed(1)}
+                        </span>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className="sticky-col" style={{ fontWeight: 600 }}>
+                      Solo Kills / G
+                    </td>
+                    <td className="num">
+                      {seasonAdv.gp > 0 ? seasonAdv.soloKillRate.toFixed(2) : '—'}
+                    </td>
+                    <td className="num">
+                      {careerAdv.gp > 0 ? careerAdv.soloKillRate.toFixed(2) : '—'}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="sticky-col" style={{ fontWeight: 600 }}>
+                      Teamfight Rating
+                    </td>
+                    <td className="num">
+                      {seasonAdv.gp > 0 ? (
+                        <span className={getRatingColor(seasonAdv.teamfightRating)}>
+                          {seasonAdv.teamfightRating.toFixed(1)}
+                        </span>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className="num">
+                      {careerAdv.gp > 0 ? (
+                        <span className={getRatingColor(careerAdv.teamfightRating)}>
+                          {careerAdv.teamfightRating.toFixed(1)}
+                        </span>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className="sticky-col" style={{ fontWeight: 600 }}>
+                      First Blood %
+                    </td>
+                    <td className="num">
+                      {seasonAdv.gp > 0 ? formatPct(seasonAdv.firstBloodRate) : '—'}
+                    </td>
+                    <td className="num">
+                      {careerAdv.gp > 0 ? formatPct(careerAdv.firstBloodRate) : '—'}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="sticky-col" style={{ fontWeight: 600 }}>
+                      Macro Rating
+                    </td>
+                    <td className="num">
+                      {seasonAdv.gp > 0 ? (
+                        <span className={getRatingColor(seasonAdv.macroRating)}>
+                          {seasonAdv.macroRating.toFixed(1)}
+                        </span>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className="num">
+                      {careerAdv.gp > 0 ? (
+                        <span className={getRatingColor(careerAdv.macroRating)}>
+                          {careerAdv.macroRating.toFixed(1)}
+                        </span>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className="sticky-col" style={{ fontWeight: 600 }}>
+                      Clutch Rating (PO)
+                    </td>
+                    <td className="num">
+                      {seasonAdv.hasPlayoffSample ? (
+                        <span className={getRatingColor(seasonAdv.clutchRating)}>
+                          {seasonAdv.clutchRating.toFixed(1)}
+                        </span>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className="num">
+                      {careerAdv.hasPlayoffSample ? (
+                        <span className={getRatingColor(careerAdv.clutchRating)}>
+                          {careerAdv.clutchRating.toFixed(1)}
+                        </span>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Season-by-Season Stats Table */}
