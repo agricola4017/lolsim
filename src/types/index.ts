@@ -341,6 +341,10 @@ export interface PlayByPlayEvent {
   tid: number; // -1 for neutral/draft
   text: string;
   goldDiff: number; // blue - red in gold
+  score?: [number, number]; // blue and red kills at this moment
+  win?: number; // blue's chance of winning at this moment, 0 to 100
+  /** Kills since the previous event, as [killer, victim, ...assists]. Blue is 0-4, red is 5-9. */
+  kills?: number[][];
 }
 
 export interface GamePlayerBox {
@@ -402,7 +406,7 @@ export interface GameRecord {
   winnerTid: number;
   mvpPid: number;
   playByPlay: PlayByPlayEvent[];
-  goldTimeline: { min: number; diff: number }[];
+  goldTimeline: { min: number; diff: number; win?: number }[]; // win = blue's chance, 0 to 100
 }
 
 export interface ScheduleGame {

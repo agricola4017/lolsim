@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LeagueState, Player } from '../../types';
 import { withSeed } from '../../utils/seededRandom';
 import { getYearOdds, YEAR_ODDS_BY_AGE } from '../archetypes';
+import { cloneState } from '../cloneState';
 import { addMissingClubs, canAddClubs, defaultProtected } from '../expansion';
 import {
   addRookieClass,
@@ -25,6 +26,37 @@ describe('Seeded simulations', () => {
     const run = () =>
       withSeed(7, () => simNextDay(createNewLeague())).games.map((g) => [g.winnerTid, g.blue.gold]);
     expect(run()).toEqual(run());
+  });
+});
+
+describe('Copies of the league', () => {
+  it('share finished matches and past seasons, which nothing edits', () => {
+    const freeze = (v: unknown): void => {
+      if (!v || typeof v !== 'object' || Object.isFrozen(v)) return;
+      Object.freeze(v);
+      Object.values(v).forEach(freeze);
+    };
+    const freezeShared = (s: LeagueState) => {
+      s.games.forEach(freeze);
+      s.worlds?.games.forEach(freeze);
+      s.worldsHistory?.forEach(freeze);
+      s.historicalSnapshots?.forEach(freeze);
+      Object.values(s.progressionHistory ?? {}).forEach(freeze);
+      return s;
+    };
+    withSeed(4, () => {
+      let s = freezeShared(createNewLeague());
+      const first = s.season;
+      while (s.season < first + 2) {
+        const copy = cloneState(s);
+        expect(copy).toEqual(s);
+        expect(copy.players[0]).not.toBe(s.players[0]);
+        // Any write to a shared record throws, because the records are frozen
+        const playing = s.phase === 'REGULAR_SEASON' || s.phase === 'PLAYOFFS';
+        s = freezeShared(playing ? simToPhaseEnd(simNextDay(s)) : advancePhase(s));
+      }
+      expect(s.worldsHistory).toHaveLength(2);
+    });
   });
 });
 

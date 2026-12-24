@@ -23,7 +23,20 @@ function normType(t: PlayByPlayEvent['type']): EvType | null {
 }
 
 /** Readable event timeline: blue events above the gold line, red events below, with filter toggles. */
-export const MatchTimeline: React.FC<{ game: GameRecord; uptoMin?: number }> = ({ game, uptoMin = Infinity }) => {
+export const MatchTimeline: React.FC<{
+  game: GameRecord;
+  /** Last event to show. Everything after it stays hidden while a match is watched live. */
+  lastEvent?: number;
+  axisMinutes?: number;
+  selectedEvent?: number | null;
+}> = ({ game, lastEvent = Infinity, axisMinutes, selectedEvent = null }) => {
+  const finished = lastEvent >= game.playByPlay.length - 1;
+  const goldLine = useMemo(() => {
+    if (finished) return game.goldTimeline;
+    const now = game.playByPlay[lastEvent];
+    const past = game.goldTimeline.filter((p) => p.min < now.minute);
+    return [...past, { min: now.minute, diff: now.goldDiff }];
+  }, [game, lastEvent, finished]);
   const [active, setActive] = useState<Record<EvType, boolean>>({
     kill: true, teamfight: true, tower: true, dragon: true, herald: true, baron: true, inhibitor: true,
   });
@@ -38,16 +51,16 @@ export const MatchTimeline: React.FC<{ game: GameRecord; uptoMin?: number }> = (
   const plotW = W - padL - padR;
   const midY = padT + (H - padT - padB) / 2;
   const half = (H - padT - padB) / 2;
-  const maxMin = Math.max(1, game.durationMin, ...game.goldTimeline.map((p) => p.min));
+  const maxMin = axisMinutes ?? Math.max(1, game.durationMin);
   const toX = (m: number) => padL + (m / maxMin) * plotW;
 
-  const maxAbs = Math.max(2000, ...game.goldTimeline.map((p) => Math.abs(p.diff)));
+  const maxAbs = Math.max(finished ? 2000 : 8000, ...goldLine.map((p) => Math.abs(p.diff)));
   const goldY = (d: number) => midY - (d / maxAbs) * (half * 0.55);
 
   const placed = useMemo(() => {
     const evs = game.playByPlay
       .map((e, i) => ({ e, i, t: normType(e.type) }))
-      .filter((x): x is { e: PlayByPlayEvent; i: number; t: EvType } => x.t !== null && x.e.tid >= 0 && x.e.minute <= uptoMin);
+      .filter((x): x is { e: PlayByPlayEvent; i: number; t: EvType } => x.t !== null && x.e.tid >= 0 && x.i <= lastEvent);
     // stack events that land on nearly the same x so none overlap
     const slots = new Map<string, number>();
     return evs.map(({ e, i, t }) => {
@@ -57,7 +70,7 @@ export const MatchTimeline: React.FC<{ game: GameRecord; uptoMin?: number }> = (
       slots.set(bucket, n + 1);
       return { e, i, t, side, stack: n };
     });
-  }, [game, uptoMin]);
+  }, [game, lastEvent]);
 
   const shown = placed.filter((p) => active[p.t]);
   const counts = (side: 'blue' | 'red', t: EvType) => placed.filter((p) => p.side === side && p.t === t).length;
@@ -83,7 +96,8 @@ export const MatchTimeline: React.FC<{ game: GameRecord; uptoMin?: number }> = (
     }
   };
 
-  const goldPts = game.goldTimeline.filter((p) => p.min <= uptoMin).map((p) => `${toX(p.min).toFixed(1)},${goldY(p.diff).toFixed(1)}`).join(' ');
+  const selected = selectedEvent === null ? undefined : game.playByPlay[selectedEvent];
+  const goldPts = goldLine.map((p) => `${toX(p.min).toFixed(1)},${goldY(p.diff).toFixed(1)}`).join(' ');
   const ticks = Array.from({ length: Math.floor(maxMin / 5) + 1 }, (_, i) => i * 5);
 
   return (
@@ -135,12 +149,19 @@ export const MatchTimeline: React.FC<{ game: GameRecord; uptoMin?: number }> = (
           const off = 16 + stack * 13;
           const y = side === 'blue' ? midY - Math.min(off, half - 8) - 14 : midY + Math.min(off, half - 8) + 14;
           const col = side === 'blue' ? BLUE : RED;
-          return marker(t, x, y, col, `${i}`, `${Math.floor(e.minute)}:${String(Math.round((e.minute % 1) * 60)).padStart(2, '0')} — ${e.text}`);
+          const mark = marker(t, x, y, col, `${i}`, `${e.minute}m · ${e.text}`);
+          if (i !== selectedEvent) return mark;
+          return (
+            <g key={i}>
+              <circle cx={x} cy={y} r={13} fill="none" stroke="var(--accent-amber)" strokeWidth={3} />
+              {mark}
+            </g>
+          );
         })}
       </svg>
 
       <div style={{ minHeight: 20, fontSize: 12.5, color: 'var(--text-muted)', marginTop: 4 }}>
-        {hover ?? (
+        {hover ?? (selected && `${selected.minute}m · ${selected.text}`) ?? (
           <>
             <span className="hint-mouse">Hover</span>
             <span className="hint-touch">Tap</span> an icon for details. Use the toggles to declutter.

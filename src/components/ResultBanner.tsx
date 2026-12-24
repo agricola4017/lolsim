@@ -1,0 +1,138 @@
+import React from 'react';
+import { Star } from 'lucide-react';
+import { GameRecord, LeagueState } from '../types';
+import { formatDuration } from '../utils/format';
+import { getMatchTeams, getSeriesScore } from '../utils/matchLookup';
+import { TeamLogo } from './TeamLogo';
+
+/** Short reasons for a result, most telling first. */
+function explainResult(game: GameRecord, winner: string): string[] {
+  const [won, lost] = game.blue.won ? [game.blue, game.red] : [game.red, game.blue];
+  const early = game.goldTimeline.find((p) => p.min === 14)?.diff ?? 0;
+  const behind = game.blue.won ? -early : early;
+  const lead = won.gold - lost.gold;
+  const reasons: string[] = [];
+  if (behind >= 1500) {
+    reasons.push(`${winner} came back from ${(behind / 1000).toFixed(1)}k gold down`);
+  }
+  reasons.push(
+    lead >= 0
+      ? `Finished ${(lead / 1000).toFixed(1)}k gold ahead`
+      : `Won despite ending ${(-lead / 1000).toFixed(1)}k gold behind`
+  );
+  if (won.barons > lost.barons) reasons.push(`Barons ${won.barons}–${lost.barons}`);
+  if (won.dragons >= lost.dragons + 2) reasons.push(`Dragons ${won.dragons}–${lost.dragons}`);
+  if (won.towers >= lost.towers + 5) reasons.push(`Towers ${won.towers}–${lost.towers}`);
+  return reasons.slice(0, 3);
+}
+
+/** Who won, by how much and why. The first thing shown after a match. */
+export const ResultBanner: React.FC<{
+  state: LeagueState;
+  game: GameRecord;
+  onSelectPlayer: (pid: number) => void;
+}> = ({ state, game, onSelectPlayer }) => {
+  const teams = getMatchTeams(state, game);
+  const winner = game.blue.won ? teams.blue : teams.red;
+  const mine = [game.blue, game.red].find((t) => t.tid === state.userTid);
+  let color = 'var(--accent-blue)';
+  let headline = `${winner?.name ?? 'Winner'} win`;
+  if (mine) {
+    color = mine.won ? 'var(--accent-green)' : 'var(--accent-red)';
+    headline = mine.won ? 'Victory' : 'Defeat';
+  }
+  const series = getSeriesScore(state, game);
+  const mvp = [...game.blue.players, ...game.red.players].find((p) => p.pid === game.mvpPid);
+  const mvpInLeague = state.players.some((p) => p.pid === game.mvpPid);
+
+  const renderSide = (which: 'blue' | 'red') => {
+    const team = teams[which];
+    const { won } = game[which];
+    return (
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 4,
+          opacity: won ? 1 : 0.6,
+          minWidth: 0,
+        }}
+      >
+        {team && (
+          <TeamLogo
+            abbrev={team.abbrev}
+            color={team.color}
+            secondaryColor={team.secondaryColor}
+            icon={team.icon}
+            size={44}
+          />
+        )}
+        <span style={{ fontSize: 14, fontWeight: won ? 800 : 600 }}>
+          {won && '✓ '}
+          {team?.name ?? which}
+        </span>
+      </div>
+    );
+  };
+
+  return (
+    <div className="card" style={{ borderTop: `4px solid ${color}`, textAlign: 'center' }}>
+      <h2 style={{ margin: 0, fontSize: 28, fontWeight: 900, color }}>{headline}</h2>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)',
+          alignItems: 'center',
+          gap: 12,
+          margin: '10px 0 6px',
+        }}
+      >
+        {renderSide('blue')}
+        <div
+          style={{
+            fontSize: 30,
+            fontWeight: 900,
+            fontVariantNumeric: 'tabular-nums',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {game.blue.kills} – {game.red.kills}
+        </div>
+        {renderSide('red')}
+      </div>
+      <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+        Kills · {formatDuration(game.durationMin)}
+        {series && (
+          <strong>
+            {' '}
+            · Series {series[0]}–{series[1]}
+          </strong>
+        )}
+      </div>
+      <div className="row-wrap" style={{ gap: 6, justifyContent: 'center', marginTop: 10 }}>
+        {explainResult(game, winner?.abbrev ?? 'The winner').map((r) => (
+          <span key={r} className="badge archetype-badge">
+            {r}
+          </span>
+        ))}
+      </div>
+      {mvp && (
+        <div style={{ fontSize: 13, marginTop: 10 }}>
+          <Star size={13} fill="#eab308" color="#eab308" style={{ verticalAlign: -2 }} /> Player of
+          the game:{' '}
+          {mvpInLeague ? (
+            <button type="button" className="player-link" onClick={() => onSelectPlayer(mvp.pid)}>
+              {mvp.ign}
+            </button>
+          ) : (
+            <strong>{mvp.ign}</strong>
+          )}{' '}
+          <span style={{ color: 'var(--text-muted)' }}>
+            {mvp.champName} · {mvp.kills}/{mvp.deaths}/{mvp.assists} · {mvp.dpm} DPM
+          </span>
+        </div>
+      )}
+    </div>
+  );
+};

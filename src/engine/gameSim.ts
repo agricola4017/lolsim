@@ -9,6 +9,7 @@ import {
   ROLES,
   Team,
 } from '../types';
+import { estimateLiveWinChance, LiveSnapshot } from './odds';
 import { effectiveRating, getRoleFitMultiplier, normRating } from './ratings';
 
 interface SimPlayerState {
@@ -24,7 +25,8 @@ interface SimPlayerState {
   macroPower: number;
   farmPower: number;
   visionPower: number;
-  carryWeight: number;
+  carryWeight: number; // how often they get the kill
+  damageWeight: number; // how much damage they deal
   survivalWeight: number;
   // live game accumulators
   kills: number;
@@ -61,6 +63,7 @@ interface SimTeamState {
   baronUntil: number;
   elderUntil: number;
   synergyBonus: number;
+  strength: number; // average lane, fight and macro power before the game starts
 }
 
 function clamp(v: number, min: number, max: number): number {
@@ -175,6 +178,24 @@ function buildDraft(
   return { blueBans, redBans, bluePicks, redPicks };
 }
 
+// Share of team damage by role. Any carry can lead a game, not only the ADC.
+const ROLE_DAMAGE: Record<Role, number> = { TOP: 1.15, JGL: 1.03, MID: 1.26, ADC: 1.31, SUP: 0.33 };
+// How much a role's damage varies between games. Tops and junglers range from tanks to carries.
+const ROLE_DAMAGE_SPREAD: Record<Role, number> = {
+  TOP: 0.215,
+  JGL: 0.255,
+  MID: 0.15,
+  ADC: 0.145,
+  SUP: 0.25,
+};
+
+/** One player's damage form for a game: usually near 1, and very rarely a monster game. */
+function rollDamageForm(role: Role): number {
+  const normal = Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+  const form = Math.exp(normal * ROLE_DAMAGE_SPREAD[role]);
+  return Math.random() < 0.0018 ? form * (1.6 + Math.random() * 1.0) : form;
+}
+
 function createTeamState(
   team: Team,
   starters: Player[],
@@ -243,6 +264,12 @@ function createTeamState(
       (0.65 + (champ.damage / 100) * 0.5) *
       (0.75 + normRating(r.skillShots) * 0.25);
 
+    const damageWeight =
+      ROLE_DAMAGE[role] *
+      (0.72 + (champ.damage / 100) * 0.4) *
+      (0.8 + normRating(r.skillShots) * 0.12 + normRating(r.teamFighting) * 0.12) *
+      rollDamageForm(role);
+
     const survivalWeight =
       (0.65 + (champ.toughness / 100) * 0.45 + (champ.mobility / 100) * 0.25) *
       (0.7 + normRating(r.positioning) * 0.3);
@@ -260,6 +287,7 @@ function createTeamState(
       farmPower,
       visionPower,
       carryWeight,
+      damageWeight,
       survivalWeight,
       kills: 0,
       deaths: 0,
@@ -296,6 +324,10 @@ function createTeamState(
     baronUntil: 0,
     elderUntil: 0,
     synergyBonus,
+    strength:
+      (synergyBonus *
+        simPlayers.reduce((sum, p) => sum + p.laningPower + p.fightPower + p.macroPower, 0)) /
+      15,
   };
 }
 
@@ -318,7 +350,7 @@ function teamStagePower(ts: SimTeamState, minute: number, mode: 'lane' | 'fight'
           ? sp.fightPower
           : sp.macroPower;
     // Gold advantage gives smooth combat multiplier (clamped so never runaway)
-    const goldFactor = clamp(sp.gold / Math.max(800, 500 + minute * 360), 0.72, 1.42);
+    const goldFactor = clamp(sp.gold / Math.max(800, 500 + minute * 370), 0.8, 1.27);
     sum += (base * 0.85 + champStage * 0.15) * goldFactor;
   }
   if (aliveCount === 0) return 5;
@@ -334,6 +366,36 @@ function teamStagePower(ts: SimTeamState, minute: number, mode: 'lane' | 'fight'
 
 function getTeamGold(ts: SimTeamState): number {
   return ts.players.reduce((s, p) => s + p.gold, 0);
+}
+
+function teamKills(ts: SimTeamState): number {
+  return ts.players.reduce((s, p) => s + p.kills, 0);
+}
+
+function liveSnapshot(blue: SimTeamState, red: SimTeamState, minute: number): LiveSnapshot {
+  const alive = (ts: SimTeamState) => ts.players.filter((p) => p.deadUntil <= minute).length;
+  const buffs = (ts: SimTeamState) =>
+    (ts.baronUntil > minute ? 1 : 0) + (ts.elderUntil > minute ? 1 : 0);
+  return {
+    minute,
+    strengthDiff: blue.strength - red.strength,
+    goldDiff: getTeamGold(blue) - getTeamGold(red),
+    towerDiff: blue.towers - red.towers,
+    dragonDiff: blue.dragons - red.dragons,
+    buffDiff: buffs(blue) - buffs(red),
+    aliveDiff: alive(blue) - alive(red),
+    baseDiff: blue.inhibitorsDestroyed - red.inhibitorsDestroyed,
+  };
+}
+
+/**
+ * Gold for a kill. Killing someone who is ahead pays a bounty and killing someone far behind pays
+ * less, as in the real game, which keeps leads from running away.
+ */
+function killGold(killer: SimPlayerState, victim: SimPlayerState, side: number, opp: number): number {
+  const victimLead = clamp((victim.gold - killer.gold) / 2000, -0.4, 1);
+  const teamBehind = clamp((opp - side) / 12000, -0.4, 0.8);
+  return 300 * clamp(1 + victimLead * 0.45 + teamBehind * 0.6, 0.45, 2);
 }
 
 /**
@@ -373,6 +435,7 @@ export function simulateGame(params: {
   const blue = createTeamState(blueTeam, blueStarters, draft.bluePicks, draft.blueBans);
   const red = createTeamState(redTeam, redStarters, draft.redPicks, draft.redBans);
 
+  let minute = 0;
   const playByPlay: PlayByPlayEvent[] = [
     {
       minute: 0,
@@ -382,7 +445,29 @@ export function simulateGame(params: {
       goldDiff: 0,
     },
   ];
-  const goldTimeline: { min: number; diff: number }[] = [{ min: 0, diff: 0 }];
+  const goldTimeline: GameRecord['goldTimeline'] = [];
+
+  const goldDiff = () => Math.round(getTeamGold(blue) - getTeamGold(red));
+  const winChance = () => Math.round(100 * estimateLiveWinChance(liveSnapshot(blue, red, minute)));
+  let newKills: number[][] = [];
+  const noteKill = (...who: SimPlayerState[]) =>
+    newKills.push(who.map((p) => (blue.players.includes(p) ? p.slot : p.slot + 5)));
+  /** Add a play-by-play entry with the score at that moment, so a live view never shows the end. */
+  const log = (type: PlayByPlayEvent['type'], tid: number, text: string) => {
+    playByPlay.push({
+      minute: Math.min(55, minute),
+      type,
+      tid,
+      text,
+      goldDiff: goldDiff(),
+      score: [teamKills(blue), teamKills(red)],
+      win: type === 'nexus' ? (tid === blueTeam.tid ? 100 : 0) : winChance(),
+      ...(newKills.length > 0 ? { kills: newKills } : {}),
+    });
+    newKills = [];
+  };
+
+  goldTimeline.push({ min: 0, diff: 0, win: winChance() });
 
   let firstBloodTaken = false;
   let firstTowerTaken = false;
@@ -391,8 +476,6 @@ export function simulateGame(params: {
   let heraldsSpawned = 0;
   let nextBaronMin = 20;
   let winner: 'blue' | 'red' | null = null;
-  let minute = 0;
-
   const ROLE_CS_PER_MIN: Record<Role, number> = {
     TOP: 7.4,
     JGL: 5.8,
@@ -428,12 +511,12 @@ export function simulateGame(params: {
       // CS & Gold (calibrated so 50s average pro = authentic pro CS/m, 70s-80s stars = elite)
       const bCsRate =
         ROLE_CS_PER_MIN[role] *
-        (0.84 + normRating(bp.farmPower) * 0.28 + laneEdgeBlue * (minute <= 15 ? 0.85 : 0.35)) *
+        (0.84 + normRating(bp.farmPower) * 0.28 + laneEdgeBlue * (minute <= 15 ? 0.5 : 0.35)) *
         (bAlive ? 1 : 0.15) *
         (!rAlive ? 1.15 : 1);
       const rCsRate =
         ROLE_CS_PER_MIN[role] *
-        (0.84 + normRating(rp.farmPower) * 0.28 - laneEdgeBlue * (minute <= 15 ? 0.85 : 0.35)) *
+        (0.84 + normRating(rp.farmPower) * 0.28 - laneEdgeBlue * (minute <= 15 ? 0.5 : 0.35)) *
         (rAlive ? 1 : 0.15) *
         (!bAlive ? 1.15 : 1);
 
@@ -445,22 +528,22 @@ export function simulateGame(params: {
 
       // Passive gold + CS gold (+ support quest gold)
       const supPassive = role === 'SUP' ? 85 : 0;
-      bp.gold += 122 + supPassive + bCsGain * 20.5;
-      rp.gold += 122 + supPassive + rCsGain * 20.5;
+      bp.gold += 133 + supPassive + bCsGain * 20.5;
+      rp.gold += 133 + supPassive + rCsGain * 20.5;
 
-  // Lane trading / poke damage (calibrated to realistic pro LoL 420-720 DPM; 850+ rare monster game)
+      // Lane trading and poke damage. Most players end a game between 300 and 800 DPM.
       const stageScale = minute < 15 ? 145 : minute < 26 ? 255 : 345;
       if (bAlive) {
         bp.damage +=
           stageScale *
-          bp.carryWeight *
+          bp.damageWeight *
           (0.76 + normRating(bp.laningPower) * 0.24) *
           (0.78 + Math.random() * 0.44);
       }
       if (rAlive) {
         rp.damage +=
           stageScale *
-          rp.carryWeight *
+          rp.damageWeight *
           (0.76 + normRating(rp.laningPower) * 0.24) *
           (0.78 + Math.random() * 0.44);
       }
@@ -487,9 +570,9 @@ export function simulateGame(params: {
     }
 
     // 2. Skirmishes, Solo Kills, or Teamfights
-    const fightChance = minute < 4 ? 0.14 : minute < 15 ? 0.36 : minute < 25 ? 0.44 : 0.52;
+    const fightChance = minute < 4 ? 0.14 : minute < 15 ? 0.38 : minute < 25 ? 0.5 : 0.6;
     if (Math.random() < fightChance) {
-      const isTeamfight = minute >= 16 && Math.random() < (minute >= 24 ? 0.62 : 0.35);
+      const isTeamfight = minute >= 16 && Math.random() < (minute >= 24 ? 0.58 : 0.35);
       const bluePower = teamStagePower(blue, minute, isTeamfight ? 'fight' : 'lane');
       const redPower = teamStagePower(red, minute, isTeamfight ? 'fight' : 'lane');
       const blueWinProb = logistic(bluePower - redPower, isTeamfight ? 16 : 20);
@@ -538,11 +621,12 @@ export function simulateGame(params: {
             killer.firstBlood = true;
             killer.gold += 400;
           } else {
-            killer.gold += 300;
+            killer.gold += killGold(killer, victim, getTeamGold(winSide), getTeamGold(loseSide));
           }
 
           // Assists vs Solo Kill
           const isSolo = !isTeamfight && minute < 16 && Math.random() < 0.38;
+          let helpers: SimPlayerState[] = [];
           if (isSolo) {
             killer.soloKills += 1;
           } else {
@@ -550,42 +634,33 @@ export function simulateGame(params: {
             const assistCount = isTeamfight
               ? Math.min(assistPool.length, 2 + Math.floor(Math.random() * 3))
               : Math.min(assistPool.length, 1 + Math.floor(Math.random() * 2));
-            for (const helper of pickAssisters(assistPool, assistCount)) {
+            helpers = pickAssisters(assistPool, assistCount);
+            for (const helper of helpers) {
               helper.assists += 1;
               helper.gold += 150 / Math.max(1, assistCount);
             }
           }
 
-          // Burst fight damage (balanced so carries average ~480-720 DPM and 850+ is genuinely huge)
-          const burst = (520 + minute * 30) * (0.82 + Math.random() * 0.36);
+          noteKill(killer, victim, ...helpers);
+
+          // Burst fight damage
+          const burst = (330 + minute * 30) * (0.82 + Math.random() * 0.36);
           killer.damage += burst;
           for (const ally of winAlive) {
             if (ally.player.pid !== killer.player.pid) {
-              ally.damage += burst * 0.28 * ally.carryWeight;
+              ally.damage += burst * 0.3 * ally.damageWeight;
             }
           }
           for (const foe of loseAlive) {
-            foe.damage += burst * 0.24 * foe.carryWeight;
+            foe.damage += burst * 0.26 * foe.damageWeight;
           }
 
           if (isFirstBlood) {
-            playByPlay.push({
-              minute,
-              type: 'first_blood',
-              tid: winSide.team.tid,
-              text: `FIRST BLOOD! ${killer.player.ign} (${killer.champ.name}) takes down ${victim.player.ign} (${victim.champ.name})${isSolo ? ' in a solo kill!' : '!'}`,
-              goldDiff: Math.round(getTeamGold(blue) - getTeamGold(red)),
-            });
+            log('first_blood', winSide.team.tid, `FIRST BLOOD! ${killer.player.ign} (${killer.champ.name}) takes down ${victim.player.ign} (${victim.champ.name})${isSolo ? ' in a solo kill!' : '!'}`);
           } else if (!isTeamfight && (isSolo || Math.random() < 0.35)) {
-            playByPlay.push({
-              minute,
-              type: 'kill',
-              tid: winSide.team.tid,
-              text: isSolo
+            log('kill', winSide.team.tid, isSolo
                 ? `Solo kill! ${killer.player.ign} (${killer.champ.name}) outplays ${victim.player.ign} (${victim.champ.name})!`
-                : `${winSide.team.abbrev} picks off ${victim.player.ign} — kill goes to ${killer.player.ign} (${killer.champ.name}).`,
-              goldDiff: Math.round(getTeamGold(blue) - getTeamGold(red)),
-            });
+                : `${winSide.team.abbrev} picks off ${victim.player.ign} — kill goes to ${killer.player.ign} (${killer.champ.name}).`);
           }
         }
 
@@ -602,7 +677,7 @@ export function simulateGame(params: {
             targets.map((p) => 1 / Math.max(0.25, p.survivalWeight))
           );
           killer.kills += 1;
-          killer.gold += 300;
+          killer.gold += killGold(killer, victim, getTeamGold(loseSide), getTeamGold(winSide));
           victim.deaths += 1;
           victim.deadUntil = minute + deathDuration;
           const [allyAssist] = pickAssisters(
@@ -613,17 +688,12 @@ export function simulateGame(params: {
             allyAssist.assists += 1;
             allyAssist.gold += 150;
           }
+          noteKill(killer, victim, ...(allyAssist ? [allyAssist] : []));
         }
 
         if (isTeamfight && leadKiller && numKills >= 2) {
           const isAce = loseSide.players.every((p) => p.deadUntil > minute);
-          playByPlay.push({
-            minute,
-            type: 'teamfight',
-            tid: winSide.team.tid,
-            text: `${isAce ? 'ACE! ' : ''}${winSide.team.abbrev} wins a decisive 5v5 teamfight (${numKills}-${tradeBack}), led by ${leadKiller.player.ign} (${leadKiller.champ.name})!`,
-            goldDiff: Math.round(getTeamGold(blue) - getTeamGold(red)),
-          });
+          log('teamfight', winSide.team.tid, `${isAce ? 'ACE! ' : ''}${winSide.team.abbrev} wins a decisive 5v5 teamfight (${numKills}-${tradeBack}), led by ${leadKiller.player.ign} (${leadKiller.champ.name})!`);
         }
       }
     }
@@ -639,14 +709,8 @@ export function simulateGame(params: {
       nextHeraldMin = minute + 6;
       const side = Math.random() < blueObjProb ? blue : red;
       side.heralds += 1;
-      for (const p of side.players) p.gold += 140;
-      playByPlay.push({
-        minute,
-        type: 'herald',
-        tid: side.team.tid,
-        text: `${side.team.abbrev} secures the Rift Herald for early tower pressure.`,
-        goldDiff: Math.round(getTeamGold(blue) - getTeamGold(red)),
-      });
+      for (const p of side.players) p.gold += 50;
+      log('herald', side.team.tid, `${side.team.abbrev} secures the Rift Herald for early tower pressure.`);
     }
 
     // Dragon (5+ min, 5-min respawn)
@@ -654,21 +718,15 @@ export function simulateGame(params: {
       nextDragonMin = minute + 5;
       const side = Math.random() < blueObjProb ? blue : red;
       side.dragons += 1;
-      for (const p of side.players) p.gold += 120;
+      for (const p of side.players) p.gold += 25;
       const isSoul = side.dragons === 4;
       const isElder = side.dragons >= 5;
       if (isElder) side.elderUntil = minute + 3;
-      playByPlay.push({
-        minute,
-        type: 'dragon',
-        tid: side.team.tid,
-        text: isElder
+      log('dragon', side.team.tid, isElder
           ? `${side.team.abbrev} claims ELDER DRAGON! Massive execute buff active.`
           : isSoul
             ? `${side.team.abbrev} locks in DRAGON SOUL (Dragon #4)!`
-            : `${side.team.abbrev} secures Dragon #${side.dragons}.`,
-        goldDiff: Math.round(getTeamGold(blue) - getTeamGold(red)),
-      });
+            : `${side.team.abbrev} secures Dragon #${side.dragons}.`);
     }
 
     // Baron Nashor (20+ min, 6-min respawn)
@@ -678,13 +736,7 @@ export function simulateGame(params: {
       side.barons += 1;
       side.baronUntil = minute + 3;
       for (const p of side.players) p.gold += 300;
-      playByPlay.push({
-        minute,
-        type: 'baron',
-        tid: side.team.tid,
-        text: `${side.team.abbrev} slays BARON NASHOR! Power play siege begins.`,
-        goldDiff: Math.round(getTeamGold(blue) - getTeamGold(red)),
-      });
+      log('baron', side.team.tid, `${side.team.abbrev} slays BARON NASHOR! Power play siege begins.`);
     }
 
     // 4. Structure Progression (Outer -> Inner -> Inhib Tower -> Inhibitor -> Nexus Towers -> Nexus)
@@ -692,12 +744,12 @@ export function simulateGame(params: {
       minute < 9
         ? 0.04
         : minute < 16
-          ? 0.24
+          ? 0.3
           : minute < 25
-            ? 0.42
+            ? 0.58
             : minute < 34
-              ? 0.62
-              : 0.85; // escalating late-game siege prevents infinite stalls
+              ? 0.86
+              : 0.95; // escalating late-game siege prevents infinite stalls
 
     if (Math.random() < siegeChance) {
       const bSiege = teamStagePower(blue, minute, 'macro') * (blue.baronUntil > minute ? 1.25 : 1);
@@ -714,72 +766,38 @@ export function simulateGame(params: {
         if (def.outerTowersLeft > 0) {
           def.outerTowersLeft -= 1;
           atk.towers += 1;
-          for (const p of atk.players) p.gold += 200;
+          for (const p of atk.players) p.gold += 205;
           if (!firstTowerTaken) {
             firstTowerTaken = true;
-            for (const p of atk.players) p.gold += 100;
-            playByPlay.push({
-              minute,
-              type: 'tower',
-              tid: atk.team.tid,
-              text: `${atk.team.abbrev} takes First Tower gold!`,
-              goldDiff: Math.round(getTeamGold(blue) - getTeamGold(red)),
-            });
+            for (const p of atk.players) p.gold += 50;
+            log('tower', atk.team.tid, `${atk.team.abbrev} takes First Tower gold!`);
+          } else {
+            log('tower', atk.team.tid, `${atk.team.abbrev} knocks down an outer turret (Towers: ${atk.towers}).`);
           }
         } else if (def.innerTowersLeft > 0) {
           def.innerTowersLeft -= 1;
           atk.towers += 1;
-          for (const p of atk.players) p.gold += 240;
-          playByPlay.push({
-            minute,
-            type: 'tower',
-            tid: atk.team.tid,
-            text: `${atk.team.abbrev} destroys a Tier-2 inner turret (Towers: ${atk.towers}).`,
-            goldDiff: Math.round(getTeamGold(blue) - getTeamGold(red)),
-          });
+          for (const p of atk.players) p.gold += 215;
+          log('tower', atk.team.tid, `${atk.team.abbrev} destroys a Tier-2 inner turret (Towers: ${atk.towers}).`);
         } else if (def.inhibTowersLeft > 0) {
           def.inhibTowersLeft -= 1;
           atk.towers += 1;
-          for (const p of atk.players) p.gold += 220;
-          playByPlay.push({
-            minute,
-            type: 'tower',
-            tid: atk.team.tid,
-            text: `${atk.team.abbrev} cracks the base and takes an Inhibitor turret!`,
-            goldDiff: Math.round(getTeamGold(blue) - getTeamGold(red)),
-          });
+          for (const p of atk.players) p.gold += 205;
+          log('tower', atk.team.tid, `${atk.team.abbrev} cracks the base and takes an Inhibitor turret!`);
         } else if (def.inhibitorsDown === 0) {
           def.inhibitorsDown += 1;
           atk.inhibitorsDestroyed += 1;
-          for (const p of atk.players) p.gold += 120;
-          playByPlay.push({
-            minute,
-            type: 'inhibitor',
-            tid: atk.team.tid,
-            text: `${atk.team.abbrev} destroys an Inhibitor! Super minions marching in.`,
-            goldDiff: Math.round(getTeamGold(blue) - getTeamGold(red)),
-          });
+          for (const p of atk.players) p.gold += 40;
+          log('inhibitor', atk.team.tid, `${atk.team.abbrev} destroys an Inhibitor! Super minions marching in.`);
         } else if (def.nexusTowersLeft > 0) {
           def.nexusTowersLeft -= 1;
           atk.towers += 1;
-          for (const p of atk.players) p.gold += 150;
-          playByPlay.push({
-            minute,
-            type: 'tower',
-            tid: atk.team.tid,
-            text: `${atk.team.abbrev} drops a Nexus turret! Base is wide open!`,
-            goldDiff: Math.round(getTeamGold(blue) - getTeamGold(red)),
-          });
+          for (const p of atk.players) p.gold += 40;
+          log('tower', atk.team.tid, `${atk.team.abbrev} drops a Nexus turret! Base is wide open!`);
         } else {
           // NEXUS DESTROYED!
           winner = bluePush ? 'blue' : 'red';
-          playByPlay.push({
-            minute,
-            type: 'nexus',
-            tid: atk.team.tid,
-            text: `VICTORY! ${atk.team.name} destroys the Nexus at ${minute}:00!`,
-            goldDiff: Math.round(getTeamGold(blue) - getTeamGold(red)),
-          });
+          log('nexus', atk.team.tid, `VICTORY! ${atk.team.name} destroys the Nexus at ${minute}:00!`);
           break;
         }
       }
@@ -787,10 +805,7 @@ export function simulateGame(params: {
     }
 
     if (minute % 2 === 0) {
-      goldTimeline.push({
-        min: minute,
-        diff: Math.round(getTeamGold(blue) - getTeamGold(red)),
-      });
+      goldTimeline.push({ min: minute, diff: goldDiff(), win: winChance() });
     }
   }
 
@@ -801,19 +816,10 @@ export function simulateGame(params: {
     const rGold = getTeamGold(red);
     winner = bGold >= rGold ? 'blue' : 'red';
     const atk = winner === 'blue' ? blue : red;
-    playByPlay.push({
-      minute: finalMin,
-      type: 'nexus',
-      tid: atk.team.tid,
-      text: `VICTORY! ${atk.team.name} closes out a marathon clash and destroys the Nexus at ${finalMin}:00!`,
-      goldDiff: Math.round(bGold - rGold),
-    });
+    log('nexus', atk.team.tid, `VICTORY! ${atk.team.name} closes out a marathon clash and destroys the Nexus at ${finalMin}:00!`);
   }
 
-  goldTimeline.push({
-    min: finalMin,
-    diff: Math.round(getTeamGold(blue) - getTeamGold(red)),
-  });
+  goldTimeline.push({ min: finalMin, diff: goldDiff(), win: winner === 'blue' ? 100 : 0 });
 
   // Backfill @15 if game ended before 15 (rare God Mode stomp)
   if (finalMin < 15) {
@@ -850,7 +856,7 @@ export function simulateGame(params: {
             damageShare * 45 +
             kp * 22 +
             clamp(goldDiff15 / 150, -10, 14) +
-            (sp.role === 'SUP' ? sp.visionScore * 0.35 : sp.visionScore * 0.12) +
+            (sp.role === 'SUP' ? sp.visionScore * 0.2 : sp.visionScore * 0.12) +
             (won ? 12 : 0)) *
             10
         ) / 10;

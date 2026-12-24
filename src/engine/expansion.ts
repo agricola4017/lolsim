@@ -1,6 +1,7 @@
 import { TEAM_PRESETS } from '../data/names';
 import { LeagueState, Player, ROLES, Team } from '../types';
 import { refreshAllTeamStrategies } from './aiStrategy';
+import { cloneState } from './cloneState';
 import {
   autoSortTeamRosterInPlace,
   createTeamFromPreset,
@@ -60,7 +61,7 @@ export function defaultProtected(state: LeagueState, tid: number): number[] {
  */
 export function addMissingClubs(state: LeagueState, userProtected?: number[]): LeagueState {
   if (!canAddClubs(state)) return state;
-  const next = structuredClone(state);
+  const next = cloneState(state);
   const oldTeams = [...next.teams];
 
   const safe = new Set<number>();

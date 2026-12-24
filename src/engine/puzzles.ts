@@ -1,5 +1,6 @@
 import { LeagueState, Player, Role, ROLES } from '../types';
 import { computeAdvancedMetrics } from './analytics';
+import { cloneState } from './cloneState';
 import { aggregateStats } from '../utils/format';
 
 export interface GridCriterion {
@@ -329,7 +330,7 @@ export function recordPuzzleReward(
   rewardPieces = 0
 ): LeagueState {
   if (seasonsUntilPuzzles(state) > 0) return state;
-  const next = structuredClone(state);
+  const next = cloneState(state);
   if (!next.loreProgress) {
     next.loreProgress = {
       points: 0,

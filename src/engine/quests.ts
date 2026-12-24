@@ -9,6 +9,7 @@ import {
   RivalryTracker,
 } from '../types';
 import { MENTOR_AGE_GAP } from './archetypes';
+import { cloneState } from './cloneState';
 import { chanceOfWins, estimateWinChance } from './odds';
 import { calcTeamOvr } from './ratings';
 
@@ -487,7 +488,7 @@ function offerRosterQuests(state: LeagueState, roster: Player[]): void {
 /** Spend one token on a player. It raises their odds of a good offseason, once per season. */
 export function spendDevMomentumToken(state: LeagueState, pid: number): LeagueState {
   if (getTokens(state) < 1 || (state.boostedPids ?? []).includes(pid)) return state;
-  const next = structuredClone(state);
+  const next = cloneState(state);
   const player = next.players.find((p) => p.pid === pid && p.tid === next.userTid);
   if (!player) return state;
 

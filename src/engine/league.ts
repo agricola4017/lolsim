@@ -39,6 +39,7 @@ import {
   refreshAllTeamStrategies,
   TRADE_ACCEPT_RATIO,
 } from './aiStrategy';
+import { cloneState } from './cloneState';
 import { computeSeasonAwards, detectGameFeats, evaluateHallOfFame } from './awards';
 import { simulateGame } from './gameSim';
 import {
@@ -1092,9 +1093,6 @@ function finalizeSeriesIfDone(state: LeagueState, series: PlayoffSeries): void {
   }
 }
 
-function cloneState(state: LeagueState): LeagueState {
-  return structuredClone(state);
-}
 
 /**
  * Play a single game in a specific playoff series (supports spectator mode & post-elimination watching!).

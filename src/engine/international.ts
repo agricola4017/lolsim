@@ -10,6 +10,7 @@ import {
   WorldsSeries,
   WorldsTournament,
 } from '../types';
+import { cloneState } from './cloneState';
 import { simulateGame } from './gameSim';
 import { ensureTeamStarters, generatePlayer } from './league';
 import { calcOvr, calcSkills, calcTeamOvr, getTeamStarters, limitRating, RATING_KEYS } from './ratings';
@@ -387,7 +388,7 @@ export function simWorldsGame(
   seriesId: string
 ): { nextState: LeagueState; game?: GameRecord } {
   if (!state.worlds || state.worlds.completed) return { nextState: state };
-  const next = structuredClone(state);
+  const next = cloneState(state);
   const worlds = next.worlds!;
   const ser = worlds.series.find((s) => s.id === seriesId);
   if (!ser || ser.winnerId || !ser.blueId || !ser.redId) {
@@ -546,7 +547,7 @@ export function simRemainingWorlds(state: LeagueState): LeagueState {
     guard++;
   }
   if (cur.phase === 'WORLDS') {
-    const next = structuredClone(cur);
+    const next = cloneState(cur);
     next.phase = 'RESIGNING';
     return next;
   }
