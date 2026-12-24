@@ -295,6 +295,17 @@ export default function App() {
     saveTheme(theme);
   }, [theme]);
 
+  useEffect(() => {
+    if (mobileSidebarOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [mobileSidebarOpen]);
+
   const userTeam = useMemo(
     () => state.teams.find((t) => t.tid === state.userTid) ?? state.teams[0],
     [state.teams, state.userTid]
@@ -890,12 +901,12 @@ export default function App() {
 
         {state.settings.enabled && (
           <button
-            className="badge god-badge"
-            style={{ border: 'none', cursor: 'pointer', padding: '6px 10px', minHeight: 34 }}
+            className="badge god-badge topbar-god-pill"
             onClick={() => navigate('god_mode')}
             title="God Mode is Active"
           >
-            GOD MODE
+            <span className="god-pill-full">GOD MODE</span>
+            <span className="god-pill-short">GOD</span>
           </button>
         )}
 
@@ -917,6 +928,44 @@ export default function App() {
 
       {/* Left Sidebar Navigation */}
       <aside className={`sidebar ${mobileSidebarOpen ? 'open' : ''}`}>
+        <div className="sidebar-mobile-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+            <TeamLogo
+              abbrev={userTeam.abbrev}
+              color={userTeam.color}
+              secondaryColor={userTeam.secondaryColor}
+              icon={userTeam.icon}
+              size={22}
+            />
+            <div style={{ minWidth: 0 }}>
+              <div
+                style={{
+                  fontWeight: 800,
+                  fontSize: 13,
+                  color: '#fff',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {userTeam.name}
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-sidebar-muted)' }}>
+                Season {state.season} · ${userTeam.cash}K
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="sidebar-quick-tools-btn"
+            onClick={() => navigate('god_mode')}
+            title="God Mode, Save Slots & League Config"
+          >
+            <Shield size={13} />
+            <span>Tools</span>
+          </button>
+        </div>
+
         {navItems.map((group) => (
           <div key={group.section}>
             <div className="sidebar-section-title">{group.section}</div>
@@ -968,7 +1017,7 @@ export default function App() {
             <div className="score-ticker-wrap" aria-label="Recent Games">
               <button
                 type="button"
-                className="btn btn-sm"
+                className="btn btn-sm ticker-arrow-btn"
                 style={{ border: 'none', borderRadius: 0, minHeight: 44 }}
                 onClick={() => scrollTicker(-1)}
                 aria-label="Scroll Ticker Left"
@@ -1058,7 +1107,7 @@ export default function App() {
               </div>
               <button
                 type="button"
-                className="btn btn-sm"
+                className="btn btn-sm ticker-arrow-btn"
                 style={{ border: 'none', borderRadius: 0, minHeight: 44 }}
                 onClick={() => scrollTicker(1)}
                 aria-label="Scroll Ticker Right"
@@ -1067,7 +1116,7 @@ export default function App() {
               </button>
               <button
                 type="button"
-                className="btn btn-sm"
+                className="btn btn-sm ticker-collapse-btn"
                 style={{ border: 'none', borderLeft: '1px solid var(--border)', borderRadius: 0, minHeight: 44, fontSize: 11 }}
                 onClick={toggleTickerCollapsed}
                 title="Collapse Score Ticker"
