@@ -272,6 +272,34 @@ export default function App() {
       if (e.altKey && e.key.toLowerCase() === 'p') {
         e.preventDefault();
         setPlayMenuOpen((v) => !v);
+        return;
+      }
+
+      // Ignore single-key shortcuts while typing in form inputs
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (
+        tag === 'input' ||
+        tag === 'textarea' ||
+        tag === 'select' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+
+      // Press 'S' to Sim 1 Day (or Next Playoff/Worlds Day / Start Season)
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        setState((prev) => simNextDay(prev));
+        setPlayMenuOpen(false);
+        return;
+      }
+
+      // Press 'Alt+W' to Sim 1 Week (6 Match Days)
+      if (e.altKey && e.key.toLowerCase() === 'w') {
+        e.preventDefault();
+        setState((prev) => (prev.phase === 'REGULAR_SEASON' ? simDays(prev, 6) : simNextDay(prev)));
+        setPlayMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', onDocClick);
@@ -539,7 +567,7 @@ export default function App() {
           <button
             className={`btn-play ${state.settings.spectatorMode ? 'spectator' : ''}`}
             onClick={() => setPlayMenuOpen((v) => !v)}
-            title="Play / Simulate (Alt+P)"
+            title="Play / Simulate (Alt+P menu · S = Sim 1 Day · Alt+W = Sim 6 Days)"
           >
             <Play size={14} fill="currentColor" />
             <span>{state.settings.spectatorMode ? 'Spectate' : 'Play'}</span>
@@ -558,7 +586,7 @@ export default function App() {
                 <>
                   <button onClick={handleSimNextDay}>
                     <span>Sim 1 Match Day</span>
-                    <span>+1d</span>
+                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>[S] +1d</span>
                   </button>
                   <button onClick={() => handleSimDays(3)}>
                     <span>Sim 3 Match Days</span>
@@ -566,7 +594,7 @@ export default function App() {
                   </button>
                   <button onClick={() => handleSimDays(6)}>
                     <span>Sim 6 Match Days</span>
-                    <span>+6d</span>
+                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>[Alt+W] +6d</span>
                   </button>
                   <button onClick={handleSimToPhaseEnd}>
                     <span>Sim to Playoffs</span>
@@ -578,7 +606,7 @@ export default function App() {
                 <>
                   <button onClick={handleSimNextDay}>
                     <span>Sim Next Playoff Game Day</span>
-                    <span>+1g</span>
+                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>[S] +1g</span>
                   </button>
                   <button onClick={handleSimToPhaseEnd}>
                     <span>Sim Remaining Playoffs</span>
@@ -594,7 +622,7 @@ export default function App() {
                 <>
                   <button onClick={handleSimNextDay}>
                     <span>Sim Next Worlds Game Day</span>
-                    <span>+1g</span>
+                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>[S] +1g</span>
                   </button>
                   <button onClick={() => setState((prev) => simRemainingWorlds(prev))}>
                     <span>Sim Remaining Worlds</span>

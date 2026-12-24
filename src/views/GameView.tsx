@@ -357,6 +357,151 @@ export const GameView: React.FC<GameViewProps> = ({
   const areaPoints = `${firstX},${zeroY.toFixed(1)} ${linePoints} ${lastX},${zeroY.toFixed(1)}`;
   const clipIdPrefix = `gold-clip-${game.gid}`;
 
+  const renderSideBySideScoreboard = () => {
+    return (
+      <div className="card">
+        <div className="card-title">
+          <div className="row-wrap" style={{ gap: 8 }}>
+            <span className="badge" style={{ background: 'var(--accent-blue)', color: '#fff', fontSize: 10.5 }}>
+              BLUE
+            </span>
+            {blueTeam && <span className="team-dot" style={{ background: blueTeam.color }} />}
+            <span>{blueTeam?.abbrev ?? 'BLU'}</span>
+            {game.blue.won && (
+              <span className="badge" style={{ background: 'var(--row-success)', color: 'var(--accent-green)' }}>
+                WIN
+              </span>
+            )}
+            <span style={{ color: 'var(--text-muted)', fontWeight: 700, fontSize: 13 }}>
+              {game.blue.kills} – {game.red.kills}
+            </span>
+            {game.red.won && (
+              <span className="badge" style={{ background: 'var(--row-success)', color: 'var(--accent-green)' }}>
+                WIN
+              </span>
+            )}
+            <span>{redTeam?.abbrev ?? 'RED'}</span>
+            {redTeam && <span className="team-dot" style={{ background: redTeam.color }} />}
+            <span className="badge" style={{ background: 'var(--accent-red)', color: '#fff', fontSize: 10.5 }}>
+              RED
+            </span>
+          </div>
+          <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>
+            {formatGoldShort(game.blue.gold)}g vs {formatGoldShort(game.red.gold)}g · {formatDuration(game.durationMin)}
+          </span>
+        </div>
+
+        <div className="table-wrap">
+          <table className="z-table">
+            <thead>
+              <tr>
+                <th>Blue Player</th>
+                <th>Champ</th>
+                <th className="num">K/D/A</th>
+                <th className="num">CS</th>
+                <th className="num">Gold</th>
+                <th style={{ textAlign: 'center' }}>Matchup</th>
+                <th className="num">Gold</th>
+                <th className="num">CS</th>
+                <th className="num">K/D/A</th>
+                <th>Champ</th>
+                <th style={{ textAlign: 'right' }}>Red Player</th>
+              </tr>
+            </thead>
+            <tbody>
+              {game.blue.players.map((bp: GamePlayerBox, idx: number) => {
+                const rp = game.red.players[idx];
+                const bMvp = bp.pid === game.mvpPid;
+                const rMvp = rp?.pid === game.mvpPid;
+                const laneGoldDiff = rp ? bp.gold - rp.gold : 0;
+                return (
+                  <tr key={bp.pid}>
+                    <td>
+                      <div className="cell-inline" style={{ gap: 5 }}>
+                        <button
+                          type="button"
+                          className="player-link"
+                          onClick={() => onSelectPlayer(bp.pid)}
+                        >
+                          {bp.ign}
+                        </button>
+                        {bMvp && (
+                          <span title="Game MVP" style={{ display: 'inline-flex', color: '#eab308' }}>
+                            <Star size={13} fill="#eab308" />
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td style={{ fontWeight: 600 }}>{bp.champName}</td>
+                    <td className="num" style={{ fontWeight: 700 }}>
+                      {bp.kills}/{bp.deaths}/{bp.assists}
+                    </td>
+                    <td className="num">{bp.cs}</td>
+                    <td className="num">{formatGoldShort(bp.gold)}</td>
+
+                    <td style={{ textAlign: 'center', background: 'var(--bg-surface-alt)' }}>
+                      <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+                        <span
+                          className="badge role-badge"
+                          style={{ background: ROLE_BG[bp.role] }}
+                        >
+                          {bp.role}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: 10,
+                            fontWeight: 700,
+                            color:
+                              laneGoldDiff > 250
+                                ? 'var(--accent-blue)'
+                                : laneGoldDiff < -250
+                                  ? 'var(--accent-red)'
+                                  : 'var(--text-muted)',
+                          }}
+                        >
+                          {laneGoldDiff >= 0
+                            ? `◀ +${formatGoldShort(laneGoldDiff)}`
+                            : `+${formatGoldShort(Math.abs(laneGoldDiff))} ▶`}
+                        </span>
+                      </div>
+                    </td>
+
+                    <td className="num">{rp ? formatGoldShort(rp.gold) : '—'}</td>
+                    <td className="num">{rp ? rp.cs : '—'}</td>
+                    <td className="num" style={{ fontWeight: 700 }}>
+                      {rp ? `${rp.kills}/${rp.deaths}/${rp.assists}` : '—'}
+                    </td>
+                    <td style={{ fontWeight: 600 }}>{rp?.champName ?? '—'}</td>
+                    <td style={{ textAlign: 'right' }}>
+                      {rp ? (
+                        <div className="cell-inline" style={{ gap: 5, justifyContent: 'flex-end' }}>
+                          {rMvp && (
+                            <span title="Game MVP" style={{ display: 'inline-flex', color: '#eab308' }}>
+                              <Star size={13} fill="#eab308" />
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            className="player-link"
+                            onClick={() => onSelectPlayer(rp.pid)}
+                          >
+                            {rp.ign}
+                          </button>
+                        </div>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  };
+
   const renderBoxScoreTable = (teamBox: GameTeamBox, team: Team | undefined, sideLabel: string) => {
     const isBlue = sideLabel === 'BLUE';
     const sideColor = isBlue ? 'var(--accent-blue)' : 'var(--accent-red)';
@@ -933,11 +1078,19 @@ export const GameView: React.FC<GameViewProps> = ({
         </svg>
       </div>
 
-      {/* Full 10-Player Box Score (unlocked once finished or skipped) */}
+      {/* Left-to-Right Basic Scoreboard + Detailed Advanced Box Scores Below */}
       {liveFinished ? (
         <div className="stack">
-          {renderBoxScoreTable(game.blue, blueTeam, 'BLUE')}
-          {renderBoxScoreTable(game.red, redTeam, 'RED')}
+          {renderSideBySideScoreboard()}
+          <div style={{ marginTop: 4 }}>
+            <h2 style={{ margin: '0 0 10px', fontSize: 15, fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+              Advanced Match Stats
+            </h2>
+            <div className="stack">
+              {renderBoxScoreTable(game.blue, blueTeam, 'BLUE')}
+              {renderBoxScoreTable(game.red, redTeam, 'RED')}
+            </div>
+          </div>
         </div>
       ) : (
         <div className="card">
