@@ -217,6 +217,7 @@ export function GodModeView({
   const [importJson, setImportJson] = useState('');
   const [resetTid, setResetTid] = useState<number>(state.userTid);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmAutoPlay, setConfirmAutoPlay] = useState<number | null>(null);
   const [newSlotName, setNewSlotName] = useState('');
   const [newSlotTid, setNewSlotTid] = useState<number>(state.userTid);
 
@@ -1585,17 +1586,33 @@ export function GodModeView({
           <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 0, marginBottom: 12 }}>
             Simulate multiple complete years hands-free—Regular Season, Playoffs, Worlds, Awards,
             Offseason Progression, Retirements, Hall of Fame, and AI Free Agency—to test long-term
-            eras or fast-forward league lore.
+            eras or fast-forward league lore. The AI runs your team while this plays, so it may
+            re-sign, release or sign players for you.
           </p>
 
-          <div className="grid-2" style={{ gap: 8 }}>
-            {[1, 3, 5, 10].map((n) => (
+          {confirmAutoPlay === null ? (
+            <div className="grid-2" style={{ gap: 8 }}>
+              {[1, 3, 5, 10].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  className="btn btn-god"
+                  disabled={!onAutoPlaySeasons}
+                  onClick={() => setConfirmAutoPlay(n)}
+                >
+                  <FastForward size={14} />
+                  Auto-Play {n} Season{n > 1 ? 's' : ''}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="row-wrap">
               <button
-                key={n}
                 type="button"
-                className="btn btn-god"
-                disabled={!onAutoPlaySeasons}
+                className="btn btn-danger"
                 onClick={() => {
+                  const n = confirmAutoPlay;
+                  setConfirmAutoPlay(null);
                   if (!onAutoPlaySeasons) return;
                   onAutoPlaySeasons(n);
                   setBanner({
@@ -1604,11 +1621,14 @@ export function GodModeView({
                   });
                 }}
               >
-                <FastForward size={14} />
-                Auto-Play {n} Season{n > 1 ? 's' : ''}
+                Confirm: let the AI play {confirmAutoPlay} season{confirmAutoPlay > 1 ? 's' : ''}
               </button>
-            ))}
-          </div>
+              <button type="button" className="btn" onClick={() => setConfirmAutoPlay(null)}>
+                Cancel
+              </button>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>This can't be undone.</span>
+            </div>
+          )}
         </div>
       </div>
 

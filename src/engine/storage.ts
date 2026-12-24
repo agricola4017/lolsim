@@ -2,7 +2,7 @@ import { TEAM_PRESETS } from '../data/names';
 import { LeagueState } from '../types';
 import { refreshAllTeamStrategies } from './aiStrategy';
 import { INTERNATIONAL_PRESETS } from './international';
-import { rebalanceExistingLeagueRatings } from './league';
+import { createNewLeague, rebalanceExistingLeagueRatings } from './league';
 import { refreshFranchiseQuests } from './quests';
 
 const LEGACY_DEFAULT_TEAM_NAMES = new Set([
@@ -50,9 +50,12 @@ export interface LeagueSlotMeta {
   season: number;
   teamAbbrev: string;
   updatedAt: number;
+  /** True once the newest copy of this slot lives in IndexedDB rather than localStorage. */
+  inDb?: boolean;
 }
 
-function hydrateLeague(parsed: LeagueState): LeagueState {
+/** Fill in fields older saves lack and run version migrations. Mutates its argument. */
+export function hydrateLeague(parsed: LeagueState): LeagueState {
   parsed.teams = parsed.teams.map((t) => ({
     ...t,
     focusPids: Array.isArray(t.focusPids) ? t.focusPids : [],
@@ -159,12 +162,21 @@ export function listLeagueSlots(): LeagueSlotMeta[] {
   }
 }
 
-function writeSlotsMeta(slots: LeagueSlotMeta[]): void {
+function writeSlotsMeta(slots: LeagueSlotMeta[]): boolean {
   try {
     localStorage.setItem(SLOTS_META_KEY, JSON.stringify(slots));
+    return true;
   } catch {
-    // ignore
+    return false;
   }
+}
+
+function upsertSlotMeta(meta: LeagueSlotMeta): boolean {
+  const slots = listLeagueSlots();
+  const idx = slots.findIndex((s) => s.id === meta.id);
+  if (idx >= 0) slots[idx] = meta;
+  else slots.push(meta);
+  return writeSlotsMeta(slots);
 }
 
 export function getActiveLeagueSlotId(): string {
@@ -172,34 +184,116 @@ export function getActiveLeagueSlotId(): string {
 }
 
 export function setActiveLeagueSlotId(slotId: string): void {
-  localStorage.setItem(ACTIVE_SLOT_KEY, slotId);
+  try {
+    localStorage.setItem(ACTIVE_SLOT_KEY, slotId);
+  } catch (err) {
+    console.error('Failed to remember the active save slot:', err);
+  }
 }
 
 function getSlotStorageKey(slotId: string): string {
   return slotId === 'slot-1' ? LEGACY_STORAGE_KEY : `${SLOT_PREFIX}${slotId}`;
 }
 
-export function saveLeague(state: LeagueState, slotId = getActiveLeagueSlotId()): void {
-  const key = getSlotStorageKey(slotId);
-  try {
-    localStorage.setItem(key, JSON.stringify(state));
-  } catch {
-    try {
-      const trimmed: LeagueState = {
-        ...state,
-        games: state.games.slice(-160).map((g, idx, arr) =>
-          idx < arr.length - 50 ? { ...g, playByPlay: g.playByPlay.slice(0, 3) } : g
-        ),
-      };
-      localStorage.setItem(key, JSON.stringify(trimmed));
-    } catch (e2) {
-      console.error('Failed to save league:', e2);
-    }
-  }
+/** Where league saves live. Swappable so tests can run without a browser. */
+export interface LeagueStore {
+  get(slotId: string): Promise<unknown>;
+  put(slotId: string, state: LeagueState): Promise<void>;
+  remove(slotId: string): Promise<void>;
+}
 
-  // Keep slot metadata fresh
+const DB_NAME = 'lolsim';
+const DB_STORE = 'leagues';
+
+let dbPromise: Promise<IDBDatabase> | null = null;
+
+function openDb(): Promise<IDBDatabase> {
+  if (!dbPromise) {
+    dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore(DB_STORE);
+      req.onsuccess = () => {
+        // Reopen on the next call if the browser closes the connection
+        req.result.onclose = () => {
+          dbPromise = null;
+        };
+        resolve(req.result);
+      };
+      req.onerror = () => reject(req.error);
+    });
+    dbPromise.catch(() => {
+      dbPromise = null;
+    });
+  }
+  return dbPromise;
+}
+
+async function runDbRequest<T>(
+  mode: IDBTransactionMode,
+  makeRequest: (store: IDBObjectStore) => IDBRequest<T>
+): Promise<T> {
+  const db = await openDb();
+  return new Promise<T>((resolve, reject) => {
+    const tx = db.transaction(DB_STORE, mode);
+    const req = makeRequest(tx.objectStore(DB_STORE));
+    tx.oncomplete = () => resolve(req.result);
+    tx.onerror = () => reject(tx.error ?? req.error);
+    tx.onabort = () => reject(tx.error ?? req.error);
+  });
+}
+
+const indexedDbStore: LeagueStore = {
+  get: (slotId) => runDbRequest<unknown>('readonly', (s) => s.get(slotId)),
+  put: async (slotId, state) => {
+    await runDbRequest('readwrite', (s) => s.put(state, slotId));
+  },
+  remove: async (slotId) => {
+    await runDbRequest('readwrite', (s) => s.delete(slotId));
+  },
+};
+
+let store: LeagueStore = indexedDbStore;
+
+export function setLeagueStoreForTests(next: LeagueStore | null): void {
+  store = next ?? indexedDbStore;
+}
+
+export type SaveResult = { ok: true; superseded?: boolean } | { ok: false; error: string };
+
+export type LoadResult =
+  | { status: 'ok'; state: LeagueState }
+  | { status: 'missing' }
+  | { status: 'failed'; error: string };
+
+function errorText(err: unknown): string {
+  return err instanceof Error || err instanceof DOMException ? err.message : String(err);
+}
+
+// Storage calls run one at a time, so a load always sees earlier saves and a delete is never undone.
+let queue: Promise<unknown> = Promise.resolve();
+const newestUnsaved = new Map<string, LeagueState>();
+
+function enqueue<T>(job: () => Promise<T>): Promise<T> {
+  const run = queue.then(job);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+/** Save a league. If a newer save for the slot is already waiting, this one is skipped. */
+export function saveLeague(
+  state: LeagueState,
+  slotId = getActiveLeagueSlotId()
+): Promise<SaveResult> {
+  newestUnsaved.set(slotId, state);
+  return enqueue(async () => {
+    if (newestUnsaved.get(slotId) !== state) return { ok: true, superseded: true };
+    newestUnsaved.delete(slotId);
+    return writeLeague(state, slotId);
+  });
+}
+
+async function writeLeague(state: LeagueState, slotId: string): Promise<SaveResult> {
   const userTeam = state.teams.find((t) => t.tid === state.userTid);
-  const slots = listLeagueSlots();
   const meta: LeagueSlotMeta = {
     id: slotId,
     name: state.name,
@@ -207,48 +301,119 @@ export function saveLeague(state: LeagueState, slotId = getActiveLeagueSlotId())
     teamAbbrev: userTeam?.abbrev ?? 'PRL',
     updatedAt: Date.now(),
   };
-  const idx = slots.findIndex((s) => s.id === slotId);
-  if (idx >= 0) slots[idx] = meta;
-  else slots.push(meta);
-  writeSlotsMeta(slots);
-}
 
-export function loadLeague(slotId = getActiveLeagueSlotId()): LeagueState | null {
   try {
-    const key = getSlotStorageKey(slotId);
-    const raw = localStorage.getItem(key);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as LeagueState;
-    if (!parsed || !Array.isArray(parsed.teams) || !Array.isArray(parsed.players)) {
-      return null;
+    await store.put(slotId, state);
+    if (!upsertSlotMeta({ ...meta, inDb: true })) {
+      // localStorage is full. The old copy there is now stale, so remove it to make room.
+      localStorage.removeItem(getSlotStorageKey(slotId));
+      if (!upsertSlotMeta({ ...meta, inDb: true })) {
+        return { ok: false, error: 'The save slot list could not be updated.' };
+      }
     }
-    return hydrateLeague(parsed);
-  } catch {
-    return null;
+    return { ok: true };
+  } catch (dbErr) {
+    // IndexedDB is unavailable or full. localStorage still works for smaller leagues.
+    try {
+      localStorage.setItem(getSlotStorageKey(slotId), JSON.stringify(state));
+      if (upsertSlotMeta({ ...meta, inDb: false })) return { ok: true };
+    } catch {
+      // Fall through and report the original problem
+    }
+    console.error('Failed to save league:', dbErr);
+    return { ok: false, error: errorText(dbErr) };
   }
 }
 
+export function loadLeague(slotId = getActiveLeagueSlotId()): Promise<LoadResult> {
+  return enqueue(() => readLeague(slotId));
+}
+
+async function readLeague(slotId: string): Promise<LoadResult> {
+  const meta = listLeagueSlots().find((s) => s.id === slotId);
+  try {
+    let raw: unknown;
+    const local = meta?.inDb ? null : localStorage.getItem(getSlotStorageKey(slotId));
+    if (local) {
+      raw = JSON.parse(local);
+    } else {
+      try {
+        raw = await store.get(slotId);
+      } catch (err) {
+        if (meta) throw err;
+      }
+      if (raw === undefined) {
+        return meta
+          ? { status: 'failed', error: 'No saved data was found for this slot.' }
+          : { status: 'missing' };
+      }
+    }
+    const parsed = raw as LeagueState | null;
+    if (!parsed || !Array.isArray(parsed.teams) || !Array.isArray(parsed.players)) {
+      return { status: 'failed', error: 'The saved data is not a valid league.' };
+    }
+    return { status: 'ok', state: hydrateLeague(parsed) };
+  } catch (err) {
+    console.error(`Failed to load save slot ${slotId}:`, err);
+    return { status: 'failed', error: errorText(err) };
+  }
+}
+
+export interface BootResult {
+  slotId: string;
+  state: LeagueState;
+  /** Set when the last-used save could not be opened. That save is left untouched. */
+  loadError?: string;
+}
+
+/**
+ * Load the last-used league at startup. If it can't be read, start a new league in a NEW slot,
+ * so autosave never overwrites the save that failed to open.
+ */
+export async function bootLeague(): Promise<BootResult> {
+  const slotId = getActiveLeagueSlotId();
+  const res = await loadLeague(slotId);
+  if (res.status === 'ok') return { slotId, state: res.state };
+  if (res.status === 'missing') return { slotId, state: createNewLeague() };
+
+  const existing = listLeagueSlots().find((s) => s.id === slotId);
+  if (!existing) {
+    upsertSlotMeta({
+      id: slotId,
+      name: 'Unreadable save',
+      season: 0,
+      teamAbbrev: '?',
+      updatedAt: Date.now(),
+    });
+  }
+  const newId = createNewSlotId();
+  setActiveLeagueSlotId(newId);
+  return {
+    slotId: newId,
+    state: createNewLeague(),
+    loadError: `"${existing?.name ?? 'Your last save'}" could not be opened (${res.error}). It has not been changed or deleted. You are in a new league in a separate save slot.`,
+  };
+}
 export function createNewSlotId(): string {
   return `slot-${Date.now().toString(36)}`;
 }
 
-export function deleteLeagueSlot(slotId: string): void {
-  if (slotId === 'slot-1') {
-    localStorage.removeItem(LEGACY_STORAGE_KEY);
-  } else {
+export function deleteLeagueSlot(slotId: string): Promise<void> {
+  newestUnsaved.delete(slotId);
+  return enqueue(async () => {
     localStorage.removeItem(getSlotStorageKey(slotId));
-  }
-  const remaining = listLeagueSlots().filter((s) => s.id !== slotId);
-  writeSlotsMeta(remaining);
-  if (getActiveLeagueSlotId() === slotId) {
-    setActiveLeagueSlotId(remaining[0]?.id ?? 'slot-1');
-  }
+    const remaining = listLeagueSlots().filter((s) => s.id !== slotId);
+    writeSlotsMeta(remaining);
+    if (getActiveLeagueSlotId() === slotId) {
+      setActiveLeagueSlotId(remaining[0]?.id ?? 'slot-1');
+    }
+    try {
+      await store.remove(slotId);
+    } catch (err) {
+      console.error(`Failed to delete save slot ${slotId}:`, err);
+    }
+  });
 }
-
-export function clearLeague(): void {
-  deleteLeagueSlot(getActiveLeagueSlotId());
-}
-
 export function loadTheme(): 'light' | 'dark' {
   const saved = localStorage.getItem(THEME_KEY);
   if (saved === 'dark' || saved === 'light') return saved;

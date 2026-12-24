@@ -2216,10 +2216,13 @@ export function godModeEditTeam(
 /**
  * BBGM-style Auto-Play N complete seasons hands-free (simulates Regular Season, Playoffs,
  * Worlds, Re-Signing, Free Agency & Offseason Progression cleanly).
+ * The AI front office runs the user's team meanwhile. Otherwise nobody would re-sign or replace
+ * its expiring players and the roster would empty out.
  */
 export function godModeAutoPlaySeasons(state: LeagueState, seasonsCount: number): LeagueState {
   const count = clamp(Math.round(seasonsCount), 1, 15);
-  let cur = state;
+  const userSpectatorMode = state.settings.spectatorMode;
+  let cur: LeagueState = { ...state, settings: { ...state.settings, spectatorMode: true } };
   const targetSeason = state.season + count;
   let guard = 0;
 
@@ -2236,7 +2239,7 @@ export function godModeAutoPlaySeasons(state: LeagueState, seasonsCount: number)
     }
     guard++;
   }
-  return cur;
+  return { ...cur, settings: { ...cur.settings, spectatorMode: userSpectatorMode } };
 }
 
 /**

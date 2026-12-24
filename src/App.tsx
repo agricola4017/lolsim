@@ -58,9 +58,10 @@ import { simRemainingWorlds, simWorldsGame, simWorldsSeries } from './engine/int
 import { recordPuzzleReward } from './engine/puzzles';
 import { claimQuestReward, spendDevMomentumToken } from './engine/quests';
 import {
+  BootResult,
   createNewSlotId,
   deleteLeagueSlot,
-  getActiveLeagueSlotId,
+  hydrateLeague,
   LeagueSlotMeta,
   listLeagueSlots,
   loadLeague,
@@ -69,6 +70,7 @@ import {
   saveTheme,
   setActiveLeagueSlotId,
 } from './engine/storage';
+import { canQuickSim } from './utils/shortcuts';
 import { LeagueState, PHASE_LABELS } from './types';
 import { exportTextFile, toFileSlug } from './utils/exportFile';
 import { TeamLogo } from './components/TeamLogo';
@@ -202,9 +204,11 @@ function buildHashUrl(route: ParsedRoute): string {
   return `#/${slug}`;
 }
 
-export default function App() {
-  const [activeSlotId, setActiveSlotId] = useState<string>(() => getActiveLeagueSlotId());
-  const [state, setState] = useState<LeagueState>(() => loadLeague() ?? createNewLeague());
+export default function App({ boot }: { boot: BootResult }) {
+  const [activeSlotId, setActiveSlotId] = useState<string>(boot.slotId);
+  const [state, setState] = useState<LeagueState>(boot.state);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(boot.loadError ?? null);
   const [leagueSlots, setLeagueSlots] = useState<LeagueSlotMeta[]>(() => listLeagueSlots());
   const [theme, setTheme] = useState<'light' | 'dark'>(() => loadTheme());
 
@@ -287,8 +291,11 @@ export default function App() {
   }, [state.userTid]);
 
   useEffect(() => {
-    saveLeague(state, activeSlotId);
-    setLeagueSlots(listLeagueSlots());
+    void saveLeague(state, activeSlotId).then((res) => {
+      if (res.ok && res.superseded) return;
+      setSaveError(res.ok ? null : res.error);
+      setLeagueSlots(listLeagueSlots());
+    });
   }, [state, activeSlotId]);
 
   useEffect(() => {
@@ -527,14 +534,18 @@ export default function App() {
         return;
       }
 
+      const popupOpen = resignModalOpen || celebrationModal !== null || quickScoutPid !== null;
+      const allowed = canQuickSim({ phase: state.phase, repeat: e.repeat, popupOpen });
+
       if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        handleSimNextDay();
+        if (allowed) handleSimNextDay();
         return;
       }
 
       if (e.altKey && e.key.toLowerCase() === 'w') {
         e.preventDefault();
+        if (!allowed) return;
         if (state.phase === 'REGULAR_SEASON') handleSimDays(6);
         else handleSimNextDay();
       }
@@ -545,7 +556,14 @@ export default function App() {
       document.removeEventListener('mousedown', onDocClick);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [handleSimNextDay, handleSimDays, state.phase]);
+  }, [
+    handleSimNextDay,
+    handleSimDays,
+    state.phase,
+    resignModalOpen,
+    celebrationModal,
+    quickScoutPid,
+  ]);
 
   const handleSimPlayoffGame = (seriesId: string, openLive = false) => {
     const res = simPlayoffGame(state, seriesId);
@@ -593,8 +611,9 @@ export default function App() {
       if (!parsed || !Array.isArray(parsed.teams) || !Array.isArray(parsed.players)) {
         return { ok: false, error: 'Invalid LoLSim league JSON structure.' };
       }
-      setState(parsed);
-      setSelectedTid(parsed.userTid);
+      const imported = hydrateLeague(parsed);
+      setState(imported);
+      setSelectedTid(imported.userTid);
       return { ok: true };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : 'Failed to parse JSON.' };
@@ -611,55 +630,61 @@ export default function App() {
     pushRoute({ view: 'dashboard' });
   };
 
-  const handleSwitchLeagueSlot = (slotId: string) => {
-    saveLeague(state, activeSlotId);
+  /** Open another save slot. If it can't be read, stay in the current league and say so. */
+  const openLeagueSlot = async (slotId: string): Promise<boolean> => {
+    const res = await loadLeague(slotId);
+    if (res.status !== 'ok') {
+      const name = leagueSlots.find((s) => s.id === slotId)?.name ?? 'That save';
+      const reason = res.status === 'failed' ? res.error : 'No saved data was found.';
+      setLoadError(`"${name}" could not be opened (${reason}). It has not been changed.`);
+      return false;
+    }
+    const loaded = res.state;
+    setLoadError(null);
     setActiveLeagueSlotId(slotId);
     setActiveSlotId(slotId);
-    const loaded = loadLeague(slotId) ?? createNewLeague();
     setState(loaded);
     setSelectedTid(loaded.userTid);
     setSelectedPid(loaded.players[0]?.pid ?? 1);
     setSelectedGid(null);
     setComparePids([]);
-    setLeagueSlots(listLeagueSlots());
     pushRoute({ view: 'dashboard' });
+    return true;
+  };
+
+  const handleSwitchLeagueSlot = (slotId: string) => {
+    void openLeagueSlot(slotId);
   };
 
   const handleCreateLeagueSlot = (name: string, userTid: number) => {
-    saveLeague(state, activeSlotId);
     const newId = createNewSlotId();
     const fresh = createNewLeague({ name: name.trim() || 'Premier Rift League', userTid });
     setActiveLeagueSlotId(newId);
     setActiveSlotId(newId);
-    saveLeague(fresh, newId);
     setState(fresh);
     setSelectedTid(userTid);
     setSelectedPid(fresh.players[0]?.pid ?? 1);
     setSelectedGid(null);
     setComparePids([]);
-    setLeagueSlots(listLeagueSlots());
     pushRoute({ view: 'dashboard' });
   };
 
   const handleCloneLeagueSlot = () => {
-    saveLeague(state, activeSlotId);
     const newId = createNewSlotId();
     const copy: LeagueState = structuredClone(state);
     copy.name = `${state.name} (Copy)`;
     setActiveLeagueSlotId(newId);
     setActiveSlotId(newId);
-    saveLeague(copy, newId);
     setState(copy);
-    setLeagueSlots(listLeagueSlots());
   };
 
-  const handleDeleteLeagueSlot = (slotId: string) => {
-    deleteLeagueSlot(slotId);
-    const nextId = getActiveLeagueSlotId();
-    setActiveSlotId(nextId);
-    const loaded = loadLeague(nextId) ?? createNewLeague();
-    setState(loaded);
-    setSelectedTid(loaded.userTid);
+  const handleDeleteLeagueSlot = async (slotId: string) => {
+    // Leave the slot before deleting it, so autosave can't write it back
+    if (slotId === activeSlotId) {
+      const nextId = leagueSlots.find((s) => s.id !== slotId)?.id;
+      if (!nextId || !(await openLeagueSlot(nextId))) return;
+    }
+    await deleteLeagueSlot(slotId);
     setLeagueSlots(listLeagueSlots());
   };
 
@@ -997,6 +1022,23 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="main-area">
+        {saveError && (
+          <div role="alert" style={{ padding: '10px 12px', background: '#b91c1c', color: '#fff', fontSize: 13 }}>
+            <strong>Your league is not being saved.</strong> Anything you do now will be lost when you
+            close LoLSim. Export a backup before you close it. ({saveError}){' '}
+            <button type="button" className="btn btn-sm" onClick={() => void handleExportLeague()}>
+              Export backup
+            </button>
+          </div>
+        )}
+        {loadError && (
+          <div role="alert" style={{ padding: '10px 12px', background: '#92400e', color: '#fff', fontSize: 13 }}>
+            {loadError}{' '}
+            <button type="button" className="btn btn-sm" onClick={() => setLoadError(null)}>
+              Dismiss
+            </button>
+          </div>
+        )}
         {/* Recent Games Score Ticker (Collapsible BBGM-style!) */}
         {recentGames.length > 0 && (
           tickerCollapsed ? (
