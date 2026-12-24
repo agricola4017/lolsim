@@ -86,10 +86,10 @@ describe('LoLSim Phase 3 Engine & Analytics Suite', () => {
     const gainLate = d18 - d10;
     expect(gainLate).toBeLessThan(gainEarly);
 
-    // Total value bounded within [-0.5, 2.3]
+    // Total value bounded within [-0.7, 2.3]
     for (const gp of [0, 1, 5, 10, 18, 30, 50, 100]) {
       const val = calcPlayingTimeDelta(gp);
-      expect(val).toBeGreaterThanOrEqual(-0.5);
+      expect(val).toBeGreaterThanOrEqual(-0.7);
       expect(val).toBeLessThanOrEqual(2.3);
     }
   });

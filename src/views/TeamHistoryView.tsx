@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { ArchetypeBadge } from '../components/ArchetypeBadge';
 import {
   ArrowDown,
   ArrowUp,
@@ -1327,9 +1328,7 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
                           </td>
                           <td className="num">{player.age}</td>
                           <td>
-                            <span className="badge archetype-badge">
-                              {ARCHETYPE_LABELS[player.archetype]}
-                            </span>
+                            <ArchetypeBadge archetype={player.archetype} />
                           </td>
                           <td className={`num ${getRatingColor(player.ratings.ovr)}`}>
                             {player.ratings.ovr}

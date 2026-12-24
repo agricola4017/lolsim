@@ -4,6 +4,7 @@ import { PlayerAvatar } from '../components/PlayerAvatar';
 import { AdvancedMetrics, computeAdvancedMetrics } from '../engine/analytics';
 import { computeLiveAwardRaces } from '../engine/awards';
 import { calcPlayerValue, RATING_GROUPS } from '../engine/ratings';
+import { ArchetypeBadge } from '../components/ArchetypeBadge';
 import { ARCHETYPE_LABELS, LeagueState, Player, Role } from '../types';
 import {
   aggregateStats,
@@ -319,7 +320,16 @@ export function CompareView({
       label: 'KDA',
       getCell: (_p, s) => ({
         num: s.kdaNum,
-        display: <strong>{s.kdaStr}</strong>,
+        display: (
+          <span>
+            <strong>{s.kdaStr}</strong> KDA
+            {s.kpg !== null && s.dpg !== null && s.apg !== null && (
+              <span style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', fontWeight: 400 }}>
+                {s.kpg.toFixed(1)} / {s.dpg.toFixed(1)} / {s.apg.toFixed(1)} K/D/A per game
+              </span>
+            )}
+          </span>
+        ),
       }),
     },
     {
@@ -827,7 +837,7 @@ export function CompareView({
                               · Age {p.age}
                             </div>
                             <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 1 }}>
-                              {ARCHETYPE_LABELS[p.archetype]} ·{' '}
+                              <ArchetypeBadge archetype={p.archetype} compact /> ·{' '}
                               {p.tid === -2 ? 'RET' : formatMoney(p.contract.amount)}
                             </div>
                           </div>

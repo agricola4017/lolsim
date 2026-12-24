@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { ArchetypeBadge } from '../components/ArchetypeBadge';
 import {
   AlertTriangle,
   Award,
@@ -1628,12 +1629,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
 
                     {/* Archetype & Peak Window + Live Dev Badges */}
                     <div className="row-wrap" style={{ gap: 5 }}>
-                      <span
-                        className="badge archetype-badge"
-                        title={profile.tagline}
-                      >
-                        {ARCHETYPE_LABELS[p.archetype]}
-                      </span>
+                      <ArchetypeBadge archetype={p.archetype} />
                       <span
                         className="badge"
                         style={
@@ -2027,9 +2023,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                             <td className="num">{entry.age}</td>
 
                             <td>
-                              <span className="badge archetype-badge">
-                                {ARCHETYPE_LABELS[entry.archetype]}
-                              </span>
+                              <ArchetypeBadge archetype={entry.archetype} />
                             </td>
 
                             <td className="num">

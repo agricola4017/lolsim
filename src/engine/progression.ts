@@ -71,13 +71,12 @@ const RATING_SHORT_LABEL: Record<RatingKey, string> = RATING_GROUPS.flatMap((g) 
 
 /**
  * Diminishing-returns playing time bonus:
- * - Modest swing (~[-0.4, +2.2]) so games played meaningfully nudge growth
+ * - Modest swing (~[-0.6, +1.4]) so games played meaningfully nudge growth
  *   without dominating RNG/archetypes or stranding bench prospects.
- *   0 GP -> -0.4, 5 GP -> +0.71, 10 GP -> +1.34, 18 GP -> +1.85, 30 GP -> +2.11
  */
 export function calcPlayingTimeDelta(gp: number): number {
-  if (gp <= 0) return -0.4;
-  return -0.4 + 2.6 * (1 - Math.exp(-gp / 9));
+  if (gp <= 0) return -0.6;
+  return -0.6 + 2.0 * (1 - Math.exp(-gp / 9));
 }
 
 /**
@@ -102,10 +101,10 @@ export function rollHeavyTailedJump(params: {
   const r = Math.random();
 
   if (isYouth) {
-    const megaProb = Math.min(0.12, 0.035 + bonusJumpProb * 0.4 + lowOvrUpside * 0.5 + potUpside * 0.5);
-    const bigProb = Math.min(0.24, 0.12 + bonusJumpProb * 0.6 + lowOvrUpside + potUpside);
-    const riseProb = 0.18;
-    const flatProb = 0.50;
+    const megaProb = Math.min(0.12, 0.025 + bonusJumpProb * 0.4 + lowOvrUpside * 0.5 + potUpside * 0.5);
+    const bigProb = Math.min(0.24, 0.09 + bonusJumpProb * 0.6 + lowOvrUpside + potUpside);
+    const riseProb = 0.15;
+    const flatProb = 0.46;
 
     if (r < megaProb) {
       // Electric leap! (+10 to +17 OVR — can launch a 40 OVR straight to 52-57 OVR!)
@@ -127,25 +126,25 @@ export function rollHeavyTailedJump(params: {
   }
 
   if (isPrime) {
-    const surgeProb = Math.min(0.14, 0.05 + bonusJumpProb * 0.45 + potUpside * 0.5);
+    const surgeProb = Math.min(0.14, 0.035 + bonusJumpProb * 0.45 + potUpside * 0.5);
     if (r < surgeProb) {
       return { delta: 4.5 + Math.random() * 5.0, tier: 'big_jump' };
     }
-    if (r < surgeProb + 0.18) {
+    if (r < surgeProb + 0.15) {
       return { delta: 1.5 + Math.random() * 2.5, tier: 'rise' };
     }
-    if (r < surgeProb + 0.72) {
+    if (r < surgeProb + 0.60) {
       return { delta: -2.0 + Math.random() * 3.6, tier: 'flat' };
     }
     return { delta: -(2.2 + Math.random() * 3.8), tier: 'dip' };
   }
 
   // Veterans (26+): occasional renaissance, mostly flat or steady decline
-  const renaisProb = Math.min(0.08, 0.03 + bonusJumpProb * 0.25);
+  const renaisProb = Math.min(0.08, 0.02 + bonusJumpProb * 0.25);
   if (r < renaisProb) {
     return { delta: 2.0 + Math.random() * 3.0, tier: 'rise' };
   }
-  if (r < renaisProb + 0.42) {
+  if (r < renaisProb + 0.34) {
     return { delta: -2.2 + Math.random() * 2.8, tier: 'flat' };
   }
   return { delta: -(2.2 + Math.random() * 4.2), tier: 'dip' };
@@ -341,7 +340,7 @@ export function runOffseasonProgression(state: LeagueState): {
           baseChange = Math.min(1.2, baseChange + perfDelta * cushionMult);
           performanceCushion = true;
         } else {
-          baseChange += perfDelta * 0.35;
+          baseChange += perfDelta * 0.2;
         }
       }
     }
@@ -396,7 +395,7 @@ export function runOffseasonProgression(state: LeagueState): {
         if (mentorBoost) {
           delta += mentorMentalBonus * (0.5 + Math.random() * 0.5);
         }
-        if (p.age >= 24 && p.age <= 31 && Math.random() < 0.35) {
+        if (p.age >= 24 && p.age <= 31 && Math.random() < 0.2) {
           delta += 1;
         }
       } else if (MECH_KEYS.includes(key) && delta < 0) {

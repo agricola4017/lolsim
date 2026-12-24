@@ -34,9 +34,11 @@ import {
   executeTrade,
   getStandings,
   getTeamPayroll,
+  godModeAutoPlaySeasons,
   godModeBulkAddFreeAgents,
   godModeBulkRelease,
   godModeEditPlayer,
+  godModeEditTeam,
   godModeSwitchTeam,
   rebalanceExistingLeagueRatings,
   releasePlayer,
@@ -69,6 +71,7 @@ import {
 } from './engine/storage';
 import { LeagueState, PHASE_LABELS } from './types';
 import { TeamLogo } from './components/TeamLogo';
+import { QuickPlayerModal } from './components/QuickPlayerModal';
 import {
   CelebrationModalData,
   CelebrationOverlay,
@@ -223,8 +226,20 @@ export default function App() {
   const [toast, setToast] = useState<ToastBanner | null>(null);
   const [celebrationModal, setCelebrationModal] = useState<CelebrationModalData | null>(null);
   const [resignModalOpen, setResignModalOpen] = useState(false);
+  const [quickScoutPid, setQuickScoutPid] = useState<number | null>(null);
+  const [tickerCollapsed, setTickerCollapsed] = useState<boolean>(
+    () => localStorage.getItem('lolsim_ticker_collapsed') === '1'
+  );
   const playMenuRef = useRef<HTMLDivElement>(null);
   const tickerRef = useRef<HTMLDivElement>(null);
+
+  const toggleTickerCollapsed = () => {
+    setTickerCollapsed((prev) => {
+      const next = !prev;
+      localStorage.setItem('lolsim_ticker_collapsed', next ? '1' : '0');
+      return next;
+    });
+  };
 
   const showToast = useCallback(
     (kind: ToastBanner['kind'], title: string, subtitle: string, accentColor?: string) => {
@@ -929,107 +944,137 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="main-area">
-        {/* Recent Games Score Ticker (with explicit W badge & spoiler masking!) */}
+        {/* Recent Games Score Ticker (Collapsible BBGM-style!) */}
         {recentGames.length > 0 && (
-          <div className="score-ticker-wrap" aria-label="Recent Games">
-            <button
-              type="button"
-              className="btn btn-sm"
-              style={{ border: 'none', borderRadius: 0, minHeight: 44 }}
-              onClick={() => scrollTicker(-1)}
-              aria-label="Scroll Ticker Left"
+          tickerCollapsed ? (
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                padding: '3px 12px',
+                background: 'var(--bg-surface)',
+                borderBottom: '1px solid var(--border)',
+                fontSize: 11.5,
+                color: 'var(--text-muted)',
+              }}
             >
-              <ChevronLeft size={15} />
-            </button>
-            <div className="score-ticker" ref={tickerRef}>
-              {recentGames.map((g) => {
-                const blueT = teamById.get(g.blue.tid);
-                const redT = teamById.get(g.red.tid);
-                const isUser = g.blue.tid === state.userTid || g.red.tid === state.userTid;
-                const userWon = isUser && g.winnerTid === state.userTid;
-                const hidden = spoilerHiddenGid === g.gid;
-                const userOutcomeClass =
-                  !hidden && isUser ? (userWon ? 'user-win' : 'user-loss') : '';
-
-                return (
-                  <div
-                    key={g.gid}
-                    className={`ticker-card ${isUser ? 'user-game' : ''} ${userOutcomeClass}`}
-                    onClick={() => openGame(g.gid, false)}
-                  >
-                    <div className={`ticker-row ${!hidden && g.blue.won ? 'winner' : ''}`}>
-                      <span className="ticker-team-cell">
-                        <TeamLogo
-                          abbrev={blueT?.abbrev ?? 'BLU'}
-                          color={blueT?.color ?? '#2563eb'}
-                          secondaryColor={blueT?.secondaryColor}
-                          size={16}
-                        />
-                        <span>{blueT?.abbrev ?? 'BLU'}</span>
-                        {blueT && (
-                          <span className="ticker-rec">
-                            ({blueT.wins}-{blueT.losses})
-                          </span>
-                        )}
-                        {!hidden && g.blue.won && <span className="ticker-win-pill">W</span>}
-                      </span>
-                      <span>{hidden ? '—' : g.blue.kills}</span>
-                    </div>
-                    <div className={`ticker-row ${!hidden && g.red.won ? 'winner' : ''}`} style={{ marginTop: 2 }}>
-                      <span className="ticker-team-cell">
-                        <TeamLogo
-                          abbrev={redT?.abbrev ?? 'RED'}
-                          color={redT?.color ?? '#dc2626'}
-                          secondaryColor={redT?.secondaryColor}
-                          size={16}
-                        />
-                        <span>{redT?.abbrev ?? 'RED'}</span>
-                        {redT && (
-                          <span className="ticker-rec">
-                            ({redT.wins}-{redT.losses})
-                          </span>
-                        )}
-                        {!hidden && g.red.won && <span className="ticker-win-pill">W</span>}
-                      </span>
-                      <span>{hidden ? '—' : g.red.kills}</span>
-                    </div>
-                    <div className="ticker-sub">
-                      <span>
-                        {hidden
-                          ? 'LIVE WATCHING'
-                          : `${g.playoffs ? `${g.roundName} G${g.gameNumber}` : `Day ${g.day}`} · ${g.durationMin}m`}
-                      </span>
-                      {isUser && (
-                        <span
-                          className="ticker-you-pill"
-                          style={
-                            !hidden
-                              ? {
-                                  background: userWon
-                                    ? 'var(--accent-green)'
-                                    : 'var(--accent-red)',
-                                }
-                              : undefined
-                          }
-                        >
-                          {hidden ? 'YOURS' : userWon ? 'YOUR W' : 'YOUR L'}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+              <span>Recent Games Ticker (Hidden)</span>
+              <button type="button" className="btn btn-sm" style={{ minHeight: 24, padding: '2px 8px' }} onClick={toggleTickerCollapsed}>
+                Show Ticker ▾
+              </button>
             </div>
-            <button
-              type="button"
-              className="btn btn-sm"
-              style={{ border: 'none', borderRadius: 0, minHeight: 44 }}
-              onClick={() => scrollTicker(1)}
-              aria-label="Scroll Ticker Right"
-            >
-              <ChevronRight size={15} />
-            </button>
-          </div>
+          ) : (
+            <div className="score-ticker-wrap" aria-label="Recent Games">
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ border: 'none', borderRadius: 0, minHeight: 44 }}
+                onClick={() => scrollTicker(-1)}
+                aria-label="Scroll Ticker Left"
+              >
+                <ChevronLeft size={15} />
+              </button>
+              <div className="score-ticker" ref={tickerRef}>
+                {recentGames.map((g) => {
+                  const blueT = teamById.get(g.blue.tid);
+                  const redT = teamById.get(g.red.tid);
+                  const isUser = g.blue.tid === state.userTid || g.red.tid === state.userTid;
+                  const userWon = isUser && g.winnerTid === state.userTid;
+                  const hidden = spoilerHiddenGid === g.gid;
+                  const userOutcomeClass =
+                    !hidden && isUser ? (userWon ? 'user-win' : 'user-loss') : '';
+
+                  return (
+                    <div
+                      key={g.gid}
+                      className={`ticker-card ${isUser ? 'user-game' : ''} ${userOutcomeClass}`}
+                      onClick={() => openGame(g.gid, false)}
+                    >
+                      <div className={`ticker-row ${!hidden && g.blue.won ? 'winner' : ''}`}>
+                        <span className="ticker-team-cell">
+                          <TeamLogo
+                            abbrev={blueT?.abbrev ?? 'BLU'}
+                            color={blueT?.color ?? '#2563eb'}
+                            secondaryColor={blueT?.secondaryColor}
+                            size={16}
+                          />
+                          <span>{blueT?.abbrev ?? 'BLU'}</span>
+                          {blueT && (
+                            <span className="ticker-rec">
+                              ({blueT.wins}-{blueT.losses})
+                            </span>
+                          )}
+                          {!hidden && g.blue.won && <span className="ticker-win-pill">W</span>}
+                        </span>
+                        <span>{hidden ? '—' : g.blue.kills}</span>
+                      </div>
+                      <div className={`ticker-row ${!hidden && g.red.won ? 'winner' : ''}`} style={{ marginTop: 2 }}>
+                        <span className="ticker-team-cell">
+                          <TeamLogo
+                            abbrev={redT?.abbrev ?? 'RED'}
+                            color={redT?.color ?? '#dc2626'}
+                            secondaryColor={redT?.secondaryColor}
+                            size={16}
+                          />
+                          <span>{redT?.abbrev ?? 'RED'}</span>
+                          {redT && (
+                            <span className="ticker-rec">
+                              ({redT.wins}-{redT.losses})
+                            </span>
+                          )}
+                          {!hidden && g.red.won && <span className="ticker-win-pill">W</span>}
+                        </span>
+                        <span>{hidden ? '—' : g.red.kills}</span>
+                      </div>
+                      <div className="ticker-sub">
+                        <span>
+                          {hidden
+                            ? 'LIVE WATCHING'
+                            : `${g.playoffs ? `${g.roundName} G${g.gameNumber}` : `Day ${g.day}`} · ${g.durationMin}m`}
+                        </span>
+                        {isUser && (
+                          <span
+                            className="ticker-you-pill"
+                            style={
+                              !hidden
+                                ? {
+                                    background: userWon
+                                      ? 'var(--accent-green)'
+                                      : 'var(--accent-red)',
+                                  }
+                                : undefined
+                            }
+                          >
+                            {hidden ? 'YOURS' : userWon ? 'YOUR W' : 'YOUR L'}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ border: 'none', borderRadius: 0, minHeight: 44 }}
+                onClick={() => scrollTicker(1)}
+                aria-label="Scroll Ticker Right"
+              >
+                <ChevronRight size={15} />
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ border: 'none', borderLeft: '1px solid var(--border)', borderRadius: 0, minHeight: 44, fontSize: 11 }}
+                onClick={toggleTickerCollapsed}
+                title="Collapse Score Ticker"
+                aria-label="Collapse Score Ticker"
+              >
+                ▴
+              </button>
+            </div>
+          )
         )}
 
         <main className="page-content">
@@ -1095,6 +1140,7 @@ export default function App() {
               onSelectPlayer={openPlayer}
               onComparePlayer={addComparePlayer}
               onToggleWatch={handleToggleWatch}
+              onQuickScoutPlayer={setQuickScoutPid}
             />
           )}
 
@@ -1155,6 +1201,7 @@ export default function App() {
               onSimNextDay={handleSimNextDay}
               onSelectGame={(gid) => openGame(gid, false)}
               onSelectPlayer={openPlayer}
+              onSelectTeam={(tid) => navigate('roster', tid)}
             />
           )}
 
@@ -1178,6 +1225,7 @@ export default function App() {
               state={state}
               onSelectGame={(gid) => openGame(gid, false)}
               onSimNextDay={handleSimNextDay}
+              onSelectTeam={(tid) => navigate('roster', tid)}
             />
           )}
 
@@ -1246,6 +1294,7 @@ export default function App() {
               }}
               onSelectPlayer={openPlayer}
               onComparePlayer={addComparePlayer}
+              onQuickScoutPlayer={setQuickScoutPid}
             />
           )}
 
@@ -1299,6 +1348,17 @@ export default function App() {
               onCreateLeagueSlot={handleCreateLeagueSlot}
               onCloneLeagueSlot={handleCloneLeagueSlot}
               onDeleteLeagueSlot={handleDeleteLeagueSlot}
+              onEditTeam={(tid, patch) => setState((prev) => godModeEditTeam(prev, tid, patch))}
+              onAutoPlaySeasons={(count) => {
+                const next = godModeAutoPlaySeasons(state, count);
+                setState(next);
+                showToast(
+                  'info',
+                  `Auto-Played ${count} Season${count > 1 ? 's' : ''}!`,
+                  `Now at Season ${next.season} (${PHASE_LABELS[next.phase]}).`,
+                  '#6f42c1'
+                );
+              }}
             />
           )}
         </main>
@@ -1337,6 +1397,60 @@ export default function App() {
         onProceedToFA={handleAdvancePhase}
         onCloseResignModal={() => setResignModalOpen(false)}
       />
+
+      {/* BBGM-style Quick-Peek Player Scout Modal */}
+      <QuickPlayerModal
+        state={state}
+        pid={quickScoutPid}
+        onClose={() => setQuickScoutPid(null)}
+        onOpenProfile={openPlayer}
+        onCompare={addComparePlayer}
+        onToggleWatch={handleToggleWatch}
+      />
+
+      {/* Mobile Bottom App Tab Bar */}
+      <nav className="mobile-bottom-nav" aria-label="Mobile Navigation">
+        <button
+          type="button"
+          className={`mobile-bottom-btn ${view === 'dashboard' ? 'active' : ''}`}
+          onClick={() => navigate('dashboard')}
+        >
+          <Home size={18} />
+          <span>Home</span>
+        </button>
+        <button
+          type="button"
+          className={`mobile-bottom-btn ${view === 'roster' ? 'active' : ''}`}
+          onClick={() => navigate('roster')}
+        >
+          <Users size={18} />
+          <span>Roster</span>
+        </button>
+        <button
+          type="button"
+          className={`mobile-bottom-btn ${view === 'playoffs' || view === 'worlds' ? 'active' : ''}`}
+          onClick={() => navigate(state.phase === 'WORLDS' ? 'worlds' : 'playoffs')}
+        >
+          <Crown size={18} />
+          <span>{state.phase === 'WORLDS' ? 'Worlds' : 'Playoffs'}</span>
+        </button>
+        <button
+          type="button"
+          className={`mobile-bottom-btn ${view === 'standings' ? 'active' : ''}`}
+          onClick={() => navigate('standings')}
+        >
+          <Trophy size={18} />
+          <span>Stats</span>
+        </button>
+        <button
+          type="button"
+          className={`mobile-bottom-btn ${mobileSidebarOpen ? 'active' : ''}`}
+          onClick={() => setMobileSidebarOpen((v) => !v)}
+        >
+          <Menu size={18} />
+          <span>More</span>
+        </button>
+      </nav>
     </div>
   );
 }

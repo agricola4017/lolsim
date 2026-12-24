@@ -1,6 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { CheckCircle2, AlertCircle, Search, UserPlus, Scale } from 'lucide-react';
 import { PlayerAvatar } from '../components/PlayerAvatar';
+import { ArchetypeBadge } from '../components/ArchetypeBadge';
 import { calcContractDemand, calcPlayerValue } from '../engine/ratings';
 import { getTeamPayroll } from '../engine/league';
 import {
@@ -19,6 +20,7 @@ export interface FreeAgentsViewProps {
   onSignPlayer: (pid: number, amount?: number, years?: number) => { ok: boolean; error?: string };
   onSelectPlayer: (pid: number) => void;
   onComparePlayer: (pid: number) => void;
+  onQuickScoutPlayer?: (pid: number) => void;
 }
 
 type SortKey = 'ovr' | 'pot' | 'age' | 'ask' | 'value';
@@ -51,6 +53,7 @@ export function FreeAgentsView({
   onSignPlayer,
   onSelectPlayer,
   onComparePlayer,
+  onQuickScoutPlayer,
 }: FreeAgentsViewProps) {
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<Role | 'ALL'>('ALL');
@@ -497,12 +500,32 @@ export function FreeAgentsView({
                       <td className="sticky-col">
                         <div className="cell-inline" style={{ gap: 8 }}>
                           <PlayerAvatar avatar={p.avatar} size={28} />
-                          <div>
+                          <div className="cell-inline" style={{ gap: 4 }}>
                             <button className="player-link" onClick={() => onSelectPlayer(p.pid)}>
                               {p.ign}
                             </button>
+                            {onQuickScoutPlayer && (
+                              <button
+                                type="button"
+                                onClick={() => onQuickScoutPlayer(p.pid)}
+                                title={`Quick Scout ${p.ign}`}
+                                aria-label={`Quick Scout ${p.ign}`}
+                                style={{
+                                  background: 'none',
+                                  border: 'none',
+                                  padding: '0 2px',
+                                  cursor: 'pointer',
+                                  fontSize: 13,
+                                  lineHeight: 1,
+                                  color: 'var(--accent-blue)',
+                                  fontWeight: 700,
+                                }}
+                              >
+                                ⓘ
+                              </button>
+                            )}
                             {p.godModeEdited && (
-                              <span className="badge god-badge" style={{ marginLeft: 5, fontSize: 9 }}>
+                              <span className="badge god-badge" style={{ fontSize: 9 }}>
                                 GOD
                               </span>
                             )}
@@ -517,7 +540,7 @@ export function FreeAgentsView({
                       <td className="num">{p.age}</td>
                       <td>{p.region}</td>
                       <td>
-                        <span className="badge archetype-badge">{ARCHETYPE_LABELS[p.archetype]}</span>
+                        <ArchetypeBadge archetype={p.archetype} />
                       </td>
                       <td className="num">
                         <span
@@ -629,6 +652,26 @@ export function FreeAgentsView({
                         >
                           {p.ign}
                         </button>
+                        {onQuickScoutPlayer && (
+                          <button
+                            type="button"
+                            onClick={() => onQuickScoutPlayer(p.pid)}
+                            title={`Quick Scout ${p.ign}`}
+                            aria-label={`Quick Scout ${p.ign}`}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              padding: '0 3px',
+                              cursor: 'pointer',
+                              fontSize: 14,
+                              lineHeight: 1,
+                              color: 'var(--accent-blue)',
+                              fontWeight: 700,
+                            }}
+                          >
+                            ⓘ
+                          </button>
+                        )}
                         {p.godModeEdited && (
                           <span className="badge god-badge" style={{ fontSize: 9 }}>
                             GOD
@@ -643,7 +686,7 @@ export function FreeAgentsView({
                         <span>•</span>
                         <span>{p.region}</span>
                         <span>•</span>
-                        <span>{ARCHETYPE_LABELS[p.archetype]}</span>
+                        <ArchetypeBadge archetype={p.archetype} compact />
                       </div>
                     </div>
                   </div>

@@ -12,7 +12,7 @@ import { simulateGame } from './gameSim';
 import { generatePlayer } from './league';
 import { getTeamStarters } from './ratings';
 
-const INTERNATIONAL_PRESETS: {
+export const INTERNATIONAL_PRESETS: {
   id: string;
   name: string;
   abbrev: string;
@@ -24,8 +24,8 @@ const INTERNATIONAL_PRESETS: {
 }[] = [
   {
     id: 'intl-lck-1',
-    name: 'Seoul Sovereign',
-    abbrev: 'SSV',
+    name: 'Gwangju Zenith',
+    abbrev: 'GZN',
     region: 'KR',
     color: '#dc2626',
     secondaryColor: '#facc15',
@@ -34,8 +34,8 @@ const INTERNATIONAL_PRESETS: {
   },
   {
     id: 'intl-lck-2',
-    name: 'Busan Titans',
-    abbrev: 'BST',
+    name: 'Busan Vipers',
+    abbrev: 'BSV',
     region: 'KR',
     color: '#ea580c',
     secondaryColor: '#fed7aa',
@@ -44,8 +44,8 @@ const INTERNATIONAL_PRESETS: {
   },
   {
     id: 'intl-lpl-1',
-    name: 'Shanghai Dragons',
-    abbrev: 'SHD',
+    name: 'Shanghai Redstars',
+    abbrev: 'SHR',
     region: 'CN',
     color: '#b91c1c',
     secondaryColor: '#fde047',
@@ -54,8 +54,8 @@ const INTERNATIONAL_PRESETS: {
   },
   {
     id: 'intl-lec-1',
-    name: 'Berlin Crown',
-    abbrev: 'BRC',
+    name: 'Berlin Knights',
+    abbrev: 'BKN',
     region: 'EU',
     color: '#2563eb',
     secondaryColor: '#93c5fd',
@@ -64,8 +64,8 @@ const INTERNATIONAL_PRESETS: {
   },
   {
     id: 'intl-pcs-1',
-    name: 'Taipei Horizon',
-    abbrev: 'TPH',
+    name: 'Taipei Lotus',
+    abbrev: 'TPL',
     region: 'TW',
     color: '#0891b2',
     secondaryColor: '#a5f3fc',

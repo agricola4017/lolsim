@@ -4,7 +4,9 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  FastForward,
   Layers,
+  Palette,
   Plus,
   RotateCcw,
   Save,
@@ -17,6 +19,7 @@ import {
   Users,
 } from 'lucide-react';
 import { PlayerAvatar } from '../components/PlayerAvatar';
+import { TeamLogo } from '../components/TeamLogo';
 import { calcOvr, limitRating, RATING_GROUPS, RATING_KEYS } from '../engine/ratings';
 import {
   ARCHETYPE_LABELS,
@@ -81,6 +84,18 @@ export interface GodModeViewProps {
   onCreateLeagueSlot?: (name: string, userTid: number) => void;
   onCloneLeagueSlot?: () => void;
   onDeleteLeagueSlot?: (slotId: string) => void;
+  onEditTeam?: (
+    tid: number,
+    patch: {
+      name?: string;
+      abbrev?: string;
+      color?: string;
+      secondaryColor?: string;
+      cash?: number;
+      hype?: number;
+    }
+  ) => void;
+  onAutoPlaySeasons?: (count: number) => void;
 }
 
 const ALL_REGIONS: Region[] = [
@@ -151,6 +166,8 @@ export function GodModeView({
   onCreateLeagueSlot,
   onCloneLeagueSlot,
   onDeleteLeagueSlot,
+  onEditTeam,
+  onAutoPlaySeasons,
 }: GodModeViewProps) {
   const { settings } = state;
   const isGod = settings.enabled;
@@ -197,6 +214,47 @@ export function GodModeView({
   const [confirmReset, setConfirmReset] = useState(false);
   const [newSlotName, setNewSlotName] = useState('');
   const [newSlotTid, setNewSlotTid] = useState<number>(state.userTid);
+
+  // Section 4B: Franchise Editor state
+  const initialEditTeam = state.teams.find((t) => t.tid === state.userTid) ?? state.teams[0];
+  const [editTeamTid, setEditTeamTid] = useState<number>(initialEditTeam?.tid ?? 0);
+  const [editTeamName, setEditTeamName] = useState<string>(initialEditTeam?.name ?? '');
+  const [editTeamAbbrev, setEditTeamAbbrev] = useState<string>(initialEditTeam?.abbrev ?? '');
+  const [editTeamColor, setEditTeamColor] = useState<string>(initialEditTeam?.color ?? '#2563eb');
+  const [editTeamSecColor, setEditTeamSecColor] = useState<string>(
+    initialEditTeam?.secondaryColor ?? '#1e293b'
+  );
+  const [editTeamCash, setEditTeamCash] = useState<number>(initialEditTeam?.cash ?? 1000);
+  const [editTeamHype, setEditTeamHype] = useState<number>(initialEditTeam?.hype ?? 0.5);
+
+  const handleSelectEditTeam = (tid: number) => {
+    setEditTeamTid(tid);
+    const t = state.teams.find((x) => x.tid === tid);
+    if (t) {
+      setEditTeamName(t.name);
+      setEditTeamAbbrev(t.abbrev);
+      setEditTeamColor(t.color);
+      setEditTeamSecColor(t.secondaryColor ?? '#1e293b');
+      setEditTeamCash(t.cash);
+      setEditTeamHype(t.hype);
+    }
+  };
+
+  const handleSaveTeamBranding = () => {
+    if (!onEditTeam) return;
+    onEditTeam(editTeamTid, {
+      name: editTeamName.trim() || 'Franchise',
+      abbrev: editTeamAbbrev.trim().toUpperCase().slice(0, 5) || 'TM',
+      color: editTeamColor,
+      secondaryColor: editTeamSecColor,
+      cash: Math.max(0, Math.round(editTeamCash || 0)),
+      hype: Math.max(0, Math.min(1, Number(editTeamHype) || 0)),
+    });
+    setBanner({
+      ok: true,
+      text: `Saved franchise branding & finances for ${editTeamName.trim() || 'selected team'}.`,
+    });
+  };
 
   const teamMap = useMemo(
     () => new Map(state.teams.map((t) => [t.tid, t])),
@@ -1299,6 +1357,188 @@ export function GodModeView({
             </div>
           </div>
         )}
+      </div>
+
+      {/* Section 4B — Franchise Editor & Auto-Play Seasons */}
+      <div className="grid-2">
+        <div className={`card ${isGod ? 'god-card' : ''}`}>
+          <div className="card-title">
+            <div className="row-wrap">
+              <Palette size={16} />
+              <span>Franchise Editor (Custom Branding &amp; Finances)</span>
+            </div>
+            <TeamLogo
+              abbrev={editTeamAbbrev || 'TM'}
+              color={editTeamColor}
+              secondaryColor={editTeamSecColor}
+              size={26}
+            />
+          </div>
+
+          <div className="stack" style={{ gap: 10 }}>
+            <label className="stack" style={{ gap: 4 }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
+                Select Franchise
+              </span>
+              <select
+                className="select"
+                value={editTeamTid}
+                onChange={(e) => handleSelectEditTeam(Number(e.target.value))}
+              >
+                {state.teams.map((t) => (
+                  <option key={t.tid} value={t.tid}>
+                    {t.name} ({t.abbrev}) — ${t.cash}K · Hype {Math.round(t.hype * 100)}%
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="grid-2" style={{ gap: 10 }}>
+              <label className="stack" style={{ gap: 4 }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
+                  Franchise Name
+                </span>
+                <input
+                  type="text"
+                  className="input"
+                  value={editTeamName}
+                  onChange={(e) => setEditTeamName(e.target.value)}
+                />
+              </label>
+
+              <label className="stack" style={{ gap: 4 }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
+                  Abbrev (2–5 chars)
+                </span>
+                <input
+                  type="text"
+                  className="input"
+                  maxLength={5}
+                  value={editTeamAbbrev}
+                  onChange={(e) => setEditTeamAbbrev(e.target.value.toUpperCase())}
+                />
+              </label>
+
+              <label className="stack" style={{ gap: 4 }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
+                  Primary Color
+                </span>
+                <div className="row-wrap" style={{ gap: 6 }}>
+                  <input
+                    type="color"
+                    value={editTeamColor}
+                    onChange={(e) => setEditTeamColor(e.target.value)}
+                    style={{ width: 38, height: 34, padding: 2, border: '1px solid var(--border)', borderRadius: 4, cursor: 'pointer' }}
+                  />
+                  <input
+                    type="text"
+                    className="input"
+                    value={editTeamColor}
+                    onChange={(e) => setEditTeamColor(e.target.value)}
+                    style={{ flex: 1 }}
+                  />
+                </div>
+              </label>
+
+              <label className="stack" style={{ gap: 4 }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
+                  Secondary Color
+                </span>
+                <div className="row-wrap" style={{ gap: 6 }}>
+                  <input
+                    type="color"
+                    value={editTeamSecColor}
+                    onChange={(e) => setEditTeamSecColor(e.target.value)}
+                    style={{ width: 38, height: 34, padding: 2, border: '1px solid var(--border)', borderRadius: 4, cursor: 'pointer' }}
+                  />
+                  <input
+                    type="text"
+                    className="input"
+                    value={editTeamSecColor}
+                    onChange={(e) => setEditTeamSecColor(e.target.value)}
+                    style={{ flex: 1 }}
+                  />
+                </div>
+              </label>
+
+              <label className="stack" style={{ gap: 4 }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
+                  Org Cash ($K)
+                </span>
+                <input
+                  type="number"
+                  className="input"
+                  min={0}
+                  step={50}
+                  value={editTeamCash}
+                  onChange={(e) => setEditTeamCash(Number(e.target.value))}
+                />
+              </label>
+
+              <label className="stack" style={{ gap: 4 }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
+                  Fan Hype: {Math.round(editTeamHype * 100)}%
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={editTeamHype}
+                  onChange={(e) => setEditTeamHype(Number(e.target.value))}
+                />
+              </label>
+            </div>
+
+            <button
+              type="button"
+              className="btn btn-god"
+              disabled={!onEditTeam}
+              onClick={handleSaveTeamBranding}
+            >
+              <Save size={15} />
+              Save Franchise Branding &amp; Finances
+            </button>
+          </div>
+        </div>
+
+        <div className={`card ${isGod ? 'god-card' : ''}`}>
+          <div className="card-title">
+            <div className="row-wrap">
+              <FastForward size={16} />
+              <span>Auto-Play Seasons (Fast-Forward History)</span>
+            </div>
+            <span className="badge god-badge">Season {state.season}</span>
+          </div>
+
+          <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 0, marginBottom: 12 }}>
+            Simulate multiple complete years hands-free—Regular Season, Playoffs, Worlds, Awards,
+            Offseason Progression, Retirements, Hall of Fame, and AI Free Agency—to test long-term
+            eras or fast-forward league lore.
+          </p>
+
+          <div className="grid-2" style={{ gap: 8 }}>
+            {[1, 3, 5, 10].map((n) => (
+              <button
+                key={n}
+                type="button"
+                className="btn btn-god"
+                disabled={!onAutoPlaySeasons}
+                onClick={() => {
+                  if (!onAutoPlaySeasons) return;
+                  onAutoPlaySeasons(n);
+                  setBanner({
+                    ok: true,
+                    text: `Auto-played ${n} full season${n > 1 ? 's' : ''}!`,
+                  });
+                }}
+              >
+                <FastForward size={14} />
+                Auto-Play {n} Season{n > 1 ? 's' : ''}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
       {/* Section 5 — Switch Team & Save Management */}

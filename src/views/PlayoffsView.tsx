@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Award, Calendar, Eye, FastForward, Play, Sparkles, Trophy } from 'lucide-react';
 import { getStandings } from '../engine/league';
+import { SeasonSummaryPanel } from '../components/SeasonSummaryPanel';
 import { GameRecord, LeagueState, PlayoffSeries, Team } from '../types';
 import { formatPct } from '../utils/format';
 
@@ -10,6 +11,7 @@ export interface PlayoffsViewProps {
   onSimNextDay: () => void;
   onSelectGame: (gid: number) => void;
   onSelectPlayer: (pid: number) => void;
+  onSelectTeam?: (tid: number) => void;
   onSimSeries?: (seriesId: string) => void;
 }
 
@@ -128,6 +130,7 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
   onSimNextDay,
   onSelectGame,
   onSelectPlayer,
+  onSelectTeam,
   onSimSeries,
 }) => {
   const [selectedSeason, setSelectedSeason] = useState<number>(state.season);
@@ -1047,6 +1050,14 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
                 borderTop: '1px solid var(--border-strong)',
               }}
             >
+              <SeasonSummaryPanel
+                state={state}
+                season={selectedSeason}
+                onSelectPlayer={onSelectPlayer}
+                onSelectTeam={onSelectTeam}
+                onSelectGame={onSelectGame}
+              />
+              <div className="card-title" style={{ margin: '16px 0 8px' }}>Season Awards</div>
               <div className="grid-4">
                 <div className="kpi-tile">
                   <div className="kpi-label">Regular Season MVP</div>

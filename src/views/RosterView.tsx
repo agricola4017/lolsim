@@ -1,4 +1,7 @@
+import { LastSeasonBadge } from '../components/LastSeasonBadge';
+import { OvrDelta } from '../components/OvrDelta';
 import React, { useEffect, useMemo, useState } from 'react';
+import { ArchetypeBadge } from '../components/ArchetypeBadge';
 import {
   AlertTriangle,
   ArrowDown,
@@ -13,6 +16,9 @@ import {
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { getStandings, getTeamPayroll } from '../engine/league';
 import { calcTeamOvr } from '../engine/ratings';
+import { getPlayerLastNStats } from '../engine/trends';
+type RankKey = 'kda' | 'dpm' | 'csm' | 'goldDiff15';
+const RANK_LABELS: Record<RankKey, string> = { kda: 'KDA', dpm: 'DPM', csm: 'CS/m', goldDiff15: 'GD@15' };
 import {
   ARCHETYPE_LABELS,
   LeagueState,
@@ -193,6 +199,62 @@ export const RosterView: React.FC<RosterViewProps> = ({
 
   const outOfRoleCount = starters.filter((p, idx) => p.role !== ROLES[idx]).length;
 
+  const leagueRanks = React.useMemo(() => {
+    const rows = state.players
+      .filter((pl) => pl.tid !== -2)
+      .map((pl) => {
+        const lines = pl.stats.filter((s) => s.season === state.season && !s.playoffs);
+        const a = aggregateStats(lines);
+        return {
+          pid: pl.pid,
+          gp: a.gp,
+          kda: (a.kills + a.assists) / Math.max(1, a.deaths),
+          dpm: a.dpm,
+          csm: a.csm,
+          goldDiff15: a.gp > 0 ? a.goldDiff15 / a.gp : 0,
+        };
+      })
+      .filter((x) => x.gp > 0);
+    const maxGp = Math.max(0, ...rows.map((x) => x.gp));
+    const qual = rows.filter((x) => x.gp >= Math.max(1, Math.floor(maxGp * 0.4)));
+    const out = new Map<number, Partial<Record<RankKey, number>> & { total: number }>();
+    for (const key of ['kda', 'dpm', 'csm', 'goldDiff15'] as RankKey[]) {
+      [...qual]
+        .sort((x, y) => y[key] - x[key])
+        .forEach((x, i) => {
+          const cur = out.get(x.pid) ?? { total: qual.length };
+          cur[key] = i + 1;
+          out.set(x.pid, cur);
+        });
+    }
+    return out;
+  }, [state.players, state.season]);
+
+  const renderRank = (pid: number, key: RankKey) => {
+    const info = leagueRanks.get(pid);
+    const rank = info?.[key];
+    if (!rank || rank > 25) return null;
+    const hot =
+      rank <= 5 ? 'var(--accent-amber)' : rank <= 10 ? 'var(--accent-green)' : 'var(--text-muted)';
+    return (
+      <button
+        type="button"
+        title={`#${rank} of ${info?.total} in the league in ${RANK_LABELS[key]} - click to open the league leaderboard`}
+        onClick={() => {
+          try {
+            sessionStorage.setItem('lolsim.statsTarget', JSON.stringify({ key }));
+          } catch {
+            /* ignore */
+          }
+          onNavigate?.('standings');
+        }}
+        style={{ background: 'none', border: 0, padding: 0, marginLeft: 3, cursor: 'pointer', fontSize: 9.5, fontWeight: 800, color: hot, verticalAlign: 'super' }}
+      >
+        {rank}
+      </button>
+    );
+  };
+
   const getPlayerRowMeta = (p: Player, slotIdx: number, isStarter: boolean) => {
     const slotRole = isStarter ? ROLES[slotIdx] : null;
     const isExactRole = slotRole ? p.role === slotRole : true;
@@ -203,12 +265,14 @@ export const RosterView: React.FC<RosterViewProps> = ({
     const seasonLines =
       regLines.length > 0 ? regLines : p.stats.filter((s) => s.season === state.season);
     const agg = aggregateStats(seasonLines);
+    const l5 = getPlayerLastNStats(state, p.pid, 5);
 
     return {
       slotRole,
       isSecondaryRole,
       outOfRole,
       agg,
+      l5,
       isExpiring: p.contract.exp <= state.season,
       isDragging: dragPid === p.pid,
       isDragOver: dragOverPid === p.pid && dragPid !== p.pid,
@@ -223,6 +287,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
       isSecondaryRole,
       outOfRole,
       agg,
+      l5,
       isExpiring,
       isDragging,
       isDragOver,
@@ -362,7 +427,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
         <td className="num">{p.age}</td>
 
         <td>
-          <span className="badge archetype-badge">{ARCHETYPE_LABELS[p.archetype]}</span>
+          <ArchetypeBadge archetype={p.archetype} />
         </td>
 
         <td className="num">
@@ -371,7 +436,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
             style={getOvrPillStyle(p.ratings.ovr)}
           >
             {p.ratings.ovr}
-          </span>
+          </span><OvrDelta player={p} stat="ovr" />
         </td>
 
         <td className="num">
@@ -380,7 +445,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
             style={getOvrPillStyle(p.ratings.pot)}
           >
             {p.ratings.pot}
-          </span>
+          </span><OvrDelta player={p} stat="pot" />
         </td>
 
         <td>
@@ -439,10 +504,10 @@ export const RosterView: React.FC<RosterViewProps> = ({
 
         <td className="num">{agg.gp}</td>
         <td className="num" style={{ fontWeight: 600 }}>
-          {agg.gp > 0 ? formatKda(agg.kills, agg.deaths, agg.assists) : '—'}
+          {agg.gp > 0 ? formatKda(agg.kills, agg.deaths, agg.assists) : '—'}{renderRank(p.pid, 'kda')}
         </td>
-        <td className="num">{agg.gp > 0 ? Math.round(agg.dpm) : '—'}</td>
-        <td className="num">{agg.gp > 0 ? agg.csm.toFixed(1) : '—'}</td>
+        <td className="num">{agg.gp > 0 ? Math.round(agg.dpm) : '—'}{renderRank(p.pid, 'dpm')}</td>
+        <td className="num">{agg.gp > 0 ? agg.csm.toFixed(1) : '—'}{renderRank(p.pid, 'csm')}</td>
         <td
           className="num"
           style={{
@@ -455,7 +520,10 @@ export const RosterView: React.FC<RosterViewProps> = ({
                   : 'var(--accent-red)',
           }}
         >
-          {agg.gp > 0 ? formatSigned(gd15Avg) : '—'}
+          {agg.gp > 0 ? formatSigned(gd15Avg) : '—'}{renderRank(p.pid, 'goldDiff15')}
+        </td>
+        <td className="num" style={{ fontWeight: 600, whiteSpace: 'nowrap' }} title={l5.gp > 0 ? `Last ${l5.gp}: ${l5.wins}-${l5.losses}, ${l5.kda.toFixed(2)} KDA, ${l5.avgDpm} DPM` : 'No games yet'}>
+          {l5.gp > 0 ? (<><span style={{ color: l5.wins >= l5.losses ? 'var(--accent-green)' : 'var(--accent-red)' }}>{l5.wins}-{l5.losses}</span> <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>{l5.kda.toFixed(1)}{l5.trend === 'hot' ? ' 🔥' : l5.trend === 'cold' ? ' 🧊' : ''}</span></>) : '—'}
         </td>
 
         <td>
@@ -511,6 +579,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
       isSecondaryRole,
       outOfRole,
       agg,
+      l5,
       isExpiring,
       isMentor,
       isMentee,
@@ -584,7 +653,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
               >
                 <span>Age {p.age}</span>
                 <span>•</span>
-                <span>{ARCHETYPE_LABELS[p.archetype]}</span>
+                <ArchetypeBadge archetype={p.archetype} compact />
                 <span>•</span>
                 <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>
                   {formatMoney(p.contract.amount)} &apos;{String(p.contract.exp).slice(-2)}
@@ -637,14 +706,14 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 title="Overall"
               >
                 {p.ratings.ovr}
-              </span>
+              </span><OvrDelta player={p} stat="ovr" />
               <span
                 className={`ovr-pill${p.ratings.pot > 100 ? ' ovr-transcendent' : ''}`}
                 style={getOvrPillStyle(p.ratings.pot)}
                 title="Potential"
               >
                 {p.ratings.pot}
-              </span>
+              </span><OvrDelta player={p} stat="pot" />
             </div>
             <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>OVR / POT</span>
           </div>
@@ -669,7 +738,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
               KDA ({agg.gp} GP)
             </div>
             <div style={{ fontWeight: 700, fontSize: 13 }}>
-              {agg.gp > 0 ? formatKda(agg.kills, agg.deaths, agg.assists) : '—'}
+              {agg.gp > 0 ? formatKda(agg.kills, agg.deaths, agg.assists) : '—'}{renderRank(p.pid, 'kda')}
             </div>
           </div>
           <div>
@@ -805,7 +874,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
               className="team-dot"
               style={{ backgroundColor: team.color, width: 14, height: 14 }}
             />
-            <h1 className="page-title">{team.name} Roster</h1>
+            <h1 className="page-title">{team.name} Roster<LastSeasonBadge state={state} tid={team.tid} /></h1>
             {isUserTeam && (
               <span
                 className="badge"
@@ -970,6 +1039,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                   <th className="num">DPM</th>
                   <th className="num">CS/m</th>
                   <th className="num">GD@15</th>
+                <th className="num" title="Last 5 games: W-L and KDA">L5</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -979,7 +1049,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 {bench.length > 0 && (
                   <tr>
                     <td
-                      colSpan={15}
+                      colSpan={16}
                       style={{
                         backgroundColor: 'var(--bg-surface-alt)',
                         fontSize: 11,
@@ -1000,7 +1070,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 {roster.length === 0 && (
                   <tr>
                     <td
-                      colSpan={15}
+                      colSpan={16}
                       style={{ textAlign: 'center', padding: 20, color: 'var(--text-muted)' }}
                     >
                       No players currently on this roster.

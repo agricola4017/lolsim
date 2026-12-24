@@ -967,6 +967,38 @@ textarea {
   flex-shrink: 0;
 }
 
+/* Archetype Hover Tooltip Card */
+.archetype-tip-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.archetype-tip-card {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  width: 260px;
+  padding: 9px 11px;
+  border-radius: var(--radius);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-md);
+  z-index: 300;
+  pointer-events: none;
+  text-align: left;
+  line-height: 1.35;
+}
+.archetype-tip-wrap:hover .archetype-tip-card,
+.archetype-tip-wrap:focus-within .archetype-tip-card {
+  display: block;
+}
+
+/* Mobile Bottom App Navigation Bar (hidden on desktop) */
+.mobile-bottom-nav {
+  display: none;
+}
+
 /* Mobile Menu Button (hidden on desktop) */
 .mobile-menu-btn {
   display: none;
@@ -1018,19 +1050,64 @@ textarea {
   }
 
   .page-content {
-    padding: 12px 10px 28px;
+    padding: 12px 10px calc(74px + env(safe-area-inset-bottom, 0px));
   }
 
   .topbar {
     gap: 6px;
     padding: 0 8px;
+    padding-top: env(safe-area-inset-top, 0px);
   }
+  /* BBGM-style lean mobile header: keep compact 2-line phase/days-left visible! */
   .topbar-meta {
+    display: flex;
+    font-size: 10.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .topbar-meta strong {
+    font-size: 11.5px;
+  }
+  .topbar-brand-text {
     display: none;
   }
   .btn-icon {
     min-width: 44px;
     min-height: 44px;
+  }
+
+  .mobile-bottom-nav {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 110;
+    background: var(--bg-sidebar);
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
+    justify-content: space-around;
+  }
+  .mobile-bottom-btn {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    background: transparent;
+    border: none;
+    color: var(--text-sidebar-muted);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 5px 2px;
+    min-height: 44px;
+    cursor: pointer;
+    border-radius: var(--radius);
+  }
+  .mobile-bottom-btn.active {
+    color: #fff;
+    background: var(--bg-sidebar-active);
   }
 
   .grid-2,
@@ -1059,3 +1136,16 @@ textarea {
     display: none;
   }
 }
+
+/* Archetype hover tooltip */
+.archetype-tip-wrap { position: relative; display: inline-block; outline: none; }
+.archetype-tip-card {
+  display: none; position: absolute; z-index: 1000; left: 0; top: calc(100% + 6px);
+  width: 250px; padding: 10px 12px; border-radius: 8px; text-align: left;
+  background: var(--bg-surface); border: 1px solid var(--border-strong);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.35); font-weight: 400; white-space: normal;
+}
+.archetype-tip-wrap:hover .archetype-tip-card,
+.archetype-tip-wrap:focus .archetype-tip-card { display: block; }
+.team-link { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.team-link:hover { text-decoration: underline; color: var(--accent-blue); }

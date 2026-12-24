@@ -1,4 +1,6 @@
+import { OvrDelta } from '../components/OvrDelta';
 import React, { useEffect, useMemo, useState } from 'react';
+import { ArchetypeBadge } from '../components/ArchetypeBadge';
 import {
   Activity,
   Award,
@@ -16,6 +18,7 @@ import {
 } from 'lucide-react';
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { getPlayerAdvancedStats } from '../engine/analytics';
+import { getPlayerLastNStats } from '../engine/trends';
 import {
   ARCHETYPE_PROFILES,
   getPlayerDevStatus,
@@ -295,6 +298,10 @@ export function PlayerView({
     () => getPlayerAdvancedStats(player, undefined, false),
     [player]
   );
+  const last5 = useMemo(
+    () => getPlayerLastNStats(state, player.pid, 5),
+    [state, player.pid]
+  );
 
   // Grouped awards for Awards Shelf
   const groupedAwards = useMemo(() => {
@@ -536,9 +543,7 @@ export function PlayerView({
                     2nd: {player.secondaryRole}
                   </span>
                 )}
-                <span className="badge archetype-badge">
-                  {ARCHETYPE_LABELS[player.archetype]}
-                </span>
+                <ArchetypeBadge archetype={player.archetype} />
                 {player.hof && (
                   <span
                     className="badge"
@@ -653,7 +658,7 @@ export function PlayerView({
                   }}
                 >
                   {player.ratings.ovr}
-                </span>
+                </span><OvrDelta player={player} stat="ovr" />
               </div>
               <div style={{ textAlign: 'center' }}>
                 <div className="kpi-label">POT</div>
@@ -666,7 +671,7 @@ export function PlayerView({
                   }}
                 >
                   {player.ratings.pot}
-                </span>
+                </span><OvrDelta player={player} stat="pot" />
               </div>
               <div style={{ textAlign: 'center' }}>
                 <div className="kpi-label">Peak</div>
@@ -950,6 +955,141 @@ export function PlayerView({
           </div>
         </form>
       )}
+
+      {/* Last 5 Games Form & Trend Card */}
+      <div className="card">
+        <div className="card-title" style={{ flexWrap: 'wrap' }}>
+          <span className="row-wrap" style={{ gap: 8 }}>
+            <TrendingUp size={16} color="var(--accent-blue)" />
+            <span>Last 5 Games Form &amp; Trend</span>
+          </span>
+          {last5.gp > 0 ? (
+            <span
+              className="badge"
+              style={
+                last5.trend === 'hot'
+                  ? {
+                      background: 'rgba(34, 197, 94, 0.16)',
+                      color: 'var(--accent-green)',
+                      border: '1px solid rgba(34, 197, 94, 0.35)',
+                    }
+                  : last5.trend === 'cold'
+                    ? {
+                        background: 'rgba(220, 53, 69, 0.15)',
+                        color: 'var(--accent-red)',
+                        border: '1px solid rgba(220, 53, 69, 0.35)',
+                      }
+                    : {
+                        background: 'var(--bg-surface-alt)',
+                        color: 'var(--text-muted)',
+                        border: '1px solid var(--border)',
+                      }
+              }
+            >
+              {last5.trend === 'hot'
+                ? '🔥 Hot Form'
+                : last5.trend === 'cold'
+                  ? '❄️ Cold Stretch'
+                  : 'Steady Form'}
+            </span>
+          ) : (
+            <span className="badge archetype-badge">No games played</span>
+          )}
+        </div>
+
+        {last5.gp === 0 ? (
+          <p className="page-subtitle">
+            Recent form trends and Last-5 game logs appear once {player.ign} plays matches.
+          </p>
+        ) : (
+          <div className="stack" style={{ gap: 10 }}>
+            <div className="grid-4" style={{ gap: 8 }}>
+              <div className="kpi-tile" style={{ background: 'var(--bg-surface-alt)' }}>
+                <div className="kpi-label">Last {last5.gp} Record</div>
+                <div
+                  className="kpi-val"
+                  style={{
+                    fontSize: 18,
+                    color:
+                      last5.wins > last5.losses
+                        ? 'var(--accent-green)'
+                        : last5.wins < last5.losses
+                          ? 'var(--accent-red)'
+                          : undefined,
+                  }}
+                >
+                  {last5.wins}-{last5.losses}
+                </div>
+                <div className="kpi-sub">
+                  {last5.kills}/{last5.deaths}/{last5.assists} total K/D/A
+                </div>
+              </div>
+              <div className="kpi-tile" style={{ background: 'var(--bg-surface-alt)' }}>
+                <div className="kpi-label">Last {last5.gp} KDA</div>
+                <div className="kpi-val" style={{ fontSize: 18 }}>
+                  {last5.kda.toFixed(2)}
+                </div>
+                <div className="kpi-sub">Avg MVP Score {last5.avgMvp.toFixed(1)}</div>
+              </div>
+              <div className="kpi-tile" style={{ background: 'var(--bg-surface-alt)' }}>
+                <div className="kpi-label">Last {last5.gp} DPM &amp; CS/m</div>
+                <div className="kpi-val" style={{ fontSize: 18 }}>
+                  {last5.avgDpm}{' '}
+                  <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 600 }}>
+                    / {last5.avgCsm.toFixed(1)}
+                  </span>
+                </div>
+                <div className="kpi-sub">Damage &amp; farming pace</div>
+              </div>
+              <div className="kpi-tile" style={{ background: 'var(--bg-surface-alt)' }}>
+                <div className="kpi-label">Last {last5.gp} Avg GD@15</div>
+                <div
+                  className="kpi-val"
+                  style={{
+                    fontSize: 18,
+                    color:
+                      last5.avgGd15 >= 0 ? 'var(--accent-green)' : 'var(--accent-red)',
+                  }}
+                >
+                  {formatSigned(last5.avgGd15)}
+                </div>
+                <div className="kpi-sub">Early laning differential</div>
+              </div>
+            </div>
+
+            <div className="row-wrap" style={{ gap: 6 }}>
+              {last5.games.map((g) => (
+                <span
+                  key={g.gid}
+                  className="badge"
+                  title={`S${g.season} Day ${g.day} • ${g.dpm} DPM • ${g.csm} CS/m • GD@15 ${formatSigned(g.gd15)}`}
+                  style={{
+                    padding: '4px 9px',
+                    fontSize: 11.5,
+                    background: g.won
+                      ? 'rgba(34, 197, 94, 0.14)'
+                      : 'rgba(220, 53, 69, 0.14)',
+                    border: `1px solid ${
+                      g.won ? 'rgba(34, 197, 94, 0.38)' : 'rgba(220, 53, 69, 0.38)'
+                    }`,
+                    color: 'var(--text-main)',
+                    gap: 5,
+                  }}
+                >
+                  <strong style={{ color: g.won ? 'var(--accent-green)' : 'var(--accent-red)' }}>
+                    {g.won ? 'W' : 'L'}
+                  </strong>
+                  <span>
+                    {g.kills}/{g.deaths}/{g.assists}
+                  </span>
+                  <span style={{ fontWeight: 600 }}>{g.champName}</span>
+                  <span style={{ color: 'var(--text-muted)' }}>vs {g.oppAbbrev}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Archetype DNA & Development Status Card */}
       <div className="card">

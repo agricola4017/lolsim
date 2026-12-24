@@ -1,4 +1,7 @@
+import { GameTags } from '../components/GameTags';
+import { LastSeasonBadge } from '../components/LastSeasonBadge';
 import React, { useMemo } from 'react';
+import { ArchetypeBadge } from '../components/ArchetypeBadge';
 import {
   AlertTriangle,
   ArrowRight,
@@ -409,7 +412,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <div>
                       <div className="row-wrap" style={{ gap: 6 }}>
                         <span className="team-dot" style={{ backgroundColor: blue?.color }} />
-                        <strong style={{ fontSize: 14 }}>{blue?.name}</strong>
+                        <strong style={{ fontSize: 14 }}>{blue?.name}</strong><LastSeasonBadge state={state} tid={blue?.tid ?? -1} />
                       </div>
                       <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
                         {blue?.wins}-{blue?.losses} • OVR{' '}
@@ -433,7 +436,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         className="row-wrap"
                         style={{ gap: 6, justifyContent: 'flex-end' }}
                       >
-                        <strong style={{ fontSize: 14 }}>{red?.name}</strong>
+                        <strong style={{ fontSize: 14 }}>{red?.name}</strong><LastSeasonBadge state={state} tid={red?.tid ?? -1} />
                         <span className="team-dot" style={{ backgroundColor: red?.color }} />
                       </div>
                       <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
@@ -599,6 +602,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <strong style={{ fontSize: 13 }}>
                         vs {opp?.name ?? `Team ${oppTid}`}
                       </strong>
+                      <LastSeasonBadge state={state} tid={oppTid} />
                       <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
                         {g.playoffs ? g.roundName ?? 'Playoffs' : `Day ${g.day}`}
                       </span>
@@ -606,7 +610,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
                     <div style={{ textAlign: 'right', fontSize: 12 }}>
                       <div style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-                        {myBox.kills}-{oppBox.kills} ({formatDuration(g.durationMin)})
+                        {myBox.kills}-{oppBox.kills} ({formatDuration(g.durationMin)}) <GameTags game={g} />
                       </div>
                       {mvp && (
                         <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
@@ -717,9 +721,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       </td>
                       <td className="num">{p.age}</td>
                       <td>
-                        <span className="badge archetype-badge">
-                          {ARCHETYPE_LABELS[p.archetype]}
-                        </span>
+                        <ArchetypeBadge archetype={p.archetype} />
                       </td>
                       <td className="num">
                         <span

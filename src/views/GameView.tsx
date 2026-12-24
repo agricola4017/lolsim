@@ -1,3 +1,8 @@
+import { GameHighlights } from '../components/GameHighlights';
+import { getGameBadges, PlayerGameBadges } from '../engine/playerGameBadges';
+import { MatchTimeline } from '../components/MatchTimeline';
+import { GameTags } from '../components/GameTags';
+import { LastSeasonBadge } from '../components/LastSeasonBadge';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -379,6 +384,17 @@ export const GameView: React.FC<GameViewProps> = ({
   const areaPoints = `${firstX},${zeroY.toFixed(1)} ${linePoints} ${lastX},${zeroY.toFixed(1)}`;
   const clipIdPrefix = `gold-clip-${game.gid}`;
 
+  const gameBadgeMap = liveFinished ? getGameBadges(game) : new Map<number, PlayerGameBadges>();
+  const renderBadgeChips = (pid: number) => {
+    const bs = (gameBadgeMap.get(pid)?.badges ?? []).filter((b) => b.weight > 1).slice(0, 3);
+    return bs.map((b) => (
+      <span key={b.id} title={`${b.label}: ${b.desc}`} style={{ fontSize: 11, cursor: 'help', border: '1px solid var(--border)', borderRadius: 999, padding: '0 5px', background: 'var(--bg-surface-alt)', whiteSpace: 'nowrap' }}>
+        {b.icon}
+        <span style={{ fontSize: 9.5, marginLeft: 2, fontWeight: 700 }}>{b.label}</span>
+      </span>
+    ));
+  };
+
   const renderSideBySideScoreboard = () => {
     const scaleStat = (val: number) =>
       liveFinished ? val : Math.round(val * liveProgressRatio);
@@ -394,6 +410,7 @@ export const GameView: React.FC<GameViewProps> = ({
             </span>
             {blueTeam && <span className="team-dot" style={{ background: blueTeam.color }} />}
             <span>{blueTeam?.abbrev ?? 'BLU'}</span>
+            <LastSeasonBadge state={state} tid={game.blue.tid} />
             {liveFinished && game.blue.won && (
               <span className="badge" style={{ background: 'var(--row-success)', color: 'var(--accent-green)' }}>
                 WIN
@@ -408,6 +425,7 @@ export const GameView: React.FC<GameViewProps> = ({
               </span>
             )}
             <span>{redTeam?.abbrev ?? 'RED'}</span>
+            <LastSeasonBadge state={state} tid={game.red.tid} />
             {redTeam && <span className="team-dot" style={{ background: redTeam.color }} />}
             <span className="badge" style={{ background: 'var(--accent-red)', color: '#fff', fontSize: 10.5 }}>
               RED
@@ -415,7 +433,7 @@ export const GameView: React.FC<GameViewProps> = ({
           </div>
           <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>
             {formatGoldShort(displayBlue.gold)}g vs {formatGoldShort(displayRed.gold)}g ·{' '}
-            {liveFinished ? formatDuration(game.durationMin) : `${liveSnap.minute}:00 LIVE`}
+            {liveFinished ? formatDuration(game.durationMin) : `${liveSnap.minute}:00 LIVE`}{liveFinished && <GameTags game={game} />}
           </span>
         </div>
 
@@ -454,7 +472,7 @@ export const GameView: React.FC<GameViewProps> = ({
                           onClick={() => onSelectPlayer(bp.pid)}
                         >
                           {bp.ign}
-                        </button>
+                        </button>{renderBadgeChips(bp.pid)}
                         {bMvp && (
                           <span title="Game MVP" style={{ display: 'inline-flex', color: '#eab308' }}>
                             <Star size={13} fill="#eab308" />
@@ -516,7 +534,7 @@ export const GameView: React.FC<GameViewProps> = ({
                             onClick={() => onSelectPlayer(rp.pid)}
                           >
                             {rp.ign}
-                          </button>
+                          </button>{renderBadgeChips(rp.pid)}
                         </div>
                       ) : (
                         '—'
@@ -701,7 +719,7 @@ export const GameView: React.FC<GameViewProps> = ({
                           onClick={() => onSelectPlayer(pb.pid)}
                         >
                           {pb.ign}
-                        </button>
+                        </button>{renderBadgeChips(pb.pid)}
                         {isMvp && (
                           <span title="Game MVP" style={{ display: 'inline-flex', color: '#eab308' }}>
                             <Star size={13} fill="#eab308" />
@@ -1098,6 +1116,8 @@ export const GameView: React.FC<GameViewProps> = ({
         </div>
       </div>
 
+      <MatchTimeline game={game} uptoMin={liveFinished ? Infinity : liveSnap.minute} />
+
       {/* Gold Differential Timeline SVG Chart */}
       <div className="card">
         <div className="card-title">
@@ -1261,6 +1281,7 @@ export const GameView: React.FC<GameViewProps> = ({
       {/* Left-to-Right Basic Scoreboard (when not already shown live at top) + Detailed Advanced Box Scores Below */}
       {liveFinished && (
         <div className="stack">
+          <GameHighlights game={game} state={state} onSelectPlayer={onSelectPlayer} />
           {!liveMode && renderSideBySideScoreboard()}
           <div style={{ marginTop: 4 }}>
             <h2

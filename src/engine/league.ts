@@ -2170,6 +2170,65 @@ export function godModeSwitchTeam(state: LeagueState, tid: number): LeagueState 
 }
 
 /**
+ * Edit any franchise's name, abbreviation, colors, cash, or hype in God Mode.
+ */
+export function godModeEditTeam(
+  state: LeagueState,
+  tid: number,
+  patch: {
+    name?: string;
+    abbrev?: string;
+    color?: string;
+    secondaryColor?: string;
+    cash?: number;
+    hype?: number;
+  }
+): LeagueState {
+  const next = cloneState(state);
+  const team = next.teams.find((t) => t.tid === tid);
+  if (!team) return state;
+  if (patch.name !== undefined && patch.name.trim()) team.name = patch.name.trim();
+  if (patch.abbrev !== undefined && patch.abbrev.trim()) {
+    team.abbrev = patch.abbrev.trim().toUpperCase().slice(0, 5);
+  }
+  if (patch.color !== undefined) team.color = patch.color;
+  if (patch.secondaryColor !== undefined) team.secondaryColor = patch.secondaryColor;
+  if (patch.cash !== undefined && Number.isFinite(patch.cash)) {
+    team.cash = Math.max(0, Math.round(patch.cash));
+  }
+  if (patch.hype !== undefined && Number.isFinite(patch.hype)) {
+    team.hype = Math.max(0, Math.min(1, patch.hype));
+  }
+  return next;
+}
+
+/**
+ * BBGM-style Auto-Play N complete seasons hands-free (simulates Regular Season, Playoffs,
+ * Worlds, Re-Signing, Free Agency & Offseason Progression cleanly).
+ */
+export function godModeAutoPlaySeasons(state: LeagueState, seasonsCount: number): LeagueState {
+  const count = clamp(Math.round(seasonsCount), 1, 15);
+  let cur = state;
+  const targetSeason = state.season + count;
+  let guard = 0;
+
+  while (cur.season < targetSeason && guard < count * 120) {
+    if (cur.phase === 'PRESEASON') {
+      cur = advancePhase(cur);
+    } else if (cur.phase === 'REGULAR_SEASON' || cur.phase === 'PLAYOFFS') {
+      cur = simToPhaseEnd(cur);
+    } else if (cur.phase === 'WORLDS') {
+      cur = simRemainingWorlds(cur);
+    } else {
+      // RESIGNING / FREE_AGENCY
+      cur = advancePhase(cur);
+    }
+    guard++;
+  }
+  return cur;
+}
+
+/**
  * Rebalance an existing saved league's players from older inflated OVRs (~62 avg)
  * to the BBGM scale (50s avg, 60s great, 70s star, 80s superstar, 90-100 generational)
  * without losing your playtest history! Preserves God Mode >100 players untouched.

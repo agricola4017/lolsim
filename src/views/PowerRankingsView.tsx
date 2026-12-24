@@ -1,3 +1,4 @@
+import { LastSeasonBadge } from '../components/LastSeasonBadge';
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, RefreshCw } from 'lucide-react';
 import { computePowerRankings, PowerRankingRow } from '../engine/powerRankings';
@@ -294,7 +295,7 @@ export const PowerRankingsView: React.FC<PowerRankingsViewProps> = ({
                         onClick={() => onSelectTeam(row.tid)}
                       >
                         {row.name}
-                      </button>
+                      </button><LastSeasonBadge state={state} tid={row.tid} />
                       {isUser && (
                         <span
                           className="badge"

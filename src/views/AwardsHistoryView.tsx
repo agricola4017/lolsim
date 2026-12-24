@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { ArchetypeBadge } from '../components/ArchetypeBadge';
 import {
   Award,
   Crown,
@@ -1187,9 +1188,7 @@ export function AwardsHistoryView({
                           </td>
                           <td className="num">{entry.age}</td>
                           <td>
-                            <span className="badge archetype-badge">
-                              {ARCHETYPE_LABELS[entry.archetype]}
-                            </span>
+                            <ArchetypeBadge archetype={entry.archetype} />
                           </td>
                           <td className="num">
                             {entry.oldOvr} &rarr;{' '}

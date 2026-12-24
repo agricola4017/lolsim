@@ -1,3 +1,5 @@
+import { GameTags } from '../components/GameTags';
+import { LastSeasonBadge } from '../components/LastSeasonBadge';
 import React, { useMemo, useState } from 'react';
 import { Calendar, Eye, Play } from 'lucide-react';
 import { GameRecord, LeagueState, Team } from '../types';
@@ -7,6 +9,7 @@ export interface ScheduleViewProps {
   state: LeagueState;
   onSelectGame: (gid: number) => void;
   onSimNextDay: () => void;
+  onSelectTeam?: (tid: number) => void;
 }
 
 interface ScheduleDisplayRow {
@@ -23,6 +26,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   state,
   onSelectGame,
   onSimNextDay,
+  onSelectTeam,
 }) => {
   const [tab, setTab] = useState<'regular' | 'playoffs'>(
     state.phase === 'PLAYOFFS' && state.playoffs.length > 0 ? 'playoffs' : 'regular'
@@ -129,13 +133,18 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
     return (
       <div className="row-wrap" style={{ gap: 6, flexWrap: 'nowrap' }}>
         {t && <span className="team-dot" style={{ background: t.color }} />}
-        <span
+        <button
+          type="button"
+          className="team-link"
+          title={`View ${t?.name ?? `Team ${tid}`} team page`}
+          onClick={() => onSelectTeam?.(tid)}
           style={{
             fontWeight: isWinner ? 800 : isUser ? 700 : 500,
           }}
         >
           {t?.name ?? `Team ${tid}`}
-        </span>
+        </button>
+        <LastSeasonBadge state={state} tid={tid} />
         {isUser && (
           <span
             className="badge"
@@ -248,7 +257,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                           <span style={{ color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
                             {row.game.blue.kills}–{row.game.red.kills} ·{' '}
                             {formatDuration(row.game.durationMin)}
-                          </span>
+                          </span><GameTags game={row.game} />
                         </span>
                       ) : (
                         <span

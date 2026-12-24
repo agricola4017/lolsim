@@ -1,9 +1,12 @@
+import { LastSeasonBadge } from '../components/LastSeasonBadge';
 import React, { useMemo, useState } from 'react';
+import { ArchetypeBadge } from '../components/ArchetypeBadge';
 import { ChevronDown, ChevronUp, GitCompare, Search } from 'lucide-react';
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { AdvancedMetrics, computeAdvancedMetrics } from '../engine/analytics';
 import { computeTeamStrategy } from '../engine/aiStrategy';
 import { getStandings } from '../engine/league';
+import { getTeamLastNForm } from '../engine/trends';
 import {
   ARCHETYPE_LABELS,
   LeagueState,
@@ -28,6 +31,7 @@ export interface StandingsViewProps {
   onSelectPlayer: (pid: number) => void;
   onComparePlayer: (pid: number) => void;
   onToggleWatch?: (pid: number) => void;
+  onQuickScoutPlayer?: (pid: number) => void;
 }
 
 type TabId = 'standings' | 'stats' | 'ratings';
@@ -40,6 +44,8 @@ type StandingsSortKey =
   | 'losses'
   | 'winPct'
   | 'streak'
+  | 'killMargin'
+  | 'goldMargin'
   | 'teamOvr'
   | 'payroll'
   | 'strategy'
@@ -167,8 +173,31 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
   onSelectPlayer,
   onComparePlayer,
   onToggleWatch,
+  onQuickScoutPlayer,
 }) => {
-  const [activeTab, setActiveTab] = useState<TabId>('standings');
+  const nextVsUser = useMemo(() => {
+    const m = new Map<number, { day: number; userBlue: boolean }>();
+    const upcoming = state.schedule
+      .filter((g) => !g.played && !g.playoffs && (g.blueTid === state.userTid || g.redTid === state.userTid))
+      .sort((a, b) => a.day - b.day);
+    for (const g of upcoming) {
+      const opp = g.blueTid === state.userTid ? g.redTid : g.blueTid;
+      if (!m.has(opp)) m.set(opp, { day: g.day, userBlue: g.blueTid === state.userTid });
+    }
+    return m;
+  }, [state.schedule, state.userTid]);
+  const statsTarget = useMemo(() => {
+    try {
+      const raw = sessionStorage.getItem('lolsim.statsTarget');
+      return raw ? (JSON.parse(raw) as { key: StatsSortKey }) : null;
+    } catch {
+      return null;
+    }
+  }, []);
+  React.useEffect(() => {
+    if (statsTarget) sessionStorage.removeItem('lolsim.statsTarget');
+  }, [statsTarget]);
+  const [activeTab, setActiveTab] = useState<TabId>(statsTarget ? 'stats' : 'standings');
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<Role | 'ALL'>('ALL');
   const [statsScope, setStatsScope] = useState<'regular' | 'playoffs'>('regular');
@@ -179,7 +208,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
     dir: 'asc',
   });
   const [statsSort, setStatsSort] = useState<{ key: StatsSortKey; dir: SortDir }>({
-    key: 'kda',
+    key: statsTarget?.key ?? 'kda',
     dir: 'desc',
   });
   const [advStatsSort, setAdvStatsSort] = useState<{ key: AdvStatsSortKey; dir: SortDir }>({
@@ -205,6 +234,33 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
     }));
   }, [state]);
 
+  const margins = useMemo(() => {
+    const m = new Map<number, { gp: number; kills: number; gold: number }>();
+    for (const g of state.games) {
+      if (g.season !== state.season || g.playoffs) continue;
+      const last = g.goldTimeline[g.goldTimeline.length - 1]?.diff ?? 0;
+      for (const [box, opp, sign] of [
+        [g.blue, g.red, 1],
+        [g.red, g.blue, -1],
+      ] as const) {
+        const cur = m.get(box.tid) ?? { gp: 0, kills: 0, gold: 0 };
+        cur.gp++;
+        cur.kills += box.kills - opp.kills;
+        cur.gold += last * sign;
+        m.set(box.tid, cur);
+      }
+    }
+    return m;
+  }, [state.games, state.season]);
+  const killMargin = (tid: number) => {
+    const x = margins.get(tid);
+    return x && x.gp > 0 ? x.kills / x.gp : 0;
+  };
+  const goldMargin = (tid: number) => {
+    const x = margins.get(tid);
+    return x && x.gp > 0 ? x.gold / x.gp : 0;
+  };
+
   const sortedStandings = useMemo(() => {
     const list = [...rankedStandings];
     const { key, dir } = standingsSort;
@@ -224,6 +280,10 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
           return (a.winPct - b.winPct) * mult;
         case 'streak':
           return (parseStreakScore(a.streak) - parseStreakScore(b.streak)) * mult;
+        case 'killMargin':
+          return (killMargin(a.tid) - killMargin(b.tid)) * mult;
+        case 'goldMargin':
+          return (goldMargin(a.tid) - goldMargin(b.tid)) * mult;
         case 'teamOvr':
           return (a.teamOvr - b.teamOvr) * mult;
         case 'payroll':
@@ -491,6 +551,33 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
     );
   };
 
+  const renderQuickScoutBtn = (p: Player) => {
+    if (!onQuickScoutPlayer) return null;
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onQuickScoutPlayer(p.pid);
+        }}
+        title={`Quick Scout ${p.ign}`}
+        aria-label={`Quick Scout ${p.ign}`}
+        style={{
+          background: 'none',
+          border: 'none',
+          padding: '0 2px',
+          cursor: 'pointer',
+          fontSize: 13,
+          lineHeight: 1,
+          color: 'var(--accent-blue)',
+          fontWeight: 700,
+        }}
+      >
+        ⓘ
+      </button>
+    );
+  };
+
   const toggleRatingsSort = (key: RatingsSortKey) => {
     setRatingsSort((prev) =>
       prev.key === key
@@ -569,8 +656,16 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                     Streak{' '}
                     <SortIcon active={standingsSort.key === 'streak'} dir={standingsSort.dir} />
                   </th>
-                  <th className="sortable num" onClick={() => toggleStandingsSort('teamOvr')}>
-                    Team OVR{' '}
+                  <th title="Last 5 games record and chronological form this season">Last 5</th>
+                  <th className="sortable num" title="Average kill margin per game (like MOV)" onClick={() => toggleStandingsSort('killMargin')}>
+                    K±/G{' '}
+                    <SortIcon active={standingsSort.key === 'killMargin'} dir={standingsSort.dir} />
+                  </th>
+                  <th className="sortable num" title="Average final gold margin per game" onClick={() => toggleStandingsSort('goldMargin')}>
+                    Gold±/G{' '}
+                    <SortIcon active={standingsSort.key === 'goldMargin'} dir={standingsSort.dir} />
+                  </th>
+                  <th className="sortable num" onClick={() => toggleStandingsSort('teamOvr')}>                    Team OVR{' '}
                     <SortIcon active={standingsSort.key === 'teamOvr'} dir={standingsSort.dir} />
                   </th>
                   <th className="sortable num" onClick={() => toggleStandingsSort('payroll')}>
@@ -602,6 +697,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                     rowIdx === 5;
                   const overCap =
                     state.settings.capType !== 'none' && t.payroll > state.settings.salaryCap;
+                  const l5 = getTeamLastNForm(state, t.tid, 5);
 
                   return (
                     <tr
@@ -625,7 +721,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                             onClick={() => onSelectTeam(t.tid)}
                           >
                             {t.name}
-                          </button>
+                          </button><LastSeasonBadge state={state} tid={t.tid} />
                           <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
                             {t.abbrev}
                           </span>
@@ -642,6 +738,13 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                             </span>
                           )}
                         </div>
+                        {!isUser && (
+                          <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                            {nextVsUser.get(t.tid)
+                              ? `Next vs you: Day ${nextVsUser.get(t.tid)!.day} (${nextVsUser.get(t.tid)!.userBlue ? 'you blue' : 'you red'})`
+                              : state.phase === 'REGULAR_SEASON' ? 'Already played all vs you' : ''}
+                          </div>
+                        )}
                       </td>
                       <td className="num" style={{ fontWeight: 700 }}>
                         {t.wins}
@@ -661,6 +764,48 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                         >
                           {t.streak}
                         </span>
+                      </td>
+                      <td>
+                        {l5.results.length === 0 ? (
+                          <span style={{ color: 'var(--text-muted)' }}>—</span>
+                        ) : (
+                          <div className="cell-inline" style={{ gap: 4 }}>
+                            <span style={{ fontWeight: 700, fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
+                              {l5.wins}-{l5.losses}
+                            </span>
+                            <span style={{ display: 'inline-flex', gap: 2 }}>
+                              {l5.results.map((r, idx) => (
+                                <span
+                                  key={idx}
+                                  style={{
+                                    display: 'inline-block',
+                                    width: 14,
+                                    height: 14,
+                                    lineHeight: '14px',
+                                    textAlign: 'center',
+                                    borderRadius: 3,
+                                    fontSize: 9.5,
+                                    fontWeight: 800,
+                                    backgroundColor:
+                                      r === 'W'
+                                        ? 'rgba(34, 160, 85, 0.18)'
+                                        : 'rgba(220, 53, 69, 0.16)',
+                                    color:
+                                      r === 'W' ? 'var(--accent-green)' : 'var(--accent-red)',
+                                  }}
+                                >
+                                  {r}
+                                </span>
+                              ))}
+                            </span>
+                          </div>
+                        )}
+                      </td>
+                      <td className="num" style={{ fontWeight: 600, color: killMargin(t.tid) > 0.05 ? 'var(--accent-green)' : killMargin(t.tid) < -0.05 ? 'var(--accent-red)' : 'var(--text-muted)' }}>
+                        {margins.has(t.tid) ? `${killMargin(t.tid) > 0 ? '+' : ''}${killMargin(t.tid).toFixed(1)}` : '—'}
+                      </td>
+                      <td className="num" style={{ fontWeight: 600, color: goldMargin(t.tid) > 50 ? 'var(--accent-green)' : goldMargin(t.tid) < -50 ? 'var(--accent-red)' : 'var(--text-muted)' }}>
+                        {margins.has(t.tid) ? `${goldMargin(t.tid) > 0 ? '+' : ''}${(goldMargin(t.tid) / 1000).toFixed(1)}k` : '—'}
                       </td>
                       <td className="num">
                         <span
@@ -924,6 +1069,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                             >
                               {p.ign}
                             </button>
+                            {renderQuickScoutBtn(p)}
                           </div>
                         </td>
                         <td>
@@ -1111,6 +1257,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                             >
                               {p.ign}
                             </button>
+                            {renderQuickScoutBtn(p)}
                           </div>
                         </td>
                         <td>
@@ -1288,6 +1435,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                             >
                               {p.ign}
                             </button>
+                            {renderQuickScoutBtn(p)}
                           </div>
                         </td>
                         <td>
@@ -1314,9 +1462,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                         </td>
                         <td className="num">{p.age}</td>
                         <td>
-                          <span className="badge archetype-badge">
-                            {ARCHETYPE_LABELS[p.archetype]}
-                          </span>
+                          <ArchetypeBadge archetype={p.archetype} compact />
                         </td>
                         <td className="num">
                           <span
