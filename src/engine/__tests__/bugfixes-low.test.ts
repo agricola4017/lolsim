@@ -14,14 +14,20 @@ import {
 import { getGameBadges } from '../playerGameBadges';
 
 describe('Vision King', () => {
-  it('is awarded in some games, but not most', () => {
-    const state = simToPhaseEnd(createNewLeague());
-    const count = state.games.filter((g) =>
-      [...getGameBadges(g).values()].some((p) => p.badges.some((b) => b.id === 'vision'))
-    ).length;
-    expect(count).toBeGreaterThan(0);
-    expect(count / state.games.length).toBeLessThan(0.5);
-  }, 30_000);
+  it('goes to a support whose vision clearly beats everyone else', () => {
+    const { games } = simToPhaseEnd(createNewLeague());
+    const kingsWith = (lead: number) => {
+      const game = structuredClone(games[0]);
+      for (const p of [...game.blue.players, ...game.red.players]) p.visionScore = 20;
+      game.red.players[4].visionScore = 60;
+      game.blue.players[4].visionScore = 60 + lead;
+      return [...getGameBadges(game).values()]
+        .filter((p) => p.badges.some((b) => b.id === 'vision'))
+        .map((p) => p.pid);
+    };
+    expect(kingsWith(2)).toEqual([]);
+    expect(kingsWith(10)).toEqual([games[0].blue.players[4].pid]);
+  });
 });
 
 describe('Rookie class', () => {
@@ -45,29 +51,32 @@ describe('Rookie class', () => {
 });
 
 describe('Playoff seeding', () => {
-  it('gives the better seed the home slot in every series', () => {
-    let upsetFinals = 0;
-    for (let i = 0; i < 12; i++) {
-      let state = simToPhaseEnd(createNewLeague());
-      let guard = 0;
-      while (state.phase === 'PLAYOFFS' && guard++ < 40) {
-        const open = state.playoffs.find(
-          (s) => s.winnerTid === undefined && s.highSeedTid >= 0 && s.lowSeedTid >= 0
-        )!;
-        state = simPlayoffGame(state, open.id).nextState;
+  it('gives the better seed the home slot in the Finals after an upset', () => {
+    let state = simToPhaseEnd(createNewLeague());
+    const [first, second] = getStandings(state).map((t) => t.tid);
+    const setSkill = (tid: number, value: number) => {
+      for (const p of state.players.filter((x) => x.tid === tid)) {
+        for (const k of Object.keys(p.ratings) as (keyof typeof p.ratings)[]) {
+          if (k !== 'season') p.ratings[k] = value;
+        }
       }
-      const seeds = getStandings(state).map((t) => t.tid);
-      for (const s of state.playoffs) {
-        expect(s.highSeed).toBeLessThan(s.lowSeed);
-        expect(seeds.indexOf(s.highSeedTid) + 1).toBe(s.highSeed);
-        expect(seeds.indexOf(s.lowSeedTid) + 1).toBe(s.lowSeed);
-      }
-      const sf1 = state.playoffs.find((s) => s.id.endsWith('-sf1'))!;
-      const final = state.playoffs.find((s) => s.round === 2)!;
-      if (final.lowSeedTid === sf1.winnerTid) upsetFinals++;
+    };
+    // The top seed collapses, so seed 4 or 5 comes out of its half to meet seed 2
+    setSkill(first, 1);
+    setSkill(second, 99);
+    const final = () => state.playoffs.find((s) => s.round === 2)!;
+    for (let i = 0; i < 25 && (final().highSeedTid < 0 || final().lowSeedTid < 0); i++) {
+      const open = state.playoffs.find(
+        (s) => s.winnerTid === undefined && s.highSeedTid >= 0 && s.lowSeedTid >= 0
+      )!;
+      state = simPlayoffGame(state, open.id).nextState;
     }
-    expect(upsetFinals).toBeGreaterThan(0);
-  }, 90_000);
+    expect(final().highSeedTid).toBe(second);
+    expect(final().highSeed).toBe(2);
+    expect(final().lowSeed).toBeGreaterThan(3);
+    const opener = simPlayoffGame(state, final().id).game!;
+    expect(opener.blue.tid).toBe(second);
+  });
 
   it('breaks ties on head-to-head, then kill difference, before OVR', () => {
     const state = createNewLeague();
