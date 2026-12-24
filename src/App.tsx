@@ -558,6 +558,31 @@ export default function App() {
     setLeagueSlots(listLeagueSlots());
   };
 
+  const seasonDaySummary = useMemo(() => {
+    if (state.phase === 'REGULAR_SEASON') {
+      const regDays = new Set(state.schedule.filter((s) => !s.playoffs).map((s) => s.day));
+      const remainingDays = new Set(
+        state.schedule.filter((s) => !s.playoffs && !s.played).map((s) => s.day)
+      );
+      const total = regDays.size || 18;
+      const left = remainingDays.size;
+      return `Day ${state.day}/${total} (${left}d left)`;
+    }
+    if (state.phase === 'PLAYOFFS') {
+      const remainingSeries = state.playoffs.filter((s) => s.winnerTid === undefined).length;
+      return `${remainingSeries} series left`;
+    }
+    if (state.phase === 'WORLDS') {
+      const remainingSeries =
+        state.worlds?.series.filter((s) => !s.winnerId).length ?? 0;
+      return `${remainingSeries} series left`;
+    }
+    if (state.phase === 'PRESEASON') {
+      return `18d season ready`;
+    }
+    return `Offseason`;
+  }, [state.phase, state.schedule, state.day, state.playoffs, state.worlds]);
+
   const claimableQuestCount = useMemo(
     () => (state.quests ?? []).filter((q) => q.completed && !q.claimed).length,
     [state.quests]
@@ -761,7 +786,7 @@ export default function App() {
             S{state.season} · {PHASE_LABELS[state.phase]}
           </strong>
           <span>
-            {userTeam.abbrev} ({userTeam.wins}-{userTeam.losses}) · Day {state.day}
+            {userTeam.abbrev} ({userTeam.wins}-{userTeam.losses}) · {seasonDaySummary}
           </span>
         </div>
 
