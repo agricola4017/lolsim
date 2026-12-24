@@ -165,6 +165,38 @@ export interface PlayerAwardEntry {
   tid?: number;
 }
 
+export type TeamStrategy = 'win_now' | 'retool_2_3y' | 'rebuild_5y' | 'balanced';
+
+export const TEAM_STRATEGY_LABELS: Record<
+  TeamStrategy,
+  { label: string; short: string; color: string; desc: string }
+> = {
+  win_now: {
+    label: 'Win Now (Contend)',
+    short: 'Win Now',
+    color: '#dc2626',
+    desc: 'Chasing a title immediately — values proven OVR & veterans over raw prospects.',
+  },
+  retool_2_3y: {
+    label: '2–3yr Retool',
+    short: 'Retool 2–3y',
+    color: '#2563eb',
+    desc: 'Building around a rising core — targets 20–24yo prime starters and upside.',
+  },
+  rebuild_5y: {
+    label: '5yr Rebuild',
+    short: 'Rebuild 5y',
+    color: '#059669',
+    desc: 'Long-term youth overhaul — prizes high-POT prospects (≤21) and deals aging vets.',
+  },
+  balanced: {
+    label: 'Balanced',
+    short: 'Balanced',
+    color: '#64748b',
+    desc: 'Flexible roster construction balancing present competitiveness and future upside.',
+  },
+};
+
 export interface Player {
   pid: number;
   firstName: string;
@@ -196,6 +228,8 @@ export interface Player {
   watch?: boolean;
   locked?: boolean;
   godModeEdited?: boolean;
+  happiness?: number; // 0..100
+  tradeRequested?: boolean;
 }
 
 export type ScrimFocus =
@@ -244,6 +278,7 @@ export interface Team {
   scrimFocus: ScrimFocus;
   mentorPairs: MentorPair[];
   focusPids?: number[]; // up to 2 focus prospects receiving extra scrim reps
+  strategy?: TeamStrategy;
   history: TeamSeasonHistory[];
 }
 
@@ -447,10 +482,51 @@ export interface GodModeSettings {
   spectatorMode: boolean;
 }
 
+export interface InternationalTeam {
+  id: string; // e.g. 'reg-0' or 'intl-lck-1'
+  tid?: number; // present if regional league team
+  name: string;
+  abbrev: string;
+  region: Region;
+  color: string;
+  secondaryColor: string;
+  seedLabel: string; // e.g. 'PRL #1', 'LCK #1', 'LPL #1'
+  starters: Player[];
+  worldsTitles: number;
+}
+
+export interface WorldsSeries {
+  id: string;
+  round: number; // 0=QF, 1=SF, 2=Finals
+  roundName: string;
+  bestOf: number;
+  blueId: string; // '' if TBD
+  redId: string;
+  blueWins: number;
+  redWins: number;
+  winnerId?: string;
+  mvpIgn?: string;
+  gids: number[];
+  nextSeriesId?: string;
+  nextSlot?: 'blue' | 'red';
+}
+
+export interface WorldsTournament {
+  season: number;
+  participants: InternationalTeam[];
+  series: WorldsSeries[];
+  championId?: string;
+  championName?: string;
+  finalsMvpIgn?: string;
+  completed: boolean;
+  games: GameRecord[];
+}
+
 export type LeaguePhase =
   | 'PRESEASON'
   | 'REGULAR_SEASON'
   | 'PLAYOFFS'
+  | 'WORLDS'
   | 'RESIGNING'
   | 'FREE_AGENCY';
 
@@ -458,6 +534,7 @@ export const PHASE_LABELS: Record<LeaguePhase, string> = {
   PRESEASON: 'Preseason',
   REGULAR_SEASON: 'Regular Season',
   PLAYOFFS: 'Playoffs',
+  WORLDS: 'Worlds Championship',
   RESIGNING: 'Re-Signing',
   FREE_AGENCY: 'Free Agency',
 };
@@ -587,4 +664,7 @@ export interface LeagueState {
   playoffHistory?: Record<number, PlayoffSeries[]>;
   loreProgress?: LoreProgress;
   prevPowerRanks?: Record<number, number>;
+  worlds?: WorldsTournament;
+  worldsHistory?: WorldsTournament[];
+  internationalRivals?: InternationalTeam[];
 }

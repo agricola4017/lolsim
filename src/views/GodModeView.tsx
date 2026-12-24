@@ -1,8 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  Copy,
   Download,
+  Layers,
+  Plus,
   RotateCcw,
   Save,
   ShieldAlert,
@@ -72,6 +75,12 @@ export interface GodModeViewProps {
   onResetLeague: (userTid: number) => void;
   onRebalanceRatings?: () => void;
   onSendToFreeAgency?: (pid: number) => void;
+  activeSlotId?: string;
+  leagueSlots?: { id: string; name: string; season: number; teamAbbrev: string; updatedAt: number }[];
+  onSwitchLeagueSlot?: (slotId: string) => void;
+  onCreateLeagueSlot?: (name: string, userTid: number) => void;
+  onCloneLeagueSlot?: () => void;
+  onDeleteLeagueSlot?: (slotId: string) => void;
 }
 
 const ALL_REGIONS: Region[] = [
@@ -136,6 +145,12 @@ export function GodModeView({
   onResetLeague,
   onRebalanceRatings,
   onSendToFreeAgency,
+  activeSlotId,
+  leagueSlots,
+  onSwitchLeagueSlot,
+  onCreateLeagueSlot,
+  onCloneLeagueSlot,
+  onDeleteLeagueSlot,
 }: GodModeViewProps) {
   const { settings } = state;
   const isGod = settings.enabled;
@@ -180,6 +195,8 @@ export function GodModeView({
   const [importJson, setImportJson] = useState('');
   const [resetTid, setResetTid] = useState<number>(state.userTid);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [newSlotName, setNewSlotName] = useState('');
+  const [newSlotTid, setNewSlotTid] = useState<number>(state.userTid);
 
   const teamMap = useMemo(
     () => new Map(state.teams.map((t) => [t.tid, t])),
@@ -382,6 +399,34 @@ export function GodModeView({
     } else {
       setBanner({ ok: false, text: res.error ?? 'Invalid league JSON.' });
     }
+  };
+
+  const currentTeamAbbrev =
+    state.teams.find((t) => t.tid === state.userTid)?.abbrev ?? 'PRL';
+  const effectiveSlots =
+    leagueSlots && leagueSlots.length > 0
+      ? leagueSlots
+      : [
+          {
+            id: activeSlotId ?? 'slot-1',
+            name: state.name,
+            season: state.season,
+            teamAbbrev: currentTeamAbbrev,
+            updatedAt: Date.now(),
+          },
+        ];
+  const resolvedActiveSlotId = activeSlotId ?? effectiveSlots[0]?.id ?? 'slot-1';
+
+  const handleCreateSlotSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!onCreateLeagueSlot) return;
+    const trimmed = newSlotName.trim() || `LoLSim League ${effectiveSlots.length + 1}`;
+    onCreateLeagueSlot(trimmed, newSlotTid);
+    setNewSlotName('');
+    setBanner({
+      ok: true,
+      text: `Created and switched to new league slot "${trimmed}".`,
+    });
   };
 
   return (
@@ -1397,6 +1442,178 @@ export function GodModeView({
               </button>
             </div>
           </div>
+        </div>
+
+        {/* Multi-League Save Manager */}
+        <div
+          className="stack"
+          style={{
+            marginTop: 14,
+            padding: 12,
+            border: '1px solid var(--border)',
+            borderRadius: 'var(--radius)',
+            background: 'var(--bg-surface-alt)',
+            gap: 10,
+          }}
+        >
+          <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 8 }}>
+            <div className="row-wrap" style={{ gap: 6 }}>
+              <Layers size={15} />
+              <span style={{ fontWeight: 700 }}>Multi-League Save Manager</span>
+              <span className="badge archetype-badge">
+                {effectiveSlots.length} {effectiveSlots.length === 1 ? 'Slot' : 'Slots'}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm btn-god"
+              disabled={!onCloneLeagueSlot}
+              onClick={() => {
+                if (!onCloneLeagueSlot) return;
+                onCloneLeagueSlot();
+                setBanner({
+                  ok: true,
+                  text: `Cloned "${state.name}" into a new save slot.`,
+                });
+              }}
+              title="Duplicate the active save into a separate slot for testing trades or experiments"
+            >
+              <Copy size={13} />
+              Clone Current Save
+            </button>
+          </div>
+
+          <div className="stack" style={{ gap: 6 }}>
+            {effectiveSlots.map((slot) => {
+              const isActive = slot.id === resolvedActiveSlotId;
+              const updatedLabel = new Date(slot.updatedAt).toLocaleString(undefined, {
+                month: 'short',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+              });
+              return (
+                <div
+                  key={slot.id}
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    padding: '8px 10px',
+                    borderRadius: 'var(--radius)',
+                    border: isActive
+                      ? '1px solid var(--accent-blue)'
+                      : '1px solid var(--border)',
+                    background: isActive ? 'var(--row-user)' : 'var(--bg-surface)',
+                  }}
+                >
+                  <div className="row-wrap" style={{ gap: 8, flex: '1 1 220px' }}>
+                    <span style={{ fontWeight: 700, fontSize: 13 }}>{slot.name}</span>
+                    {isActive && (
+                      <span
+                        className="badge"
+                        style={{
+                          backgroundColor: 'var(--accent-green)',
+                          color: '#fff',
+                          fontSize: 10,
+                        }}
+                      >
+                        Active
+                      </span>
+                    )}
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      Season {slot.season} · {slot.teamAbbrev} · Updated {updatedLabel}
+                    </span>
+                  </div>
+
+                  <div className="row-wrap" style={{ gap: 6 }}>
+                    {!isActive && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        disabled={!onSwitchLeagueSlot}
+                        onClick={() => {
+                          if (!onSwitchLeagueSlot) return;
+                          onSwitchLeagueSlot(slot.id);
+                          setBanner({
+                            ok: true,
+                            text: `Switched to league slot "${slot.name}".`,
+                          });
+                        }}
+                      >
+                        Switch
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-danger"
+                      disabled={effectiveSlots.length <= 1 || !onDeleteLeagueSlot}
+                      title={
+                        effectiveSlots.length <= 1
+                          ? 'At least 1 save slot must remain'
+                          : `Delete save slot "${slot.name}"`
+                      }
+                      onClick={() => {
+                        if (!onDeleteLeagueSlot || effectiveSlots.length <= 1) return;
+                        onDeleteLeagueSlot(slot.id);
+                        setBanner({
+                          ok: true,
+                          text: `Deleted save slot "${slot.name}".`,
+                        });
+                      }}
+                    >
+                      <Trash2 size={13} />
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <form
+            onSubmit={handleCreateSlotSubmit}
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: 8,
+              paddingTop: 6,
+              borderTop: '1px solid var(--border)',
+            }}
+          >
+            <input
+              type="text"
+              className="input"
+              placeholder="New league slot name..."
+              value={newSlotName}
+              onChange={(e) => setNewSlotName(e.target.value)}
+              style={{ flex: '1 1 180px' }}
+            />
+            <select
+              className="select"
+              value={newSlotTid}
+              onChange={(e) => setNewSlotTid(Number(e.target.value))}
+              aria-label="Starting team for new league slot"
+              style={{ flex: '1 1 170px' }}
+            >
+              {state.teams.map((t) => (
+                <option key={t.tid} value={t.tid}>
+                  {t.name} ({t.abbrev})
+                </option>
+              ))}
+            </select>
+            <button
+              type="submit"
+              className="btn btn-sm btn-success"
+              disabled={!onCreateLeagueSlot}
+            >
+              <Plus size={14} />
+              Create New League Slot
+            </button>
+          </form>
         </div>
 
         <div

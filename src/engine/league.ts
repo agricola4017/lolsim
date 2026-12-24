@@ -27,8 +27,20 @@ import {
   Team,
   TimelineEvent,
 } from '../types';
+import {
+  calcStrategyAdjustedValue,
+  computeTeamStrategy,
+  evaluateStarAmbition,
+  refreshAllTeamStrategies,
+} from './aiStrategy';
 import { computeSeasonAwards, detectGameFeats, evaluateHallOfFame } from './awards';
 import { simulateGame } from './gameSim';
+import {
+  buildWorldsTournament,
+  ensureInternationalRivals,
+  simRemainingWorlds,
+  simWorldsGame,
+} from './international';
 import { runOffseasonProgression } from './progression';
 import {
   createEmptyRivalryTracker,
@@ -578,6 +590,8 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
   };
 
   refreshFranchiseQuests(initialState);
+  refreshAllTeamStrategies(initialState);
+  ensureInternationalRivals(initialState);
   return initialState;
 }
 
@@ -1105,7 +1119,29 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
   if (!state.playoffHistory) state.playoffHistory = {};
   state.playoffHistory[state.season] = structuredClone(state.playoffs);
 
-  state.phase = 'RESIGNING';
+  // Launch the 8-Team International Worlds Championship (Top 3 PRL teams + 5 International Powerhouses!)
+  const sfLosers = state.playoffs
+    .filter((s) => s.round === 1 && s.winnerTid !== undefined)
+    .map((s) => (s.winnerTid === s.highSeedTid ? s.lowSeedTid : s.highSeedTid))
+    .filter((tid) => tid >= 0 && tid !== championTid && tid !== runnerUpTid);
+  const thirdSeedTid =
+    sfLosers.sort((a, b) => {
+      const ta = state.teams.find((t) => t.tid === a);
+      const tb = state.teams.find((t) => t.tid === b);
+      return (tb?.wins ?? 0) - (ta?.wins ?? 0);
+    })[0] ??
+    standings.find((s) => s.tid !== championTid && s.tid !== runnerUpTid)?.tid ??
+    championTid;
+
+  state.worlds = buildWorldsTournament(state, championTid, runnerUpTid, thirdSeedTid);
+  state.phase = 'WORLDS';
+  state.events.push({
+    id: `worlds-start-${state.season}`,
+    season: state.season,
+    day: state.day,
+    type: 'playoffs',
+    text: `WORLDS ${state.season} BEGINS! Top 3 PRL teams battle LCK, LPL, LEC, and PCS champions in the 8-team knockout bracket!`,
+  });
 }
 
 /**
@@ -1165,6 +1201,13 @@ export function simNextDay(state: LeagueState): LeagueState {
       recordGameStatsIntoState(next, game);
     }
 
+    // Refresh strategies & check star ambition / trade requests periodically during the regular season
+    if (targetDay % 4 === 0 || targetDay === 14) {
+      refreshAllTeamStrategies(next);
+      const ambEvents = evaluateStarAmbition(next);
+      next.events.push(...ambEvents);
+    }
+
     // Auto-transition to playoffs once regular season schedule finishes
     if (next.schedule.every((g) => g.played)) {
       next.playoffs = buildPlayoffBracket(next);
@@ -1193,6 +1236,19 @@ export function simNextDay(state: LeagueState): LeagueState {
       const res = simPlayoffGame(cur, ser.id);
       cur = res.nextState;
       if (cur.phase !== 'PLAYOFFS') break;
+    }
+    return cur;
+  }
+
+  if (state.phase === 'WORLDS') {
+    let cur = state;
+    const active = cur.worlds?.series.filter((s) => !s.winnerId && s.blueId && s.redId) ?? [];
+    if (active.length === 0) {
+      return simRemainingWorlds(cur);
+    }
+    for (const ser of active) {
+      cur = simWorldsGame(cur, ser.id).nextState;
+      if (cur.phase !== 'WORLDS') break;
     }
     return cur;
   }
@@ -1384,22 +1440,32 @@ export function advancePhase(state: LeagueState): LeagueState {
     return simToPhaseEnd(next);
   }
 
+  if (next.phase === 'WORLDS') {
+    return simRemainingWorlds(next);
+  }
+
   if (next.phase === 'RESIGNING') {
-    // AI teams auto-re-sign key expiring players; remaining expiring contracts become Free Agents
+    // AI teams auto-re-sign key expiring players (except restless stars requesting a trade!)
     const skipUser = !next.settings.spectatorMode;
     for (const p of next.players) {
       if (p.tid < 0) continue;
       if (p.contract.exp > next.season) continue;
 
       if (skipUser && p.tid === next.userTid) {
-        // Un-resigned user players hit Free Agency
         p.tid = -1;
         p.rosterSlot = 5;
         p.yearsWithTeam = 0;
         continue;
       }
 
-      // AI keeps solid starters (rebalanced for 50s average: OVR >= 49 or high POT youth >= 60)
+      if (p.tradeRequested) {
+        p.tid = -1;
+        p.rosterSlot = 5;
+        p.yearsWithTeam = 0;
+        p.tradeRequested = false;
+        continue;
+      }
+
       const keep = p.ratings.ovr >= 49 || (p.age <= 21 && p.ratings.pot >= 60);
       if (keep) {
         const demand = calcContractDemand(p, next.settings.minContract, next.settings.maxContract);
@@ -1510,7 +1576,9 @@ export function advancePhase(state: LeagueState): LeagueState {
       t.losses = 0;
     }
     next.playoffs = [];
+    next.worlds = undefined;
     next.schedule = generateRegularSeasonSchedule(next.teams, next.season);
+    refreshAllTeamStrategies(next);
     // Refresh franchise quests (check Youth Breakthrough completion & spawn new seasonal quests)
     refreshFranchiseQuests(next);
 
@@ -1758,8 +1826,18 @@ export function evaluateTrade(
   const aPlayers = state.players.filter((p) => aGivesPids.includes(p.pid) && p.tid === teamATid);
   const bPlayers = state.players.filter((p) => bGivesPids.includes(p.pid) && p.tid === teamBTid);
 
-  const aValue = Math.round(aPlayers.reduce((s, p) => s + calcPlayerValue(p), 0) * 10) / 10;
-  const bValue = Math.round(bPlayers.reduce((s, p) => s + calcPlayerValue(p), 0) * 10) / 10;
+  const partnerTeam = state.teams.find((t) => t.tid === teamBTid);
+  const partnerStrategy = partnerTeam?.strategy ?? computeTeamStrategy(state, teamBTid);
+
+  // Strategy-aware valuation from AI partner's perspective!
+  const aValue =
+    Math.round(
+      aPlayers.reduce((s, p) => s + calcStrategyAdjustedValue(p, partnerStrategy, false), 0) * 10
+    ) / 10;
+  const bValue =
+    Math.round(
+      bPlayers.reduce((s, p) => s + calcStrategyAdjustedValue(p, partnerStrategy, true), 0) * 10
+    ) / 10;
 
   const aSalaryOut = aPlayers.reduce((s, p) => s + p.contract.amount, 0);
   const bSalaryOut = bPlayers.reduce((s, p) => s + p.contract.amount, 0);

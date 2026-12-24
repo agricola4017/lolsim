@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, GitCompare, Search } from 'lucide-react';
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { AdvancedMetrics, computeAdvancedMetrics } from '../engine/analytics';
+import { computeTeamStrategy } from '../engine/aiStrategy';
 import { getStandings } from '../engine/league';
 import {
   ARCHETYPE_LABELS,
@@ -10,6 +11,7 @@ import {
   Role,
   ROLES,
   Team,
+  TEAM_STRATEGY_LABELS,
 } from '../types';
 import {
   aggregateStats,
@@ -40,6 +42,7 @@ type StandingsSortKey =
   | 'streak'
   | 'teamOvr'
   | 'payroll'
+  | 'strategy'
   | 'playoffStatus';
 
 type StatsSortKey =
@@ -195,6 +198,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
     return getStandings(state).map((t, idx) => ({
       ...t,
       rank: idx + 1,
+      strategy: t.strategy ?? computeTeamStrategy(state, t.tid),
       inPlayoffs: idx < 6,
       playoffLabel:
         idx < 2 ? `Bye (#${idx + 1})` : idx < 6 ? `Playoffs (#${idx + 1})` : 'Outside Top 6',
@@ -224,6 +228,12 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
           return (a.teamOvr - b.teamOvr) * mult;
         case 'payroll':
           return (a.payroll - b.payroll) * mult;
+        case 'strategy':
+          return (
+            TEAM_STRATEGY_LABELS[a.strategy].short.localeCompare(
+              TEAM_STRATEGY_LABELS[b.strategy].short
+            ) * mult
+          );
       }
     });
     return list;
@@ -427,7 +437,13 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
     setStandingsSort((prev) =>
       prev.key === key
         ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
-        : { key, dir: key === 'rank' || key === 'name' || key === 'losses' ? 'asc' : 'desc' }
+        : {
+            key,
+            dir:
+              key === 'rank' || key === 'name' || key === 'losses' || key === 'strategy'
+                ? 'asc'
+                : 'desc',
+          }
     );
   };
 
@@ -561,6 +577,10 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                     Payroll{' '}
                     <SortIcon active={standingsSort.key === 'payroll'} dir={standingsSort.dir} />
                   </th>
+                  <th className="sortable" onClick={() => toggleStandingsSort('strategy')}>
+                    Strategy{' '}
+                    <SortIcon active={standingsSort.key === 'strategy'} dir={standingsSort.dir} />
+                  </th>
                   <th
                     className="sortable"
                     onClick={() => toggleStandingsSort('playoffStatus')}
@@ -659,6 +679,20 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                         }}
                       >
                         {formatMoney(t.payroll)}
+                      </td>
+                      <td>
+                        <span
+                          className="badge"
+                          title={`${TEAM_STRATEGY_LABELS[t.strategy].label}: ${TEAM_STRATEGY_LABELS[t.strategy].desc}`}
+                          style={{
+                            backgroundColor: TEAM_STRATEGY_LABELS[t.strategy].color,
+                            color: '#fff',
+                            fontSize: 10.5,
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {TEAM_STRATEGY_LABELS[t.strategy].short}
+                        </span>
                       </td>
                       <td>
                         <span

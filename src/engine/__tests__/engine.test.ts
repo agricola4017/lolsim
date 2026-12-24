@@ -103,15 +103,20 @@ describe('LoLSim Core Engine', () => {
     expect(single.game).toBeDefined();
     state = single.nextState;
 
-    // Sim rest of playoffs
+    // Sim rest of playoffs -> enters Worlds International Championship!
     state = simToPhaseEnd(state);
-    expect(state.phase).toBe('RESIGNING');
+    expect(state.phase).toBe('WORLDS');
     expect(state.awards).toHaveLength(1);
     expect(state.awards[0].mvp).toBeDefined();
     expect(state.awards[0].finalsMvp).toBeDefined();
     expect(state.awards[0].allLeagueFirst).toHaveLength(5);
     expect(state.awards[0].allLeagueSecond).toHaveLength(5);
     expect(state.awards[0].allLeagueThird).toHaveLength(5);
+
+    // Sim Worlds Championship -> transitions to Re-Signing!
+    state = simToPhaseEnd(state);
+    expect(state.phase).toBe('RESIGNING');
+    expect(state.worldsHistory?.length).toBe(1);
 
     // Advance through Re-Signing -> Free Agency -> Season 2 Preseason
     state = advancePhase(state);

@@ -11,6 +11,7 @@ import {
   Crown,
   Flame,
   GitCompare,
+  Globe,
   History,
   Home,
   Menu,
@@ -49,9 +50,21 @@ import {
   toggleFocusProspect,
   updateGodModeSettings,
 } from './engine/league';
+import { simRemainingWorlds, simWorldsGame, simWorldsSeries } from './engine/international';
 import { recordPuzzleReward } from './engine/puzzles';
 import { claimQuestReward, spendDevMomentumToken } from './engine/quests';
-import { loadLeague, loadTheme, saveLeague, saveTheme } from './engine/storage';
+import {
+  createNewSlotId,
+  deleteLeagueSlot,
+  getActiveLeagueSlotId,
+  LeagueSlotMeta,
+  listLeagueSlots,
+  loadLeague,
+  loadTheme,
+  saveLeague,
+  saveTheme,
+  setActiveLeagueSlotId,
+} from './engine/storage';
 import { LeagueState, PHASE_LABELS } from './types';
 import { DashboardView } from './views/DashboardView';
 import { RosterView } from './views/RosterView';
@@ -71,6 +84,7 @@ import { QuestsView } from './views/QuestsView';
 import { TeamHistoryView } from './views/TeamHistoryView';
 import { PowerRankingsView } from './views/PowerRankingsView';
 import { PuzzlesView } from './views/PuzzlesView';
+import { WorldsView } from './views/WorldsView';
 
 type ViewId =
   | 'dashboard'
@@ -81,6 +95,7 @@ type ViewId =
   | 'standings'
   | 'power_rankings'
   | 'playoffs'
+  | 'worlds'
   | 'schedule'
   | 'game'
   | 'player'
@@ -111,6 +126,7 @@ const VALID_VIEWS = new Set<ViewId>([
   'standings',
   'power_rankings',
   'playoffs',
+  'worlds',
   'schedule',
   'game',
   'player',
@@ -175,7 +191,9 @@ function buildHashUrl(route: ParsedRoute): string {
 }
 
 export default function App() {
+  const [activeSlotId, setActiveSlotId] = useState<string>(() => getActiveLeagueSlotId());
   const [state, setState] = useState<LeagueState>(() => loadLeague() ?? createNewLeague());
+  const [leagueSlots, setLeagueSlots] = useState<LeagueSlotMeta[]>(() => listLeagueSlots());
   const [theme, setTheme] = useState<'light' | 'dark'>(() => loadTheme());
 
   const initialRoute = useMemo(
@@ -235,8 +253,9 @@ export default function App() {
   }, [state.userTid]);
 
   useEffect(() => {
-    saveLeague(state);
-  }, [state]);
+    saveLeague(state, activeSlotId);
+    setLeagueSlots(listLeagueSlots());
+  }, [state, activeSlotId]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -388,6 +407,58 @@ export default function App() {
     pushRoute({ view: 'dashboard' });
   };
 
+  const handleSwitchLeagueSlot = (slotId: string) => {
+    saveLeague(state, activeSlotId);
+    setActiveLeagueSlotId(slotId);
+    setActiveSlotId(slotId);
+    const loaded = loadLeague(slotId) ?? createNewLeague();
+    setState(loaded);
+    setSelectedTid(loaded.userTid);
+    setSelectedPid(loaded.players[0]?.pid ?? 1);
+    setSelectedGid(null);
+    setComparePids([]);
+    setLeagueSlots(listLeagueSlots());
+    pushRoute({ view: 'dashboard' });
+  };
+
+  const handleCreateLeagueSlot = (name: string, userTid: number) => {
+    saveLeague(state, activeSlotId);
+    const newId = createNewSlotId();
+    const fresh = createNewLeague({ name: name.trim() || 'Premier Rift League', userTid });
+    setActiveLeagueSlotId(newId);
+    setActiveSlotId(newId);
+    saveLeague(fresh, newId);
+    setState(fresh);
+    setSelectedTid(userTid);
+    setSelectedPid(fresh.players[0]?.pid ?? 1);
+    setSelectedGid(null);
+    setComparePids([]);
+    setLeagueSlots(listLeagueSlots());
+    pushRoute({ view: 'dashboard' });
+  };
+
+  const handleCloneLeagueSlot = () => {
+    saveLeague(state, activeSlotId);
+    const newId = createNewSlotId();
+    const copy: LeagueState = structuredClone(state);
+    copy.name = `${state.name} (Copy)`;
+    setActiveLeagueSlotId(newId);
+    setActiveSlotId(newId);
+    saveLeague(copy, newId);
+    setState(copy);
+    setLeagueSlots(listLeagueSlots());
+  };
+
+  const handleDeleteLeagueSlot = (slotId: string) => {
+    deleteLeagueSlot(slotId);
+    const nextId = getActiveLeagueSlotId();
+    setActiveSlotId(nextId);
+    const loaded = loadLeague(nextId) ?? createNewLeague();
+    setState(loaded);
+    setSelectedTid(loaded.userTid);
+    setLeagueSlots(listLeagueSlots());
+  };
+
   const claimableQuestCount = useMemo(
     () => (state.quests ?? []).filter((q) => q.completed && !q.claimed).length,
     [state.quests]
@@ -413,6 +484,7 @@ export default function App() {
         { id: 'standings', label: 'Standings & Stats', icon: Trophy },
         { id: 'power_rankings', label: 'Power Rankings', icon: BarChart3 },
         { id: 'playoffs', label: 'Playoffs Bracket', icon: Crown },
+        { id: 'worlds', label: 'Worlds Championship', icon: Globe },
         { id: 'schedule', label: 'Schedule & Games', icon: Calendar },
         { id: 'awards', label: 'Awards & History', icon: Award },
         { id: 'lore', label: 'GOAT & Dream Matchups', icon: Swords },
@@ -514,6 +586,22 @@ export default function App() {
                   </button>
                   <button onClick={() => navigate('playoffs')}>
                     <span>Open Bracket (Watch Live)</span>
+                    <span>👀</span>
+                  </button>
+                </>
+              )}
+              {state.phase === 'WORLDS' && (
+                <>
+                  <button onClick={handleSimNextDay}>
+                    <span>Sim Next Worlds Game Day</span>
+                    <span>+1g</span>
+                  </button>
+                  <button onClick={() => setState((prev) => simRemainingWorlds(prev))}>
+                    <span>Sim Remaining Worlds</span>
+                    <span>🌍</span>
+                  </button>
+                  <button onClick={() => navigate('worlds')}>
+                    <span>Open Worlds Bracket</span>
                     <span>👀</span>
                   </button>
                 </>
@@ -798,6 +886,21 @@ export default function App() {
             />
           )}
 
+          {view === 'worlds' && (
+            <WorldsView
+              state={state}
+              onSimWorldsGame={(seriesId) =>
+                setState((prev) => simWorldsGame(prev, seriesId).nextState)
+              }
+              onSimWorldsSeries={(seriesId) =>
+                setState((prev) => simWorldsSeries(prev, seriesId))
+              }
+              onSimRemainingWorlds={() => setState((prev) => simRemainingWorlds(prev))}
+              onSelectGame={(gid) => openGame(gid, false)}
+              onSelectTeam={(tid) => navigate('roster', tid)}
+            />
+          )}
+
           {view === 'schedule' && (
             <ScheduleView
               state={state}
@@ -897,6 +1000,12 @@ export default function App() {
               onResetLeague={handleResetLeague}
               onRebalanceRatings={() => setState((prev) => rebalanceExistingLeagueRatings(prev))}
               onSendToFreeAgency={(pid) => setState((prev) => releasePlayer(prev, pid, true))}
+              activeSlotId={activeSlotId}
+              leagueSlots={leagueSlots}
+              onSwitchLeagueSlot={handleSwitchLeagueSlot}
+              onCreateLeagueSlot={handleCreateLeagueSlot}
+              onCloneLeagueSlot={handleCloneLeagueSlot}
+              onDeleteLeagueSlot={handleDeleteLeagueSlot}
             />
           )}
         </main>

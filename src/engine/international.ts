@@ -1,0 +1,442 @@
+import {
+  GameRecord,
+  InternationalTeam,
+  LeagueState,
+  Region,
+  ROLES,
+  Team,
+  WorldsSeries,
+  WorldsTournament,
+} from '../types';
+import { simulateGame } from './gameSim';
+import { generatePlayer } from './league';
+import { getTeamStarters } from './ratings';
+
+const INTERNATIONAL_PRESETS: {
+  id: string;
+  name: string;
+  abbrev: string;
+  region: Region;
+  color: string;
+  secondaryColor: string;
+  seedLabel: string;
+  targetOvr: number;
+}[] = [
+  {
+    id: 'intl-lck-1',
+    name: 'Seoul Sovereign',
+    abbrev: 'SSV',
+    region: 'KR',
+    color: '#dc2626',
+    secondaryColor: '#facc15',
+    seedLabel: 'LCK #1',
+    targetOvr: 63,
+  },
+  {
+    id: 'intl-lck-2',
+    name: 'Busan Titans',
+    abbrev: 'BST',
+    region: 'KR',
+    color: '#ea580c',
+    secondaryColor: '#fed7aa',
+    seedLabel: 'LCK #2',
+    targetOvr: 59,
+  },
+  {
+    id: 'intl-lpl-1',
+    name: 'Shanghai Dragons',
+    abbrev: 'SHD',
+    region: 'CN',
+    color: '#b91c1c',
+    secondaryColor: '#fde047',
+    seedLabel: 'LPL #1',
+    targetOvr: 62,
+  },
+  {
+    id: 'intl-lec-1',
+    name: 'Berlin Crown',
+    abbrev: 'BRC',
+    region: 'EU',
+    color: '#2563eb',
+    secondaryColor: '#93c5fd',
+    seedLabel: 'LEC #1',
+    targetOvr: 58,
+  },
+  {
+    id: 'intl-pcs-1',
+    name: 'Taipei Horizon',
+    abbrev: 'TPH',
+    region: 'TW',
+    color: '#0891b2',
+    secondaryColor: '#a5f3fc',
+    seedLabel: 'PCS #1',
+    targetOvr: 55,
+  },
+];
+
+/**
+ * Ensure persistent International Rival orgs exist in the league (reused & aged across seasons!).
+ */
+export function ensureInternationalRivals(state: LeagueState): InternationalTeam[] {
+  if (state.internationalRivals && state.internationalRivals.length === 5) {
+    return state.internationalRivals;
+  }
+
+  const usedIgns = new Set(state.players.map((p) => p.ign.toLowerCase()));
+  let synthPid = 800_000;
+
+  const rivals: InternationalTeam[] = INTERNATIONAL_PRESETS.map((preset) => {
+    const starters = ROLES.map((role, slot) => {
+      const starBump = slot === 2 || slot === 3 ? 6 : 0; // iconic Mid/ADC carries!
+      return generatePlayer({
+        pid: synthPid++,
+        season: state.season,
+        role,
+        region: preset.region,
+        age: 19 + ((synthPid + slot) % 7),
+        targetOvr: preset.targetOvr + starBump + (slot === 4 ? -2 : 0),
+        tid: -1,
+        rosterSlot: slot,
+        champions: state.champions,
+        settings: state.settings,
+        usedIgns,
+      });
+    });
+
+    return {
+      id: preset.id,
+      name: preset.name,
+      abbrev: preset.abbrev,
+      region: preset.region,
+      color: preset.color,
+      secondaryColor: preset.secondaryColor,
+      seedLabel: preset.seedLabel,
+      starters,
+      worldsTitles: 0,
+    };
+  });
+
+  state.internationalRivals = rivals;
+  return rivals;
+}
+
+/**
+ * Build the 8-Team International Worlds Bracket at the end of regional Playoffs:
+ * Top 3 from your regional league (Champion, Runner-Up, top SF loser) + 5 International Champions!
+ */
+export function buildWorldsTournament(
+  state: LeagueState,
+  championTid: number,
+  runnerUpTid: number,
+  thirdSeedTid: number
+): WorldsTournament {
+  const rivals = ensureInternationalRivals(state).map((r) => structuredClone(r));
+  const makeRegional = (tid: number, seedLabel: string): InternationalTeam => {
+    const t = state.teams.find((x) => x.tid === tid)!;
+    const starters = getTeamStarters(state.players, tid).map((p) => structuredClone(p));
+    const prevTitles = (state.worldsHistory ?? []).filter((w) => w.championId === `reg-${tid}`).length;
+    return {
+      id: `reg-${tid}`,
+      tid,
+      name: t.name,
+      abbrev: t.abbrev,
+      region: t.region,
+      color: t.color,
+      secondaryColor: t.secondaryColor,
+      seedLabel,
+      starters,
+      worldsTitles: prevTitles,
+    };
+  };
+
+  const reg1 = makeRegional(championTid, 'PRL #1');
+  const reg2 = makeRegional(runnerUpTid, 'PRL #2');
+  const reg3 = makeRegional(thirdSeedTid, 'PRL #3');
+
+  // 8 participants: PRL #1, PRL #2, PRL #3 + LCK #1, LCK #2, LPL #1, LEC #1, PCS #1
+  const lck1 = rivals[0];
+  const lck2 = rivals[1];
+  const lpl1 = rivals[2];
+  const lec1 = rivals[3];
+  const pcs1 = rivals[4];
+
+  const participants = [reg1, lck1, lpl1, reg2, lec1, lck2, reg3, pcs1];
+
+  // Classic 8-Team Bo5 Knockout Bracket avoiding same-region QF where possible
+  const series: WorldsSeries[] = [
+    {
+      id: `w-${state.season}-qf1`,
+      round: 0,
+      roundName: 'Worlds Quarterfinals',
+      bestOf: 5,
+      blueId: reg1.id,
+      redId: pcs1.id,
+      blueWins: 0,
+      redWins: 0,
+      gids: [],
+      nextSeriesId: `w-${state.season}-sf1`,
+      nextSlot: 'blue',
+    },
+    {
+      id: `w-${state.season}-qf2`,
+      round: 0,
+      roundName: 'Worlds Quarterfinals',
+      bestOf: 5,
+      blueId: lpl1.id,
+      redId: lec1.id,
+      blueWins: 0,
+      redWins: 0,
+      gids: [],
+      nextSeriesId: `w-${state.season}-sf1`,
+      nextSlot: 'red',
+    },
+    {
+      id: `w-${state.season}-qf3`,
+      round: 0,
+      roundName: 'Worlds Quarterfinals',
+      bestOf: 5,
+      blueId: lck1.id,
+      redId: reg3.id,
+      blueWins: 0,
+      redWins: 0,
+      gids: [],
+      nextSeriesId: `w-${state.season}-sf2`,
+      nextSlot: 'blue',
+    },
+    {
+      id: `w-${state.season}-qf4`,
+      round: 0,
+      roundName: 'Worlds Quarterfinals',
+      bestOf: 5,
+      blueId: reg2.id,
+      redId: lck2.id,
+      blueWins: 0,
+      redWins: 0,
+      gids: [],
+      nextSeriesId: `w-${state.season}-sf2`,
+      nextSlot: 'red',
+    },
+    {
+      id: `w-${state.season}-sf1`,
+      round: 1,
+      roundName: 'Worlds Semifinals',
+      bestOf: 5,
+      blueId: '',
+      redId: '',
+      blueWins: 0,
+      redWins: 0,
+      gids: [],
+      nextSeriesId: `w-${state.season}-fin`,
+      nextSlot: 'blue',
+    },
+    {
+      id: `w-${state.season}-sf2`,
+      round: 1,
+      roundName: 'Worlds Semifinals',
+      bestOf: 5,
+      blueId: '',
+      redId: '',
+      blueWins: 0,
+      redWins: 0,
+      gids: [],
+      nextSeriesId: `w-${state.season}-fin`,
+      nextSlot: 'red',
+    },
+    {
+      id: `w-${state.season}-fin`,
+      round: 2,
+      roundName: 'Worlds Grand Finals',
+      bestOf: 5,
+      blueId: '',
+      redId: '',
+      blueWins: 0,
+      redWins: 0,
+      gids: [],
+    },
+  ];
+
+  return {
+    season: state.season,
+    participants,
+    series,
+    completed: false,
+    games: [],
+  };
+}
+
+function toTempTeam(p: InternationalTeam, syntheticTid: number): Team {
+  return {
+    tid: syntheticTid,
+    name: p.name,
+    abbrev: p.abbrev,
+    region: p.region,
+    color: p.color,
+    secondaryColor: p.secondaryColor,
+    wins: 0,
+    losses: 0,
+    cash: 1500,
+    hype: 0.85,
+    scrimFocus: 'balanced',
+    mentorPairs: [],
+    focusPids: [],
+    history: [],
+  };
+}
+
+/**
+ * Simulate a single Worlds game inside a specific Worlds series!
+ */
+export function simWorldsGame(
+  state: LeagueState,
+  seriesId: string
+): { nextState: LeagueState; game?: GameRecord } {
+  if (!state.worlds || state.worlds.completed) return { nextState: state };
+  const next = structuredClone(state);
+  const worlds = next.worlds!;
+  const ser = worlds.series.find((s) => s.id === seriesId);
+  if (!ser || ser.winnerId || !ser.blueId || !ser.redId) {
+    return { nextState: state };
+  }
+
+  const pMap = new Map(worlds.participants.map((p) => [p.id, p]));
+  const blueP = pMap.get(ser.blueId);
+  const redP = pMap.get(ser.redId);
+  if (!blueP || !redP) return { nextState: state };
+
+  const blueTid = blueP.tid ?? 5000;
+  const redTid = redP.tid ?? 6000;
+  const gameNum = ser.blueWins + ser.redWins + 1;
+
+  next.day += 1;
+  const game = simulateGame({
+    gid: next.nextGid++,
+    season: next.season,
+    day: next.day,
+    blueTeam: toTempTeam(blueP, blueTid),
+    redTeam: toTempTeam(redP, redTid),
+    blueStarters: blueP.starters.slice(0, 5),
+    redStarters: redP.starters.slice(0, 5),
+    champions: next.champions,
+    playoffs: true,
+    seriesId: ser.id,
+    roundName: ser.roundName,
+    gameNumber: gameNum,
+  });
+
+  worlds.games.push(game);
+  ser.gids.push(game.gid);
+
+  if (game.winnerTid === blueTid) ser.blueWins += 1;
+  else ser.redWins += 1;
+
+  const needed = Math.ceil(ser.bestOf / 2);
+  if (ser.blueWins >= needed || ser.redWins >= needed) {
+    const winId = ser.blueWins >= needed ? ser.blueId : ser.redId;
+    const winP = pMap.get(winId)!;
+    const winTid = winP.tid ?? (winId === ser.blueId ? blueTid : redTid);
+    ser.winnerId = winId;
+
+    // Series MVP
+    const sGames = worlds.games.filter((g) => ser.gids.includes(g.gid));
+    const scores = new Map<string, { pid: number; score: number }>();
+    for (const g of sGames) {
+      const box = g.blue.tid === winTid ? g.blue : g.red;
+      for (const pb of box.players) {
+        const prev = scores.get(pb.ign);
+        scores.set(pb.ign, { pid: pb.pid, score: (prev?.score ?? 0) + pb.mvpScore });
+      }
+    }
+    let mvpIgn = winP.starters[0]?.ign ?? 'MVP';
+    let mvpPid: number | undefined;
+    let best = -1;
+    for (const [ign, entry] of scores.entries()) {
+      if (entry.score > best) {
+        best = entry.score;
+        mvpIgn = ign;
+        mvpPid = entry.pid;
+      }
+    }
+    ser.mvpIgn = mvpIgn;
+
+    // Advance winner
+    if (ser.nextSeriesId) {
+      const nextSer = worlds.series.find((s) => s.id === ser.nextSeriesId);
+      if (nextSer) {
+        if (ser.nextSlot === 'blue') nextSer.blueId = winId;
+        else nextSer.redId = winId;
+      }
+    } else {
+      // WORLDS CHAMPION CROWNED!
+      worlds.completed = true;
+      worlds.championId = winId;
+      worlds.championName = winP.name;
+      worlds.finalsMvpIgn = mvpIgn;
+
+      // Update international rival trophy count if international winner
+      const intl = next.internationalRivals?.find((r) => r.id === winId);
+      if (intl) intl.worldsTitles += 1;
+
+      // Stamp Worlds Champion & Worlds Finals MVP awards onto real regional players!
+      if (winP.tid !== undefined) {
+        for (const pl of next.players.filter((p) => p.tid === winP.tid)) {
+          pl.awards.push({ season: next.season, type: 'Worlds Champion', tid: winP.tid });
+          pl.storyline.push({
+            id: `wchamp-${next.season}-${pl.pid}`,
+            season: next.season,
+            day: next.day,
+            type: 'championship',
+            text: `Lifted the Season ${next.season} WORLDS TROPHY with ${winP.name}!`,
+            pids: [pl.pid],
+            tids: [winP.tid],
+          });
+        }
+        const mvpPlayer = next.players.find((p) => p.pid === mvpPid);
+        if (mvpPlayer) {
+          mvpPlayer.awards.push({ season: next.season, type: 'Worlds Finals MVP', tid: winP.tid });
+        }
+      }
+
+      next.events.push({
+        id: `worlds-champ-${next.season}`,
+        season: next.season,
+        day: next.day,
+        type: 'championship',
+        text: `WORLDS CHAMPIONS! ${winP.name} (${winP.region}) wins the Season ${next.season} Worlds Championship! Finals MVP: ${mvpIgn}.`,
+        tids: winP.tid !== undefined ? [winP.tid] : undefined,
+      });
+
+      if (!next.worldsHistory) next.worldsHistory = [];
+      next.worldsHistory.push(structuredClone(worlds));
+      next.phase = 'RESIGNING';
+    }
+  }
+
+  return { nextState: next, game };
+}
+
+export function simWorldsSeries(state: LeagueState, seriesId: string): LeagueState {
+  let cur = state;
+  for (let i = 0; i < 5; i++) {
+    const ser = cur.worlds?.series.find((s) => s.id === seriesId);
+    if (!ser || ser.winnerId || cur.worlds?.completed) break;
+    cur = simWorldsGame(cur, seriesId).nextState;
+  }
+  return cur;
+}
+
+export function simRemainingWorlds(state: LeagueState): LeagueState {
+  let cur = state;
+  let guard = 0;
+  while (cur.phase === 'WORLDS' && cur.worlds && !cur.worlds.completed && guard < 40) {
+    const active = cur.worlds.series.find((s) => !s.winnerId && s.blueId && s.redId);
+    if (!active) break;
+    cur = simWorldsGame(cur, active.id).nextState;
+    guard++;
+  }
+  if (cur.phase === 'WORLDS') {
+    const next = structuredClone(cur);
+    next.phase = 'RESIGNING';
+    return next;
+  }
+  return cur;
+}

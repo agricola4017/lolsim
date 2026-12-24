@@ -1,9 +1,22 @@
 import { useMemo, useState, type CSSProperties } from 'react';
-import { ArrowLeftRight, CheckCircle2, AlertCircle, Scale, Sparkles, X } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  CheckCircle2,
+  AlertCircle,
+  Lightbulb,
+  Scale,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { PlayerAvatar } from '../components/PlayerAvatar';
+import {
+  computeTeamStrategy,
+  findTradeCounterOffers,
+  TradeCounterOffer,
+} from '../engine/aiStrategy';
 import { evaluateTrade, getTeamPayroll } from '../engine/league';
 import { calcPlayerValue } from '../engine/ratings';
-import { LeagueState, Player, Role, Team } from '../types';
+import { LeagueState, Player, Role, Team, TEAM_STRATEGY_LABELS } from '../types';
 import { formatMoney } from '../utils/format';
 
 export interface TradeViewProps {
@@ -129,6 +142,22 @@ function RosterTradeCard({
                         >
                           {p.ign}
                         </button>
+                        {p.tradeRequested === true && (
+                          <span
+                            className="badge"
+                            title="Star has formally requested a trade"
+                            style={{
+                              background: 'rgba(245, 158, 11, 0.18)',
+                              color: 'var(--accent-amber)',
+                              border: '1px solid rgba(245, 158, 11, 0.45)',
+                              fontSize: 9.5,
+                              padding: '0 5px',
+                              flexShrink: 0,
+                            }}
+                          >
+                            TRADE REQ
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td>
@@ -180,6 +209,7 @@ export function TradeView({
   const [userGivesRaw, setUserGivesRaw] = useState<number[]>([]);
   const [partnerGivesRaw, setPartnerGivesRaw] = useState<number[]>([]);
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
+  const [counterOffers, setCounterOffers] = useState<TradeCounterOffer[] | null>(null);
 
   const partnerTid = otherTeams.some((t) => t.tid === selectedPartnerTid)
     ? selectedPartnerTid
@@ -187,6 +217,10 @@ export function TradeView({
 
   const userTeam = state.teams.find((t) => t.tid === state.userTid);
   const partnerTeam = state.teams.find((t) => t.tid === partnerTid);
+  const partnerStrategy = partnerTeam
+    ? (partnerTeam.strategy ?? computeTeamStrategy(state, partnerTid))
+    : 'balanced';
+  const partnerStrategyMeta = TEAM_STRATEGY_LABELS[partnerStrategy];
 
   const userRoster = useMemo(
     () =>
@@ -218,23 +252,27 @@ export function TradeView({
     setUserGivesRaw((prev) =>
       prev.includes(pid) ? prev.filter((id) => id !== pid) : [...prev, pid]
     );
+    setCounterOffers(null);
   };
 
   const togglePartnerPid = (pid: number) => {
     setPartnerGivesRaw((prev) =>
       prev.includes(pid) ? prev.filter((id) => id !== pid) : [...prev, pid]
     );
+    setCounterOffers(null);
   };
 
   const handlePartnerChange = (newTid: number) => {
     setSelectedPartnerTid(newTid);
     setPartnerGivesRaw([]);
     setToast(null);
+    setCounterOffers(null);
   };
 
   const handleClear = () => {
     setUserGivesRaw([]);
     setPartnerGivesRaw([]);
+    setCounterOffers(null);
   };
 
   const evalRes = useMemo(
@@ -282,6 +320,29 @@ export function TradeView({
     }
   };
 
+  const handleFindCounterOffers = () => {
+    const offers = findTradeCounterOffers(
+      state,
+      state.userTid,
+      partnerTid,
+      userGives,
+      partnerGives
+    ).slice(0, 3);
+    setCounterOffers(offers);
+  };
+
+  const handleApplyCounterOffer = (offer: TradeCounterOffer) => {
+    setUserGivesRaw(offer.userGivesPids);
+    setPartnerGivesRaw(offer.partnerGivesPids);
+    setCounterOffers(null);
+    setToast(null);
+  };
+
+  const playerMap = useMemo(
+    () => new Map(state.players.map((p) => [p.pid, p])),
+    [state.players]
+  );
+
   if (!userTeam || !partnerTeam) {
     return (
       <div className="card">
@@ -321,6 +382,19 @@ export function TradeView({
               </option>
             ))}
           </select>
+          <span
+            className="badge"
+            title={`${partnerStrategyMeta.label}: ${partnerStrategyMeta.desc}`}
+            style={{
+              backgroundColor: partnerStrategyMeta.color,
+              color: '#fff',
+              fontSize: 11.5,
+              padding: '3px 8px',
+              cursor: 'help',
+            }}
+          >
+            {partnerStrategyMeta.short}
+          </span>
         </div>
       </div>
 
@@ -458,6 +532,16 @@ export function TradeView({
           </div>
 
           <div className="row-wrap">
+            {!evalRes.accepted && partnerGives.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                onClick={handleFindCounterOffers}
+              >
+                <Lightbulb size={14} />
+                What Would Make This Work?
+              </button>
+            )}
             <button
               className="btn btn-sm"
               disabled={selectedAllPids.length === 0}
@@ -491,6 +575,94 @@ export function TradeView({
             )}
           </div>
         </div>
+
+        {/* Counter-Offers ("What Would Make This Work?") */}
+        {!evalRes.accepted && partnerGives.length > 0 && counterOffers !== null && (
+          <div
+            style={{
+              padding: 12,
+              borderRadius: 'var(--radius)',
+              border: '1px solid var(--border-strong)',
+              background: 'var(--bg-surface-alt)',
+              marginBottom: 4,
+            }}
+          >
+            <div
+              className="row-wrap"
+              style={{ justifyContent: 'space-between', marginBottom: 8 }}
+            >
+              <div className="row-wrap" style={{ gap: 6 }}>
+                <Lightbulb size={15} color="var(--accent-blue)" />
+                <strong style={{ fontSize: 13 }}>
+                  Suggested Counter-Offers from {partnerTeam.abbrev} ({partnerStrategyMeta.short})
+                </strong>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setCounterOffers(null)}
+              >
+                <X size={13} />
+                Hide
+              </button>
+            </div>
+
+            {counterOffers.length === 0 ? (
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                No realistic counter-offer found using your remaining roster players. Try
+                including higher-value assets or removing a player from {partnerTeam.abbrev}&apos;s
+                side.
+              </div>
+            ) : (
+              <div className="grid-3" style={{ gap: 10 }}>
+                {counterOffers.slice(0, 3).map((offer, idx) => {
+                  const sendNames = offer.userGivesPids
+                    .map((pid) => playerMap.get(pid)?.ign ?? `#${pid}`)
+                    .join(', ');
+                  const recvNames = offer.partnerGivesPids
+                    .map((pid) => playerMap.get(pid)?.ign ?? `#${pid}`)
+                    .join(', ');
+                  return (
+                    <div
+                      key={`${offer.label}-${idx}`}
+                      className="stack"
+                      style={{
+                        gap: 8,
+                        justifyContent: 'space-between',
+                        padding: 10,
+                        borderRadius: 'var(--radius)',
+                        border: '1px solid var(--border)',
+                        background: 'var(--bg-surface)',
+                      }}
+                    >
+                      <div className="stack" style={{ gap: 4 }}>
+                        <div style={{ fontWeight: 700, fontSize: 13 }}>{offer.label}</div>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                          {offer.reason}
+                        </div>
+                        <div style={{ fontSize: 11.5, marginTop: 2 }}>
+                          <div>
+                            <strong>Send:</strong> {sendNames || 'None'}
+                          </div>
+                          <div>
+                            <strong>Receive:</strong> {recvNames || 'None'}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-success"
+                        onClick={() => handleApplyCounterOffer(offer)}
+                      >
+                        Apply Offer
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Responsive 2-column Roster Pickers */}
