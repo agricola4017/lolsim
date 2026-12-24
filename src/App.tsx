@@ -32,6 +32,8 @@ import {
   autoSortTeamRoster,
   createNewLeague,
   executeTrade,
+  getStandings,
+  getTeamPayroll,
   godModeBulkAddFreeAgents,
   godModeBulkRelease,
   godModeEditPlayer,
@@ -67,6 +69,11 @@ import {
 } from './engine/storage';
 import { LeagueState, PHASE_LABELS } from './types';
 import { TeamLogo } from './components/TeamLogo';
+import {
+  CelebrationModalData,
+  CelebrationOverlay,
+  ToastBanner,
+} from './components/CelebrationOverlay';
 import { DashboardView } from './views/DashboardView';
 import { RosterView } from './views/RosterView';
 import { StandingsView } from './views/StandingsView';
@@ -213,8 +220,18 @@ export default function App() {
   const [comparePids, setComparePids] = useState<number[]>(initialRoute.comparePids ?? []);
   const [playMenuOpen, setPlayMenuOpen] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [toast, setToast] = useState<ToastBanner | null>(null);
+  const [celebrationModal, setCelebrationModal] = useState<CelebrationModalData | null>(null);
+  const [resignModalOpen, setResignModalOpen] = useState(false);
   const playMenuRef = useRef<HTMLDivElement>(null);
   const tickerRef = useRef<HTMLDivElement>(null);
+
+  const showToast = useCallback(
+    (kind: ToastBanner['kind'], title: string, subtitle: string, accentColor?: string) => {
+      setToast({ id: Date.now(), kind, title, subtitle, accentColor });
+    },
+    []
+  );
 
   // Sync browser Back/Forward hash navigation cleanly
   const pushRoute = useCallback((route: ParsedRoute) => {
@@ -308,18 +325,71 @@ export default function App() {
 
   const handleSimResultNavigation = useCallback(
     (prev: LeagueState, next: LeagueState, openUserGameOnSingleDay: boolean) => {
+      const ordinal = (n: number) =>
+        n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`;
+
       if (prev.phase !== 'PLAYOFFS' && next.phase === 'PLAYOFFS') {
+        const standings = getStandings(next);
+        const rank = standings.findIndex((t) => t.tid === next.userTid) + 1;
+        const myTeam = standings[rank - 1];
+        const qualified = rank >= 1 && rank <= 6;
+        setCelebrationModal({
+          kind: 'playoff_qual',
+          title: `Season ${next.season} Regular Season Complete!`,
+          subtitle: qualified
+            ? `You finished ${ordinal(rank)} (${myTeam.wins}-${myTeam.losses}) — Qualified as #${rank} Seed!`
+            : `You finished ${ordinal(rank)} (${myTeam?.wins ?? 0}-${myTeam?.losses ?? 0}) — Missed Playoffs`,
+          detail:
+            rank <= 2
+              ? 'Top-2 finish! You earned a First-Round Bye straight into the Semifinals.'
+              : qualified
+                ? 'Your squad punched its ticket to the Best-of-5 Quarterfinals!'
+                : 'Your season ended early—follow the bracket in Spectator Mode or sim ahead to the offseason.',
+          qualified,
+          accentColor: qualified ? '#22a055' : '#d97706',
+          actionLabel: 'Open Playoffs Bracket',
+          onAction: () => pushRoute({ view: 'playoffs' }),
+        });
         pushRoute({ view: 'playoffs' });
         return;
       }
+
       if (prev.phase !== 'WORLDS' && next.phase === 'WORLDS') {
+        const latestAwd = next.awards[next.awards.length - 1];
+        const champ = next.teams.find((t) => t.tid === latestAwd?.championTid);
+        const userWonTitle = latestAwd?.championTid === next.userTid;
+        const userInWorlds = next.worlds?.participants.some((p) => p.tid === next.userTid);
+        setCelebrationModal({
+          kind: 'champion',
+          title: userWonTitle
+            ? `SEASON ${next.season} CHAMPIONS!`
+            : `${champ?.name ?? 'Champion'} Wins Season ${next.season}!`,
+          subtitle: userInWorlds
+            ? `You Qualified for Worlds ${next.season}!`
+            : `Worlds ${next.season} 8-Team Bracket Is Set`,
+          detail: latestAwd?.finalsMvp
+            ? `Finals MVP: ${latestAwd.finalsMvp.ign}. Now the Top 3 PRL teams take on LCK, LPL, LEC, and PCS champions!`
+            : 'Top 3 regional teams advance to the 8-team Worlds knockout bracket!',
+          qualified: Boolean(userWonTitle || userInWorlds),
+          accentColor: userWonTitle ? '#eab308' : '#2563eb',
+          actionLabel: 'Open Worlds Bracket',
+          onAction: () => pushRoute({ view: 'worlds' }),
+        });
         pushRoute({ view: 'worlds' });
         return;
       }
+
       if (prev.phase !== 'RESIGNING' && next.phase === 'RESIGNING') {
+        const expiring = next.players.filter(
+          (p) => p.tid === next.userTid && p.contract.exp <= next.season
+        );
+        if (expiring.length > 0 && !next.settings.spectatorMode) {
+          setResignModalOpen(true);
+        }
         pushRoute({ view: 'awards' });
         return;
       }
+
       if (openUserGameOnSingleDay && next.games.length > prev.games.length) {
         const newGames = next.games.slice(prev.games.length);
         const userGame = [...newGames]
@@ -390,6 +460,12 @@ export default function App() {
     }
     setState(cur);
     setPlayMenuOpen(false);
+    const expiring = cur.players.filter(
+      (p) => p.tid === cur.userTid && p.contract.exp <= cur.season
+    );
+    if (cur.phase === 'RESIGNING' && expiring.length > 0 && !cur.settings.spectatorMode) {
+      setResignModalOpen(true);
+    }
     pushRoute({ view: 'awards' });
   }, [state, pushRoute]);
 
@@ -755,8 +831,13 @@ export default function App() {
               )}
               {state.phase === 'RESIGNING' && (
                 <>
-                  <button onClick={() => navigate('free_agents')}>
-                    <span>Review Expiring Players</span>
+                  <button
+                    onClick={() => {
+                      setResignModalOpen(true);
+                      setPlayMenuOpen(false);
+                    }}
+                  >
+                    <span>Re-Sign Expiring Contracts</span>
                     <span>✍</span>
                   </button>
                   <button onClick={handleAdvancePhase}>
@@ -1147,8 +1228,20 @@ export default function App() {
             <FreeAgentsView
               state={state}
               onSignPlayer={(pid, amount, years) => {
+                const target = state.players.find((p) => p.pid === pid);
                 const res = signFreeAgent(state, state.userTid, pid, amount, years);
-                if (res.ok) setState(res.state);
+                if (res.ok) {
+                  setState(res.state);
+                  const signed = res.state.players.find((p) => p.pid === pid);
+                  if (target && signed) {
+                    showToast(
+                      'signing',
+                      `${target.tid === state.userTid ? 'RE-SIGNED' : 'SIGNED'}: ${signed.ign}!`,
+                      `${userTeam.name} · ${signed.role} (${signed.ratings.ovr} OVR) · $${signed.contract.amount}K/yr`,
+                      userTeam.color
+                    );
+                  }
+                }
                 return { ok: res.ok, error: res.error };
               }}
               onSelectPlayer={openPlayer}
@@ -1161,7 +1254,16 @@ export default function App() {
               state={state}
               onExecuteTrade={(partnerTid, userGives, partnerGives) => {
                 const res = executeTrade(state, state.userTid, partnerTid, userGives, partnerGives);
-                if (res.ok) setState(res.state);
+                if (res.ok) {
+                  setState(res.state);
+                  const partner = state.teams.find((t) => t.tid === partnerTid);
+                  showToast(
+                    'trade',
+                    'TRADE COMPLETE!',
+                    `${userTeam.abbrev} & ${partner?.abbrev ?? 'Partner'} swapped ${userGives.length + partnerGives.length} player(s).`,
+                    '#2563eb'
+                  );
+                }
                 return { ok: res.ok, error: res.error };
               }}
               onSelectPlayer={openPlayer}
@@ -1201,6 +1303,40 @@ export default function App() {
           )}
         </main>
       </div>
+
+      {/* Animated Signing Toasts, Season End / Qualification Celebrations & Re-Sign Contracts Event */}
+      <CelebrationOverlay
+        toast={toast}
+        onDismissToast={() => setToast(null)}
+        modal={celebrationModal}
+        onDismissModal={() => setCelebrationModal(null)}
+        resignModalOpen={resignModalOpen}
+        expiringPlayers={state.players.filter(
+          (p) => p.tid === state.userTid && p.contract.exp <= state.season
+        )}
+        userTeam={userTeam}
+        minContract={state.settings.minContract}
+        maxContract={state.settings.maxContract}
+        payroll={getTeamPayroll(state, state.userTid)}
+        salaryCap={state.settings.salaryCap}
+        onResignPlayer={(pid) => {
+          const res = signFreeAgent(state, state.userTid, pid);
+          if (res.ok) {
+            setState(res.state);
+            const signed = res.state.players.find((p) => p.pid === pid);
+            if (signed) {
+              showToast(
+                'signing',
+                `RE-SIGNED: ${signed.ign}!`,
+                `Locked in through S${signed.contract.exp} ($${signed.contract.amount}K/yr)`,
+                userTeam.color
+              );
+            }
+          }
+        }}
+        onProceedToFA={handleAdvancePhase}
+        onCloseResignModal={() => setResignModalOpen(false)}
+      />
     </div>
   );
 }
