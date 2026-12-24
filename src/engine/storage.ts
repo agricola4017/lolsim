@@ -52,6 +52,16 @@ export function loadLeague(): LeagueState | null {
     if (parsed.devMomentumTokens === undefined) parsed.devMomentumTokens = 0;
     if (!parsed.boostedPids) parsed.boostedPids = [];
     if (!parsed.historicalSnapshots) parsed.historicalSnapshots = [];
+    if (!parsed.playoffHistory) parsed.playoffHistory = {};
+    if (!parsed.loreProgress) {
+      parsed.loreProgress = {
+        points: 0,
+        solvedPuzzleIds: [],
+        triviaCorrect: 0,
+        triviaAttempted: 0,
+        streak: 0,
+      };
+    }
 
     // Automatic non-destructive migration for existing v1 playtest leagues -> v2 BBGM scale
     let migrated = parsed;

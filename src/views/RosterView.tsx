@@ -2,11 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeftRight,
+  ArrowRight,
   GitCompare,
   GraduationCap,
-  Shield,
-  Sliders,
-  Trash2,
+  Sparkles,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -42,6 +41,8 @@ export interface RosterViewProps {
   onRemoveMentorPair: (tid: number, menteePid: number) => void;
   onReleasePlayer: (pid: number) => void;
   onResignPlayer: (pid: number) => void;
+  onAutoSortRoster?: (tid: number) => void;
+  onNavigate?: (view: string) => void;
 }
 
 const ROLE_COLORS: Record<Role, string> = {
@@ -51,8 +52,6 @@ const ROLE_COLORS: Record<Role, string> = {
   ADC: '#dc2626',
   SUP: '#7c3aed',
 };
-
-const SCRIM_KEYS = Object.keys(SCRIM_FOCUS_LABELS) as ScrimFocus[];
 
 function getOvrPillStyle(val: number): React.CSSProperties | undefined {
   if (val > 100) return undefined;
@@ -102,11 +101,10 @@ export const RosterView: React.FC<RosterViewProps> = ({
   onSelectPlayer,
   onComparePlayer,
   onSwapSlots,
-  onSetScrimFocus,
-  onSetMentorPair,
-  onRemoveMentorPair,
   onReleasePlayer,
   onResignPlayer,
+  onAutoSortRoster,
+  onNavigate,
 }) => {
   const team = useMemo(
     () => state.teams.find((t) => t.tid === selectedTid) ?? state.teams[0],
@@ -137,61 +135,16 @@ export const RosterView: React.FC<RosterViewProps> = ({
   const capDiff = cap - payroll;
 
   const [swapSourcePid, setSwapSourcePid] = useState<number | null>(null);
-  const [mentorPid, setMentorPid] = useState<number | ''>('');
-  const [menteePid, setMenteePid] = useState<number | ''>('');
 
   // Clear active swap when switching teams
   useEffect(() => {
     setSwapSourcePid(null);
   }, [team.tid]);
 
-  // Keep sensible default selections for Mentor / Mentee dropdowns
-  const mentorCandidates = useMemo(
-    () =>
-      [...roster].sort((a, b) => {
-        const scoreA = a.age * 2 + a.ratings.leadership * 0.6 + a.ratings.ovr * 0.4;
-        const scoreB = b.age * 2 + b.ratings.leadership * 0.6 + b.ratings.ovr * 0.4;
-        return scoreB - scoreA;
-      }),
-    [roster]
-  );
-
-  const menteeCandidates = useMemo(
-    () =>
-      roster
-        .filter((p) => p.pid !== mentorPid)
-        .sort((a, b) => a.age - b.age || b.ratings.pot - a.ratings.pot),
-    [roster, mentorPid]
-  );
-
-  useEffect(() => {
-    if (roster.length === 0) {
-      setMentorPid('');
-      setMenteePid('');
-      return;
-    }
-    const mentorValid = roster.some((p) => p.pid === mentorPid);
-    const nextMentor = mentorValid ? (mentorPid as number) : (mentorCandidates[0]?.pid ?? '');
-    if (!mentorValid) {
-      setMentorPid(nextMentor);
-    }
-
-    const validMentees = roster.filter((p) => p.pid !== nextMentor);
-    const menteeValid = validMentees.some((p) => p.pid === menteePid);
-    if (!menteeValid) {
-      const sortedMentees = [...validMentees].sort(
-        (a, b) => a.age - b.age || b.ratings.pot - a.ratings.pot
-      );
-      setMenteePid(sortedMentees[0]?.pid ?? '');
-    }
-  }, [roster, mentorPid, menteePid, mentorCandidates]);
-
   const swapSourcePlayer = useMemo(
     () => (swapSourcePid !== null ? roster.find((p) => p.pid === swapSourcePid) : undefined),
     [roster, swapSourcePid]
   );
-
-  const playerMap = useMemo(() => new Map(roster.map((p) => [p.pid, p])), [roster]);
 
   const handleSwapClick = (pid: number) => {
     if (!canManage) return;
@@ -209,7 +162,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
 
   const outOfRoleCount = starters.filter((p, idx) => p.role !== ROLES[idx]).length;
 
-  const renderPlayerRow = (p: Player, slotIdx: number, isStarter: boolean) => {
+  const getPlayerRowMeta = (p: Player, slotIdx: number, isStarter: boolean) => {
     const slotRole = isStarter ? ROLES[slotIdx] : null;
     const isExactRole = slotRole ? p.role === slotRole : true;
     const isSecondaryRole = slotRole ? p.secondaryRole === slotRole : false;
@@ -220,10 +173,29 @@ export const RosterView: React.FC<RosterViewProps> = ({
       regLines.length > 0 ? regLines : p.stats.filter((s) => s.season === state.season);
     const agg = aggregateStats(seasonLines);
 
-    const isExpiring = p.contract.exp <= state.season;
-    const isSwapSource = swapSourcePid === p.pid;
-    const isMentor = team.mentorPairs.some((mp) => mp.mentorPid === p.pid);
-    const isMentee = team.mentorPairs.some((mp) => mp.menteePid === p.pid);
+    return {
+      slotRole,
+      isSecondaryRole,
+      outOfRole,
+      agg,
+      isExpiring: p.contract.exp <= state.season,
+      isSwapSource: swapSourcePid === p.pid,
+      isMentor: team.mentorPairs.some((mp) => mp.mentorPid === p.pid),
+      isMentee: team.mentorPairs.some((mp) => mp.menteePid === p.pid),
+    };
+  };
+
+  const renderPlayerRow = (p: Player, slotIdx: number, isStarter: boolean) => {
+    const {
+      slotRole,
+      isSecondaryRole,
+      outOfRole,
+      agg,
+      isExpiring,
+      isSwapSource,
+      isMentor,
+      isMentee,
+    } = getPlayerRowMeta(p, slotIdx, isStarter);
 
     return (
       <tr
@@ -244,7 +216,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
         </td>
 
         <td className="sticky-col">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="cell-inline" style={{ gap: 8 }}>
             <PlayerAvatar
               avatar={p.avatar}
               primaryColor={team.color}
@@ -252,7 +224,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
               size={28}
             />
             <div>
-              <div className="row-wrap" style={{ gap: 5 }}>
+              <div className="cell-inline" style={{ gap: 5 }}>
                 <button
                   type="button"
                   className="player-link"
@@ -293,7 +265,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
         </td>
 
         <td>
-          <div className="row-wrap" style={{ gap: 4 }}>
+          <div className="cell-inline">
             <span
               className="badge role-badge"
               style={{ backgroundColor: ROLE_COLORS[p.role] }}
@@ -353,25 +325,39 @@ export const RosterView: React.FC<RosterViewProps> = ({
         </td>
 
         <td>
-          <div className="row-wrap" style={{ gap: 3 }}>
+          <div className="cell-inline">
             {p.skills.length === 0 ? (
               <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>—</span>
             ) : (
-              p.skills.map((sk) => (
-                <span
-                  key={sk}
-                  className="skill-badge"
-                  title={`${SKILL_BADGE_INFO[sk].name}: ${SKILL_BADGE_INFO[sk].desc}`}
-                >
-                  {sk}
-                </span>
-              ))
+              <>
+                {p.skills.slice(0, 3).map((sk) => (
+                  <span
+                    key={sk}
+                    className="skill-badge"
+                    title={`${SKILL_BADGE_INFO[sk].name}: ${SKILL_BADGE_INFO[sk].desc}`}
+                  >
+                    {sk}
+                  </span>
+                ))}
+                {p.skills.length > 3 && (
+                  <span
+                    className="skill-badge"
+                    style={{ color: 'var(--text-muted)' }}
+                    title={p.skills
+                      .slice(3)
+                      .map((sk) => `${sk}: ${SKILL_BADGE_INFO[sk].name}`)
+                      .join(', ')}
+                  >
+                    +{p.skills.length - 3}
+                  </span>
+                )}
+              </>
             )}
           </div>
         </td>
 
         <td>
-          <div className="row-wrap" style={{ gap: 4 }}>
+          <div className="cell-inline">
             <span style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
               {formatMoney(p.contract.amount)}
             </span>
@@ -414,7 +400,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
         </td>
 
         <td>
-          <div className="row-wrap" style={{ gap: 4 }}>
+          <div className="cell-inline">
             {canManage && (
               <button
                 type="button"
@@ -422,9 +408,16 @@ export const RosterView: React.FC<RosterViewProps> = ({
                   isSwapSource ? 'btn-danger' : swapSourcePid !== null ? 'btn-primary' : ''
                 }`}
                 onClick={() => handleSwapClick(p.pid)}
+                title={
+                  isSwapSource
+                    ? 'Cancel swap'
+                    : swapSourcePid !== null
+                      ? 'Swap Here'
+                      : 'Swap lineup slot'
+                }
               >
                 <ArrowLeftRight size={12} />
-                {isSwapSource ? 'Cancel' : swapSourcePid !== null ? 'Swap Here' : 'Swap'}
+                {isSwapSource ? 'Cancel' : swapSourcePid !== null ? 'Here' : 'Swap'}
               </button>
             )}
 
@@ -435,7 +428,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
               title="Compare Player"
             >
               <GitCompare size={12} />
-              Compare
+              Cmp
             </button>
 
             {canManage && state.phase === 'RESIGNING' && isExpiring && (
@@ -443,6 +436,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 type="button"
                 className="btn btn-sm btn-success"
                 onClick={() => onResignPlayer(p.pid)}
+                title="Re-Sign expiring player"
               >
                 <UserCheck size={12} />
                 Re-Sign
@@ -463,12 +457,286 @@ export const RosterView: React.FC<RosterViewProps> = ({
                       : 'Release to Free Agency'
                 }
               >
-                {state.settings.enabled ? 'Send to FA (No Penalty)' : 'Release'}
+                {state.settings.enabled ? 'FA' : 'Rel'}
               </button>
             )}
           </div>
         </td>
       </tr>
+    );
+  };
+
+  const renderMobileCard = (p: Player, slotIdx: number, isStarter: boolean) => {
+    const {
+      slotRole,
+      isSecondaryRole,
+      outOfRole,
+      agg,
+      isExpiring,
+      isSwapSource,
+      isMentor,
+      isMentee,
+    } = getPlayerRowMeta(p, slotIdx, isStarter);
+
+    return (
+      <div
+        key={p.pid}
+        className="card"
+        style={{
+          padding: 12,
+          borderColor: isSwapSource
+            ? 'var(--accent-amber)'
+            : isUserTeam && isStarter
+              ? 'var(--accent-blue)'
+              : undefined,
+          backgroundColor: isSwapSource
+            ? 'var(--row-warning)'
+            : isUserTeam && isStarter
+              ? 'var(--row-user)'
+              : undefined,
+        }}
+      >
+        {/* Card Header: Avatar + IGN + Slot/Role + OVR/POT */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            justifyContent: 'space-between',
+            gap: 10,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+            <PlayerAvatar
+              avatar={p.avatar}
+              primaryColor={team.color}
+              secondaryColor={team.secondaryColor}
+              size={38}
+            />
+            <div style={{ minWidth: 0 }}>
+              <div className="row-wrap" style={{ gap: 5 }}>
+                {slotRole ? (
+                  <span
+                    className="badge role-badge"
+                    style={{ backgroundColor: ROLE_COLORS[slotRole] }}
+                  >
+                    {slotRole}
+                  </span>
+                ) : (
+                  <span className="badge archetype-badge">BN</span>
+                )}
+                <button
+                  type="button"
+                  className="player-link"
+                  style={{ fontSize: 14.5 }}
+                  onClick={() => onSelectPlayer(p.pid)}
+                >
+                  {p.ign}
+                </button>
+                {outOfRole && (
+                  <span
+                    className="badge"
+                    style={{
+                      backgroundColor: isSecondaryRole
+                        ? 'rgba(245, 158, 11, 0.18)'
+                        : 'rgba(220, 53, 69, 0.16)',
+                      color: isSecondaryRole ? 'var(--accent-amber)' : 'var(--accent-red)',
+                    }}
+                  >
+                    Nat {p.role}
+                  </span>
+                )}
+              </div>
+              <div
+                className="row-wrap"
+                style={{ gap: 5, marginTop: 3, fontSize: 11.5, color: 'var(--text-muted)' }}
+              >
+                <span>Age {p.age}</span>
+                <span>•</span>
+                <span>{ARCHETYPE_LABELS[p.archetype]}</span>
+                <span>•</span>
+                <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>
+                  {formatMoney(p.contract.amount)} &apos;{String(p.contract.exp).slice(-2)}
+                </span>
+                {isExpiring && (
+                  <span
+                    className="badge"
+                    style={{
+                      backgroundColor: 'rgba(245, 158, 11, 0.18)',
+                      color: 'var(--accent-amber)',
+                      fontSize: 9.5,
+                    }}
+                  >
+                    EXP
+                  </span>
+                )}
+                {isMentor && (
+                  <span
+                    className="badge"
+                    style={{
+                      background: 'rgba(37, 99, 235, 0.14)',
+                      color: 'var(--accent-blue)',
+                      fontSize: 9.5,
+                    }}
+                  >
+                    MENTOR
+                  </span>
+                )}
+                {isMentee && (
+                  <span
+                    className="badge"
+                    style={{
+                      background: 'rgba(34, 160, 85, 0.14)',
+                      color: 'var(--accent-green)',
+                      fontSize: 9.5,
+                    }}
+                  >
+                    MENTEE
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+            <div className="cell-inline">
+              <span
+                className={`ovr-pill${p.ratings.ovr > 100 ? ' ovr-transcendent' : ''}`}
+                style={getOvrPillStyle(p.ratings.ovr)}
+                title="Overall"
+              >
+                {p.ratings.ovr}
+              </span>
+              <span
+                className={`ovr-pill${p.ratings.pot > 100 ? ' ovr-transcendent' : ''}`}
+                style={getOvrPillStyle(p.ratings.pot)}
+                title="Potential"
+              >
+                {p.ratings.pot}
+              </span>
+            </div>
+            <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>OVR / POT</span>
+          </div>
+        </div>
+
+        {/* 3-Stat Strip */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+            gap: 6,
+            marginTop: 10,
+            padding: '7px 8px',
+            borderRadius: 'var(--radius)',
+            backgroundColor: 'var(--bg-surface-alt)',
+            border: '1px solid var(--border)',
+            textAlign: 'center',
+          }}
+        >
+          <div>
+            <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)' }}>
+              KDA ({agg.gp} GP)
+            </div>
+            <div style={{ fontWeight: 700, fontSize: 13 }}>
+              {agg.gp > 0 ? formatKda(agg.kills, agg.deaths, agg.assists) : '—'}
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)' }}>DPM</div>
+            <div style={{ fontWeight: 700, fontSize: 13 }}>
+              {agg.gp > 0 ? Math.round(agg.dpm) : '—'}
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)' }}>GD@15</div>
+            <div
+              style={{
+                fontWeight: 700,
+                fontSize: 13,
+                color:
+                  agg.gp === 0
+                    ? 'var(--text-muted)'
+                    : agg.goldDiff15 >= 0
+                      ? 'var(--accent-green)'
+                      : 'var(--accent-red)',
+              }}
+            >
+              {agg.gp > 0 ? formatSigned(Math.round(agg.goldDiff15)) : '—'}
+            </div>
+          </div>
+        </div>
+
+        {p.skills.length > 0 && (
+          <div className="row-wrap" style={{ gap: 4, marginTop: 8 }}>
+            {p.skills.map((sk) => (
+              <span
+                key={sk}
+                className="skill-badge"
+                title={`${SKILL_BADGE_INFO[sk].name}: ${SKILL_BADGE_INFO[sk].desc}`}
+              >
+                {sk}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* Touch-friendly 44px Action Buttons */}
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 8,
+            marginTop: 10,
+          }}
+        >
+          {canManage && (
+            <button
+              type="button"
+              className={`btn ${
+                isSwapSource ? 'btn-danger' : swapSourcePid !== null ? 'btn-primary' : ''
+              }`}
+              style={{ flex: '1 1 90px', minHeight: 44 }}
+              onClick={() => handleSwapClick(p.pid)}
+            >
+              <ArrowLeftRight size={14} />
+              {isSwapSource ? 'Cancel' : swapSourcePid !== null ? 'Swap Here' : 'Swap'}
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="btn"
+            style={{ flex: '1 1 90px', minHeight: 44 }}
+            onClick={() => onComparePlayer(p.pid)}
+          >
+            <GitCompare size={14} />
+            Compare
+          </button>
+
+          {canManage && state.phase === 'RESIGNING' && isExpiring && (
+            <button
+              type="button"
+              className="btn btn-success"
+              style={{ flex: '1 1 90px', minHeight: 44 }}
+              onClick={() => onResignPlayer(p.pid)}
+            >
+              <UserCheck size={14} />
+              Re-Sign
+            </button>
+          )}
+
+          {canManage && (
+            <button
+              type="button"
+              className={`btn ${state.settings.enabled ? 'btn-god' : 'btn-danger'}`}
+              style={{ flex: '1 1 90px', minHeight: 44 }}
+              onClick={() => onReleasePlayer(p.pid)}
+              disabled={Boolean(p.locked && !state.settings.enabled)}
+            >
+              {state.settings.enabled ? 'Send to FA' : 'Release'}
+            </button>
+          )}
+        </div>
+      </div>
     );
   };
 
@@ -502,6 +770,20 @@ export const RosterView: React.FC<RosterViewProps> = ({
         </div>
 
         <div className="row-wrap">
+          {canManage && onAutoSortRoster && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => {
+                setSwapSourcePid(null);
+                onAutoSortRoster(team.tid);
+              }}
+              title="Optimally assign the best 5 starters by role fit and OVR"
+            >
+              <Sparkles size={13} />
+              Auto-Sort Roster
+            </button>
+          )}
           <label htmlFor="roster-team-select" style={{ fontSize: 12.5, fontWeight: 600 }}>
             Inspect Team:
           </label>
@@ -649,256 +931,162 @@ export const RosterView: React.FC<RosterViewProps> = ({
           </span>
         </div>
 
-        <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
-          <table className="z-table">
-            <thead>
-              <tr>
-                <th>Slot</th>
-                <th className="sticky-col">Player</th>
-                <th>Role</th>
-                <th className="num">Age</th>
-                <th>Archetype</th>
-                <th className="num">OVR</th>
-                <th className="num">POT</th>
-                <th>Skills</th>
-                <th>Contract</th>
-                <th className="num">GP</th>
-                <th className="num">KDA</th>
-                <th className="num">DPM</th>
-                <th className="num">CS/m</th>
-                <th className="num">GD@15</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {starters.map((p, idx) => renderPlayerRow(p, idx, true))}
-
-              {bench.length > 0 && (
+        <div className="desktop-only-table">
+          <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
+            <table className="z-table">
+              <thead>
                 <tr>
-                  <td
-                    colSpan={15}
-                    style={{
-                      backgroundColor: 'var(--bg-surface-alt)',
-                      fontSize: 11,
-                      fontWeight: 700,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.5px',
-                      color: 'var(--text-muted)',
-                      padding: '5px 10px',
-                    }}
-                  >
-                    Bench ({bench.length})
-                  </td>
+                  <th>Slot</th>
+                  <th className="sticky-col">Player</th>
+                  <th>Role</th>
+                  <th className="num">Age</th>
+                  <th>Archetype</th>
+                  <th className="num">OVR</th>
+                  <th className="num">POT</th>
+                  <th>Skills</th>
+                  <th>Contract</th>
+                  <th className="num">GP</th>
+                  <th className="num">KDA</th>
+                  <th className="num">DPM</th>
+                  <th className="num">CS/m</th>
+                  <th className="num">GD@15</th>
+                  <th>Actions</th>
                 </tr>
-              )}
+              </thead>
+              <tbody>
+                {starters.map((p, idx) => renderPlayerRow(p, idx, true))}
 
-              {bench.map((p, idx) => renderPlayerRow(p, idx + 5, false))}
+                {bench.length > 0 && (
+                  <tr>
+                    <td
+                      colSpan={15}
+                      style={{
+                        backgroundColor: 'var(--bg-surface-alt)',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.5px',
+                        color: 'var(--text-muted)',
+                        padding: '5px 10px',
+                      }}
+                    >
+                      Bench ({bench.length})
+                    </td>
+                  </tr>
+                )}
 
-              {roster.length === 0 && (
-                <tr>
-                  <td
-                    colSpan={15}
-                    style={{ textAlign: 'center', padding: 20, color: 'var(--text-muted)' }}
-                  >
-                    No players currently on this roster.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+                {bench.map((p, idx) => renderPlayerRow(p, idx + 5, false))}
+
+                {roster.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={15}
+                      style={{ textAlign: 'center', padding: 20, color: 'var(--text-muted)' }}
+                    >
+                      No players currently on this roster.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="mobile-only-cards" style={{ padding: 10 }}>
+          {starters.map((p, idx) => renderMobileCard(p, idx, true))}
+
+          {bench.length > 0 && (
+            <div
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                textTransform: 'uppercase',
+                letterSpacing: '0.5px',
+                color: 'var(--text-muted)',
+                padding: '6px 4px 2px',
+              }}
+            >
+              Bench ({bench.length})
+            </div>
+          )}
+
+          {bench.map((p, idx) => renderMobileCard(p, idx + 5, false))}
+
+          {roster.length === 0 && (
+            <div style={{ textAlign: 'center', padding: 20, color: 'var(--text-muted)' }}>
+              No players currently on this roster.
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Interactive Development Panel (User's Team or God Mode) */}
-      {canManage && (
-        <div className="grid-2">
-          {/* Scrim Focus Selector */}
-          <div className="card">
-            <div className="card-title">
-              <span className="row-wrap">
-                <Sliders size={16} />
-                <span>Scrim Focus</span>
-              </span>
-              <span className="badge archetype-badge">Offseason &amp; Training</span>
-            </div>
-
-            <div className="stack" style={{ gap: 10 }}>
-              <label htmlFor="scrim-focus-select" style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                Select your team&apos;s primary scrimmage emphasis for offseason attribute growth:
-              </label>
-              <select
-                id="scrim-focus-select"
-                className="select"
-                value={team.scrimFocus}
-                onChange={(e) => onSetScrimFocus(team.tid, e.target.value as ScrimFocus)}
-              >
-                {SCRIM_KEYS.map((key) => (
-                  <option key={key} value={key}>
-                    {SCRIM_FOCUS_LABELS[key].name}
-                  </option>
-                ))}
-              </select>
-
-              <div
-                style={{
-                  padding: '10px 12px',
-                  borderRadius: 'var(--radius)',
-                  backgroundColor: 'var(--bg-surface-alt)',
-                  border: '1px solid var(--border)',
-                }}
-              >
-                <div style={{ fontWeight: 700, fontSize: 13 }}>
-                  Active Bonus: {SCRIM_FOCUS_LABELS[team.scrimFocus].name}
-                </div>
-                <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 3 }}>
-                  {SCRIM_FOCUS_LABELS[team.scrimFocus].desc}
-                </div>
-              </div>
-            </div>
+      {/* Sleek 1-line Coaching Status Strip */}
+      <div
+        className="card"
+        style={{
+          padding: '10px 14px',
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+        }}
+      >
+        <div className="row-wrap" style={{ gap: 12, flex: '1 1 300px' }}>
+          <div className="row-wrap" style={{ gap: 6 }}>
+            <GraduationCap size={16} color="var(--accent-blue)" />
+            <strong style={{ fontSize: 13 }}>Coaching Status</strong>
           </div>
 
-          {/* Veteran Mentorship Pairs */}
-          <div className="card">
-            <div className="card-title">
-              <span className="row-wrap">
-                <GraduationCap size={16} />
-                <span>Veteran Mentorship Pairs</span>
-              </span>
-              <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 500 }}>
-                {team.mentorPairs.length} Active
-              </span>
-            </div>
+          <div className="row-wrap" style={{ gap: 8, fontSize: 12 }}>
+            <span
+              className="badge"
+              style={{
+                background: 'rgba(37, 99, 235, 0.12)',
+                color: 'var(--accent-blue)',
+                border: '1px solid rgba(37, 99, 235, 0.28)',
+                padding: '3px 8px',
+              }}
+              title={SCRIM_FOCUS_LABELS[team.scrimFocus].desc}
+            >
+              Scrim Focus: {SCRIM_FOCUS_LABELS[team.scrimFocus].name}
+            </span>
 
-            <div className="stack" style={{ gap: 10 }}>
-              <div className="grid-2" style={{ gap: 8 }}>
-                <div>
-                  <label
-                    htmlFor="mentor-select"
-                    style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}
-                  >
-                    Mentor (Vet / High IQ)
-                  </label>
-                  <select
-                    id="mentor-select"
-                    className="select"
-                    style={{ width: '100%' }}
-                    value={mentorPid}
-                    onChange={(e) => setMentorPid(Number(e.target.value))}
-                    disabled={roster.length < 2}
-                  >
-                    {mentorCandidates.map((p) => (
-                      <option key={p.pid} value={p.pid}>
-                        {p.ign} ({p.role}, {p.age}y, OVR {p.ratings.ovr}, Ldr {p.ratings.leadership})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+            <span
+              className="badge archetype-badge"
+              style={{ padding: '3px 8px', color: 'var(--text-main)' }}
+            >
+              Mentor Pairs: <strong>&nbsp;{team.mentorPairs.length}</strong>
+            </span>
 
-                <div>
-                  <label
-                    htmlFor="mentee-select"
-                    style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}
-                  >
-                    Mentee (Young Prospect)
-                  </label>
-                  <select
-                    id="mentee-select"
-                    className="select"
-                    style={{ width: '100%' }}
-                    value={menteePid}
-                    onChange={(e) => setMenteePid(Number(e.target.value))}
-                    disabled={menteeCandidates.length === 0}
-                  >
-                    {menteeCandidates.map((p) => (
-                      <option key={p.pid} value={p.pid}>
-                        {p.ign} ({p.role}, {p.age}y, OVR {p.ratings.ovr}/POT {p.ratings.pot})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  disabled={
-                    mentorPid === '' || menteePid === '' || mentorPid === menteePid
-                  }
-                  onClick={() => {
-                    if (typeof mentorPid === 'number' && typeof menteePid === 'number') {
-                      onSetMentorPair(team.tid, mentorPid, menteePid);
-                    }
-                  }}
-                >
-                  <Shield size={13} /> Pair Mentor &amp; Mentee
-                </button>
-              </div>
-
-              {team.mentorPairs.length === 0 ? (
-                <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                  No active mentor pairs. Pair high-IQ veterans with young players for offseason
-                  awareness, leadership, and potential boosts.
-                </div>
-              ) : (
-                <div className="stack" style={{ gap: 6 }}>
-                  {team.mentorPairs.map((pair) => {
-                    const mentor = playerMap.get(pair.mentorPid);
-                    const mentee = playerMap.get(pair.menteePid);
-                    if (!mentor || !mentee) return null;
-                    return (
-                      <div
-                        key={`${pair.mentorPid}-${pair.menteePid}`}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 8,
-                          padding: '7px 10px',
-                          borderRadius: 'var(--radius)',
-                          border: '1px solid var(--border)',
-                          backgroundColor: 'var(--bg-surface-alt)',
-                        }}
-                      >
-                        <div className="row-wrap" style={{ gap: 6, fontSize: 12.5 }}>
-                          <button
-                            type="button"
-                            className="player-link"
-                            onClick={() => onSelectPlayer(mentor.pid)}
-                          >
-                            {mentor.ign}
-                          </button>
-                          <span style={{ color: 'var(--text-muted)' }}>
-                            ({mentor.age}y {mentor.role}) →
-                          </span>
-                          <button
-                            type="button"
-                            className="player-link"
-                            onClick={() => onSelectPlayer(mentee.pid)}
-                          >
-                            {mentee.ign}
-                          </button>
-                          <span style={{ color: 'var(--text-muted)' }}>
-                            ({mentee.age}y {mentee.role})
-                          </span>
-                        </div>
-
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-danger"
-                          onClick={() => onRemoveMentorPair(team.tid, pair.menteePid)}
-                        >
-                          <Trash2 size={12} /> Remove
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+            <span
+              className="badge"
+              style={{
+                background:
+                  (team.focusPids?.length ?? 0) > 0
+                    ? 'rgba(245, 158, 11, 0.16)'
+                    : 'var(--bg-surface-alt)',
+                color:
+                  (team.focusPids?.length ?? 0) > 0
+                    ? 'var(--accent-amber)'
+                    : 'var(--text-muted)',
+                border: '1px solid var(--border)',
+                padding: '3px 8px',
+              }}
+            >
+              Focus Prospects: {team.focusPids?.length ?? 0} / 2
+            </span>
           </div>
         </div>
-      )}
+
+        <button
+          type="button"
+          className="btn btn-sm btn-primary"
+          onClick={() => onNavigate?.('development')}
+        >
+          Open Development &amp; Scrims <ArrowRight size={13} />
+        </button>
+      </div>
     </div>
   );
 };

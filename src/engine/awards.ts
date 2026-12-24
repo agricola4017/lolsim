@@ -879,7 +879,7 @@ export function detectGameFeats(game: GameRecord, state: LeagueState): TimelineE
         });
       }
 
-      if (dpm >= 1000) {
+      if (dpm >= 880 && durationMin >= 20) {
         const dmgSharePct = Math.round(clamp(safeNum(p.damageShare), 0, 1) * 100);
         feats.push({
           id: `feat-${game.gid}-${p.pid}-dpm`,
@@ -958,5 +958,7 @@ export function detectGameFeats(game: GameRecord, state: LeagueState): TimelineE
     }
   }
 
-  return feats;
+  // Keep feats memorable & prevent news-feed flooding: at most 1 single-game feat per regular game (2 in playoffs)
+  const cap = game.playoffs ? 2 : 1;
+  return feats.slice(0, cap);
 }

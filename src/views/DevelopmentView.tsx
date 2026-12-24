@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Award,
   ChevronDown,
   ChevronUp,
@@ -496,6 +497,22 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
     [state.teams]
   );
 
+  // Sort experienced mentors first (age >= 21, then highest Awareness + Leadership)
+  const mentorCandidates = useMemo(() => {
+    return [...roster].sort((a, b) => {
+      const aVet = a.age >= 21 ? 1 : 0;
+      const bVet = b.age >= 21 ? 1 : 0;
+      if (aVet !== bVet) return bVet - aVet;
+      const aScore = a.ratings.awareness + a.ratings.leadership + a.age * 1.5;
+      const bScore = b.ratings.awareness + b.ratings.leadership + b.age * 1.5;
+      return bScore - aScore || b.ratings.ovr - a.ratings.ovr;
+    });
+  }, [roster]);
+
+  const menteeCandidates = useMemo(() => {
+    return [...roster].sort((a, b) => a.age - b.age || b.ratings.pot - a.ratings.pot);
+  }, [roster]);
+
   // Default Mentor & Mentee selections
   const [mentorPid, setMentorPid] = useState<number>(0);
   const [menteePid, setMenteePid] = useState<number>(0);
@@ -506,18 +523,74 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
       setMenteePid(0);
       return;
     }
-    const byAgeDesc = [...roster].sort((a, b) => b.age - a.age || b.ratings.leadership - a.ratings.leadership);
-    const byAgeAsc = [...roster].sort((a, b) => a.age - b.age || b.ratings.pot - a.ratings.pot);
 
     if (!roster.some((p) => p.pid === mentorPid)) {
-      setMentorPid(byAgeDesc[0].pid);
+      setMentorPid(mentorCandidates[0].pid);
     }
     if (!roster.some((p) => p.pid === menteePid)) {
+      const defaultMentorId = roster.some((p) => p.pid === mentorPid)
+        ? mentorPid
+        : mentorCandidates[0].pid;
       const candidate =
-        byAgeAsc.find((p) => p.pid !== byAgeDesc[0].pid) ?? byAgeAsc[0];
+        menteeCandidates.find((p) => p.pid !== defaultMentorId) ?? menteeCandidates[0];
       setMenteePid(candidate.pid);
     }
-  }, [roster, mentorPid, menteePid]);
+  }, [roster, mentorPid, menteePid, mentorCandidates, menteeCandidates]);
+
+  const bestSuggestedPair = useMemo(() => {
+    if (roster.length < 2) return null;
+
+    const existingPairKeys = new Set(
+      team.mentorPairs.map((pair) => `${pair.mentorPid}:${pair.menteePid}`)
+    );
+    const activeMentees = new Set(team.mentorPairs.map((pair) => pair.menteePid));
+
+    let bestUnpaired: { mentorPid: number; menteePid: number; score: number; tie: number } | null =
+      null;
+    let bestAny: { mentorPid: number; menteePid: number; score: number; tie: number } | null =
+      null;
+
+    for (const mentor of roster) {
+      for (const mentee of roster) {
+        if (mentor.pid === mentee.pid) continue;
+        if (mentor.age < mentee.age + 2 || mentee.age > 24) continue;
+
+        const compat = evaluateMentorCompatibility(mentor, mentee);
+        const tie =
+          compat.transferableSkills.length * 100 +
+          mentee.ratings.pot * 2 +
+          (mentor.age - mentee.age);
+        const entry = {
+          mentorPid: mentor.pid,
+          menteePid: mentee.pid,
+          score: compat.score,
+          tie,
+        };
+
+        if (
+          !bestAny ||
+          entry.score > bestAny.score ||
+          (entry.score === bestAny.score && entry.tie > bestAny.tie)
+        ) {
+          bestAny = entry;
+        }
+
+        const isExactPaired = existingPairKeys.has(`${mentor.pid}:${mentee.pid}`);
+        const isMenteeTaken = activeMentees.has(mentee.pid);
+        if (!isExactPaired && !isMenteeTaken) {
+          if (
+            !bestUnpaired ||
+            entry.score > bestUnpaired.score ||
+            (entry.score === bestUnpaired.score && entry.tie > bestUnpaired.tie)
+          ) {
+            bestUnpaired = entry;
+          }
+        }
+      }
+    }
+
+    return bestUnpaired ?? bestAny;
+  }, [roster, team.mentorPairs]);
 
   const selectedMentor = useMemo(
     () => roster.find((p) => p.pid === mentorPid),
@@ -1001,7 +1074,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                           marginBottom: 4,
                         }}
                       >
-                        SELECT MENTOR
+                        SELECT MENTOR (EXPERIENCED FIRST)
                       </label>
                       <select
                         id="mentor-select"
@@ -1010,9 +1083,11 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                         value={mentorPid}
                         onChange={(e) => setMentorPid(Number(e.target.value))}
                       >
-                        {roster.map((p) => (
+                        {mentorCandidates.map((p) => (
                           <option key={p.pid} value={p.pid}>
-                            {p.ign} ({p.role} • Age {p.age} • {p.ratings.ovr} OVR)
+                            {p.age >= 21 ? '[Vet] ' : ''}
+                            {p.ign} ({p.role} • {p.age}y • {p.ratings.ovr} OVR • IQ{' '}
+                            {p.ratings.awareness}/Ldr {p.ratings.leadership})
                           </option>
                         ))}
                       </select>
@@ -1038,14 +1113,46 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                         value={menteePid}
                         onChange={(e) => setMenteePid(Number(e.target.value))}
                       >
-                        {roster.map((p) => (
+                        {menteeCandidates.map((p) => (
                           <option key={p.pid} value={p.pid}>
-                            {p.ign} ({p.role} • Age {p.age} • {p.ratings.ovr}/{p.ratings.pot})
+                            {p.ign} ({p.role} • {p.age}y • {p.ratings.ovr}/{p.ratings.pot})
                           </option>
                         ))}
                       </select>
                     </div>
                   </div>
+
+                  {/* Guardrail warning if selected mentor is younger than mentee */}
+                  {selectedMentor &&
+                    selectedMentee &&
+                    selectedMentor.pid !== selectedMentee.pid &&
+                    selectedMentor.age < selectedMentee.age && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          gap: 8,
+                          padding: '8px 10px',
+                          borderRadius: 'var(--radius)',
+                          border: '1px solid var(--accent-amber)',
+                          background: 'var(--row-warning)',
+                          fontSize: 12,
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        <AlertTriangle
+                          size={15}
+                          color="var(--accent-amber)"
+                          style={{ flexShrink: 0, marginTop: 1 }}
+                        />
+                        <span>
+                          <strong>Younger Mentor Warning:</strong> {selectedMentor.ign} (
+                          {selectedMentor.age}y) is younger than {selectedMentee.ign} (
+                          {selectedMentee.age}y). Mentorship impact is reduced — consider selecting
+                          an experienced veteran or clicking <strong>Suggest Best Pair</strong>.
+                        </span>
+                      </div>
+                    )}
 
                   {/* Live Compatibility Preview Box */}
                   {selectedMentor && selectedMentee && selectedMentor.pid === selectedMentee.pid ? (
@@ -1206,7 +1313,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                     )
                   )}
 
-                  <div>
+                  <div className="row-wrap" style={{ gap: 8 }}>
                     <button
                       type="button"
                       className="btn btn-success"
@@ -1231,6 +1338,26 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                       {activePairExists
                         ? 'Already Paired'
                         : 'Pair Mentor & Mentee'}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={!bestSuggestedPair}
+                      title={
+                        bestSuggestedPair
+                          ? 'Auto-select the highest compatibility pair (Mentor age ≥ Mentee age + 2, Mentee age ≤ 24)'
+                          : 'No valid pair available (requires Mentor age ≥ Mentee age + 2 and Mentee age ≤ 24)'
+                      }
+                      onClick={() => {
+                        if (bestSuggestedPair) {
+                          setMentorPid(bestSuggestedPair.mentorPid);
+                          setMenteePid(bestSuggestedPair.menteePid);
+                        }
+                      }}
+                    >
+                      <Sparkles size={15} />
+                      Suggest Best Pair
                     </button>
                   </div>
                 </div>

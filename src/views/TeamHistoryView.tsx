@@ -127,6 +127,10 @@ function summarizeTeamAwards(awards: PlayerAwardEntry[]) {
   };
 }
 
+function formatOneDecSafe(val: number): string {
+  return Math.abs(val) < 0.05 ? '0.0' : val.toFixed(1);
+}
+
 function getPlayerYoyOvrDelta(player: Player): number | null {
   const hist = player.ratingsHistory ?? [];
   if (hist.length === 0) return null;
@@ -619,7 +623,7 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
               </div>
               <div className="kpi-sub">
                 {franchiseSummary.vorpLeader
-                  ? `${franchiseSummary.vorpLeader.vorp.toFixed(1)} VORP with ${team.abbrev}`
+                  ? `${formatOneDecSafe(franchiseSummary.vorpLeader.vorp)} VORP with ${team.abbrev}`
                   : 'No games played'}
               </div>
             </div>
@@ -867,16 +871,16 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
                           style={{
                             fontWeight: 700,
                             color:
-                              row.vorp > 0
+                              row.vorp >= 0.05
                                 ? 'var(--accent-green)'
-                                : row.vorp < 0
+                                : row.vorp <= -0.05
                                   ? 'var(--accent-red)'
                                   : undefined,
                           }}
                         >
-                          {gp > 0 ? row.vorp.toFixed(1) : '0.0'}
+                          {gp > 0 ? formatOneDecSafe(row.vorp) : '0.0'}
                         </td>
-                        <td className="num">{gp > 0 ? row.winShares.toFixed(1) : '0.0'}</td>
+                        <td className="num">{gp > 0 ? formatOneDecSafe(row.winShares) : '0.0'}</td>
                         <td>
                           <div className="row-wrap" style={{ gap: 4 }}>
                             {awardSummary.titles > 0 && (
@@ -1097,7 +1101,7 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
 
       {/* TAB 3: FLAGGED / WATCH LIST */}
       {activeTab === 'watch' && (
-        <div className="stack">
+        <div className="stack" style={{ margin: 0, padding: 0 }}>
           {/* Quick Flag Search Bar */}
           <div className="card">
             <div className="card-title">
@@ -1209,177 +1213,181 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
               Your Watch List is empty. Use the search bar above or click the ★ icon next to any player in the league to track them here!
             </div>
           ) : (
-            <div className="table-wrap">
-              <table className="z-table">
-                <thead>
-                  <tr>
-                    <th>Unflag</th>
-                    <th
-                      className="sticky-col sortable"
-                      onClick={() => handleWatchSort('ign')}
-                    >
-                      Player{renderSortIcon(watchSortKey === 'ign', watchSortDir)}
-                    </th>
-                    <th className="sortable" onClick={() => handleWatchSort('team')}>
-                      Team{renderSortIcon(watchSortKey === 'team', watchSortDir)}
-                    </th>
-                    <th className="sortable" onClick={() => handleWatchSort('role')}>
-                      Role{renderSortIcon(watchSortKey === 'role', watchSortDir)}
-                    </th>
-                    <th className="num sortable" onClick={() => handleWatchSort('age')}>
-                      Age{renderSortIcon(watchSortKey === 'age', watchSortDir)}
-                    </th>
-                    <th>Archetype</th>
-                    <th className="num sortable" onClick={() => handleWatchSort('ovr')}>
-                      OVR{renderSortIcon(watchSortKey === 'ovr', watchSortDir)}
-                    </th>
-                    <th
-                      className="num sortable"
-                      onClick={() => handleWatchSort('yoy')}
-                      title="Year-over-Year OVR change"
-                    >
-                      YoY Δ{renderSortIcon(watchSortKey === 'yoy', watchSortDir)}
-                    </th>
-                    <th className="num sortable" onClick={() => handleWatchSort('pot')}>
-                      POT{renderSortIcon(watchSortKey === 'pot', watchSortDir)}
-                    </th>
-                    <th
-                      className="num sortable"
-                      onClick={() => handleWatchSort('gp')}
-                      title={`Season ${state.season} GP`}
-                    >
-                      S{state.season} GP{renderSortIcon(watchSortKey === 'gp', watchSortDir)}
-                    </th>
-                    <th className="num sortable" onClick={() => handleWatchSort('kda')}>
-                      KDA{renderSortIcon(watchSortKey === 'kda', watchSortDir)}
-                    </th>
-                    <th className="num sortable" onClick={() => handleWatchSort('dpm')}>
-                      DPM{renderSortIcon(watchSortKey === 'dpm', watchSortDir)}
-                    </th>
-                    <th className="num sortable" onClick={() => handleWatchSort('vorp')}>
-                      VORP{renderSortIcon(watchSortKey === 'vorp', watchSortDir)}
-                    </th>
-                    <th>Compare</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sortedWatchedPlayers.map((row) => {
-                    const { player, pTeam, yoyDelta, gp, dpm, vorp } = row;
-                    const isUserPlayer = player.tid === state.userTid;
-                    return (
-                      <tr key={player.pid} className={isUserPlayer ? 'row-user' : undefined}>
-                        <td>
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            onClick={() => onToggleWatch(player.pid)}
-                            title="Unflag player"
+            <div className="card" style={{ padding: 0, overflow: 'hidden', margin: 0 }}>
+              <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
+                <table className="z-table">
+                  <thead>
+                    <tr>
+                      <th
+                        className="sticky-col sortable"
+                        onClick={() => handleWatchSort('ign')}
+                      >
+                        Player{renderSortIcon(watchSortKey === 'ign', watchSortDir)}
+                      </th>
+                      <th className="sortable" onClick={() => handleWatchSort('team')}>
+                        Team{renderSortIcon(watchSortKey === 'team', watchSortDir)}
+                      </th>
+                      <th className="sortable" onClick={() => handleWatchSort('role')}>
+                        Role{renderSortIcon(watchSortKey === 'role', watchSortDir)}
+                      </th>
+                      <th className="num sortable" onClick={() => handleWatchSort('age')}>
+                        Age{renderSortIcon(watchSortKey === 'age', watchSortDir)}
+                      </th>
+                      <th>Archetype</th>
+                      <th className="num sortable" onClick={() => handleWatchSort('ovr')}>
+                        OVR{renderSortIcon(watchSortKey === 'ovr', watchSortDir)}
+                      </th>
+                      <th
+                        className="num sortable"
+                        onClick={() => handleWatchSort('yoy')}
+                        title="Year-over-Year OVR change"
+                      >
+                        YoY Δ{renderSortIcon(watchSortKey === 'yoy', watchSortDir)}
+                      </th>
+                      <th className="num sortable" onClick={() => handleWatchSort('pot')}>
+                        POT{renderSortIcon(watchSortKey === 'pot', watchSortDir)}
+                      </th>
+                      <th
+                        className="num sortable"
+                        onClick={() => handleWatchSort('gp')}
+                        title={`Season ${state.season} GP`}
+                      >
+                        S{state.season} GP{renderSortIcon(watchSortKey === 'gp', watchSortDir)}
+                      </th>
+                      <th className="num sortable" onClick={() => handleWatchSort('kda')}>
+                        KDA{renderSortIcon(watchSortKey === 'kda', watchSortDir)}
+                      </th>
+                      <th className="num sortable" onClick={() => handleWatchSort('dpm')}>
+                        DPM{renderSortIcon(watchSortKey === 'dpm', watchSortDir)}
+                      </th>
+                      <th className="num sortable" onClick={() => handleWatchSort('vorp')}>
+                        VORP{renderSortIcon(watchSortKey === 'vorp', watchSortDir)}
+                      </th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sortedWatchedPlayers.map((row) => {
+                      const { player, pTeam, yoyDelta, gp, dpm, vorp } = row;
+                      const isUserPlayer = player.tid === state.userTid;
+                      return (
+                        <tr key={player.pid} className={isUserPlayer ? 'row-user' : undefined}>
+                          <td className="sticky-col">
+                            <div className="cell-inline" style={{ gap: 7 }}>
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() => onToggleWatch(player.pid)}
+                                title="Unflag player"
+                                aria-label={`Unflag ${player.ign}`}
+                                style={{
+                                  padding: '2px 4px',
+                                  minHeight: 24,
+                                  border: 'none',
+                                  background: 'transparent',
+                                  color: 'var(--accent-amber)',
+                                }}
+                              >
+                                <Star size={14} fill="currentColor" />
+                              </button>
+                              <PlayerAvatar
+                                avatar={player.avatar}
+                                primaryColor={pTeam?.color}
+                                secondaryColor={pTeam?.secondaryColor}
+                                size={26}
+                              />
+                              <button
+                                type="button"
+                                className="player-link"
+                                onClick={() => onSelectPlayer(player.pid)}
+                              >
+                                {player.ign}
+                              </button>
+                            </div>
+                          </td>
+                          <td>
+                            {pTeam ? (
+                              <span className="cell-inline" style={{ gap: 5, fontWeight: 600 }}>
+                                <span className="team-dot" style={{ background: pTeam.color }} />
+                                {pTeam.abbrev}
+                              </span>
+                            ) : (
+                              <span style={{ color: 'var(--text-muted)' }}>
+                                {player.tid === -2 ? 'Retired' : 'FA'}
+                              </span>
+                            )}
+                          </td>
+                          <td>
+                            <span
+                              className="badge role-badge"
+                              style={{ background: ROLE_COLORS[player.role], fontSize: 10 }}
+                            >
+                              {player.role}
+                            </span>
+                          </td>
+                          <td className="num">{player.age}</td>
+                          <td>
+                            <span className="badge archetype-badge">
+                              {ARCHETYPE_LABELS[player.archetype]}
+                            </span>
+                          </td>
+                          <td className={`num ${getRatingColor(player.ratings.ovr)}`}>
+                            {player.ratings.ovr}
+                          </td>
+                          <td
+                            className="num"
                             style={{
-                              padding: '2px 6px',
-                              minHeight: 24,
-                              color: 'var(--accent-amber)',
+                              fontWeight: 700,
+                              color:
+                                yoyDelta === null || yoyDelta === 0
+                                  ? 'var(--text-muted)'
+                                  : yoyDelta > 0
+                                    ? 'var(--accent-green)'
+                                    : 'var(--accent-red)',
                             }}
                           >
-                            <Star size={14} fill="currentColor" />
-                          </button>
-                        </td>
-                        <td className="sticky-col">
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                            <PlayerAvatar
-                              avatar={player.avatar}
-                              primaryColor={pTeam?.color}
-                              secondaryColor={pTeam?.secondaryColor}
-                              size={26}
-                            />
-                            <button
-                              type="button"
-                              className="player-link"
-                              onClick={() => onSelectPlayer(player.pid)}
-                            >
-                              {player.ign}
-                            </button>
-                          </div>
-                        </td>
-                        <td>
-                          {pTeam ? (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 600 }}>
-                              <span className="team-dot" style={{ background: pTeam.color }} />
-                              {pTeam.abbrev}
-                            </span>
-                          ) : (
-                            <span style={{ color: 'var(--text-muted)' }}>
-                              {player.tid === -2 ? 'Retired' : 'FA'}
-                            </span>
-                          )}
-                        </td>
-                        <td>
-                          <span
-                            className="badge role-badge"
-                            style={{ background: ROLE_COLORS[player.role], fontSize: 10 }}
-                          >
-                            {player.role}
-                          </span>
-                        </td>
-                        <td className="num">{player.age}</td>
-                        <td>
-                          <span className="badge archetype-badge">
-                            {ARCHETYPE_LABELS[player.archetype]}
-                          </span>
-                        </td>
-                        <td className={`num ${getRatingColor(player.ratings.ovr)}`}>
-                          {player.ratings.ovr}
-                        </td>
-                        <td
-                          className="num"
-                          style={{
-                            fontWeight: 700,
-                            color:
-                              yoyDelta === null || yoyDelta === 0
-                                ? 'var(--text-muted)'
-                                : yoyDelta > 0
+                            {yoyDelta === null ? '—' : formatSigned(yoyDelta)}
+                          </td>
+                          <td className={`num ${getRatingColor(player.ratings.pot)}`}>
+                            {player.ratings.pot}
+                          </td>
+                          <td className="num">{gp}</td>
+                          <td className="num">
+                            {gp > 0 ? formatKda(row.kills, row.deaths, row.assists) : '—'}
+                          </td>
+                          <td className="num">{gp > 0 ? Math.round(dpm) : '—'}</td>
+                          <td
+                            className="num"
+                            style={{
+                              fontWeight: 700,
+                              color:
+                                vorp >= 0.05
                                   ? 'var(--accent-green)'
-                                  : 'var(--accent-red)',
-                          }}
-                        >
-                          {yoyDelta === null ? '—' : formatSigned(yoyDelta)}
-                        </td>
-                        <td className={`num ${getRatingColor(player.ratings.pot)}`}>
-                          {player.ratings.pot}
-                        </td>
-                        <td className="num">{gp}</td>
-                        <td className="num">
-                          {gp > 0 ? formatKda(row.kills, row.deaths, row.assists) : '—'}
-                        </td>
-                        <td className="num">{gp > 0 ? Math.round(dpm) : '—'}</td>
-                        <td
-                          className="num"
-                          style={{
-                            fontWeight: 700,
-                            color:
-                              vorp > 0
-                                ? 'var(--accent-green)'
-                                : vorp < 0
-                                  ? 'var(--accent-red)'
-                                  : undefined,
-                          }}
-                        >
-                          {gp > 0 ? vorp.toFixed(1) : '0.0'}
-                        </td>
-                        <td>
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            onClick={() => onComparePlayer(player.pid)}
+                                  : vorp <= -0.05
+                                    ? 'var(--accent-red)'
+                                    : undefined,
+                            }}
                           >
-                            <GitCompare size={12} />
-                            Compare
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                            {gp > 0 ? formatOneDecSafe(vorp) : '0.0'}
+                          </td>
+                          <td>
+                            <div className="cell-inline">
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() => onComparePlayer(player.pid)}
+                              >
+                                <GitCompare size={12} />
+                                Compare
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>

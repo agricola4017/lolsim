@@ -289,14 +289,35 @@ textarea {
 }
 
 /* Top Score Ticker */
+.score-ticker-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+}
+
 .score-ticker {
   display: flex;
   gap: 8px;
   overflow-x: auto;
-  padding: 8px 16px;
-  background: var(--bg-surface);
-  border-bottom: 1px solid var(--border);
-  scrollbar-width: thin;
+  padding: 7px 14px;
+  flex: 1;
+  scrollbar-width: none;
+}
+.score-ticker::-webkit-scrollbar {
+  display: none;
+}
+
+.ticker-win-pill {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--accent-green);
+  color: #fff;
+  margin-left: 4px;
 }
 
 .ticker-card {
@@ -570,12 +591,34 @@ textarea {
 .z-table .sticky-col {
   position: sticky;
   left: 0;
-  background: inherit;
+  background: var(--bg-surface);
   z-index: 1;
+}
+.z-table tbody tr:hover .sticky-col {
+  background: var(--bg-hover);
+}
+.z-table tbody tr.row-user .sticky-col {
+  background: var(--row-user);
 }
 .z-table thead .sticky-col {
   z-index: 3;
   background: var(--bg-surface-alt);
+}
+
+/* Inline no-wrap utility for compact table cells (skills, actions) */
+.cell-inline {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+/* Desktop Table vs Mobile Stacked Cards */
+.mobile-only-cards {
+  display: none;
+}
+.desktop-only-table {
+  display: block;
 }
 
 /* Badges, Skills, Roles & Rating Bars */
@@ -818,8 +861,17 @@ textarea {
     display: inline-flex;
   }
 
+  .desktop-only-table {
+    display: none;
+  }
+  .mobile-only-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
   .sidebar {
-    transform: translateX(-100%);
+    transform: translateX(-105%);
     width: 260px;
     box-shadow: var(--shadow-md);
   }
@@ -836,6 +888,7 @@ textarea {
 
   .main-area {
     margin-left: 0;
+    width: 100%;
   }
 
   .page-content {
@@ -849,6 +902,10 @@ textarea {
   .topbar-meta {
     display: none;
   }
+  .btn-icon {
+    min-width: 44px;
+    min-height: 44px;
+  }
 
   .grid-2,
   .grid-3 {
@@ -860,7 +917,7 @@ textarea {
   .input,
   .select,
   .sidebar-link {
-    min-height: 40px;
+    min-height: 44px;
   }
 
   .bracket-grid {

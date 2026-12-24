@@ -207,7 +207,7 @@ export function calcOvr(ratings: Omit<PlayerRatings, 'ovr' | 'pot' | 'season'> |
 /**
  * Calculate discrete skill badges from player ratings.
  */
-export function calcSkills(r: PlayerRatings): SkillBadge[] {
+export function calcSkills(r: PlayerRatings, role?: Role): SkillBadge[] {
   const badges: SkillBadge[] = [];
   const sc = (r.awareness * 2 + r.leadership * 2 + r.adaptability) / 5;
   const tp = (r.teamPlayer * 2 + r.fortitude + r.adaptability) / 4;
@@ -221,12 +221,13 @@ export function calcSkills(r: PlayerRatings): SkillBadge[] {
 
   if (sc >= 63) badges.push('SC');
   if (tp >= 63) badges.push('TP');
-  if (jc >= 63) badges.push('JC');
+  // Jungle Control badge only applies to junglers (or unspecified legacy calls)
+  if ((!role || role === 'JGL') && jc >= 63) badges.push('JC');
   if (tw >= 63) badges.push('Tw');
   if (ck >= 64) badges.push('CK');
-  if (cs >= 65) badges.push('CS');
+  if ((!role || role !== 'SUP') && cs >= 65) badges.push('CS');
   if (ag >= 65) badges.push('Ag');
-  if (ln >= 65) badges.push('Ln');
+  if ((!role || role !== 'JGL') && ln >= 65) badges.push('Ln');
   if (tf >= 65) badges.push('TF');
 
   return badges;

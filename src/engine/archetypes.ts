@@ -330,7 +330,15 @@ export function getPlayerDevStatus(
   }
 
   const playingTimeTier: 'Heavy Reps' | 'Active Starter' | 'Rotation' | 'Benched' =
-    gp >= 14 ? 'Heavy Reps' : gp >= 8 ? 'Active Starter' : gp >= 3 ? 'Rotation' : 'Benched';
+    gp >= 14
+      ? 'Heavy Reps'
+      : gp >= 8
+        ? 'Active Starter'
+        : gp >= 3
+          ? 'Rotation'
+          : player.rosterSlot < 5 && player.tid >= 0
+            ? 'Active Starter'
+            : 'Benched';
 
   const kda = gp > 0 ? Math.min(12, (kills + assists) / Math.max(1, deaths)) : 0;
   const avgMvp = gp > 0 ? Math.min(120, mvpSum / gp) : 0;

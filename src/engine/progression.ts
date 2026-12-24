@@ -431,7 +431,7 @@ export function runOffseasonProgression(state: LeagueState): {
 
     p.ratings = nextRatings;
     p.ratingsHistory.push({ ...nextRatings });
-    p.skills = calcSkills(nextRatings);
+    p.skills = calcSkills(nextRatings, p.role);
     if (nextRatings.ovr > p.peakOvr) {
       p.peakOvr = nextRatings.ovr;
     }

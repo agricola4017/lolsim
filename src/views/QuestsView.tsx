@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   Award,
   CheckCircle2,
+  Film,
   Flame,
   Gift,
   ShieldAlert,
@@ -13,8 +14,14 @@ import {
   Zap,
 } from 'lucide-react';
 import { PlayerAvatar } from '../components/PlayerAvatar';
+import {
+  getTopPlayerRivalries,
+  getTopTeamRivalries,
+  heatToTier,
+  RIVALRY_TIER_LABELS,
+} from '../engine/rivalries';
 import { LeagueState, QuestType, RivalryQuest, Role } from '../types';
-import { formatMoney, formatPct, getRatingColor } from '../utils/format';
+import { formatMoney, formatPct, formatSigned, getRatingColor } from '../utils/format';
 
 export interface QuestsViewProps {
   state: LeagueState;
@@ -22,6 +29,7 @@ export interface QuestsViewProps {
   onSpendToken: (pid: number) => void;
   onSelectPlayer: (pid: number) => void;
   onSelectTeam: (tid: number) => void;
+  onSelectGame?: (gid: number) => void;
 }
 
 const ROLE_COLORS: Record<Role, string> = {
@@ -89,6 +97,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
   onSpendToken,
   onSelectPlayer,
   onSelectTeam,
+  onSelectGame,
 }) => {
   const userTeam = useMemo(
     () => state.teams.find((t) => t.tid === state.userTid) ?? state.teams[0],
@@ -208,6 +217,9 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
       .sort((a, b) => b.lossesTo - a.lossesTo || b.player.ratings.ovr - a.player.ratings.ovr)
       .slice(0, 10);
   }, [state.rivalryTracker, playerMap, state.userTid]);
+
+  const topTeamRivalries = useMemo(() => getTopTeamRivalries(state, 12), [state]);
+  const topPlayerRivalries = useMemo(() => getTopPlayerRivalries(state, 12), [state]);
 
   return (
     <div className="stack">
@@ -640,6 +652,321 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
             })}
           </div>
         )}
+      </div>
+
+      {/* Deep Team Rivalries & Player Lane Nemeses */}
+      <div className="stack">
+        <div className="page-header" style={{ marginBottom: 0 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 7 }}>
+              <Flame size={17} color="var(--accent-red)" />
+              Deep Team Rivalries &amp; Player Lane Nemeses
+            </h2>
+            <p className="page-subtitle" style={{ marginTop: 2 }}>
+              League-wide blood feuds, playoff Bo5 wars, and heated same-role lane matchups.
+            </p>
+          </div>
+        </div>
+
+        {/* Team Rivalries Cards */}
+        {topTeamRivalries.length === 0 ? (
+          <div className="card" style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+            No deep team rivalries heated up yet. Play more regular-season clashes and playoff Bo5 series to ignite franchise feuds!
+          </div>
+        ) : (
+          <div className="grid-2">
+            {topTeamRivalries.map((r) => {
+              const teamA = teamMap.get(r.tidA);
+              const teamB = teamMap.get(r.tidB);
+              const tierInfo = RIVALRY_TIER_LABELS[r.tier];
+              const isUserInvolved = r.tidA === state.userTid || r.tidB === state.userTid;
+              const heatPct = Math.max(0, Math.min(100, r.heat));
+
+              return (
+                <div
+                  key={r.key}
+                  className="card"
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10,
+                    borderLeft: isUserInvolved ? '3px solid var(--accent-blue)' : undefined,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <div style={{ fontWeight: 800, fontSize: 14.5 }}>{r.title}</div>
+                    <span
+                      className="badge"
+                      style={{
+                        color: tierInfo.color,
+                        border: `1px solid ${tierInfo.color}`,
+                        background: 'var(--bg-surface-alt)',
+                        gap: 4,
+                      }}
+                    >
+                      <Flame size={11} />
+                      {tierInfo.label}
+                    </span>
+                  </div>
+
+                  {/* Heat Meter */}
+                  <div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        marginBottom: 4,
+                      }}
+                    >
+                      <span style={{ color: 'var(--text-muted)' }}>Rivalry Heat</span>
+                      <span style={{ color: tierInfo.color, fontVariantNumeric: 'tabular-nums' }}>
+                        {r.heat} / 100
+                      </span>
+                    </div>
+                    <div className="rating-bar-track" style={{ height: 6 }}>
+                      <div
+                        className="rating-bar-fill"
+                        style={{ width: `${heatPct}%`, background: tierInfo.color }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Matchup & Records */}
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                      gap: 8,
+                      background: 'var(--bg-surface-alt)',
+                      border: '1px solid var(--border)',
+                      borderRadius: 'var(--radius)',
+                      padding: '8px 10px',
+                      fontSize: 12,
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: 10.5, color: 'var(--text-muted)', fontWeight: 700 }}>
+                        MATCHUP
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 2, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="player-link"
+                          onClick={() => onSelectTeam(r.tidA)}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                        >
+                          <span className="team-dot" style={{ background: teamA?.color ?? '#64748b' }} />
+                          {teamA?.abbrev ?? `T${r.tidA}`}
+                        </button>
+                        <span style={{ color: 'var(--text-muted)' }}>vs</span>
+                        <button
+                          type="button"
+                          className="player-link"
+                          onClick={() => onSelectTeam(r.tidB)}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                        >
+                          <span className="team-dot" style={{ background: teamB?.color ?? '#64748b' }} />
+                          {teamB?.abbrev ?? `T${r.tidB}`}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div style={{ fontSize: 10.5, color: 'var(--text-muted)', fontWeight: 700 }}>
+                        ALL-TIME H2H
+                      </div>
+                      <div style={{ fontWeight: 800, fontSize: 13.5, marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
+                        {r.winsA} - {r.winsB}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div style={{ fontSize: 10.5, color: 'var(--text-muted)', fontWeight: 700 }}>
+                        PLAYOFF BO5
+                      </div>
+                      <div style={{ fontWeight: 800, fontSize: 13.5, marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
+                        {r.playoffSeriesA} - {r.playoffSeriesB}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Last Reason + Rewatch Classic Game */}
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: 8,
+                    }}
+                  >
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      {r.lastReason ?? 'Heated league rivalry'}
+                    </span>
+                    {r.classicGid !== undefined && onSelectGame && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => onSelectGame(r.classicGid!)}
+                      >
+                        <Film size={13} />
+                        Rewatch Classic Game
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Same-Role Lane Rivalries Table */}
+        <div className="card">
+          <div className="card-title" style={{ flexWrap: 'wrap' }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+              <Swords size={16} color="var(--accent-blue)" />
+              Same-Role Lane Rivalries
+            </span>
+            <span style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 500 }}>
+              GD@15 edge shown from Left Player&apos;s perspective
+            </span>
+          </div>
+
+          {topPlayerRivalries.length === 0 ? (
+            <div style={{ fontSize: 13, color: 'var(--text-muted)', padding: '8px 2px' }}>
+              No lane rivalries tracked yet. Repeated lane matchups and Master vs Apprentice clashes will appear here!
+            </div>
+          ) : (
+            <div className="table-wrap">
+              <table className="z-table">
+                <thead>
+                  <tr>
+                    <th className="sticky-col">Lane Matchup</th>
+                    <th>Role</th>
+                    <th className="num">Heat</th>
+                    <th className="num">H2H W-L</th>
+                    <th className="num">Avg GD@15</th>
+                    <th className="num">Solo Kills</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {topPlayerRivalries.map((pr) => {
+                    const pA = playerMap.get(pr.pidA);
+                    const pB = playerMap.get(pr.pidB);
+                    if (!pA || !pB) return null;
+                    const tA = pA.tid >= 0 ? teamMap.get(pA.tid) : undefined;
+                    const tB = pB.tid >= 0 ? teamMap.get(pB.tid) : undefined;
+                    const tierInfo = RIVALRY_TIER_LABELS[heatToTier(pr.heat)];
+
+                    return (
+                      <tr key={pr.key}>
+                        <td className="sticky-col">
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <PlayerAvatar
+                              avatar={pA.avatar}
+                              primaryColor={tA?.color}
+                              secondaryColor={tA?.secondaryColor}
+                              size={24}
+                            />
+                            <button
+                              type="button"
+                              className="player-link"
+                              onClick={() => onSelectPlayer(pA.pid)}
+                            >
+                              {pA.ign}
+                            </button>
+                            <span style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>vs</span>
+                            <PlayerAvatar
+                              avatar={pB.avatar}
+                              primaryColor={tB?.color}
+                              secondaryColor={tB?.secondaryColor}
+                              size={24}
+                            />
+                            <button
+                              type="button"
+                              className="player-link"
+                              onClick={() => onSelectPlayer(pB.pid)}
+                            >
+                              {pB.ign}
+                            </button>
+                            {pr.isMasterApprentice && (
+                              <span
+                                className="badge"
+                                style={{
+                                  background: 'var(--god-purple-bg)',
+                                  color: 'var(--god-purple)',
+                                  border: '1px solid var(--god-purple-border)',
+                                  fontSize: 10,
+                                }}
+                              >
+                                Master vs Apprentice
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td>
+                          <span
+                            className="badge role-badge"
+                            style={{ background: ROLE_COLORS[pr.role], fontSize: 10 }}
+                          >
+                            {pr.role}
+                          </span>
+                        </td>
+                        <td className="num">
+                          <span
+                            className="badge"
+                            style={{
+                              color: tierInfo.color,
+                              border: `1px solid ${tierInfo.color}`,
+                              background: 'var(--bg-surface-alt)',
+                              fontVariantNumeric: 'tabular-nums',
+                            }}
+                          >
+                            {pr.heat}
+                          </span>
+                        </td>
+                        <td className="num" style={{ fontWeight: 700 }}>
+                          {pr.winsA} - {pr.winsB}{' '}
+                          <span style={{ color: 'var(--text-muted)', fontWeight: 500, fontSize: 11 }}>
+                            ({pr.games})
+                          </span>
+                        </td>
+                        <td
+                          className="num"
+                          style={{
+                            fontWeight: 700,
+                            color:
+                              pr.avgGd15A > 0
+                                ? 'var(--accent-green)'
+                                : pr.avgGd15A < 0
+                                  ? 'var(--accent-red)'
+                                  : 'var(--text-muted)',
+                          }}
+                          title={`${pA.ign} avg gold diff @ 15m vs ${pB.ign}`}
+                        >
+                          {formatSigned(pr.avgGd15A)}
+                        </td>
+                        <td className="num" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                          {pr.soloKillsA} - {pr.soloKillsB}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Head-to-Head Rivalry Ledger */}

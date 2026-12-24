@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   ArrowLeftRight,
+  BarChart3,
   Bookmark,
   Calendar,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Crown,
   Flame,
   GitCompare,
@@ -13,6 +16,7 @@ import {
   Menu,
   Moon,
   Play,
+  Puzzle,
   Shield,
   Sun,
   Swords,
@@ -24,6 +28,7 @@ import {
 } from 'lucide-react';
 import {
   advancePhase,
+  autoSortTeamRoster,
   createNewLeague,
   executeTrade,
   godModeBulkAddFreeAgents,
@@ -44,6 +49,7 @@ import {
   toggleFocusProspect,
   updateGodModeSettings,
 } from './engine/league';
+import { recordPuzzleReward } from './engine/puzzles';
 import { claimQuestReward, spendDevMomentumToken } from './engine/quests';
 import { loadLeague, loadTheme, saveLeague, saveTheme } from './engine/storage';
 import { LeagueState, PHASE_LABELS } from './types';
@@ -63,6 +69,8 @@ import { DevelopmentView } from './views/DevelopmentView';
 import { LoreAndDreamView } from './views/LoreAndDreamView';
 import { QuestsView } from './views/QuestsView';
 import { TeamHistoryView } from './views/TeamHistoryView';
+import { PowerRankingsView } from './views/PowerRankingsView';
+import { PuzzlesView } from './views/PuzzlesView';
 
 type ViewId =
   | 'dashboard'
@@ -71,6 +79,7 @@ type ViewId =
   | 'team_history'
   | 'watch_list'
   | 'standings'
+  | 'power_rankings'
   | 'playoffs'
   | 'schedule'
   | 'game'
@@ -78,23 +87,152 @@ type ViewId =
   | 'compare'
   | 'awards'
   | 'lore'
+  | 'puzzles'
   | 'quests'
   | 'free_agents'
   | 'trade'
   | 'god_mode';
 
+interface ParsedRoute {
+  view: ViewId;
+  tid?: number;
+  pid?: number;
+  gid?: number;
+  live?: boolean;
+  comparePids?: number[];
+}
+
+const VALID_VIEWS = new Set<ViewId>([
+  'dashboard',
+  'roster',
+  'development',
+  'team_history',
+  'watch_list',
+  'standings',
+  'power_rankings',
+  'playoffs',
+  'schedule',
+  'game',
+  'player',
+  'compare',
+  'awards',
+  'lore',
+  'puzzles',
+  'quests',
+  'free_agents',
+  'trade',
+  'god_mode',
+]);
+
+function parseHashRoute(hash: string, fallbackTid: number): ParsedRoute {
+  const cleaned = hash.replace(/^#\/?/, '').trim();
+  if (!cleaned) return { view: 'dashboard' };
+  const [pathPart, queryPart] = cleaned.split('?');
+  const parts = pathPart.split('/').filter(Boolean);
+  const rawView = (parts[0] ?? 'dashboard').replace(/-/g, '_') as ViewId;
+  const view: ViewId = VALID_VIEWS.has(rawView) ? rawView : 'dashboard';
+  const param = parts[1];
+  const params = new URLSearchParams(queryPart ?? '');
+
+  if (view === 'roster' || view === 'team_history') {
+    const tid = param !== undefined && !Number.isNaN(Number(param)) ? Number(param) : fallbackTid;
+    return { view, tid };
+  }
+  if (view === 'player') {
+    const pid = param !== undefined && !Number.isNaN(Number(param)) ? Number(param) : undefined;
+    return { view, pid };
+  }
+  if (view === 'game') {
+    const gid = param !== undefined && !Number.isNaN(Number(param)) ? Number(param) : undefined;
+    return { view, gid, live: params.get('live') === '1' };
+  }
+  if (view === 'compare' && param) {
+    const ids = param
+      .split(',')
+      .map((s) => Number(s))
+      .filter((n) => Number.isFinite(n) && n > 0)
+      .slice(0, 4);
+    return { view, comparePids: ids };
+  }
+  return { view };
+}
+
+function buildHashUrl(route: ParsedRoute): string {
+  const slug = route.view.replace(/_/g, '-');
+  if ((route.view === 'roster' || route.view === 'team_history') && route.tid !== undefined) {
+    return `#/${slug}/${route.tid}`;
+  }
+  if (route.view === 'player' && route.pid !== undefined) {
+    return `#/${slug}/${route.pid}`;
+  }
+  if (route.view === 'game' && route.gid !== undefined) {
+    return `#/${slug}/${route.gid}${route.live ? '?live=1' : ''}`;
+  }
+  if (route.view === 'compare' && route.comparePids && route.comparePids.length > 0) {
+    return `#/${slug}/${route.comparePids.join(',')}`;
+  }
+  return `#/${slug}`;
+}
+
 export default function App() {
   const [state, setState] = useState<LeagueState>(() => loadLeague() ?? createNewLeague());
   const [theme, setTheme] = useState<'light' | 'dark'>(() => loadTheme());
-  const [view, setView] = useState<ViewId>('dashboard');
-  const [selectedTid, setSelectedTid] = useState<number>(() => state.userTid);
-  const [selectedPid, setSelectedPid] = useState<number>(() => state.players[0]?.pid ?? 1);
-  const [selectedGid, setSelectedGid] = useState<number | null>(null);
-  const [autoPlayLive, setAutoPlayLive] = useState(false);
-  const [comparePids, setComparePids] = useState<number[]>([]);
+
+  const initialRoute = useMemo(
+    () => parseHashRoute(window.location.hash, state.userTid),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  const [view, setView] = useState<ViewId>(initialRoute.view);
+  const [selectedTid, setSelectedTid] = useState<number>(initialRoute.tid ?? state.userTid);
+  const [selectedPid, setSelectedPid] = useState<number>(
+    initialRoute.pid ?? state.players[0]?.pid ?? 1
+  );
+  const [selectedGid, setSelectedGid] = useState<number | null>(initialRoute.gid ?? null);
+  const [autoPlayLive, setAutoPlayLive] = useState<boolean>(Boolean(initialRoute.live));
+  const [comparePids, setComparePids] = useState<number[]>(initialRoute.comparePids ?? []);
   const [playMenuOpen, setPlayMenuOpen] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const playMenuRef = useRef<HTMLDivElement>(null);
+  const tickerRef = useRef<HTMLDivElement>(null);
+
+  // Sync browser Back/Forward hash navigation cleanly
+  const pushRoute = useCallback((route: ParsedRoute) => {
+    const nextHash = buildHashUrl(route);
+    if (window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
+    }
+    setView(route.view);
+    if (route.tid !== undefined) setSelectedTid(route.tid);
+    if (route.pid !== undefined) setSelectedPid(route.pid);
+    if (route.gid !== undefined) setSelectedGid(route.gid);
+    setAutoPlayLive(Boolean(route.live));
+    if (route.comparePids !== undefined) setComparePids(route.comparePids);
+    setMobileSidebarOpen(false);
+    setPlayMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, []);
+
+  useEffect(() => {
+    if (!window.location.hash) {
+      window.history.replaceState(null, '', '#/dashboard');
+    }
+    const onHashChange = () => {
+      const parsed = parseHashRoute(window.location.hash, state.userTid);
+      setView(parsed.view);
+      if (parsed.tid !== undefined) setSelectedTid(parsed.tid);
+      if (parsed.pid !== undefined) setSelectedPid(parsed.pid);
+      if (parsed.gid !== undefined) setSelectedGid(parsed.gid);
+      setAutoPlayLive(Boolean(parsed.live));
+      if (parsed.comparePids !== undefined) setComparePids(parsed.comparePids);
+      setMobileSidebarOpen(false);
+      setPlayMenuOpen(false);
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [state.userTid]);
 
   useEffect(() => {
     saveLeague(state);
@@ -142,38 +280,30 @@ export default function App() {
 
   const navigate = (nextView: string, teamId?: number) => {
     const v = nextView as ViewId;
-    if (teamId !== undefined) setSelectedTid(teamId);
-    setView(v);
-    setMobileSidebarOpen(false);
-    setPlayMenuOpen(false);
+    const tid =
+      teamId !== undefined
+        ? teamId
+        : v === 'roster' || v === 'team_history'
+          ? state.userTid
+          : undefined;
+    pushRoute({ view: v, tid });
   };
 
   const openPlayer = (pid: number) => {
-    setSelectedPid(pid);
-    setView('player');
-    setMobileSidebarOpen(false);
+    pushRoute({ view: 'player', pid });
   };
 
   const openGame = (gid: number, live = false) => {
-    setSelectedGid(gid);
-    setAutoPlayLive(live);
-    setView('game');
-    setMobileSidebarOpen(false);
+    pushRoute({ view: 'game', gid, live });
   };
 
   const addComparePlayer = (pid: number) => {
-    setComparePids((prev) => {
-      const filtered = prev.filter((id) => id !== pid);
-      return [...filtered, pid].slice(-4);
-    });
-    setView('compare');
-    setMobileSidebarOpen(false);
+    const next = [...comparePids.filter((id) => id !== pid), pid].slice(-4);
+    pushRoute({ view: 'compare', comparePids: next });
   };
 
   const openCompareList = (pids: number[]) => {
-    setComparePids(pids.slice(0, 4));
-    setView('compare');
-    setMobileSidebarOpen(false);
+    pushRoute({ view: 'compare', comparePids: pids.slice(0, 4) });
   };
 
   const handleSimNextDay = () => {
@@ -202,6 +332,19 @@ export default function App() {
     if (openLive && res.game) {
       openGame(res.game.gid, true);
     }
+  };
+
+  const handleSimPlayoffSeries = (seriesId: string) => {
+    setState((prev) => {
+      let cur = prev;
+      for (let i = 0; i < 5; i++) {
+        const ser = cur.playoffs.find((s) => s.id === seriesId);
+        if (!ser || ser.winnerTid !== undefined) break;
+        const res = simPlayoffGame(cur, seriesId);
+        cur = res.nextState;
+      }
+      return cur;
+    });
   };
 
   const handleToggleWatch = (pid: number) => {
@@ -242,7 +385,7 @@ export default function App() {
     setSelectedPid(fresh.players[0]?.pid ?? 1);
     setSelectedGid(null);
     setComparePids([]);
-    setView('dashboard');
+    pushRoute({ view: 'dashboard' });
   };
 
   const claimableQuestCount = useMemo(
@@ -250,16 +393,30 @@ export default function App() {
     [state.quests]
   );
 
-  const navItems: { section: string; items: { id: ViewId; label: string; icon: typeof Home; god?: boolean; badge?: number }[] }[] = [
+  // Mask live-watched game score in ticker so watching a game doesn't spoil the final result!
+  const spoilerHiddenGid = view === 'game' && autoPlayLive ? selectedGid : null;
+
+  const scrollTicker = (dir: -1 | 1) => {
+    if (tickerRef.current) {
+      tickerRef.current.scrollBy({ left: dir * 320, behavior: 'smooth' });
+    }
+  };
+
+  const navItems: {
+    section: string;
+    items: { id: ViewId; label: string; icon: typeof Home; god?: boolean; badge?: number }[];
+  }[] = [
     {
       section: 'League',
       items: [
         { id: 'dashboard', label: 'Dashboard', icon: Home },
         { id: 'standings', label: 'Standings & Stats', icon: Trophy },
+        { id: 'power_rankings', label: 'Power Rankings', icon: BarChart3 },
         { id: 'playoffs', label: 'Playoffs Bracket', icon: Crown },
         { id: 'schedule', label: 'Schedule & Games', icon: Calendar },
         { id: 'awards', label: 'Awards & History', icon: Award },
         { id: 'lore', label: 'GOAT & Dream Matchups', icon: Swords },
+        { id: 'puzzles', label: 'History Puzzles & Trivia', icon: Puzzle },
       ],
     },
     {
@@ -267,7 +424,7 @@ export default function App() {
       items: [
         { id: 'roster', label: 'Roster', icon: Users },
         { id: 'development', label: 'Development & Scrims', icon: TrendingUp },
-        { id: 'quests', label: 'Rivalry Quests', icon: Flame, badge: claimableQuestCount || undefined },
+        { id: 'quests', label: 'Rivalries & Quests', icon: Flame, badge: claimableQuestCount || undefined },
         { id: 'team_history', label: 'Team Legends & History', icon: History },
         { id: 'free_agents', label: 'Free Agents', icon: UserPlus },
         { id: 'trade', label: 'Trade Machine', icon: ArrowLeftRight },
@@ -403,7 +560,7 @@ export default function App() {
         {state.settings.enabled && (
           <button
             className="badge god-badge"
-            style={{ border: 'none', cursor: 'pointer', padding: '5px 8px' }}
+            style={{ border: 'none', cursor: 'pointer', padding: '6px 10px', minHeight: 34 }}
             onClick={() => navigate('god_mode')}
             title="God Mode is Active"
           >
@@ -438,10 +595,7 @@ export default function App() {
                 <button
                   key={item.id}
                   className={`sidebar-link ${view === item.id ? 'active' : ''} ${item.god ? 'god-mode' : ''}`}
-                  onClick={() => {
-                    if (item.id === 'roster' || item.id === 'team_history') setSelectedTid(state.userTid);
-                    navigate(item.id);
-                  }}
+                  onClick={() => navigate(item.id)}
                 >
                   <Icon size={16} />
                   <span style={{ flex: 1 }}>{item.label}</span>
@@ -459,33 +613,62 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="main-area">
-        {/* Recent Games Score Ticker */}
+        {/* Recent Games Score Ticker (with explicit W badge & spoiler masking!) */}
         {recentGames.length > 0 && (
-          <div className="score-ticker" aria-label="Recent Games">
-            {recentGames.map((g) => {
-              const blueT = teamById.get(g.blue.tid);
-              const redT = teamById.get(g.red.tid);
-              const isUser = g.blue.tid === state.userTid || g.red.tid === state.userTid;
-              return (
-                <div
-                  key={g.gid}
-                  className={`ticker-card ${isUser ? 'user-game' : ''}`}
-                  onClick={() => openGame(g.gid, false)}
-                >
-                  <div className={`ticker-row ${g.blue.won ? 'winner' : ''}`}>
-                    <span>{blueT?.abbrev ?? 'BLU'}</span>
-                    <span>{g.blue.kills}</span>
+          <div className="score-ticker-wrap" aria-label="Recent Games">
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ border: 'none', borderRadius: 0, minHeight: 44 }}
+              onClick={() => scrollTicker(-1)}
+              aria-label="Scroll Ticker Left"
+            >
+              <ChevronLeft size={15} />
+            </button>
+            <div className="score-ticker" ref={tickerRef}>
+              {recentGames.map((g) => {
+                const blueT = teamById.get(g.blue.tid);
+                const redT = teamById.get(g.red.tid);
+                const isUser = g.blue.tid === state.userTid || g.red.tid === state.userTid;
+                const hidden = spoilerHiddenGid === g.gid;
+                return (
+                  <div
+                    key={g.gid}
+                    className={`ticker-card ${isUser ? 'user-game' : ''}`}
+                    onClick={() => openGame(g.gid, false)}
+                  >
+                    <div className={`ticker-row ${!hidden && g.blue.won ? 'winner' : ''}`}>
+                      <span>
+                        {blueT?.abbrev ?? 'BLU'}
+                        {!hidden && g.blue.won && <span className="ticker-win-pill">W</span>}
+                      </span>
+                      <span>{hidden ? '—' : g.blue.kills}</span>
+                    </div>
+                    <div className={`ticker-row ${!hidden && g.red.won ? 'winner' : ''}`}>
+                      <span>
+                        {redT?.abbrev ?? 'RED'}
+                        {!hidden && g.red.won && <span className="ticker-win-pill">W</span>}
+                      </span>
+                      <span>{hidden ? '—' : g.red.kills}</span>
+                    </div>
+                    <div className="ticker-sub">
+                      {hidden
+                        ? 'LIVE WATCHING'
+                        : `${g.playoffs ? `${g.roundName} G${g.gameNumber}` : `Day ${g.day}`} · ${g.durationMin}m`}
+                    </div>
                   </div>
-                  <div className={`ticker-row ${g.red.won ? 'winner' : ''}`}>
-                    <span>{redT?.abbrev ?? 'RED'}</span>
-                    <span>{g.red.kills}</span>
-                  </div>
-                  <div className="ticker-sub">
-                    {g.playoffs ? `${g.roundName} G${g.gameNumber}` : `Day ${g.day}`} · {g.durationMin}m
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ border: 'none', borderRadius: 0, minHeight: 44 }}
+              onClick={() => scrollTicker(1)}
+              aria-label="Scroll Ticker Right"
+            >
+              <ChevronRight size={15} />
+            </button>
           </div>
         )}
 
@@ -505,7 +688,7 @@ export default function App() {
             <RosterView
               state={state}
               selectedTid={selectedTid}
-              onSelectTid={setSelectedTid}
+              onSelectTid={(tid) => pushRoute({ view: 'roster', tid })}
               onSelectPlayer={openPlayer}
               onComparePlayer={addComparePlayer}
               onSwapSlots={(tid, a, b) => setState((prev) => swapRosterSlots(prev, tid, a, b))}
@@ -523,6 +706,8 @@ export default function App() {
                 const res = signFreeAgent(state, state.userTid, pid);
                 if (res.ok) setState(res.state);
               }}
+              onAutoSortRoster={(tid) => setState((prev) => autoSortTeamRoster(prev, tid))}
+              onNavigate={navigate}
             />
           )}
 
@@ -553,11 +738,28 @@ export default function App() {
             />
           )}
 
+          {view === 'power_rankings' && (
+            <PowerRankingsView
+              state={state}
+              onSelectTeam={(tid) => navigate('roster', tid)}
+            />
+          )}
+
           {view === 'lore' && (
             <LoreAndDreamView
               state={state}
               onSelectPlayer={openPlayer}
               onSelectTeam={(tid) => navigate('roster', tid)}
+            />
+          )}
+
+          {view === 'puzzles' && (
+            <PuzzlesView
+              state={state}
+              onRecordPuzzleReward={(puzzleId, points, cashK, tokens) =>
+                setState((prev) => recordPuzzleReward(prev, puzzleId, points, cashK, tokens))
+              }
+              onSelectPlayer={openPlayer}
             />
           )}
 
@@ -568,6 +770,7 @@ export default function App() {
               onSpendToken={(pid) => setState((prev) => spendDevMomentumToken(prev, pid))}
               onSelectPlayer={openPlayer}
               onSelectTeam={(tid) => navigate('roster', tid)}
+              onSelectGame={(gid) => openGame(gid, false)}
             />
           )}
 
@@ -577,7 +780,7 @@ export default function App() {
               state={state}
               initialTab={view === 'watch_list' ? 'watch' : 'players'}
               selectedTid={selectedTid}
-              onSelectTid={setSelectedTid}
+              onSelectTid={(tid) => pushRoute({ view: 'team_history', tid })}
               onSelectPlayer={openPlayer}
               onComparePlayer={addComparePlayer}
               onToggleWatch={handleToggleWatch}
@@ -588,6 +791,7 @@ export default function App() {
             <PlayoffsView
               state={state}
               onSimPlayoffGame={handleSimPlayoffGame}
+              onSimSeries={handleSimPlayoffSeries}
               onSimNextDay={handleSimNextDay}
               onSelectGame={(gid) => openGame(gid, false)}
               onSelectPlayer={openPlayer}
@@ -609,7 +813,7 @@ export default function App() {
               autoPlayLive={autoPlayLive}
               onSelectGame={(gid) => openGame(gid, false)}
               onSelectPlayer={openPlayer}
-              onBack={() => navigate(state.phase === 'PLAYOFFS' ? 'playoffs' : 'schedule')}
+              onBack={() => window.history.back()}
             />
           )}
 
@@ -632,7 +836,7 @@ export default function App() {
             <CompareView
               state={state}
               initialPids={comparePids}
-              onUpdatePids={setComparePids}
+              onUpdatePids={(pids) => pushRoute({ view: 'compare', comparePids: pids })}
               onSelectPlayer={openPlayer}
             />
           )}

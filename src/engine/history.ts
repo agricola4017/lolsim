@@ -55,8 +55,15 @@ export function computeGoatRankings(state: LeagueState, limit = 50): GoatEntry[]
 
   const entries: GoatEntry[] = state.players
     .map((p) => {
+      // Only credit championships/awards proportionally to players who actually played!
       const careerMetrics = computeAdvancedMetrics(p, p.stats, p.stats);
-      const titles = p.awards.filter((a) => a.type === 'Champion').length;
+      const titles = p.awards.filter((a) => {
+        if (a.type !== 'Champion') return false;
+        const seasonGp = p.stats
+          .filter((s) => s.season === a.season)
+          .reduce((acc, s) => acc + s.gp, 0);
+        return seasonGp >= 3;
+      }).length;
       const mvps = p.awards.filter((a) => a.type === 'Regular Season MVP').length;
       const finalsMvps = p.awards.filter((a) => a.type === 'Finals MVP').length;
       const semiMvps = p.awards.filter((a) => a.type === 'Semifinals MVP').length;
@@ -66,8 +73,9 @@ export function computeGoatRankings(state: LeagueState, limit = 50): GoatEntry[]
       const allStar = p.awards.filter((a) => a.type === 'All-Star').length;
       const roy = p.awards.filter((a) => a.type === 'Rookie of the Year').length;
 
-      // Balanced GOAT formula rewarding championships, MVPs, peak dominance, and VORP/WS longevity
-      const peakTerm = Math.max(0, effectiveRating(p.peakOvr) - 52) * 1.1;
+      // Balanced GOAT formula requiring actual stage games played (prevents 0-GP benchwarmers from outranking starters)
+      const gpScale = Math.min(1, careerMetrics.gp / 12);
+      const peakTerm = Math.max(0, effectiveRating(p.peakOvr) - 52) * 0.9 * gpScale;
       const goatScore =
         Math.round(
           (titles * 18 +
@@ -109,7 +117,7 @@ export function computeGoatRankings(state: LeagueState, limit = 50): GoatEntry[]
         goatScore,
       };
     })
-    .filter((e) => e.careerGp > 0 || e.goatScore > 5)
+    .filter((e) => e.careerGp >= 1)
     .sort((a, b) => b.goatScore - a.goatScore)
     .slice(0, limit);
 
@@ -251,10 +259,13 @@ export function simulateDreamMatchup(
   redSnap: HistoricalRosterSnapshot,
   bestOf: 1 | 3 | 5 = 5
 ): DreamMatchupResult {
-  const makeTempTeam = (snap: HistoricalRosterSnapshot, tid: number): Team => ({
+  const sameAbbrev = blueSnap.abbrev === redSnap.abbrev;
+  const makeTempTeam = (snap: HistoricalRosterSnapshot, tid: number, sideTag: string): Team => ({
     tid,
     name: `S${snap.season} ${snap.teamName}`,
-    abbrev: snap.abbrev,
+    abbrev: sameAbbrev
+      ? `S${String(snap.season).slice(-2)} ${snap.abbrev}${blueSnap.season === redSnap.season ? ` (${sideTag})` : ''}`
+      : snap.abbrev,
     region: 'NA',
     color: snap.color,
     secondaryColor: snap.secondaryColor,
@@ -268,8 +279,18 @@ export function simulateDreamMatchup(
     history: [],
   });
 
-  const blueTeam = makeTempTeam(blueSnap, 1000);
-  const redTeam = makeTempTeam(redSnap, 2000);
+  // Assign distinct side-scoped PIDs so mirror-era matchups (e.g. S2026 ICG vs S2027 ICG) never collide on MVP/stats!
+  const blueStarters = blueSnap.starters.slice(0, 5).map((p, idx) => ({
+    ...p,
+    pid: 1_000_000 + idx,
+  }));
+  const redStarters = redSnap.starters.slice(0, 5).map((p, idx) => ({
+    ...p,
+    pid: 2_000_000 + idx,
+  }));
+
+  const blueTeam = makeTempTeam(blueSnap, 1000, 'B');
+  const redTeam = makeTempTeam(redSnap, 2000, 'R');
   const needed = Math.ceil(bestOf / 2);
 
   let blueWins = 0;
@@ -284,8 +305,8 @@ export function simulateDreamMatchup(
       day: gameNum,
       blueTeam,
       redTeam,
-      blueStarters: blueSnap.starters.slice(0, 5),
-      redStarters: redSnap.starters.slice(0, 5),
+      blueStarters,
+      redStarters,
       champions: state.champions,
       playoffs: bestOf > 1,
       roundName: 'Dream Matchup',
@@ -301,20 +322,21 @@ export function simulateDreamMatchup(
   const winnerSide = blueWins >= redWins ? 'blue' : 'red';
   const winTid = winnerSide === 'blue' ? blueTeam.tid : redTeam.tid;
 
-  // Series MVP on winning side
-  const scores = new Map<string, number>();
+  // Series MVP strictly on winning side (keyed by side-scoped pid so mirror players never double-count)
+  const scores = new Map<number, { ign: string; score: number }>();
   for (const g of games) {
     const box = g.blue.tid === winTid ? g.blue : g.red;
     for (const pb of box.players) {
-      scores.set(pb.ign, (scores.get(pb.ign) ?? 0) + pb.mvpScore);
+      const prev = scores.get(pb.pid);
+      scores.set(pb.pid, { ign: pb.ign, score: (prev?.score ?? 0) + pb.mvpScore });
     }
   }
   let mvpIgn = winnerSide === 'blue' ? blueSnap.starters[0]?.ign ?? 'MVP' : redSnap.starters[0]?.ign ?? 'MVP';
   let best = -1;
-  for (const [ign, sc] of scores.entries()) {
-    if (sc > best) {
-      best = sc;
-      mvpIgn = ign;
+  for (const entry of scores.values()) {
+    if (entry.score > best) {
+      best = entry.score;
+      mvpIgn = entry.ign;
     }
   }
 

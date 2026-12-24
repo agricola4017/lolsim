@@ -299,9 +299,9 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
         case 'csm':
           return (a.agg.csm - b.agg.csm) * mult;
         case 'goldDiff15':
-          return (a.agg.goldDiff15 - b.agg.goldDiff15) * mult;
+          return (a.agg.goldDiff15 / a.agg.gp - b.agg.goldDiff15 / b.agg.gp) * mult;
         case 'csDiff15':
-          return (a.agg.csDiff15 - b.agg.csDiff15) * mult;
+          return (a.agg.csDiff15 / a.agg.gp - b.agg.csDiff15 / b.agg.gp) * mult;
         case 'kp':
           return (a.agg.kp - b.agg.kp) * mult;
         case 'vision':
@@ -868,10 +868,14 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                     const avgK = (agg.kills / agg.gp).toFixed(1);
                     const avgD = (agg.deaths / agg.gp).toFixed(1);
                     const avgA = (agg.assists / agg.gp).toFixed(1);
+                    const gd15Avg = agg.goldDiff15 / agg.gp;
+                    const gd15Rounded = Math.round(gd15Avg) || 0;
+                    const csd15Avg = agg.csDiff15 / agg.gp;
+                    const csd15Display = Math.abs(csd15Avg) < 0.05 ? 0 : csd15Avg;
                     return (
                       <tr key={p.pid} className={isUser ? 'row-user' : undefined}>
                         <td className="sticky-col">
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                          <div className="cell-inline" style={{ gap: 7 }}>
                             {renderWatchBtn(p)}
                             <PlayerAvatar
                               avatar={p.avatar}
@@ -930,20 +934,20 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                           style={{
                             fontWeight: 600,
                             color:
-                              agg.goldDiff15 >= 0 ? 'var(--accent-green)' : 'var(--accent-red)',
+                              gd15Rounded >= 0 ? 'var(--accent-green)' : 'var(--accent-red)',
                           }}
                         >
-                          {formatSigned(Math.round(agg.goldDiff15))}
+                          {formatSigned(gd15Rounded)}
                         </td>
                         <td
                           className="num"
                           style={{
                             fontWeight: 600,
                             color:
-                              agg.csDiff15 >= 0 ? 'var(--accent-green)' : 'var(--accent-red)',
+                              csd15Display >= 0 ? 'var(--accent-green)' : 'var(--accent-red)',
                           }}
                         >
-                          {formatSigned(agg.csDiff15, 1)}
+                          {formatSigned(csd15Display, 1)}
                         </td>
                         <td className="num">{formatPct(agg.kp)}</td>
                         <td
@@ -953,13 +957,15 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                           {visionPerGame.toFixed(1)}
                         </td>
                         <td>
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            onClick={() => onComparePlayer(p.pid)}
-                          >
-                            <GitCompare size={12} /> Compare
-                          </button>
+                          <div className="cell-inline">
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() => onComparePlayer(p.pid)}
+                            >
+                              <GitCompare size={12} /> Compare
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1056,7 +1062,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                     return (
                       <tr key={p.pid} className={isUser ? 'row-user' : undefined}>
                         <td className="sticky-col">
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                          <div className="cell-inline" style={{ gap: 7 }}>
                             {renderWatchBtn(p)}
                             <PlayerAvatar
                               avatar={p.avatar}
@@ -1145,13 +1151,15 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                           )}
                         </td>
                         <td>
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            onClick={() => onComparePlayer(p.pid)}
-                          >
-                            <GitCompare size={12} /> Compare
-                          </button>
+                          <div className="cell-inline">
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() => onComparePlayer(p.pid)}
+                            >
+                              <GitCompare size={12} /> Compare
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1231,7 +1239,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                     return (
                       <tr key={p.pid} className={isUser ? 'row-user' : undefined}>
                         <td className="sticky-col">
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                          <div className="cell-inline" style={{ gap: 7 }}>
                             {renderWatchBtn(p)}
                             <PlayerAvatar
                               avatar={p.avatar}
@@ -1311,13 +1319,15 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                           )}
                         </td>
                         <td>
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            onClick={() => onComparePlayer(p.pid)}
-                          >
-                            <GitCompare size={12} /> Compare
-                          </button>
+                          <div className="cell-inline">
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() => onComparePlayer(p.pid)}
+                            >
+                              <GitCompare size={12} /> Compare
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );

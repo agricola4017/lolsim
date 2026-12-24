@@ -492,12 +492,56 @@ export interface RivalryQuest {
   reward: QuestReward;
 }
 
+export type RivalryTier = 'none' | 'spark' | 'heated' | 'bitter_feud' | 'dynasty_clash';
+
+export interface TeamRivalry {
+  key: string; // `${minTid}-${maxTid}`
+  tidA: number;
+  tidB: number;
+  heat: number; // 0..100
+  tier: RivalryTier;
+  title: string;
+  winsA: number;
+  winsB: number;
+  playoffSeriesA: number;
+  playoffSeriesB: number;
+  classicGid?: number;
+  lastReason?: string;
+}
+
+export interface PlayerRivalry {
+  key: string; // `${minPid}-${maxPid}`
+  pidA: number;
+  pidB: number;
+  role: Role;
+  heat: number; // 0..100
+  games: number;
+  winsA: number;
+  winsB: number;
+  avgGd15A: number; // cumulative gd15 / games
+  soloKillsA: number;
+  soloKillsB: number;
+  isMasterApprentice?: boolean;
+}
+
 export interface RivalryTracker {
   teamWinsVs: Record<number, number>;
   teamLossesTo: Record<number, number>;
   playerLossesTo: Record<number, number>;
   lastPlayoffEliminatorTid?: number;
   lastPlayoffEliminatedSeason?: number;
+  teamRivalries?: Record<string, TeamRivalry>;
+  playerRivalries?: Record<string, PlayerRivalry>;
+  formerTeamMap?: Record<number, number[]>; // pid -> list of previous tids for Revenge Games!
+  mentorHistory?: { mentorPid: number; menteePid: number }[];
+}
+
+export interface LoreProgress {
+  points: number;
+  solvedPuzzleIds: string[];
+  triviaCorrect: number;
+  triviaAttempted: number;
+  streak: number;
 }
 
 export interface HistoricalRosterSnapshot {
@@ -540,4 +584,7 @@ export interface LeagueState {
   devMomentumTokens?: number;
   boostedPids?: number[];
   historicalSnapshots?: HistoricalRosterSnapshot[];
+  playoffHistory?: Record<number, PlayoffSeries[]>;
+  loreProgress?: LoreProgress;
+  prevPowerRanks?: Record<number, number>;
 }

@@ -37,12 +37,18 @@ import {
   updateRivalriesAndQuestsAfterGame,
 } from './quests';
 import {
+  updateDeepRivalriesAfterGame,
+  updateDeepRivalriesAfterSeries,
+} from './rivalries';
+import { computePowerRankings } from './powerRankings';
+import {
   ARCHETYPE_BIASES,
   calcContractDemand,
   calcOvr,
   calcPlayerValue,
   calcSkills,
   calcTeamOvr,
+  getRoleFitMultiplier,
   getTeamStarters,
   limitRating,
   RATING_KEYS,
@@ -350,7 +356,7 @@ export function generatePlayer(params: {
     contract: { amount: settings.minContract, exp: season },
     ratings,
     ratingsHistory: [{ ...ratings }],
-    skills: calcSkills(ratings),
+    skills: calcSkills(ratings, role),
     champMastery,
     stats: [],
     awards: [],
@@ -664,8 +670,9 @@ function recordGameStatsIntoState(state: LeagueState, game: GameRecord): void {
     }
   }
 
-  // Update Head-to-Head Rivalries & Dynamic Quests
+  // Update Head-to-Head Rivalries, Deep Rivalry Heat & Dynamic Quests
   updateRivalriesAndQuestsAfterGame(state, game);
+  updateDeepRivalriesAfterGame(state, game);
 }
 
 function createEmptyStatsLine(season: number, tid: number, playoffs: boolean): PlayerStatsLine {
@@ -917,8 +924,9 @@ function finalizeSeriesIfDone(state: LeagueState, series: PlayoffSeries): void {
     }
   }
 
-  // Check if user was eliminated to spawn a Playoff Revenge quest!
+  // Check if user was eliminated to spawn a Playoff Revenge quest & update Deep Rivalry Heat!
   recordPlayoffEliminationQuest(state, series);
+  updateDeepRivalriesAfterSeries(state, series);
 
   // Advance winner to next round series
   if (series.nextSeriesId) {
@@ -1093,6 +1101,10 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
     });
   }
 
+  // Persist completed season bracket into playoffHistory so users can view any past bracket diagram!
+  if (!state.playoffHistory) state.playoffHistory = {};
+  state.playoffHistory[state.season] = structuredClone(state.playoffs);
+
   state.phase = 'RESIGNING';
 }
 
@@ -1121,6 +1133,11 @@ export function simNextDay(state: LeagueState): LeagueState {
     }
 
     const targetDay = nextUnplayed.day;
+    // Snapshot pre-day power ranks for live delta arrows
+    if (next.day > 0 && targetDay % 2 === 1) {
+      const pr = computePowerRankings(next, 60);
+      next.prevPowerRanks = Object.fromEntries(pr.map((r) => [r.tid, r.rank]));
+    }
     next.day = targetDay;
     const todaysGames = next.schedule.filter((g) => g.day === targetDay && !g.played);
 
@@ -1204,67 +1221,142 @@ export function simToPhaseEnd(state: LeagueState): LeagueState {
   return cur;
 }
 
+/**
+ * Optimal 5-slot roster auto-sorter:
+ * Finds the exact permutation of up to the top 9 players on a team that maximizes
+ * total effective starting-5 OVR across [TOP, JGL, MID, ADC, SUP], then sorts bench by OVR!
+ */
+export function autoSortTeamRosterInPlace(players: Player[], tid: number): void {
+  const roster = players.filter((p) => p.tid === tid);
+  if (roster.length === 0) return;
+
+  const candSet = new Set<Player>();
+  for (const role of ROLES) {
+    const byRole = [...roster].sort(
+      (a, b) =>
+        b.ratings.ovr * getRoleFitMultiplier(b, role) -
+        a.ratings.ovr * getRoleFitMultiplier(a, role)
+    );
+    for (const p of byRole.slice(0, 2)) candSet.add(p);
+  }
+  const byOvr = [...roster].sort((a, b) => b.ratings.ovr - a.ratings.ovr);
+  for (const p of byOvr.slice(0, 6)) candSet.add(p);
+  const candidates = Array.from(candSet).slice(0, 9);
+
+  const slotsToFill = Math.min(5, candidates.length);
+  let bestScore = -1;
+  let bestAssignment: Player[] = candidates.slice(0, slotsToFill);
+  const used = new Array<boolean>(candidates.length).fill(false);
+  const current: Player[] = [];
+
+  const dfs = (slot: number, scoreSoFar: number) => {
+    if (slot === slotsToFill) {
+      if (scoreSoFar > bestScore) {
+        bestScore = scoreSoFar;
+        bestAssignment = [...current];
+      }
+      return;
+    }
+    const role = ROLES[slot];
+    for (let i = 0; i < candidates.length; i++) {
+      if (used[i]) continue;
+      const p = candidates[i];
+      const fit = getRoleFitMultiplier(p, role);
+      const slotScore = p.ratings.ovr * fit + (p.role === role ? 1.5 : 0);
+      used[i] = true;
+      current.push(p);
+      dfs(slot + 1, scoreSoFar + slotScore);
+      current.pop();
+      used[i] = false;
+    }
+  };
+
+  dfs(0, 0);
+
+  const assignedIds = new Set(bestAssignment.map((p) => p.pid));
+  bestAssignment.forEach((p, idx) => {
+    p.rosterSlot = idx;
+  });
+
+  const bench = roster
+    .filter((p) => !assignedIds.has(p.pid))
+    .sort((a, b) => b.ratings.ovr - a.ratings.ovr);
+  bench.forEach((p, idx) => {
+    p.rosterSlot = slotsToFill + idx;
+  });
+}
+
+export function autoSortTeamRoster(state: LeagueState, tid: number): LeagueState {
+  const next = cloneState(state);
+  autoSortTeamRosterInPlace(next.players, tid);
+  return next;
+}
+
 function runAiOffseasonSignings(state: LeagueState): void {
   const skipUser = !state.settings.spectatorMode;
 
   for (const team of state.teams) {
     if (skipUser && team.tid === state.userTid) continue;
 
-    // Ensure at least 5 starters covering each role + 1 bench
-    for (let slot = 0; slot < 5; slot++) {
-      const role = ROLES[slot];
-      const existing = state.players.find((p) => p.tid === team.tid && p.role === role);
-      if (existing) continue;
+    autoSortTeamRosterInPlace(state.players, team.tid);
 
-      const candidates = state.players
-        .filter((p) => p.tid === -1)
-        .sort((a, b) => {
-          const scoreA = calcPlayerValue(a) + (a.role === role ? 18 : 0);
-          const scoreB = calcPlayerValue(b) + (b.role === role ? 18 : 0);
-          return scoreB - scoreA;
+    for (let pass = 0; pass < 2; pass++) {
+      const starters = getTeamStarters(state.players, team.tid);
+      const roleStrengths = ROLES.map((role, slot) => {
+        const cur = starters[slot];
+        const eff = cur ? cur.ratings.ovr * getRoleFitMultiplier(cur, role) : 0;
+        return { role, slot, eff, missing: !cur || cur.role !== role };
+      }).sort((a, b) => a.eff - b.eff);
+
+      for (const need of roleStrengths) {
+        const payroll = getTeamPayroll(state, team.tid);
+        const rosterCount = state.players.filter((p) => p.tid === team.tid).length;
+        if (pass === 0 && !need.missing && need.eff >= 45) continue;
+        if (pass === 1 && (rosterCount >= 7 || need.eff >= 54)) continue;
+
+        const candidates = state.players
+          .filter((p) => p.tid === -1)
+          .filter((p) => p.role === need.role || p.secondaryRole === need.role)
+          .filter((p) => {
+            if (state.settings.capType !== 'hard') return true;
+            const d = calcContractDemand(p, state.settings.minContract, state.settings.maxContract);
+            return payroll + d.amount <= state.settings.salaryCap;
+          })
+          .sort((a, b) => {
+            const fitA = getRoleFitMultiplier(a, need.role);
+            const fitB = getRoleFitMultiplier(b, need.role);
+            const scoreA = calcPlayerValue(a) * fitA + (a.role === need.role ? 8 : 0);
+            const scoreB = calcPlayerValue(b) * fitB + (b.role === need.role ? 8 : 0);
+            return scoreB - scoreA;
+          });
+
+        const pick = candidates[0];
+        if (!pick) continue;
+        const pickEff = pick.ratings.ovr * getRoleFitMultiplier(pick, need.role);
+        if (pass === 1 && pickEff <= need.eff + 2 && pick.ratings.pot < 62) continue;
+
+        const demand = calcContractDemand(pick, state.settings.minContract, state.settings.maxContract);
+        pick.tid = team.tid;
+        pick.rosterSlot = rosterCount;
+        pick.yearsWithTeam = 0;
+        pick.contract = {
+          amount: demand.amount,
+          exp: state.season + demand.years - 1,
+        };
+        pick.storyline.push({
+          id: `sign-${state.season}-${pick.pid}-${team.tid}`,
+          season: state.season,
+          day: state.day,
+          type: 'signing',
+          text: `Signed a ${demand.years}yr / $${demand.amount}K deal with ${team.name} to strengthen ${need.role}.`,
+          pids: [pick.pid],
+          tids: [team.tid],
         });
-
-      const pick = candidates[0];
-      if (!pick) continue;
-      const demand = calcContractDemand(pick, state.settings.minContract, state.settings.maxContract);
-      pick.tid = team.tid;
-      pick.rosterSlot = slot;
-      pick.yearsWithTeam = 0;
-      pick.contract = {
-        amount: demand.amount,
-        exp: state.season + demand.years - 1,
-      };
-      pick.storyline.push({
-        id: `sign-${state.season}-${pick.pid}-${team.tid}`,
-        season: state.season,
-        day: state.day,
-        type: 'signing',
-        text: `Signed a ${demand.years}yr / $${demand.amount}K deal with ${team.name}.`,
-        pids: [pick.pid],
-        tids: [team.tid],
-      });
-    }
-
-    // Re-order slots cleanly by role
-    const roster = state.players.filter((p) => p.tid === team.tid);
-    const assigned = new Set<number>();
-    ROLES.forEach((role, slot) => {
-      const best = roster
-        .filter((p) => !assigned.has(p.pid))
-        .sort((a, b) => {
-          const sa = a.ratings.ovr * (a.role === role ? 1 : 0.72);
-          const sb = b.ratings.ovr * (b.role === role ? 1 : 0.72);
-          return sb - sa;
-        })[0];
-      if (best) {
-        best.rosterSlot = slot;
-        assigned.add(best.pid);
+        autoSortTeamRosterInPlace(state.players, team.tid);
       }
-    });
-    let benchIdx = 5;
-    for (const p of roster) {
-      if (!assigned.has(p.pid)) p.rosterSlot = benchIdx++;
     }
+
+    autoSortTeamRosterInPlace(state.players, team.tid);
   }
 }
 
@@ -1483,6 +1575,16 @@ export function setMentorPair(
   );
   team.mentorPairs.push({ mentorPid, menteePid });
 
+  if (!next.rivalryTracker) next.rivalryTracker = createEmptyRivalryTracker();
+  if (!next.rivalryTracker.mentorHistory) next.rivalryTracker.mentorHistory = [];
+  if (
+    !next.rivalryTracker.mentorHistory.some(
+      (m) => m.mentorPid === mentorPid && m.menteePid === menteePid
+    )
+  ) {
+    next.rivalryTracker.mentorHistory.push({ mentorPid, menteePid });
+  }
+
   const ev: TimelineEvent = {
     id: `mnt-${next.season}-${mentorPid}-${menteePid}`,
     season: next.season,
@@ -1607,6 +1709,13 @@ export function releasePlayer(
   player.rosterSlot = 5;
   player.yearsWithTeam = 0;
 
+  if (!next.rivalryTracker) next.rivalryTracker = createEmptyRivalryTracker();
+  if (!next.rivalryTracker.formerTeamMap) next.rivalryTracker.formerTeamMap = {};
+  const prevList = next.rivalryTracker.formerTeamMap[pid] ?? [];
+  if (!prevList.includes(prevTid)) {
+    next.rivalryTracker.formerTeamMap[pid] = [...prevList, prevTid];
+  }
+
   if (team) {
     team.mentorPairs = team.mentorPairs.filter(
       (pair) => pair.mentorPid !== pid && pair.menteePid !== pid
@@ -1725,6 +1834,10 @@ export function executeTrade(
       p.tid = teamBTid;
       p.yearsWithTeam = 0;
       movedA.push(p.ign);
+      if (!next.rivalryTracker) next.rivalryTracker = createEmptyRivalryTracker();
+      if (!next.rivalryTracker.formerTeamMap) next.rivalryTracker.formerTeamMap = {};
+      const fl = next.rivalryTracker.formerTeamMap[p.pid] ?? [];
+      if (!fl.includes(teamATid)) next.rivalryTracker.formerTeamMap[p.pid] = [...fl, teamATid];
       p.storyline.push({
         id: `trd-${next.season}-${next.day}-${p.pid}`,
         season: next.season,
@@ -1742,6 +1855,10 @@ export function executeTrade(
       p.tid = teamATid;
       p.yearsWithTeam = 0;
       movedB.push(p.ign);
+      if (!next.rivalryTracker) next.rivalryTracker = createEmptyRivalryTracker();
+      if (!next.rivalryTracker.formerTeamMap) next.rivalryTracker.formerTeamMap = {};
+      const fl = next.rivalryTracker.formerTeamMap[p.pid] ?? [];
+      if (!fl.includes(teamBTid)) next.rivalryTracker.formerTeamMap[p.pid] = [...fl, teamBTid];
       p.storyline.push({
         id: `trd-${next.season}-${next.day}-${p.pid}`,
         season: next.season,
@@ -1754,14 +1871,17 @@ export function executeTrade(
     }
   }
 
-  // Re-compact slots for both teams cleanly
   for (const tid of [teamATid, teamBTid]) {
-    const roster = next.players
-      .filter((p) => p.tid === tid)
-      .sort((a, b) => a.rosterSlot - b.rosterSlot);
-    roster.forEach((p, idx) => {
-      p.rosterSlot = idx;
-    });
+    if (tid !== next.userTid || next.settings.spectatorMode) {
+      autoSortTeamRosterInPlace(next.players, tid);
+    } else {
+      const roster = next.players
+        .filter((p) => p.tid === tid)
+        .sort((a, b) => a.rosterSlot - b.rosterSlot);
+      roster.forEach((p, idx) => {
+        p.rosterSlot = idx;
+      });
+    }
   }
 
   next.events.push({
@@ -1947,7 +2067,7 @@ export function godModeEditPlayer(
     p.ratings.pot = p.ratings.ovr;
   }
 
-  p.skills = calcSkills(p.ratings);
+  p.skills = calcSkills(p.ratings, p.role);
   if (p.ratings.ovr > p.peakOvr) p.peakOvr = p.ratings.ovr;
   p.godModeEdited = true;
 
@@ -1986,18 +2106,11 @@ export function rebalanceExistingLeagueRatings(state: LeagueState): LeagueState 
     }
     p.ratings.ovr = calcOvr(p.ratings, p.role);
     p.ratings.pot = limitRating(Math.max(p.ratings.ovr, p.ratings.pot + delta), false);
-    p.skills = calcSkills(p.ratings);
+    p.skills = calcSkills(p.ratings, p.role);
     if (p.ratingsHistory.length > 0) {
       p.ratingsHistory[p.ratingsHistory.length - 1] = { ...p.ratings };
     }
   }
 
-  next.events.push({
-    id: `rebal-${Date.now()}`,
-    season: next.season,
-    day: next.day,
-    type: 'league',
-    text: `League OVR scale rebalanced by ${delta > 0 ? `+${delta}` : delta} points to BBGM tiers (50s average, 60s great, 70s star, 80s superstar, 90-100 generational).`,
-  });
   return next;
 }

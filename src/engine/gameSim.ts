@@ -370,6 +370,7 @@ export function simulateGame(params: {
   const goldTimeline: { min: number; diff: number }[] = [{ min: 0, diff: 0 }];
 
   let firstBloodTaken = false;
+  let firstTowerTaken = false;
   let nextDragonMin = 5;
   let nextHeraldMin = 10;
   let heraldsSpawned = 0;
@@ -432,21 +433,21 @@ export function simulateGame(params: {
       bp.gold += 122 + supPassive + bCsGain * 20.5;
       rp.gold += 122 + supPassive + rCsGain * 20.5;
 
-      // Lane trading / poke damage
-      const stageScale = minute < 15 ? 255 : minute < 26 ? 430 : 565;
+  // Lane trading / poke damage (calibrated to realistic pro LoL 420-720 DPM; 850+ rare monster game)
+      const stageScale = minute < 15 ? 145 : minute < 26 ? 255 : 345;
       if (bAlive) {
         bp.damage +=
           stageScale *
           bp.carryWeight *
-          (0.82 + normRating(bp.laningPower) * 0.28) *
-          (0.75 + Math.random() * 0.5);
+          (0.76 + normRating(bp.laningPower) * 0.24) *
+          (0.78 + Math.random() * 0.44);
       }
       if (rAlive) {
         rp.damage +=
           stageScale *
           rp.carryWeight *
-          (0.82 + normRating(rp.laningPower) * 0.28) *
-          (0.75 + Math.random() * 0.5);
+          (0.76 + normRating(rp.laningPower) * 0.24) *
+          (0.78 + Math.random() * 0.44);
       }
 
       // Vision
@@ -541,8 +542,8 @@ export function simulateGame(params: {
             }
           }
 
-          // Burst fight damage
-          const burst = (950 + minute * 55) * (0.85 + Math.random() * 0.4);
+          // Burst fight damage (balanced so carries average ~480-720 DPM and 850+ is genuinely huge)
+          const burst = (520 + minute * 30) * (0.82 + Math.random() * 0.36);
           killer.damage += burst;
           for (const ally of winAlive) {
             if (ally.player.pid !== killer.player.pid) {
@@ -697,7 +698,9 @@ export function simulateGame(params: {
           def.outerTowersLeft -= 1;
           atk.towers += 1;
           for (const p of atk.players) p.gold += 200;
-          if (atk.towers === 1) {
+          if (!firstTowerTaken) {
+            firstTowerTaken = true;
+            for (const p of atk.players) p.gold += 100;
             playByPlay.push({
               minute,
               type: 'tower',

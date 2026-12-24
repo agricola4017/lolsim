@@ -4,10 +4,8 @@ import {
   ArrowRight,
   Award,
   Calendar,
-  Crown,
   FastForward,
   GraduationCap,
-  History,
   Newspaper,
   Play,
   Sparkles,
@@ -357,6 +355,419 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </div>
 
+      {/* Next Matchup & Recent Games (Above-the-Fold Primary Loop) */}
+      <div className="grid-2">
+        {/* Next Matchup Preview */}
+        <div className="card">
+          <div className="card-title">
+            <span className="row-wrap">
+              <Calendar size={16} />
+              <span>Next Matchup</span>
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => onNavigate(state.phase === 'PLAYOFFS' ? 'playoffs' : 'schedule')}
+            >
+              {state.phase === 'PLAYOFFS' ? 'Bracket' : 'Schedule'}
+            </button>
+          </div>
+
+          {state.phase === 'REGULAR_SEASON' && nextScheduleGame ? (
+            (() => {
+              const blue = teamMap.get(nextScheduleGame.blueTid);
+              const red = teamMap.get(nextScheduleGame.redTid);
+              const blueOvr = blue ? calcTeamOvr(state.players, blue.tid) : 0;
+              const redOvr = red ? calcTeamOvr(state.players, red.tid) : 0;
+              const isUserBlue = blue?.tid === userTeam.tid;
+              return (
+                <div className="stack" style={{ gap: 10 }}>
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: 'var(--text-muted)',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                    }}
+                  >
+                    <span>Day {nextScheduleGame.day} • Regular Season</span>
+                    <span>You are {isUserBlue ? 'Blue Side' : 'Red Side'}</span>
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1fr auto 1fr',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: 12,
+                      borderRadius: 'var(--radius)',
+                      background: 'var(--bg-surface-alt)',
+                      border: '1px solid var(--border)',
+                    }}
+                  >
+                    <div>
+                      <div className="row-wrap" style={{ gap: 6 }}>
+                        <span className="team-dot" style={{ backgroundColor: blue?.color }} />
+                        <strong style={{ fontSize: 14 }}>{blue?.name}</strong>
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                        {blue?.wins}-{blue?.losses} • OVR{' '}
+                        <span style={getRatingTextStyle(blueOvr)}>{blueOvr}</span>
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        fontWeight: 800,
+                        fontSize: 12,
+                        color: 'var(--text-muted)',
+                        padding: '0 6px',
+                      }}
+                    >
+                      VS
+                    </div>
+
+                    <div style={{ textAlign: 'right' }}>
+                      <div
+                        className="row-wrap"
+                        style={{ gap: 6, justifyContent: 'flex-end' }}
+                      >
+                        <strong style={{ fontSize: 14 }}>{red?.name}</strong>
+                        <span className="team-dot" style={{ backgroundColor: red?.color }} />
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                        {red?.wins}-{red?.losses} • OVR{' '}
+                        <span style={getRatingTextStyle(redOvr)}>{redOvr}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <button type="button" className="btn btn-success" onClick={onSimNextDay}>
+                    <Play size={14} /> Sim Day {nextScheduleGame.day}
+                  </button>
+                </div>
+              );
+            })()
+          ) : state.phase === 'PLAYOFFS' && activePlayoffSeries ? (
+            (() => {
+              const high = teamMap.get(activePlayoffSeries.highSeedTid);
+              const low = teamMap.get(activePlayoffSeries.lowSeedTid);
+              return (
+                <div className="stack" style={{ gap: 10 }}>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                    {activePlayoffSeries.roundName} • Best of {activePlayoffSeries.bestOf}
+                  </div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: 12,
+                      borderRadius: 'var(--radius)',
+                      background: 'var(--bg-surface-alt)',
+                      border: '1px solid var(--border)',
+                    }}
+                  >
+                    <div>
+                      <div className="row-wrap" style={{ gap: 6 }}>
+                        <span className="team-dot" style={{ backgroundColor: high?.color }} />
+                        <strong>
+                          #{activePlayoffSeries.highSeed} {high?.abbrev}
+                        </strong>
+                      </div>
+                      <div className="row-wrap" style={{ gap: 6, marginTop: 6 }}>
+                        <span className="team-dot" style={{ backgroundColor: low?.color }} />
+                        <strong>
+                          #{activePlayoffSeries.lowSeed} {low?.abbrev}
+                        </strong>
+                      </div>
+                    </div>
+                    <div style={{ textAlign: 'right', fontSize: 18, fontWeight: 800 }}>
+                      <div>{activePlayoffSeries.highWins}</div>
+                      <div style={{ marginTop: 2 }}>{activePlayoffSeries.lowWins}</div>
+                    </div>
+                  </div>
+                  <button type="button" className="btn btn-success" onClick={onSimNextDay}>
+                    <Play size={14} /> Sim Next Playoff Game
+                  </button>
+                </div>
+              );
+            })()
+          ) : (
+            <div className="stack" style={{ gap: 10 }}>
+              <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+                {state.phase === 'PRESEASON' &&
+                  'Preseason is active. Review your Starting 5, assign Scrim Focus & Mentor Pairs, then tip off the season.'}
+                {state.phase === 'PLAYOFFS' &&
+                  'Your team is not active in the current playoff matchup. Check the Playoff Bracket or advance.'}
+                {state.phase === 'RESIGNING' &&
+                  `Re-Signing Phase: ${expiringCount} player(s) on your roster have expiring contracts.`}
+                {state.phase === 'FREE_AGENCY' &&
+                  'Free Agency is open! Sign prospects or veterans before advancing to the next season.'}
+                {state.phase === 'REGULAR_SEASON' &&
+                  'All regular season games are complete.'}
+              </div>
+              <div className="row-wrap">
+                {state.phase === 'RESIGNING' && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => onNavigate('roster', userTeam.tid)}
+                  >
+                    Review Expiring Contracts
+                  </button>
+                )}
+                {state.phase === 'FREE_AGENCY' && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => onNavigate('free_agents')}
+                  >
+                    Open Free Agency
+                  </button>
+                )}
+                <button type="button" className="btn btn-success" onClick={onAdvancePhase}>
+                  <FastForward size={14} /> Advance Phase
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Recent Team Games */}
+        <div className="card">
+          <div className="card-title">
+            <span className="row-wrap">
+              <Trophy size={16} />
+              <span>Recent Team Games</span>
+            </span>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 500 }}>
+              Click for Box Score
+            </span>
+          </div>
+
+          {recentGames.length === 0 ? (
+            <div style={{ color: 'var(--text-muted)', fontSize: 13, padding: '12px 0' }}>
+              No games played yet in Season {state.season}.
+            </div>
+          ) : (
+            <div className="stack" style={{ gap: 5 }}>
+              {recentGames.map((g) => {
+                const isBlue = g.blue.tid === userTeam.tid;
+                const won = g.winnerTid === userTeam.tid;
+                const oppTid = isBlue ? g.red.tid : g.blue.tid;
+                const opp = teamMap.get(oppTid);
+                const myBox = isBlue ? g.blue : g.red;
+                const oppBox = isBlue ? g.red : g.blue;
+                const mvp = playerMap.get(g.mvpPid);
+
+                return (
+                  <button
+                    key={g.gid}
+                    type="button"
+                    onClick={() => onSelectGame(g.gid)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      width: '100%',
+                      textAlign: 'left',
+                      padding: '6px 10px',
+                      borderRadius: 'var(--radius)',
+                      border: '1px solid var(--border)',
+                      background: 'var(--bg-surface-alt)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div className="row-wrap" style={{ gap: 8 }}>
+                      <span
+                        className="badge"
+                        style={{
+                          minWidth: 26,
+                          justifyContent: 'center',
+                          backgroundColor: won
+                            ? 'rgba(34, 160, 85, 0.18)'
+                            : 'rgba(220, 53, 69, 0.16)',
+                          color: won ? 'var(--accent-green)' : 'var(--accent-red)',
+                        }}
+                      >
+                        {won ? 'W' : 'L'}
+                      </span>
+                      <span className="team-dot" style={{ backgroundColor: opp?.color }} />
+                      <strong style={{ fontSize: 13 }}>
+                        vs {opp?.name ?? `Team ${oppTid}`}
+                      </strong>
+                      <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                        {g.playoffs ? g.roundName ?? 'Playoffs' : `Day ${g.day}`}
+                      </span>
+                    </div>
+
+                    <div style={{ textAlign: 'right', fontSize: 12 }}>
+                      <div style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                        {myBox.kills}-{oppBox.kills} ({formatDuration(g.durationMin)})
+                      </div>
+                      {mvp && (
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                          MVP: {mvp.ign}
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Starting 5 Quick Table */}
+      <div className="card">
+        <div className="card-title">
+          <span>Starting 5 Lineup</span>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => onNavigate('roster', userTeam.tid)}
+          >
+            Full Roster &amp; Scrims <ArrowRight size={13} />
+          </button>
+        </div>
+
+        <div className="table-wrap">
+          <table className="z-table">
+            <thead>
+              <tr>
+                <th>Slot</th>
+                <th className="sticky-col">Player</th>
+                <th className="num">Age</th>
+                <th>Archetype</th>
+                <th className="num">OVR</th>
+                <th className="num">POT</th>
+                <th>Skills</th>
+                <th className="num">KDA</th>
+                <th className="num">DPM</th>
+                <th className="num">CS/m</th>
+              </tr>
+            </thead>
+            <tbody>
+              {starters.length === 0 ? (
+                <tr>
+                  <td colSpan={10} style={{ textAlign: 'center', padding: 16, color: 'var(--text-muted)' }}>
+                    No starters assigned. Visit Roster to configure your lineup.
+                  </td>
+                </tr>
+              ) : (
+                starters.map((p, idx) => {
+                  const slotRole = ROLES[idx] ?? p.role;
+                  const outOfRole = p.role !== slotRole;
+                  const regLines = p.stats.filter(
+                    (s) => s.season === state.season && !s.playoffs
+                  );
+                  const seasonLines =
+                    regLines.length > 0
+                      ? regLines
+                      : p.stats.filter((s) => s.season === state.season);
+                  const agg = aggregateStats(seasonLines);
+
+                  return (
+                    <tr key={p.pid}>
+                      <td>
+                        <div className="cell-inline" style={{ gap: 4 }}>
+                          <span
+                            className="badge role-badge"
+                            style={{ backgroundColor: ROLE_COLORS[slotRole] }}
+                          >
+                            {slotRole}
+                          </span>
+                          {outOfRole && (
+                            <span
+                              title={`Natural ${p.role}${p.secondaryRole ? ` / ${p.secondaryRole}` : ''}`}
+                              style={{ color: 'var(--accent-amber)', display: 'inline-flex' }}
+                            >
+                              <AlertTriangle size={13} />
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="sticky-col">
+                        <div className="cell-inline" style={{ gap: 8 }}>
+                          <PlayerAvatar
+                            avatar={p.avatar}
+                            primaryColor={userTeam.color}
+                            secondaryColor={userTeam.secondaryColor}
+                            size={28}
+                          />
+                          <div>
+                            <button
+                              type="button"
+                              className="player-link"
+                              onClick={() => onSelectPlayer(p.pid)}
+                            >
+                              {p.ign}
+                            </button>
+                            {outOfRole && (
+                              <div style={{ fontSize: 10.5, color: 'var(--accent-amber)' }}>
+                                Nat: {p.role}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="num">{p.age}</td>
+                      <td>
+                        <span className="badge archetype-badge">
+                          {ARCHETYPE_LABELS[p.archetype]}
+                        </span>
+                      </td>
+                      <td className="num">
+                        <span
+                          className={`ovr-pill${p.ratings.ovr > 100 ? ' ovr-transcendent' : ''}`}
+                          style={getOvrPillStyle(p.ratings.ovr)}
+                        >
+                          {p.ratings.ovr}
+                        </span>
+                      </td>
+                      <td className="num">
+                        <span
+                          className={`ovr-pill${p.ratings.pot > 100 ? ' ovr-transcendent' : ''}`}
+                          style={getOvrPillStyle(p.ratings.pot)}
+                        >
+                          {p.ratings.pot}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="cell-inline">
+                          {p.skills.length === 0 ? (
+                            <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>—</span>
+                          ) : (
+                            p.skills.map((sk) => (
+                              <span
+                                key={sk}
+                                className="skill-badge"
+                                title={`${SKILL_BADGE_INFO[sk].name}: ${SKILL_BADGE_INFO[sk].desc}`}
+                              >
+                                {sk}
+                              </span>
+                            ))
+                          )}
+                        </div>
+                      </td>
+                      <td className="num" style={{ fontWeight: 600 }}>
+                        {agg.gp > 0 ? formatKda(agg.kills, agg.deaths, agg.assists) : '—'}
+                      </td>
+                      <td className="num">{agg.gp > 0 ? Math.round(agg.dpm) : '—'}</td>
+                      <td className="num">{agg.gp > 0 ? agg.csm.toFixed(1) : '—'}</td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       {/* Development & Coaching Snapshot */}
       <div
         className="card"
@@ -425,7 +836,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </button>
       </div>
 
-      {/* Active Rivalry Quests & Legacy Shortcuts */}
+      {/* Active Rivalry Quests */}
       <div className="card">
         <div className="card-title" style={{ flexWrap: 'wrap', gap: 8 }}>
           <span className="row-wrap" style={{ gap: 7 }}>
@@ -443,29 +854,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </span>
             )}
           </span>
-          <div className="row-wrap" style={{ gap: 6 }}>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => onNavigate('team_history')}
-            >
-              <History size={13} /> Team Legends &amp; Watch List
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => onNavigate('lore')}
-            >
-              <Crown size={13} /> GOAT &amp; Dream Matchups
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm btn-primary"
-              onClick={() => onNavigate('quests')}
-            >
-              Open Quests <ArrowRight size={13} />
-            </button>
-          </div>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            onClick={() => onNavigate('quests')}
+          >
+            Open Quests <ArrowRight size={13} />
+          </button>
         </div>
 
         {activeQuests.length === 0 ? (
@@ -679,419 +1074,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
       )}
-
-      {/* Starting 5 Quick Table */}
-      <div className="card">
-        <div className="card-title">
-          <span>Starting 5 Lineup</span>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => onNavigate('roster', userTeam.tid)}
-          >
-            Full Roster & Scrims <ArrowRight size={13} />
-          </button>
-        </div>
-
-        <div className="table-wrap">
-          <table className="z-table">
-            <thead>
-              <tr>
-                <th>Slot</th>
-                <th className="sticky-col">Player</th>
-                <th className="num">Age</th>
-                <th>Archetype</th>
-                <th className="num">OVR</th>
-                <th className="num">POT</th>
-                <th>Skills</th>
-                <th className="num">KDA</th>
-                <th className="num">DPM</th>
-                <th className="num">CS/m</th>
-              </tr>
-            </thead>
-            <tbody>
-              {starters.length === 0 ? (
-                <tr>
-                  <td colSpan={10} style={{ textAlign: 'center', padding: 16, color: 'var(--text-muted)' }}>
-                    No starters assigned. Visit Roster to configure your lineup.
-                  </td>
-                </tr>
-              ) : (
-                starters.map((p, idx) => {
-                  const slotRole = ROLES[idx] ?? p.role;
-                  const outOfRole = p.role !== slotRole;
-                  const regLines = p.stats.filter(
-                    (s) => s.season === state.season && !s.playoffs
-                  );
-                  const seasonLines =
-                    regLines.length > 0
-                      ? regLines
-                      : p.stats.filter((s) => s.season === state.season);
-                  const agg = aggregateStats(seasonLines);
-
-                  return (
-                    <tr key={p.pid}>
-                      <td>
-                        <div className="row-wrap" style={{ gap: 4 }}>
-                          <span
-                            className="badge role-badge"
-                            style={{ backgroundColor: ROLE_COLORS[slotRole] }}
-                          >
-                            {slotRole}
-                          </span>
-                          {outOfRole && (
-                            <span
-                              title={`Natural ${p.role}${p.secondaryRole ? ` / ${p.secondaryRole}` : ''}`}
-                              style={{ color: 'var(--accent-amber)', display: 'inline-flex' }}
-                            >
-                              <AlertTriangle size={13} />
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="sticky-col">
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <PlayerAvatar
-                            avatar={p.avatar}
-                            primaryColor={userTeam.color}
-                            secondaryColor={userTeam.secondaryColor}
-                            size={28}
-                          />
-                          <div>
-                            <button
-                              type="button"
-                              className="player-link"
-                              onClick={() => onSelectPlayer(p.pid)}
-                            >
-                              {p.ign}
-                            </button>
-                            {outOfRole && (
-                              <div style={{ fontSize: 10.5, color: 'var(--accent-amber)' }}>
-                                Nat: {p.role}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="num">{p.age}</td>
-                      <td>
-                        <span className="badge archetype-badge">
-                          {ARCHETYPE_LABELS[p.archetype]}
-                        </span>
-                      </td>
-                      <td className="num">
-                        <span
-                          className={`ovr-pill${p.ratings.ovr > 100 ? ' ovr-transcendent' : ''}`}
-                          style={getOvrPillStyle(p.ratings.ovr)}
-                        >
-                          {p.ratings.ovr}
-                        </span>
-                      </td>
-                      <td className="num">
-                        <span
-                          className={`ovr-pill${p.ratings.pot > 100 ? ' ovr-transcendent' : ''}`}
-                          style={getOvrPillStyle(p.ratings.pot)}
-                        >
-                          {p.ratings.pot}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="row-wrap" style={{ gap: 3 }}>
-                          {p.skills.length === 0 ? (
-                            <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>—</span>
-                          ) : (
-                            p.skills.map((sk) => (
-                              <span
-                                key={sk}
-                                className="skill-badge"
-                                title={`${SKILL_BADGE_INFO[sk].name}: ${SKILL_BADGE_INFO[sk].desc}`}
-                              >
-                                {sk}
-                              </span>
-                            ))
-                          )}
-                        </div>
-                      </td>
-                      <td className="num" style={{ fontWeight: 600 }}>
-                        {agg.gp > 0 ? formatKda(agg.kills, agg.deaths, agg.assists) : '—'}
-                      </td>
-                      <td className="num">{agg.gp > 0 ? Math.round(agg.dpm) : '—'}</td>
-                      <td className="num">{agg.gp > 0 ? agg.csm.toFixed(1) : '—'}</td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Recent Games & Next Scheduled Matchup */}
-      <div className="grid-2">
-        {/* Next Matchup Preview */}
-        <div className="card">
-          <div className="card-title">
-            <span className="row-wrap">
-              <Calendar size={16} />
-              <span>Next Matchup</span>
-            </span>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => onNavigate(state.phase === 'PLAYOFFS' ? 'playoffs' : 'schedule')}
-            >
-              {state.phase === 'PLAYOFFS' ? 'Bracket' : 'Schedule'}
-            </button>
-          </div>
-
-          {state.phase === 'REGULAR_SEASON' && nextScheduleGame ? (
-            (() => {
-              const blue = teamMap.get(nextScheduleGame.blueTid);
-              const red = teamMap.get(nextScheduleGame.redTid);
-              const blueOvr = blue ? calcTeamOvr(state.players, blue.tid) : 0;
-              const redOvr = red ? calcTeamOvr(state.players, red.tid) : 0;
-              const isUserBlue = blue?.tid === userTeam.tid;
-              return (
-                <div className="stack" style={{ gap: 10 }}>
-                  <div
-                    style={{
-                      fontSize: 12,
-                      color: 'var(--text-muted)',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                    }}
-                  >
-                    <span>Day {nextScheduleGame.day} • Regular Season</span>
-                    <span>You are {isUserBlue ? 'Blue Side' : 'Red Side'}</span>
-                  </div>
-
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: '1fr auto 1fr',
-                      alignItems: 'center',
-                      gap: 10,
-                      padding: 12,
-                      borderRadius: 'var(--radius)',
-                      background: 'var(--bg-surface-alt)',
-                      border: '1px solid var(--border)',
-                    }}
-                  >
-                    <div>
-                      <div className="row-wrap" style={{ gap: 6 }}>
-                        <span className="team-dot" style={{ backgroundColor: blue?.color }} />
-                        <strong style={{ fontSize: 14 }}>{blue?.name}</strong>
-                      </div>
-                      <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
-                        {blue?.wins}-{blue?.losses} • OVR{' '}
-                        <span style={getRatingTextStyle(blueOvr)}>{blueOvr}</span>
-                      </div>
-                    </div>
-
-                    <div
-                      style={{
-                        fontWeight: 800,
-                        fontSize: 12,
-                        color: 'var(--text-muted)',
-                        padding: '0 6px',
-                      }}
-                    >
-                      VS
-                    </div>
-
-                    <div style={{ textAlign: 'right' }}>
-                      <div
-                        className="row-wrap"
-                        style={{ gap: 6, justifyContent: 'flex-end' }}
-                      >
-                        <strong style={{ fontSize: 14 }}>{red?.name}</strong>
-                        <span className="team-dot" style={{ backgroundColor: red?.color }} />
-                      </div>
-                      <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
-                        {red?.wins}-{red?.losses} • OVR{' '}
-                        <span style={getRatingTextStyle(redOvr)}>{redOvr}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <button type="button" className="btn btn-success" onClick={onSimNextDay}>
-                    <Play size={14} /> Sim Day {nextScheduleGame.day}
-                  </button>
-                </div>
-              );
-            })()
-          ) : state.phase === 'PLAYOFFS' && activePlayoffSeries ? (
-            (() => {
-              const high = teamMap.get(activePlayoffSeries.highSeedTid);
-              const low = teamMap.get(activePlayoffSeries.lowSeedTid);
-              return (
-                <div className="stack" style={{ gap: 10 }}>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                    {activePlayoffSeries.roundName} • Best of {activePlayoffSeries.bestOf}
-                  </div>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      padding: 12,
-                      borderRadius: 'var(--radius)',
-                      background: 'var(--bg-surface-alt)',
-                      border: '1px solid var(--border)',
-                    }}
-                  >
-                    <div>
-                      <div className="row-wrap" style={{ gap: 6 }}>
-                        <span className="team-dot" style={{ backgroundColor: high?.color }} />
-                        <strong>
-                          #{activePlayoffSeries.highSeed} {high?.abbrev}
-                        </strong>
-                      </div>
-                      <div className="row-wrap" style={{ gap: 6, marginTop: 6 }}>
-                        <span className="team-dot" style={{ backgroundColor: low?.color }} />
-                        <strong>
-                          #{activePlayoffSeries.lowSeed} {low?.abbrev}
-                        </strong>
-                      </div>
-                    </div>
-                    <div style={{ textAlign: 'right', fontSize: 18, fontWeight: 800 }}>
-                      <div>{activePlayoffSeries.highWins}</div>
-                      <div style={{ marginTop: 2 }}>{activePlayoffSeries.lowWins}</div>
-                    </div>
-                  </div>
-                  <button type="button" className="btn btn-success" onClick={onSimNextDay}>
-                    <Play size={14} /> Sim Next Playoff Game
-                  </button>
-                </div>
-              );
-            })()
-          ) : (
-            <div className="stack" style={{ gap: 10 }}>
-              <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>
-                {state.phase === 'PRESEASON' &&
-                  'Preseason is active. Review your Starting 5, assign Scrim Focus & Mentor Pairs, then tip off the season.'}
-                {state.phase === 'PLAYOFFS' &&
-                  'Your team is not active in the current playoff matchup. Check the Playoff Bracket or advance.'}
-                {state.phase === 'RESIGNING' &&
-                  `Re-Signing Phase: ${expiringCount} player(s) on your roster have expiring contracts.`}
-                {state.phase === 'FREE_AGENCY' &&
-                  'Free Agency is open! Sign prospects or veterans before advancing to the next season.'}
-                {state.phase === 'REGULAR_SEASON' &&
-                  'All regular season games are complete.'}
-              </div>
-              <div className="row-wrap">
-                {state.phase === 'RESIGNING' && (
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => onNavigate('roster', userTeam.tid)}
-                  >
-                    Review Expiring Contracts
-                  </button>
-                )}
-                {state.phase === 'FREE_AGENCY' && (
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => onNavigate('freeAgency')}
-                  >
-                    Open Free Agency
-                  </button>
-                )}
-                <button type="button" className="btn btn-success" onClick={onAdvancePhase}>
-                  <FastForward size={14} /> Advance Phase
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Recent Team Games */}
-        <div className="card">
-          <div className="card-title">
-            <span className="row-wrap">
-              <Trophy size={16} />
-              <span>Recent Team Games</span>
-            </span>
-            <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 500 }}>
-              Click for Box Score
-            </span>
-          </div>
-
-          {recentGames.length === 0 ? (
-            <div style={{ color: 'var(--text-muted)', fontSize: 13, padding: '12px 0' }}>
-              No games played yet in Season {state.season}.
-            </div>
-          ) : (
-            <div className="stack" style={{ gap: 6 }}>
-              {recentGames.map((g) => {
-                const isBlue = g.blue.tid === userTeam.tid;
-                const won = g.winnerTid === userTeam.tid;
-                const oppTid = isBlue ? g.red.tid : g.blue.tid;
-                const opp = teamMap.get(oppTid);
-                const myBox = isBlue ? g.blue : g.red;
-                const oppBox = isBlue ? g.red : g.blue;
-                const mvp = playerMap.get(g.mvpPid);
-
-                return (
-                  <button
-                    key={g.gid}
-                    type="button"
-                    onClick={() => onSelectGame(g.gid)}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 8,
-                      width: '100%',
-                      textAlign: 'left',
-                      padding: '8px 10px',
-                      borderRadius: 'var(--radius)',
-                      border: '1px solid var(--border)',
-                      background: 'var(--bg-surface-alt)',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <div className="row-wrap" style={{ gap: 8 }}>
-                      <span
-                        className="badge"
-                        style={{
-                          minWidth: 26,
-                          justifyContent: 'center',
-                          backgroundColor: won
-                            ? 'rgba(34, 160, 85, 0.18)'
-                            : 'rgba(220, 53, 69, 0.16)',
-                          color: won ? 'var(--accent-green)' : 'var(--accent-red)',
-                        }}
-                      >
-                        {won ? 'W' : 'L'}
-                      </span>
-                      <span className="team-dot" style={{ backgroundColor: opp?.color }} />
-                      <strong style={{ fontSize: 13 }}>
-                        vs {opp?.name ?? `Team ${oppTid}`}
-                      </strong>
-                      <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                        {g.playoffs ? g.roundName ?? 'Playoffs' : `Day ${g.day}`}
-                      </span>
-                    </div>
-
-                    <div style={{ textAlign: 'right', fontSize: 12 }}>
-                      <div style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-                        {myBox.kills}-{oppBox.kills} ({formatDuration(g.durationMin)})
-                      </div>
-                      {mvp && (
-                        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                          MVP: {mvp.ign}
-                        </div>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
 
       {/* League News / Storylines Feed */}
       <div className="card">

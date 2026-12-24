@@ -333,7 +333,7 @@ export function FreeAgentsView({
                           {formatMoney(demand.amount)} / {demand.years}yr
                         </td>
                         <td>
-                          <div className="row-wrap" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                          <div className="cell-inline" style={{ gap: 6 }}>
                             <button
                               className="btn btn-sm btn-success"
                               onClick={() => handleSign(p, demand.amount, demand.years, true)}
@@ -453,145 +453,303 @@ export function FreeAgentsView({
         </div>
       </div>
 
-      {/* Free Agents Table */}
-      <div className="table-wrap">
-        <table className="z-table">
-          <thead>
-            <tr>
-              <th className="sticky-col">Player</th>
-              <th>Role</th>
-              <th className="num sortable" onClick={() => handleSortHeader('age')}>
-                Age{sortIndicator('age')}
-              </th>
-              <th>Reg</th>
-              <th>Archetype</th>
-              <th className="num sortable" onClick={() => handleSortHeader('ovr')}>
-                OVR{sortIndicator('ovr')}
-              </th>
-              <th className="num sortable" onClick={() => handleSortHeader('pot')}>
-                POT{sortIndicator('pot')}
-              </th>
-              <th className="num sortable" onClick={() => handleSortHeader('value')}>
-                Val{sortIndicator('value')}
-              </th>
-              <th>Skills</th>
-              <th className="num sortable" onClick={() => handleSortHeader('ask')}>
-                Asking{sortIndicator('ask')}
-              </th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {freeAgents.length === 0 ? (
+      {/* Free Agents Table (Desktop) */}
+      <div className="desktop-only-table">
+        <div className="table-wrap">
+          <table className="z-table">
+            <thead>
               <tr>
-                <td colSpan={11} style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>
-                  No free agents match the current filters.
-                </td>
+                <th className="sticky-col">Player</th>
+                <th>Role</th>
+                <th className="num sortable" onClick={() => handleSortHeader('age')}>
+                  Age{sortIndicator('age')}
+                </th>
+                <th>Reg</th>
+                <th>Archetype</th>
+                <th className="num sortable" onClick={() => handleSortHeader('ovr')}>
+                  OVR{sortIndicator('ovr')}
+                </th>
+                <th className="num sortable" onClick={() => handleSortHeader('pot')}>
+                  POT{sortIndicator('pot')}
+                </th>
+                <th className="num sortable" onClick={() => handleSortHeader('value')}>
+                  Val{sortIndicator('value')}
+                </th>
+                <th>Skills</th>
+                <th className="num sortable" onClick={() => handleSortHeader('ask')}>
+                  Asking{sortIndicator('ask')}
+                </th>
+                <th>Actions</th>
               </tr>
-            ) : (
-              freeAgents.map(({ player: p, demand, value, affordable }) => {
-                const hardCapBlocked = capType === 'hard' && !affordable;
-                return (
-                  <tr key={p.pid}>
-                    <td className="sticky-col">
-                      <div className="row-wrap" style={{ gap: 8, flexWrap: 'nowrap' }}>
-                        <PlayerAvatar avatar={p.avatar} size={28} />
-                        <div>
-                          <button className="player-link" onClick={() => onSelectPlayer(p.pid)}>
-                            {p.ign}
-                          </button>
-                          {p.godModeEdited && (
-                            <span className="badge god-badge" style={{ marginLeft: 5, fontSize: 9 }}>
-                              GOD
-                            </span>
+            </thead>
+            <tbody>
+              {freeAgents.length === 0 ? (
+                <tr>
+                  <td colSpan={11} style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>
+                    No free agents match the current filters.
+                  </td>
+                </tr>
+              ) : (
+                freeAgents.map(({ player: p, demand, value, affordable }) => {
+                  const hardCapBlocked = capType === 'hard' && !affordable;
+                  return (
+                    <tr key={p.pid}>
+                      <td className="sticky-col">
+                        <div className="cell-inline" style={{ gap: 8 }}>
+                          <PlayerAvatar avatar={p.avatar} size={28} />
+                          <div>
+                            <button className="player-link" onClick={() => onSelectPlayer(p.pid)}>
+                              {p.ign}
+                            </button>
+                            {p.godModeEdited && (
+                              <span className="badge god-badge" style={{ marginLeft: 5, fontSize: 9 }}>
+                                GOD
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <span className="badge role-badge" style={{ background: ROLE_BG[p.role] }}>
+                          {p.role}
+                        </span>
+                      </td>
+                      <td className="num">{p.age}</td>
+                      <td>{p.region}</td>
+                      <td>
+                        <span className="badge archetype-badge">{ARCHETYPE_LABELS[p.archetype]}</span>
+                      </td>
+                      <td className="num">
+                        <span
+                          className={`ovr-pill ${p.ratings.ovr > 100 ? 'ovr-transcendent' : ''}`}
+                          style={getOvrPillStyle(p.ratings.ovr)}
+                        >
+                          {p.ratings.ovr}
+                        </span>
+                      </td>
+                      <td className="num" style={{ fontWeight: 700 }}>
+                        {p.ratings.pot}
+                      </td>
+                      <td className="num" style={{ color: 'var(--text-muted)' }}>
+                        {value.toFixed(1)}
+                      </td>
+                      <td>
+                        <div className="cell-inline">
+                          {p.skills.length === 0 ? (
+                            <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>—</span>
+                          ) : (
+                            p.skills.map((sk) => (
+                              <span
+                                key={sk}
+                                className="skill-badge"
+                                title={`${SKILL_BADGE_INFO[sk].name}: ${SKILL_BADGE_INFO[sk].desc}`}
+                              >
+                                {sk}
+                              </span>
+                            ))
                           )}
                         </div>
+                      </td>
+                      <td
+                        className="num"
+                        style={{
+                          fontWeight: 700,
+                          color: hardCapBlocked
+                            ? 'var(--accent-red)'
+                            : !affordable
+                              ? 'var(--accent-amber)'
+                              : undefined,
+                        }}
+                      >
+                        {formatMoney(demand.amount)} / {demand.years}yr
+                      </td>
+                      <td>
+                        <div className="cell-inline" style={{ gap: 6 }}>
+                          <button
+                            className="btn btn-sm"
+                            onClick={() => onComparePlayer(p.pid)}
+                            title="Compare player"
+                          >
+                            <Scale size={13} />
+                            Compare
+                          </button>
+                          <button
+                            className="btn btn-sm btn-success"
+                            onClick={() => handleSign(p, demand.amount, demand.years, false)}
+                            title={
+                              hardCapBlocked
+                                ? 'Exceeds Hard Salary Cap'
+                                : `Sign ${p.ign} for ${formatMoney(demand.amount)}/yr`
+                            }
+                          >
+                            <UserPlus size={13} />
+                            Sign
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Free Agents Stacked Cards (Mobile) */}
+      <div className="mobile-only-cards">
+        {freeAgents.length === 0 ? (
+          <div className="card" style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>
+            No free agents match the current filters.
+          </div>
+        ) : (
+          freeAgents.map(({ player: p, demand, value, affordable }) => {
+            const hardCapBlocked = capType === 'hard' && !affordable;
+            return (
+              <div key={p.pid} className="card" style={{ padding: 12 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                    <PlayerAvatar avatar={p.avatar} size={38} />
+                    <div style={{ minWidth: 0 }}>
+                      <div className="row-wrap" style={{ gap: 6 }}>
+                        <span className="badge role-badge" style={{ background: ROLE_BG[p.role] }}>
+                          {p.role}
+                        </span>
+                        <button
+                          className="player-link"
+                          style={{ fontSize: 14.5 }}
+                          onClick={() => onSelectPlayer(p.pid)}
+                        >
+                          {p.ign}
+                        </button>
+                        {p.godModeEdited && (
+                          <span className="badge god-badge" style={{ fontSize: 9 }}>
+                            GOD
+                          </span>
+                        )}
                       </div>
-                    </td>
-                    <td>
-                      <span className="badge role-badge" style={{ background: ROLE_BG[p.role] }}>
-                        {p.role}
-                      </span>
-                    </td>
-                    <td className="num">{p.age}</td>
-                    <td>{p.region}</td>
-                    <td>
-                      <span className="badge archetype-badge">{ARCHETYPE_LABELS[p.archetype]}</span>
-                    </td>
-                    <td className="num">
+                      <div
+                        className="row-wrap"
+                        style={{ gap: 5, marginTop: 3, fontSize: 11.5, color: 'var(--text-muted)' }}
+                      >
+                        <span>Age {p.age}</span>
+                        <span>•</span>
+                        <span>{p.region}</span>
+                        <span>•</span>
+                        <span>{ARCHETYPE_LABELS[p.archetype]}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                    <div className="cell-inline" style={{ justifyContent: 'flex-end' }}>
                       <span
                         className={`ovr-pill ${p.ratings.ovr > 100 ? 'ovr-transcendent' : ''}`}
                         style={getOvrPillStyle(p.ratings.ovr)}
+                        title="OVR"
                       >
                         {p.ratings.ovr}
                       </span>
-                    </td>
-                    <td className="num" style={{ fontWeight: 700 }}>
-                      {p.ratings.pot}
-                    </td>
-                    <td className="num" style={{ color: 'var(--text-muted)' }}>
-                      {value.toFixed(1)}
-                    </td>
-                    <td>
-                      <div className="row-wrap" style={{ gap: 3, flexWrap: 'nowrap' }}>
-                        {p.skills.length === 0 ? (
-                          <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>—</span>
-                        ) : (
-                          p.skills.map((sk) => (
-                            <span
-                              key={sk}
-                              className="skill-badge"
-                              title={`${SKILL_BADGE_INFO[sk].name}: ${SKILL_BADGE_INFO[sk].desc}`}
-                            >
-                              {sk}
-                            </span>
-                          ))
-                        )}
-                      </div>
-                    </td>
-                    <td
-                      className="num"
+                      <span
+                        className={`ovr-pill ${p.ratings.pot > 100 ? 'ovr-transcendent' : ''}`}
+                        style={getOvrPillStyle(p.ratings.pot)}
+                        title="POT"
+                      >
+                        {p.ratings.pot}
+                      </span>
+                    </div>
+                    <div
                       style={{
+                        marginTop: 4,
+                        fontSize: 12.5,
                         fontWeight: 700,
+                        fontVariantNumeric: 'tabular-nums',
                         color: hardCapBlocked
                           ? 'var(--accent-red)'
                           : !affordable
                             ? 'var(--accent-amber)'
-                            : undefined,
+                            : 'var(--text-main)',
                       }}
                     >
                       {formatMoney(demand.amount)} / {demand.years}yr
-                    </td>
-                    <td>
-                      <div className="row-wrap" style={{ gap: 6, flexWrap: 'nowrap' }}>
-                        <button
-                          className="btn btn-sm"
-                          onClick={() => onComparePlayer(p.pid)}
-                          title="Compare player"
+                    </div>
+                  </div>
+                </div>
+
+                {/* Skills & Trade/FA Value Strip */}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    marginTop: 9,
+                    padding: '6px 9px',
+                    borderRadius: 'var(--radius)',
+                    backgroundColor: 'var(--bg-surface-alt)',
+                    border: '1px solid var(--border)',
+                  }}
+                >
+                  <div className="row-wrap" style={{ gap: 4 }}>
+                    <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)' }}>
+                      Skills:
+                    </span>
+                    {p.skills.length === 0 ? (
+                      <span style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>—</span>
+                    ) : (
+                      p.skills.map((sk) => (
+                        <span
+                          key={sk}
+                          className="skill-badge"
+                          title={`${SKILL_BADGE_INFO[sk].name}: ${SKILL_BADGE_INFO[sk].desc}`}
                         >
-                          <Scale size={13} />
-                          Compare
-                        </button>
-                        <button
-                          className="btn btn-sm btn-success"
-                          onClick={() => handleSign(p, demand.amount, demand.years, false)}
-                          title={
-                            hardCapBlocked
-                              ? 'Exceeds Hard Salary Cap'
-                              : `Sign ${p.ign} for ${formatMoney(demand.amount)}/yr`
-                          }
-                        >
-                          <UserPlus size={13} />
-                          Sign
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
+                          {sk}
+                        </span>
+                      ))
+                    )}
+                  </div>
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600 }}>
+                    Val {value.toFixed(1)}
+                  </span>
+                </div>
+
+                {/* Full-width Compare & Sign Buttons */}
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: 8,
+                    marginTop: 10,
+                  }}
+                >
+                  <button
+                    className="btn"
+                    style={{ width: '100%', minHeight: 44 }}
+                    onClick={() => onComparePlayer(p.pid)}
+                  >
+                    <Scale size={14} />
+                    Compare
+                  </button>
+                  <button
+                    className="btn btn-success"
+                    style={{ width: '100%', minHeight: 44 }}
+                    onClick={() => handleSign(p, demand.amount, demand.years, false)}
+                  >
+                    <UserPlus size={14} />
+                    Sign
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
       </div>
     </div>
   );

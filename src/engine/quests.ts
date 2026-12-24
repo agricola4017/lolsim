@@ -254,8 +254,10 @@ export function refreshFranchiseQuests(state: LeagueState): void {
     }
   }
 
-  // Spawn a Giant Slayer quest against the highest-OVR rival team if none active
-  const hasGiantQuest = state.quests.some((q) => !q.completed && q.type === 'giant_slayer');
+  // Spawn a Giant Slayer quest against the highest-OVR rival team (deduplicated per season!)
+  const hasGiantQuest = state.quests.some(
+    (q) => q.type === 'giant_slayer' && (!q.completed || q.seasonCreated === state.season)
+  );
   if (!hasGiantQuest) {
     const latestAwards = state.awards[state.awards.length - 1];
     let targetTid = latestAwards && latestAwards.championTid !== userTid ? latestAwards.championTid : -1;
@@ -270,8 +272,8 @@ export function refreshFranchiseQuests(state: LeagueState): void {
       state.quests.push({
         id: `q-giant-${targetTeam.tid}-${state.season}`,
         type: 'giant_slayer',
-        title: `Giant Slayer: Topple ${targetTeam.abbrev}`,
-        description: `Prove your roster belongs with the elite by defeating ${targetTeam.name} this season.`,
+        title: `S${state.season} Giant Slayer: Topple ${targetTeam.abbrev}`,
+        description: `Prove your Season ${state.season} roster belongs with the elite by defeating ${targetTeam.name}.`,
         seasonCreated: state.season,
         targetTid: targetTeam.tid,
         progress: 0,
@@ -282,7 +284,7 @@ export function refreshFranchiseQuests(state: LeagueState): void {
           cashK: 200,
           hype: 0.08,
           devTokens: 1,
-          badge: `Toppled ${targetTeam.abbrev}`,
+          badge: `S${state.season} Giant Slayer (${targetTeam.abbrev})`,
         },
       });
     }
