@@ -243,6 +243,7 @@ export interface Team {
   hype: number; // 0..1
   scrimFocus: ScrimFocus;
   mentorPairs: MentorPair[];
+  focusPids?: number[]; // up to 2 focus prospects receiving extra scrim reps
   history: TeamSeasonHistory[];
 }
 
@@ -419,7 +420,14 @@ export interface ProgressionReportEntry {
   newPot: number;
   breakthrough: boolean;
   mentorBoost: boolean;
+  mentorIgn?: string;
   performanceCushion: boolean;
+  focusBoost?: boolean;
+  playingTimeGp?: number;
+  topGains?: { label: string; delta: number }[];
+  topDrops?: { label: string; delta: number }[];
+  newSkill?: SkillBadge;
+  evolvedArchetype?: PlayerArchetype;
   note: string;
 }
 
@@ -473,4 +481,5 @@ export interface LeagueState {
   nextGid: number;
   settings: GodModeSettings;
   lastProgressionReport: ProgressionReportEntry[];
+  progressionHistory?: Record<number, ProgressionReportEntry[]>;
 }

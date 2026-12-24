@@ -32,6 +32,17 @@ export function loadLeague(): LeagueState | null {
     if (!parsed || !Array.isArray(parsed.teams) || !Array.isArray(parsed.players)) {
       return null;
     }
+    // Backward-compatible Phase 2 hydration for older saved leagues
+    parsed.teams = parsed.teams.map((t) => ({
+      ...t,
+      focusPids: Array.isArray(t.focusPids) ? t.focusPids : [],
+    }));
+    if (!parsed.progressionHistory) {
+      parsed.progressionHistory =
+        parsed.lastProgressionReport && parsed.lastProgressionReport.length > 0
+          ? { [parsed.season]: parsed.lastProgressionReport }
+          : {};
+    }
     return parsed;
   } catch {
     return null;

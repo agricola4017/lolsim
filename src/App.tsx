@@ -12,6 +12,7 @@ import {
   Play,
   Shield,
   Sun,
+  TrendingUp,
   Trophy,
   UserPlus,
   Users,
@@ -35,6 +36,7 @@ import {
   simPlayoffGame,
   simToPhaseEnd,
   swapRosterSlots,
+  toggleFocusProspect,
   updateGodModeSettings,
 } from './engine/league';
 import { loadLeague, loadTheme, saveLeague, saveTheme } from './engine/storage';
@@ -51,10 +53,12 @@ import { AwardsHistoryView } from './views/AwardsHistoryView';
 import { FreeAgentsView } from './views/FreeAgentsView';
 import { TradeView } from './views/TradeView';
 import { GodModeView } from './views/GodModeView';
+import { DevelopmentView } from './views/DevelopmentView';
 
 type ViewId =
   | 'dashboard'
   | 'roster'
+  | 'development'
   | 'standings'
   | 'playoffs'
   | 'schedule'
@@ -242,7 +246,8 @@ export default function App() {
     {
       section: 'Team & Roster',
       items: [
-        { id: 'roster', label: 'Roster & Dev', icon: Users },
+        { id: 'roster', label: 'Roster', icon: Users },
+        { id: 'development', label: 'Development & Scrims', icon: TrendingUp },
         { id: 'free_agents', label: 'Free Agents', icon: UserPlus },
         { id: 'trade', label: 'Trade Machine', icon: ArrowLeftRight },
       ],
@@ -489,6 +494,23 @@ export default function App() {
                 const res = signFreeAgent(state, state.userTid, pid);
                 if (res.ok) setState(res.state);
               }}
+            />
+          )}
+
+          {view === 'development' && (
+            <DevelopmentView
+              state={state}
+              onSelectPlayer={openPlayer}
+              onSetScrimFocus={(tid, focus) => setState((prev) => setTeamScrimFocus(prev, tid, focus))}
+              onSetMentorPair={(tid, mentorPid, menteePid) =>
+                setState((prev) => setMentorPair(prev, tid, mentorPid, menteePid))
+              }
+              onRemoveMentorPair={(tid, menteePid) =>
+                setState((prev) => removeMentorPair(prev, tid, menteePid))
+              }
+              onToggleFocusProspect={(tid, pid) =>
+                setState((prev) => toggleFocusProspect(prev, tid, pid))
+              }
             />
           )}
 

@@ -328,6 +328,7 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
     hype: preset.hype,
     scrimFocus: 'balanced',
     mentorPairs: [],
+    focusPids: [],
     wins: 0,
     losses: 0,
     history: [],
@@ -444,6 +445,7 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
     nextGid: 1,
     settings,
     lastProgressionReport: [],
+    progressionHistory: {},
   };
 }
 
@@ -1191,6 +1193,10 @@ export function advancePhase(state: LeagueState): LeagueState {
     // Run interactive offseason progression (Scrims, Mentors, Playing Time, Breakthroughs, Regression Cushion)
     const { report, events } = runOffseasonProgression(next);
     next.lastProgressionReport = report;
+    next.progressionHistory = {
+      ...(next.progressionHistory ?? {}),
+      [next.season + 1]: report,
+    };
     next.events.push(...events);
 
     // Process Retirements & Hall of Fame
@@ -1229,13 +1235,17 @@ export function advancePhase(state: LeagueState): LeagueState {
       }
     }
 
-    // Clean invalid mentor pairs
+    // Clean invalid mentor pairs & focus prospects
     const activeMap = new Map(next.players.map((p) => [p.pid, p]));
     for (const t of next.teams) {
       t.mentorPairs = t.mentorPairs.filter((pair) => {
         const m = activeMap.get(pair.mentorPid);
         const y = activeMap.get(pair.menteePid);
         return m && y && m.tid === t.tid && y.tid === t.tid;
+      });
+      t.focusPids = (t.focusPids ?? []).filter((pid) => {
+        const pl = activeMap.get(pid);
+        return pl && pl.tid === t.tid;
       });
     }
 
@@ -1334,6 +1344,29 @@ export function removeMentorPair(
   return next;
 }
 
+/**
+ * Toggle a Focus Prospect (up to 2 per team) for extra scrim reps & breakout odds.
+ */
+export function toggleFocusProspect(
+  state: LeagueState,
+  tid: number,
+  pid: number
+): LeagueState {
+  const next = cloneState(state);
+  const team = next.teams.find((t) => t.tid === tid);
+  const player = next.players.find((p) => p.pid === pid && p.tid === tid);
+  if (!team || !player) return state;
+
+  const current = team.focusPids ?? [];
+  if (current.includes(pid)) {
+    team.focusPids = current.filter((id) => id !== pid);
+  } else {
+    // Keep at most 2 focus prospects (oldest drops if adding a 3rd)
+    team.focusPids = [...current, pid].slice(-2);
+  }
+  return next;
+}
+
 export function signFreeAgent(
   state: LeagueState,
   tid: number,
@@ -1414,6 +1447,7 @@ export function releasePlayer(
     team.mentorPairs = team.mentorPairs.filter(
       (pair) => pair.mentorPid !== pid && pair.menteePid !== pid
     );
+    team.focusPids = (team.focusPids ?? []).filter((id) => id !== pid);
     // Compact remaining roster slots cleanly
     const remaining = next.players
       .filter((p) => p.tid === prevTid)

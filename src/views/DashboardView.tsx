@@ -5,6 +5,7 @@ import {
   Award,
   Calendar,
   FastForward,
+  GraduationCap,
   Newspaper,
   Play,
   Sparkles,
@@ -338,6 +339,74 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             {state.phase === 'RESIGNING' && ` • ${expiringCount} expiring`}
           </div>
         </div>
+      </div>
+
+      {/* Development & Coaching Snapshot */}
+      <div
+        className="card"
+        style={{
+          padding: '10px 14px',
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+        }}
+      >
+        <div className="row-wrap" style={{ gap: 16, flex: '1 1 320px' }}>
+          <div className="row-wrap" style={{ gap: 7 }}>
+            <GraduationCap size={17} color="var(--accent-blue)" />
+            <strong style={{ fontSize: 13.5 }}>Development &amp; Coaching Snapshot</strong>
+          </div>
+
+          <div className="row-wrap" style={{ gap: 10, fontSize: 12.5 }}>
+            <span
+              className="badge"
+              style={{
+                background: 'rgba(37, 99, 235, 0.12)',
+                color: 'var(--accent-blue)',
+                border: '1px solid rgba(37, 99, 235, 0.28)',
+                padding: '3px 8px',
+              }}
+              title={SCRIM_FOCUS_LABELS[userTeam.scrimFocus].desc}
+            >
+              Scrim Focus: {SCRIM_FOCUS_LABELS[userTeam.scrimFocus].name}
+            </span>
+
+            <span
+              className="badge archetype-badge"
+              style={{ padding: '3px 8px', color: 'var(--text-main)' }}
+            >
+              Mentor Pairs: <strong>&nbsp;{userTeam.mentorPairs.length}</strong>
+            </span>
+
+            <span
+              className="badge"
+              style={{
+                background:
+                  (userTeam.focusPids?.length ?? 0) > 0
+                    ? 'rgba(245, 158, 11, 0.16)'
+                    : 'var(--bg-surface-alt)',
+                color:
+                  (userTeam.focusPids?.length ?? 0) > 0
+                    ? 'var(--accent-amber)'
+                    : 'var(--text-muted)',
+                border: '1px solid var(--border)',
+                padding: '3px 8px',
+              }}
+            >
+              Focus Prospects: {userTeam.focusPids?.length ?? 0} / 2
+            </span>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="btn btn-sm btn-primary"
+          onClick={() => onNavigate('development')}
+        >
+          Open Development Hub <ArrowRight size={13} />
+        </button>
       </div>
 
       {/* Preseason Offseason Breakthroughs & Risers Highlight */}

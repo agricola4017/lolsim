@@ -4,14 +4,21 @@ import {
   Check,
   Crown,
   Edit3,
+  GraduationCap,
   Lock,
   RotateCcw,
   Scale,
   Sparkles,
   Star,
+  Target,
   TrendingUp,
 } from 'lucide-react';
 import { PlayerAvatar } from '../components/PlayerAvatar';
+import {
+  ARCHETYPE_PROFILES,
+  getPlayerDevStatus,
+  projectPlayerTrajectory,
+} from '../engine/archetypes';
 import { calcOvr, calcPlayerValue, limitRating, RATING_GROUPS, RATING_KEYS } from '../engine/ratings';
 import {
   ARCHETYPE_LABELS,
@@ -96,7 +103,7 @@ function buildRatingsDraft(r: PlayerRatings): Record<RatingKey, number> {
 export function PlayerView({
   state,
   pid,
-  onSelectPlayer: _onSelectPlayer,
+  onSelectPlayer,
   onSelectTeam,
   onComparePlayer,
   onToggleWatch,
@@ -169,6 +176,36 @@ export function PlayerView({
   const team = player.tid >= 0 ? teamMap.get(player.tid) : undefined;
   const tradeValue = calcPlayerValue(player);
   const godModeEnabled = state.settings.enabled;
+
+  const archetypeProfile = ARCHETYPE_PROFILES[player.archetype];
+  const inPeakWindow =
+    player.age >= archetypeProfile.peakStart && player.age <= archetypeProfile.peakEnd;
+  const devStatus =
+    player.tid >= 0 ? getPlayerDevStatus(player, state.season, team) : undefined;
+
+  const mentorPairAsMentee = team?.mentorPairs.find((mp) => mp.menteePid === player.pid);
+  const mentorPlayer = mentorPairAsMentee
+    ? state.players.find((p) => p.pid === mentorPairAsMentee.mentorPid)
+    : undefined;
+  const menteePlayers = team
+    ? team.mentorPairs
+        .filter((mp) => mp.mentorPid === player.pid)
+        .map((mp) => state.players.find((p) => p.pid === mp.menteePid))
+        .filter((p): p is Player => Boolean(p))
+    : [];
+
+  const projectedTrajectory = projectPlayerTrajectory(
+    player,
+    Boolean(mentorPlayer),
+    Boolean(devStatus?.isFocus)
+  );
+
+  const ratingLabelMap = new Map<RatingKey, string>();
+  for (const grp of RATING_GROUPS) {
+    for (const item of grp.keys) {
+      ratingLabelMap.set(item.key, item.label);
+    }
+  }
 
   // Previous season ratings entry for YoY deltas
   const prevRatings = useMemo(() => {
@@ -888,6 +925,367 @@ export function PlayerView({
           </div>
         </form>
       )}
+
+      {/* Archetype DNA & Development Status Card */}
+      <div className="card">
+        <div className="card-title" style={{ flexWrap: 'wrap' }}>
+          <span className="row-wrap" style={{ gap: 8 }}>
+            <Target size={16} color="var(--accent-blue)" />
+            <span>Archetype DNA &amp; Development Status</span>
+          </span>
+          <div className="row-wrap" style={{ gap: 6 }}>
+            <span className="badge archetype-badge">
+              Peak Window: Ages {archetypeProfile.peakStart}–{archetypeProfile.peakEnd}
+            </span>
+            <span
+              className="badge"
+              style={
+                inPeakWindow
+                  ? {
+                      background: 'rgba(34, 197, 94, 0.16)',
+                      color: 'var(--accent-green)',
+                      border: '1px solid rgba(34, 197, 94, 0.35)',
+                    }
+                  : {
+                      background: 'var(--bg-surface-alt)',
+                      color: 'var(--text-muted)',
+                      border: '1px solid var(--border)',
+                    }
+              }
+            >
+              {inPeakWindow
+                ? 'In Peak Window'
+                : player.age < archetypeProfile.peakStart
+                  ? 'Pre-Peak'
+                  : 'Post-Peak'}
+            </span>
+          </div>
+        </div>
+
+        <div className="grid-2" style={{ gap: 14, alignItems: 'start' }}>
+          {/* Left: Archetype DNA + Live Development Status */}
+          <div className="stack" style={{ gap: 10 }}>
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: 'var(--radius)',
+                background: 'var(--bg-surface-alt)',
+                border: '1px solid var(--border)',
+              }}
+            >
+              <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 6 }}>
+                <strong style={{ fontSize: 13.5 }}>{archetypeProfile.label}</strong>
+                <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                  Breakthrough +{Math.round(archetypeProfile.breakthroughBonus * 100)}%
+                </span>
+              </div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 4 }}>
+                {archetypeProfile.tagline}
+              </div>
+              <div className="row-wrap" style={{ marginTop: 7, gap: 4 }}>
+                <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600 }}>
+                  DNA Focus:
+                </span>
+                {archetypeProfile.signatureRatings.map((rk) => (
+                  <span key={rk} className="skill-badge" style={{ padding: '1px 5px' }}>
+                    {ratingLabelMap.get(rk) ?? rk}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {player.tid >= 0 && devStatus ? (
+              <div className="grid-2" style={{ gap: 8 }}>
+                <div
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: 'var(--radius)',
+                    border: '1px solid var(--border)',
+                    background: 'var(--bg-surface)',
+                  }}
+                >
+                  <div className="kpi-label">Playing-Time Tier</div>
+                  <div style={{ fontSize: 13, fontWeight: 700, marginTop: 2 }}>
+                    {devStatus.playingTimeTier}{' '}
+                    <span style={{ fontWeight: 500, color: 'var(--text-muted)', fontSize: 12 }}>
+                      ({devStatus.gp} GP)
+                    </span>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: 'var(--radius)',
+                    border: '1px solid var(--border)',
+                    background: 'var(--bg-surface)',
+                  }}
+                >
+                  <div className="kpi-label">Performance Cushion</div>
+                  <div style={{ marginTop: 3 }}>
+                    <span
+                      className="badge"
+                      style={
+                        devStatus.cushionStatus === 'Boosted'
+                          ? {
+                              background: 'rgba(34, 197, 94, 0.16)',
+                              color: 'var(--accent-green)',
+                            }
+                          : devStatus.cushionStatus === 'Protected'
+                            ? {
+                                background: 'rgba(37, 99, 235, 0.15)',
+                                color: 'var(--accent-blue)',
+                              }
+                            : devStatus.cushionStatus === 'At Risk'
+                              ? {
+                                  background: 'rgba(220, 53, 69, 0.15)',
+                                  color: 'var(--accent-red)',
+                                }
+                              : {
+                                  background: 'var(--bg-surface-alt)',
+                                  color: 'var(--text-muted)',
+                                }
+                      }
+                    >
+                      {devStatus.cushionStatus}
+                    </span>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: 'var(--radius)',
+                    border: '1px solid var(--border)',
+                    background: 'var(--bg-surface)',
+                  }}
+                >
+                  <div className="kpi-label">Focus Prospect</div>
+                  <div style={{ marginTop: 3 }}>
+                    {devStatus.isFocus ? (
+                      <span
+                        className="badge"
+                        style={{
+                          background: 'rgba(245, 158, 11, 0.18)',
+                          color: 'var(--accent-amber)',
+                          gap: 4,
+                        }}
+                      >
+                        <Sparkles size={11} />
+                        Active Focus Prospect
+                      </span>
+                    ) : (
+                      <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                        Standard Rotation
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: 'var(--radius)',
+                    border: '1px solid var(--border)',
+                    background: 'var(--bg-surface)',
+                  }}
+                >
+                  <div className="kpi-label">
+                    <span className="row-wrap" style={{ gap: 4 }}>
+                      <GraduationCap size={12} />
+                      Mentorship
+                    </span>
+                  </div>
+                  <div style={{ marginTop: 3, fontSize: 12.5 }}>
+                    {mentorPlayer ? (
+                      <div className="row-wrap" style={{ gap: 4 }}>
+                        <span style={{ color: 'var(--text-muted)' }}>Mentor:</span>
+                        <button
+                          type="button"
+                          className="player-link"
+                          onClick={() => onSelectPlayer(mentorPlayer.pid)}
+                        >
+                          {mentorPlayer.ign} ({mentorPlayer.role})
+                        </button>
+                      </div>
+                    ) : menteePlayers.length > 0 ? (
+                      <div className="row-wrap" style={{ gap: 4 }}>
+                        <span style={{ color: 'var(--text-muted)' }}>Mentee:</span>
+                        {menteePlayers.map((mentee, idx) => (
+                          <React.Fragment key={mentee.pid}>
+                            {idx > 0 && <span>,</span>}
+                            <button
+                              type="button"
+                              className="player-link"
+                              onClick={() => onSelectPlayer(mentee.pid)}
+                            >
+                              {mentee.ign} ({mentee.role})
+                            </button>
+                          </React.Fragment>
+                        ))}
+                      </div>
+                    ) : (
+                      <span style={{ color: 'var(--text-muted)' }}>Unpaired</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div
+                style={{
+                  padding: '8px 10px',
+                  borderRadius: 'var(--radius)',
+                  border: '1px solid var(--border)',
+                  background: 'var(--bg-surface-alt)',
+                  fontSize: 12.5,
+                  color: 'var(--text-muted)',
+                }}
+              >
+                {player.tid === -1
+                  ? 'Free Agent — sign to a roster to track live Playing-Time Tier, Focus status, and Mentorship.'
+                  : 'Retired — offseason development and mentorship inactive.'}
+              </div>
+            )}
+          </div>
+
+          {/* Right: 5-Year Projected OVR Preview & Mini-Table */}
+          <div
+            style={{
+              padding: '10px 12px',
+              borderRadius: 'var(--radius)',
+              background: 'var(--bg-surface-alt)',
+              border: '1px solid var(--border)',
+            }}
+          >
+            <div
+              className="row-wrap"
+              style={{ justifyContent: 'space-between', marginBottom: 8, gap: 6 }}
+            >
+              <strong style={{ fontSize: 13 }}>5-Year Projected OVR</strong>
+              <div className="row-wrap" style={{ fontSize: 11, fontWeight: 600, gap: 8 }}>
+                <span style={{ color: 'var(--accent-blue)' }}>● Expected</span>
+                <span style={{ color: 'var(--accent-green)' }}>--- Upside</span>
+              </div>
+            </div>
+
+            {(() => {
+              const W = 320;
+              const H = 86;
+              const padL = 26;
+              const padR = 12;
+              const padT = 10;
+              const padB = 18;
+              const plotW = W - padL - padR;
+              const plotH = H - padT - padB;
+              const vals = projectedTrajectory.flatMap((pt) => [pt.expectedOvr, pt.upsideOvr]);
+              const minY = Math.max(0, Math.floor((Math.min(...vals) - 5) / 5) * 5);
+              const maxY = Math.max(minY + 10, Math.ceil((Math.max(...vals) + 5) / 5) * 5);
+              const xFor = (i: number) =>
+                padL + (i / Math.max(1, projectedTrajectory.length - 1)) * plotW;
+              const yFor = (v: number) =>
+                padT + plotH - ((v - minY) / Math.max(1, maxY - minY)) * plotH;
+              const expLine = projectedTrajectory
+                .map((pt, i) => `${xFor(i).toFixed(1)},${yFor(pt.expectedOvr).toFixed(1)}`)
+                .join(' ');
+              const upLine = projectedTrajectory
+                .map((pt, i) => `${xFor(i).toFixed(1)},${yFor(pt.upsideOvr).toFixed(1)}`)
+                .join(' ');
+
+              return (
+                <svg
+                  viewBox={`0 0 ${W} ${H}`}
+                  style={{ width: '100%', height: 'auto', display: 'block', marginBottom: 8 }}
+                  role="img"
+                  aria-label="5-year projected OVR trajectory"
+                >
+                  {[minY, maxY].map((tick) => (
+                    <g key={tick}>
+                      <line
+                        x1={padL}
+                        y1={yFor(tick)}
+                        x2={W - padR}
+                        y2={yFor(tick)}
+                        stroke="var(--border)"
+                        strokeDasharray="2 2"
+                      />
+                      <text
+                        x={padL - 4}
+                        y={yFor(tick) + 3}
+                        textAnchor="end"
+                        fontSize="9"
+                        fill="var(--text-muted)"
+                      >
+                        {tick}
+                      </text>
+                    </g>
+                  ))}
+                  <polyline
+                    fill="none"
+                    stroke="var(--accent-green)"
+                    strokeWidth="1.8"
+                    strokeDasharray="4 3"
+                    points={upLine}
+                  />
+                  <polyline
+                    fill="none"
+                    stroke="var(--accent-blue)"
+                    strokeWidth="2.2"
+                    points={expLine}
+                  />
+                  {projectedTrajectory.map((pt, i) => (
+                    <g key={pt.seasonOffset}>
+                      <circle cx={xFor(i)} cy={yFor(pt.upsideOvr)} r="2.5" fill="var(--accent-green)">
+                        <title>{`Age ${pt.age} Upside: ${pt.upsideOvr}`}</title>
+                      </circle>
+                      <circle cx={xFor(i)} cy={yFor(pt.expectedOvr)} r="3.2" fill="var(--accent-blue)">
+                        <title>{`Age ${pt.age} Expected: ${pt.expectedOvr}`}</title>
+                      </circle>
+                      <text
+                        x={xFor(i)}
+                        y={H - 4}
+                        textAnchor="middle"
+                        fontSize="9"
+                        fill="var(--text-muted)"
+                      >
+                        {pt.seasonOffset === 0 ? 'Now' : `+${pt.seasonOffset}y`}
+                      </text>
+                    </g>
+                  ))}
+                </svg>
+              );
+            })()}
+
+            <div className="table-wrap">
+              <table className="z-table" style={{ fontSize: 11.5 }}>
+                <thead>
+                  <tr>
+                    <th>Horizon</th>
+                    <th className="num">Age</th>
+                    <th className="num">Expected OVR</th>
+                    <th className="num">Upside OVR</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {projectedTrajectory.map((pt) => (
+                    <tr key={pt.seasonOffset}>
+                      <td style={{ fontWeight: 600 }}>
+                        {pt.seasonOffset === 0 ? 'Current' : `S${state.season + pt.seasonOffset}`}
+                      </td>
+                      <td className="num">{pt.age}</td>
+                      <td className="num" style={{ fontWeight: 700, color: 'var(--accent-blue)' }}>
+                        {pt.expectedOvr}
+                      </td>
+                      <td className="num" style={{ fontWeight: 700, color: 'var(--accent-green)' }}>
+                        {pt.upsideOvr}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
 
       {/* 4-Group 15 Ratings Card */}
       <div className="card">
