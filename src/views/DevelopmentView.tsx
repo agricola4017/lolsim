@@ -23,8 +23,11 @@ import {
   ARCHETYPE_PROFILES,
   evaluateMentorCompatibility,
   getPlayerDevStatus,
+  MENTOR_AGE_GAP,
   projectPlayerTrajectory,
 } from '../engine/archetypes';
+import { getMentorBlockReason } from '../engine/league';
+import { getNextOffseasonOdds } from '../engine/progression';
 import {
   ARCHETYPE_LABELS,
   LeagueState,
@@ -498,74 +501,49 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
     [state.teams]
   );
 
-  // Exclude players already in an active mentor/mentee pair (1 mentor <-> 1 mentee strictly!)
-  const pairedPids = useMemo(() => {
-    const set = new Set<number>();
-    for (const pair of team.mentorPairs) {
-      set.add(pair.mentorPid);
-      set.add(pair.menteePid);
-    }
-    return set;
-  }, [team.mentorPairs]);
+  // Why mentoring isn't available right now (season under way, or no 5-year age gap)
+  const mentorBlockReason = useMemo(
+    () => getMentorBlockReason(state, team.tid),
+    [state, team.tid]
+  );
 
-  // Sort available experienced mentors first (age >= 21, then highest Awareness + Leadership)
+  // Only players with a teammate at least 5 years younger can mentor, best teachers first
   const mentorCandidates = useMemo(() => {
+    const youngest = Math.min(...roster.map((p) => p.age));
     return roster
-      .filter((p) => !pairedPids.has(p.pid))
+      .filter((p) => p.age - youngest >= MENTOR_AGE_GAP)
       .sort((a, b) => {
-        const aVet = a.age >= 21 ? 1 : 0;
-        const bVet = b.age >= 21 ? 1 : 0;
-        if (aVet !== bVet) return bVet - aVet;
         const aScore = a.ratings.awareness + a.ratings.leadership + a.age * 1.5;
         const bScore = b.ratings.awareness + b.ratings.leadership + b.age * 1.5;
         return bScore - aScore || b.ratings.ovr - a.ratings.ovr;
       });
-  }, [roster, pairedPids]);
+  }, [roster]);
 
-  const menteeCandidates = useMemo(() => {
-    return roster
-      .filter((p) => !pairedPids.has(p.pid))
-      .sort((a, b) => a.age - b.age || b.ratings.pot - a.ratings.pot);
-  }, [roster, pairedPids]);
-
-  // Default Mentor & Mentee selections (auto-advance when a pair is created!)
   const [mentorPid, setMentorPid] = useState<number>(0);
   const [menteePid, setMenteePid] = useState<number>(0);
 
+  const menteesFor = (mentor: Player | undefined) =>
+    mentor
+      ? roster
+          .filter((p) => mentor.age - p.age >= MENTOR_AGE_GAP)
+          .sort((a, b) => a.age - b.age || b.ratings.pot - a.ratings.pot)
+      : [];
+  const menteeCandidates = menteesFor(roster.find((p) => p.pid === mentorPid));
+
+  // Keep the selection valid as the roster or the chosen mentor changes
   useEffect(() => {
-    if (mentorCandidates.length < 2) {
-      setMentorPid(mentorCandidates[0]?.pid ?? 0);
-      setMenteePid(0);
-      return;
-    }
-
-    const nextMentor = mentorCandidates.some((p) => p.pid === mentorPid)
-      ? mentorPid
-      : mentorCandidates[0].pid;
-    if (nextMentor !== mentorPid) {
-      setMentorPid(nextMentor);
-    }
-
-    if (
-      !menteeCandidates.some((p) => p.pid === menteePid) ||
-      menteePid === nextMentor
-    ) {
-      const candidate =
-        menteeCandidates.find((p) => p.pid !== nextMentor) ?? menteeCandidates[0];
-      setMenteePid(candidate?.pid ?? 0);
-    }
-  }, [mentorPid, menteePid, mentorCandidates, menteeCandidates]);
+    const mentor = mentorCandidates.find((p) => p.pid === mentorPid) ?? mentorCandidates[0];
+    const options = menteesFor(mentor);
+    const mentee = options.find((p) => p.pid === menteePid) ?? options[0];
+    setMentorPid(mentor?.pid ?? 0);
+    setMenteePid(mentee?.pid ?? 0);
+  }, [mentorPid, menteePid, mentorCandidates]);
 
   const bestSuggestedPair = useMemo(() => {
-    if (mentorCandidates.length < 2) return null;
-
     let best: { mentorPid: number; menteePid: number; score: number; tie: number } | null = null;
 
     for (const mentor of mentorCandidates) {
-      for (const mentee of menteeCandidates) {
-        if (mentor.pid === mentee.pid) continue;
-        if (mentor.age < mentee.age + 2 || mentee.age > 24) continue;
-
+      for (const mentee of menteesFor(mentor)) {
         const compat = evaluateMentorCompatibility(mentor, mentee);
         const tie =
           compat.transferableSkills.length * 100 +
@@ -577,7 +555,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
       }
     }
     return best;
-  }, [mentorCandidates, menteeCandidates]);
+  }, [mentorCandidates, roster]);
 
   const selectedMentor = useMemo(
     () => roster.find((p) => p.pid === mentorPid),
@@ -1037,17 +1015,29 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                 Veteran Mentorship Lab
               </span>
               <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>
-                {team.mentorPairs.length} Active Pairing{team.mentorPairs.length === 1 ? '' : 's'}
+                One pair a season
               </span>
             </div>
+            <p style={{ margin: '0 0 10px', fontSize: 12.5, color: 'var(--text-muted)' }}>
+              The mentor must be at least {MENTOR_AGE_GAP} years older. The mentee gets better odds
+              of a gain, and the mentor is about a quarter less likely to decline.
+            </p>
 
-            {roster.length < 2 ? (
-              <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                At least 2 players are needed on the roster to create a mentor pairing.
-              </div>
-            ) : (
-              <div className="grid-2">
+              <div className={mentorBlockReason ? 'stack' : 'grid-2'}>
                 {/* Left: Selector & Live Compatibility Preview */}
+                {mentorBlockReason ? (
+                  <div
+                    style={{
+                      padding: '9px 11px',
+                      borderRadius: 'var(--radius)',
+                      border: '1px solid var(--border)',
+                      background: 'var(--bg-surface-alt)',
+                      fontSize: 12.5,
+                    }}
+                  >
+                    {mentorBlockReason}
+                  </div>
+                ) : (
                 <div className="stack" style={{ gap: 10 }}>
                   <div className="grid-2" style={{ gap: 10 }}>
                     <div>
@@ -1072,7 +1062,6 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                       >
                         {mentorCandidates.map((p) => (
                           <option key={p.pid} value={p.pid}>
-                            {p.age >= 21 ? '[Vet] ' : ''}
                             {p.ign} ({p.role} • {p.age}y • {p.ratings.ovr} OVR • IQ{' '}
                             {p.ratings.awareness}/Ldr {p.ratings.leadership})
                           </option>
@@ -1109,54 +1098,8 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Guardrail warning if selected mentor is younger than mentee */}
-                  {selectedMentor &&
-                    selectedMentee &&
-                    selectedMentor.pid !== selectedMentee.pid &&
-                    selectedMentor.age < selectedMentee.age && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'flex-start',
-                          gap: 8,
-                          padding: '8px 10px',
-                          borderRadius: 'var(--radius)',
-                          border: '1px solid var(--accent-amber)',
-                          background: 'var(--row-warning)',
-                          fontSize: 12,
-                          lineHeight: 1.4,
-                        }}
-                      >
-                        <AlertTriangle
-                          size={15}
-                          color="var(--accent-amber)"
-                          style={{ flexShrink: 0, marginTop: 1 }}
-                        />
-                        <span>
-                          <strong>Younger Mentor Warning:</strong> {selectedMentor.ign} (
-                          {selectedMentor.age}y) is younger than {selectedMentee.ign} (
-                          {selectedMentee.age}y). Mentorship impact is reduced — consider selecting
-                          an experienced veteran or clicking <strong>Suggest Best Pair</strong>.
-                        </span>
-                      </div>
-                    )}
-
                   {/* Live Compatibility Preview Box */}
-                  {selectedMentor && selectedMentee && selectedMentor.pid === selectedMentee.pid ? (
-                    <div
-                      style={{
-                        padding: 12,
-                        borderRadius: 'var(--radius)',
-                        border: '1px dashed var(--border-strong)',
-                        background: 'var(--bg-surface-alt)',
-                        fontSize: 12.5,
-                        color: 'var(--text-muted)',
-                      }}
-                    >
-                      Select two different players to preview mentorship compatibility and transferable Skill Badges.
-                    </div>
-                  ) : (
-                    liveCompatibility &&
+                  {liveCompatibility &&
                     selectedMentor &&
                     selectedMentee && (
                       <div
@@ -1197,16 +1140,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                           </div>
 
                           <div className="row-wrap" style={{ gap: 6 }}>
-                            <span
-                              className="badge"
-                              style={{
-                                backgroundColor: 'rgba(37, 99, 235, 0.15)',
-                                color: 'var(--accent-blue)',
-                                border: '1px solid rgba(37, 99, 235, 0.35)',
-                              }}
-                            >
-                              +{liveCompatibility.expectedMentalBoost} Mental
-                            </span>
+
                             <span
                               className="badge"
                               style={{
@@ -1215,7 +1149,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                                 border: '1px solid rgba(34, 160, 85, 0.4)',
                               }}
                             >
-                              +{liveCompatibility.expectedOvrBonus} OVR
+                              +{Math.round(liveCompatibility.gainLift * 100)} points chance of a gain
                             </span>
                           </div>
                         </div>
@@ -1292,13 +1226,12 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                             </div>
                           ) : (
                             <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                              Mentee already possesses all of this mentor&apos;s skill badges (still gains Mental &amp; OVR boosts).
+                              Mentee already possesses all of this mentor&apos;s skill badges, but still gets better odds.
                             </span>
                           )}
                         </div>
                       </div>
-                    )
-                  )}
+                    )}
 
                   <div className="row-wrap" style={{ gap: 8 }}>
                     <button
@@ -1324,7 +1257,9 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                       <UserPlus size={15} />
                       {activePairExists
                         ? 'Already Paired'
-                        : 'Pair Mentor & Mentee'}
+                        : team.mentorPairs.length > 0
+                          ? 'Replace Current Pair'
+                          : 'Pair Mentor & Mentee'}
                     </button>
 
                     <button
@@ -1333,8 +1268,8 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                       disabled={!bestSuggestedPair}
                       title={
                         bestSuggestedPair
-                          ? 'Auto-select the highest compatibility pair (Mentor age ≥ Mentee age + 2, Mentee age ≤ 24)'
-                          : 'No valid pair available (requires Mentor age ≥ Mentee age + 2 and Mentee age ≤ 24)'
+                          ? 'Select the pair with the highest compatibility'
+                          : 'No possible pair on this roster'
                       }
                       onClick={() => {
                         if (bestSuggestedPair) {
@@ -1348,6 +1283,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                     </button>
                   </div>
                 </div>
+                )}
 
                 {/* Right: Active Mentor Pairs */}
                 <div className="stack" style={{ gap: 8 }}>
@@ -1359,7 +1295,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                       textTransform: 'uppercase',
                     }}
                   >
-                    Active Mentor Pairings
+                    This Season&apos;s Pair
                   </div>
 
                   {team.mentorPairs.length === 0 ? (
@@ -1373,7 +1309,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                         fontSize: 12.5,
                       }}
                     >
-                      No active mentorship pairs on {team.abbrev}. Pair a veteran with a young prospect on the left to accelerate mental growth and pass down signature Skill Badges!
+                      No mentor pair on {team.abbrev} this season.
                     </div>
                   ) : (
                     <div className="stack" style={{ gap: 8 }}>
@@ -1430,7 +1366,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                                 }}
                               >
                                 <span>
-                                  +{compat.expectedMentalBoost} Mental · +{compat.expectedOvrBonus} OVR
+                                  +{Math.round(compat.gainLift * 100)} points chance of a gain
                                 </span>
                                 {compat.transferableSkills.length > 0 && (
                                   <span>
@@ -1453,8 +1389,8 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                             <button
                               type="button"
                               className="btn btn-sm"
-                              disabled={!canEdit}
-                              title="Remove mentorship pairing"
+                              disabled={!canEdit || mentorBlockReason !== null}
+                              title={mentorBlockReason ?? 'Remove mentorship pairing'}
                               onClick={() =>
                                 onRemoveMentorPair(team.tid, pair.menteePid)
                               }
@@ -1469,7 +1405,6 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                   )}
                 </div>
               </div>
-            )}
           </div>
 
           {/* Roster Growth & 5-Year Trajectory Cards */}
@@ -1483,7 +1418,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                   Roster Growth &amp; 5-Year Trajectory Cards ({roster.length})
                 </h2>
                 <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
-                  Tag up to 2 Focus Prospects for extra scrim reps and monitor live playing-time XP, aging cushions, and 5-year OVR projections.
+                  Pick one Focus Prospect for better odds this offseason. The odds shown count playing time, form, mentoring, focus and tokens so far.
                 </p>
               </div>
               <span
@@ -1506,7 +1441,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                 }}
               >
                 <Star size={12} style={{ marginRight: 5 }} />
-                Focus Prospects: {focusCount}/2
+                Focus Prospect: {focusCount > 0 ? 'Set' : 'None'}
               </span>
             </div>
 
@@ -1517,6 +1452,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                 const mentoredBy = menteeToMentor.get(p.pid);
                 const mentees = mentorToMentees.get(p.pid) ?? [];
                 const isFocus = devStatus.isFocus;
+                const odds = getNextOffseasonOdds(state, p);
 
                 return (
                   <div
@@ -1605,7 +1541,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                         title={
                           isFocus
                             ? 'Remove Focus Prospect tag'
-                            : 'Assign extra scrim reps (max 2 per team)'
+                            : 'Make this player your one Focus Prospect'
                         }
                         style={
                           isFocus
@@ -1621,9 +1557,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                           size={13}
                           fill={isFocus ? 'currentColor' : 'none'}
                         />
-                        {isFocus
-                          ? `Focus Prospect (${focusCount}/2)`
-                          : `Focus (${focusCount}/2)`}
+                        {isFocus ? 'Focus Prospect' : 'Focus'}
                       </button>
                     </div>
 
@@ -1692,6 +1626,21 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                           Mentoring {mentees.map((m) => m.ign).join(', ')}
                         </span>
                       )}
+                    </div>
+
+                    <div className="row-wrap" style={{ gap: 12, fontSize: 12 }}>
+                      <span style={{ color: 'var(--text-muted)', fontWeight: 700 }}>
+                        Next offseason
+                      </span>
+                      <span style={{ color: 'var(--accent-green)', fontWeight: 700 }}>
+                        Gain {Math.round(odds.gain * 100)}%
+                      </span>
+                      <span style={{ color: 'var(--text-muted)', fontWeight: 700 }}>
+                        Hold {Math.round((1 - odds.gain - odds.lose) * 100)}%
+                      </span>
+                      <span style={{ color: 'var(--accent-red)', fontWeight: 700 }}>
+                        Decline {Math.round(odds.lose * 100)}%
+                      </span>
                     </div>
 
                     {/* 5-Year Trajectory SVG Curve */}
@@ -2170,7 +2119,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                                       border: '1px solid rgba(245, 158, 11, 0.45)',
                                     }}
                                   >
-                                    POT Breakthrough!
+                                    POT up
                                   </span>
                                 )}
                                 {entry.mentorBoost && (
@@ -2194,7 +2143,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                                       border: '1px solid rgba(34, 160, 85, 0.35)',
                                     }}
                                   >
-                                    Play cushioned aging
+                                    Good season held off decline
                                   </span>
                                 )}
                                 {entry.focusBoost && (
@@ -2229,7 +2178,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                                         part &&
                                         part !== 'POT Breakthrough!' &&
                                         part !== 'Focus Prospect' &&
-                                        part !== 'Play cushioned aging' &&
+                                        !part.startsWith('Good season held') &&
                                         !part.startsWith('Mentored by ')
                                     )
                                     .join(' · ');

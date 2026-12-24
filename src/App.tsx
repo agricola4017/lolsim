@@ -56,7 +56,8 @@ import {
 } from './engine/league';
 import { simRemainingWorlds, simWorldsGame, simWorldsSeries } from './engine/international';
 import { recordPuzzleReward } from './engine/puzzles';
-import { claimQuestReward, spendDevMomentumToken } from './engine/quests';
+import { addMissingClubs, declineClubs } from './engine/expansion';
+import { spendDevMomentumToken } from './engine/quests';
 import {
   BootResult,
   createNewSlotId,
@@ -74,6 +75,7 @@ import {
 import { canQuickSim } from './utils/shortcuts';
 import { LeagueState, PHASE_LABELS } from './types';
 import { exportTextFile, toFileSlug } from './utils/exportFile';
+import { LeagueUpgradeCards } from './components/LeagueUpgradeCards';
 import { TeamLogo } from './components/TeamLogo';
 import { QuickPlayerModal } from './components/QuickPlayerModal';
 import {
@@ -723,15 +725,10 @@ export default function App({ boot }: { boot: BootResult }) {
       return `${remainingSeries} series left`;
     }
     if (state.phase === 'PRESEASON') {
-      return `18d season ready`;
+      return `${2 * (state.teams.length - 1)}d season ready`;
     }
     return `Offseason`;
-  }, [state.phase, state.schedule, state.day, state.playoffs, state.worlds]);
-
-  const claimableQuestCount = useMemo(
-    () => (state.quests ?? []).filter((q) => q.completed && !q.claimed).length,
-    [state.quests]
-  );
+  }, [state.phase, state.schedule, state.day, state.playoffs, state.worlds, state.teams.length]);
 
   // Mask live-watched game score in ticker so watching a game doesn't spoil the final result!
   const [liveRevealedGid, setLiveRevealedGid] = useState<number | null>(null);
@@ -786,7 +783,7 @@ export default function App({ boot }: { boot: BootResult }) {
       items: [
         { id: 'roster', label: 'Roster', icon: Users },
         { id: 'development', label: 'Development & Scrims', icon: TrendingUp },
-        { id: 'quests', label: 'Rivalries & Quests', icon: Flame, badge: claimableQuestCount || undefined },
+        { id: 'quests', label: 'Rivalries & Quests', icon: Flame },
         { id: 'team_history', label: 'Team Legends & History', icon: History },
         { id: 'free_agents', label: 'Free Agents', icon: UserPlus },
         { id: 'trade', label: 'Trade Machine', icon: ArrowLeftRight },
@@ -1220,6 +1217,19 @@ export default function App({ boot }: { boot: BootResult }) {
               onNavigate={navigate}
               onSimNextDay={handleSimNextDay}
               onAdvancePhase={handleAdvancePhase}
+              upgradeCards={
+                <LeagueUpgradeCards
+                  state={state}
+                  onAddClubs={(pids) => setState((prev) => addMissingClubs(prev, pids))}
+                  onDeclineClubs={() => setState(declineClubs)}
+                  onRebalance={(accept) =>
+                    setState((prev) => ({
+                      ...(accept ? rebalanceExistingLeagueRatings(prev) : prev),
+                      rebalanceOffer: false,
+                    }))
+                  }
+                />
+              }
             />
           )}
 
@@ -1296,8 +1306,8 @@ export default function App({ boot }: { boot: BootResult }) {
           {view === 'puzzles' && (
             <PuzzlesView
               state={state}
-              onRecordPuzzleReward={(puzzleId, points, cashK, tokens) =>
-                setState((prev) => recordPuzzleReward(prev, puzzleId, points, cashK, tokens))
+              onRecordPuzzleReward={(puzzleId, points, cashK, pieces) =>
+                setState((prev) => recordPuzzleReward(prev, puzzleId, points, cashK, pieces))
               }
               onSelectPlayer={openPlayer}
             />
@@ -1306,7 +1316,7 @@ export default function App({ boot }: { boot: BootResult }) {
           {view === 'quests' && (
             <QuestsView
               state={state}
-              onClaimQuest={(qid) => setState((prev) => claimQuestReward(prev, qid))}
+
               onSpendToken={(pid) => setState((prev) => spendDevMomentumToken(prev, pid))}
               onSelectPlayer={openPlayer}
               onSelectTeam={(tid) => navigate('roster', tid)}

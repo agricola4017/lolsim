@@ -14,7 +14,7 @@ import {
   simulateDreamMatchup,
 } from '../history';
 import {
-  claimQuestReward,
+  payQuestReward,
   spendDevMomentumToken,
   refreshFranchiseQuests,
 } from '../quests';
@@ -184,22 +184,23 @@ describe('LoLSim Phase 3 Engine & Analytics Suite', () => {
     expect(league.quests).toBeDefined();
     expect(league.quests!.length).toBeGreaterThan(0);
 
-    // Test claiming quest reward / dev momentum tokens
+    // A quest pays its token pieces once
     const sampleQuest = league.quests![0];
-    sampleQuest.completed = true;
-    sampleQuest.claimed = false;
-    sampleQuest.reward = { cashK: 250, hype: 0.1, devTokens: 2, badge: 'Test Badge' };
-
-    const claimedState = claimQuestReward(league, sampleQuest.id);
-    expect(claimedState.devMomentumTokens).toBe(2);
+    sampleQuest.reward = { cashK: 250, hype: 0.1, pieces: 6, badge: 'Test Badge' };
+    payQuestReward(league, sampleQuest);
+    payQuestReward(league, sampleQuest);
+    const claimedState = league;
+    expect(claimedState.devTokenPieces).toBe(6);
 
     // Test spending Dev Momentum Token via spendDevMomentumToken
     const userStarter = claimedState.players.find(
       (p) => p.tid === claimedState.userTid && p.rosterSlot < 5
     )!;
     const tokenSpent = spendDevMomentumToken(claimedState, userStarter.pid);
-    expect(tokenSpent.devMomentumTokens).toBe(1);
+    expect(tokenSpent.devTokenPieces).toBe(2);
     expect(tokenSpent.boostedPids).toContain(userStarter.pid);
+    // Two pieces are not a whole token
+    expect(spendDevMomentumToken(tokenSpent, tokenSpent.players[1].pid)).toBe(tokenSpent);
 
     // Test rebalanceExistingLeagueRatings safely shifts ratings while leaving >100 God Mode players untouched
     const gmPlayer = tokenSpent.players.find((p) => p.tid === tokenSpent.userTid && p.rosterSlot === 4)!;

@@ -1167,7 +1167,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
               className="badge archetype-badge"
               style={{ padding: '3px 8px', color: 'var(--text-main)' }}
             >
-              Mentor Pairs: <strong>&nbsp;{team.mentorPairs.length}</strong>
+              Mentor Pair: <strong>&nbsp;{team.mentorPairs.length > 0 ? 'Set' : 'None'}</strong>
             </span>
 
             <span
@@ -1185,7 +1185,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 padding: '3px 8px',
               }}
             >
-              Focus Prospects: {team.focusPids?.length ?? 0} / 2
+              Focus Prospect: {team.focusPids?.length ? 'Set' : 'None'}
             </span>
           </div>
         </div>

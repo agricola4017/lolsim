@@ -110,13 +110,23 @@ export const ARCHETYPE_PROFILES: Record<PlayerArchetype, ArchetypeProfile> = {
   },
 };
 
+/** A mentor must be at least this many years older than the player they teach. */
+export const MENTOR_AGE_GAP = 5;
+
+/** Focus prospects a team can have at once. */
+export const MAX_FOCUS_PROSPECTS = 1;
+
 export interface MentorCompatibility {
   score: number; // 0..100
   grade: 'S' | 'A' | 'B' | 'C';
-  expectedMentalBoost: number;
-  expectedOvrBonus: number;
+  /** Added to the mentee's chance of a gain, as a share (0.1 = ten points). */
+  gainLift: number;
   transferableSkills: SkillBadge[];
   reasons: string[];
+}
+
+function mentorGainLift(score: number): number {
+  return 0.05 + (score / 100) * 0.09;
 }
 
 /**
@@ -158,16 +168,13 @@ export function evaluateMentorCompatibility(
     reasons.push('Mid-Jungle Synergy');
   }
 
-  // Age gap bonus (ideally mentor is 3+ years older and mentee is <= 23)
+  // Pairs need a 5-year gap; a wider one helps a little more. Older saves may still hold closer pairs.
   const ageGap = mentor.age - mentee.age;
-  if (ageGap >= 4) {
+  if (ageGap >= MENTOR_AGE_GAP + 2) {
     score += 10;
     reasons.push('Strong Vet/Youth Gap');
-  } else if (ageGap >= 2) {
-    score += 5;
-  } else if (ageGap <= 0) {
-    score -= 10;
-    reasons.push('Peer Age (Lower Impact)');
+  } else if (ageGap >= MENTOR_AGE_GAP) {
+    score += 7;
   }
 
   // Archetype bonuses
@@ -190,8 +197,6 @@ export function evaluateMentorCompatibility(
   const grade: MentorCompatibility['grade'] =
     finalScore >= 82 ? 'S' : finalScore >= 68 ? 'A' : finalScore >= 52 ? 'B' : 'C';
 
-  const expectedMentalBoost = Math.round((1.0 + (finalScore / 100) * 3.8) * 10) / 10;
-  const expectedOvrBonus = Math.round((0.5 + (finalScore / 100) * 2.4) * 10) / 10;
 
   // Transferable skills the mentor holds that the mentee doesn't yet have
   const menteeSkills = new Set(mentee.skills);
@@ -200,8 +205,7 @@ export function evaluateMentorCompatibility(
   return {
     score: finalScore,
     grade,
-    expectedMentalBoost,
-    expectedOvrBonus,
+    gainLift: mentorGainLift(finalScore),
     transferableSkills,
     reasons,
   };
@@ -242,39 +246,106 @@ export function getArchetypeAgeBaseline(archetype: PlayerArchetype, age: number)
   }
 }
 
+/** The kind of offseason a player has. It is picked first, and only then turned into ratings. */
+export type YearKind = 'leap' | 'growth' | 'stall' | 'regress';
+
 /**
- * Growth tuning by age: yearly drag, how much of a net gain or loss is kept, and the average
- * yearly change of a regular starter from form, playing time and luck (used by the projection).
- * Tuned together by simulating 25-season leagues, so change them together.
+ * Odds of a gain (2+ OVR) and a loss (2+ OVR) by the age a player reaches; the rest are stalls.
+ * `leap` is the share of gains that are leaps. Tuned together with GAIN_SIZE by simulating long
+ * leagues, so change them together: the average starter should stay at 53 to 57 OVR.
  */
-export const GROWTH_BY_AGE = [
-  { maxAge: 20, drag: 3, gain: 0.65, loss: 1.3, typical: 1.6 },
-  { maxAge: 22, drag: 3.6, gain: 0.6, loss: 0.72, typical: 2.45 },
-  { maxAge: 25, drag: 2.9, gain: 0.7, loss: 0.46, typical: 2.2 },
-  { maxAge: 28, drag: 1.8, gain: 0.9, loss: 0.5, typical: 1 },
-  { maxAge: Infinity, drag: 1.8, gain: 1, loss: 0.55, typical: 1.1 },
+export const YEAR_ODDS_BY_AGE = [
+  { maxAge: 20, gain: 0.52, lose: 0.19, leap: 0.2 },
+  { maxAge: 22, gain: 0.44, lose: 0.2, leap: 0.16 },
+  { maxAge: 25, gain: 0.37, lose: 0.24, leap: 0.1 },
+  { maxAge: 28, gain: 0.28, lose: 0.4, leap: 0.03 },
+  { maxAge: Infinity, gain: 0.04, lose: 0.54, leap: 0 },
 ];
 
-function growthForAge(age: number) {
-  return GROWTH_BY_AGE.find((g) => age <= g.maxAge) ?? GROWTH_BY_AGE[GROWTH_BY_AGE.length - 1];
+/** OVR change for each kind of year, as [smallest, largest]. */
+export const YEAR_CHANGE: Record<YearKind, [number, number]> = {
+  leap: [7, 12],
+  growth: [2, 5],
+  stall: [-1, 1],
+  regress: [-5, -2],
+};
+
+/** Gains are bigger for players with a high ceiling and smaller for those with a low one. */
+export function gainSizeFactor(pot: number): number {
+  return 1 + Math.max(-0.2, Math.min(0.35, (pot - 67) * 0.016));
+}
+
+export interface YearOddsInput {
+  age: number; // the age the player reaches this offseason
+  archetype: PlayerArchetype;
+  ovr: number;
+  pot: number;
+  /** Games played this season. Leave out for an average year. */
+  gp?: number;
+  /** 0 = average season, 1 = outstanding. Never negative. */
+  form?: number;
+  /** Mentor compatibility, 0..100, when the player is being mentored. */
+  mentorScore?: number;
+  /** True when the player spent the year mentoring someone. */
+  mentoring?: boolean;
+  focus?: boolean;
+  token?: boolean;
+  /** God Mode dial for how much a good season protects an ageing player. */
+  cushionMult?: number;
+}
+
+export interface YearOdds {
+  gain: number;
+  lose: number;
+  leapShare: number;
 }
 
 /**
- * Yearly growth taken off every player so the league keeps its scale as seasons pass
- * (50s average starter, 70s star, 80s superstar). Tuned by simulating many 25-season leagues:
- * without it the average starter climbs from 55 to 75. Elite players find it harder still.
+ * Work out the odds of each kind of year. Playing time, form, mentors, focus and tokens only move
+ * these odds; none of them adds OVR directly, so no boost guarantees a good year.
  */
-export function getGrowthDrag(age: number, ovr: number): number {
-  return growthForAge(age).drag + Math.max(0, ovr - 60) * 0.05;
+export function getYearOdds(input: YearOddsInput): YearOdds {
+  const { age, archetype, ovr, pot, gp, form = 0, cushionMult = 1 } = input;
+  const base =
+    YEAR_ODDS_BY_AGE.find((b) => age <= b.maxAge) ?? YEAR_ODDS_BY_AGE[YEAR_ODDS_BY_AGE.length - 1];
+  const young = age <= 25 || (archetype === 'late_bloomer' && age <= 28);
+
+  // Early and late peaks: compare the archetype's trend with a typical player of the same age
+  let shift =
+    (getArchetypeAgeBaseline(archetype, age) - getArchetypeAgeBaseline('lane_bully', age)) * 0.025;
+  if (young) {
+    // Idle prospects stall; regular starters develop a little faster than average
+    if (gp !== undefined) shift += gp <= 0 ? -0.14 : -0.1 + 0.15 * (1 - Math.exp(-gp / 7));
+    const gap = pot - ovr;
+    shift += gap >= 20 ? 0.07 : gap >= 12 ? 0.03 : 0;
+  }
+  // The very best have little left to learn
+  shift -= Math.max(0, ovr - 68) * 0.007;
+  shift += Math.min(1, form) * 0.05;
+  if (input.focus) shift += 0.09;
+  if (input.mentorScore !== undefined) shift += mentorGainLift(input.mentorScore);
+  if (input.token) shift += 0.2;
+
+  // A lift comes out of both stalls and declines
+  const gain = Math.max(0.01, Math.min(0.85, base.gain + shift));
+  let lose = Math.max(0.05, base.lose - shift * 0.45);
+  // A good season protects a veteran from decline, but only turns it into a stall
+  if (age >= 26) lose *= 1 - Math.min(0.5, Math.min(1, form) * 0.35 * cushionMult);
+  if (input.mentoring) lose *= 0.75;
+  return {
+    gain,
+    lose: Math.min(lose, 1 - gain),
+    leapShare: archetype === 'late_bloomer' && age >= 23 && age <= 28 ? base.leap + 0.08 : base.leap,
+  };
 }
 
-/**
- * Scale a year's change by age. From 21 to 25 a bad year is mostly a stall, and gains are smaller
- * to match, so the league keeps its scale. Real decline comes after that.
- */
-export function shapeSeasonChange(age: number, change: number): number {
-  const { gain, loss } = growthForAge(age);
-  return change * (change >= 0 ? gain : loss);
+/** Roll the kind of year from its odds. */
+export function rollYearKind(odds: YearOdds): YearKind {
+  const r = Math.random();
+  if (r < odds.gain * odds.leapShare) return 'leap';
+  if (r < odds.gain) return 'growth';
+  if (r < odds.gain + odds.lose) return 'regress';
+  return 'stall';
 }
 
 export interface TrajectoryPoint {
@@ -286,50 +357,41 @@ export interface TrajectoryPoint {
 
 /**
  * Project a player's expected & upside OVR trajectory over the next 5 seasons
- * (useful in Development Hub & Player Profile scouting).
+ * (useful in Development Hub & Player Profile scouting). Uses the same odds as the real offseason.
  */
 export function projectPlayerTrajectory(
   player: Player,
   hasMentor = false,
   isFocus = false
 ): TrajectoryPoint[] {
-  const points: TrajectoryPoint[] = [];
+  const pot = Math.max(player.ratings.pot, player.ratings.ovr);
   let curExp = player.ratings.ovr;
   let curUp = player.ratings.ovr;
-  const pot = player.ratings.pot;
-  const allowUncapped = curExp > 100 || pot > 100;
-  const cap = allowUncapped ? Math.max(curExp, pot) + 30 : 99;
-
-  points.push({
-    age: player.age,
-    seasonOffset: 0,
-    expectedOvr: Math.round(curExp),
-    upsideOvr: Math.round(curUp),
-  });
+  const mid = (k: YearKind) => (YEAR_CHANGE[k][0] + YEAR_CHANGE[k][1]) / 2;
+  const points: TrajectoryPoint[] = [
+    { age: player.age, seasonOffset: 0, expectedOvr: curExp, upsideOvr: curUp },
+  ];
 
   for (let yr = 1; yr <= 5; yr++) {
-    const nextAge = player.age + yr;
-    const lateBloomer = player.archetype === 'late_bloomer';
-    // Same ingredients as runOffseasonProgression, using average luck
-    const base =
-      getArchetypeAgeBaseline(player.archetype, nextAge) * 0.35 +
-      (allowUncapped
-        ? 0
-        : growthForAge(nextAge).typical - getGrowthDrag(nextAge, curExp));
-    const potPull =
-      Math.max(0, pot - curExp) *
-      (nextAge <= 21 ? 0.14 : nextAge <= 24 || lateBloomer ? 0.09 : 0.03);
-    const devBoost = (hasMentor ? 1.1 : 0) + (isFocus ? 0.9 : 0);
+    const age = player.age + yr;
+    // Focus and mentor pairs are set year by year, so only the next offseason counts them
+    const boosts = yr === 1 ? { focus: isFocus, mentorScore: hasMentor ? 70 : undefined } : {};
+    const oddsAt = (ovr: number) =>
+      getYearOdds({ age, archetype: player.archetype, ovr, pot, ...boosts });
 
-    const expDelta = base + potPull + (nextAge <= 25 ? devBoost * 0.65 : devBoost * 0.25);
-    const upDelta =
-      Math.max(expDelta + 2.2, base + potPull + devBoost + (ARCHETYPE_PROFILES[player.archetype].breakthroughBonus * 35));
+    const e = oddsAt(curExp);
+    const gainSize =
+      (mid('leap') * e.leapShare + mid('growth') * (1 - e.leapShare)) * gainSizeFactor(pot);
+    const grown = Math.min(Math.max(pot, curExp), curExp + gainSize);
+    curExp = Math.max(1, curExp + e.gain * (grown - curExp) + e.lose * mid('regress'));
 
-    curExp = Math.max(30, Math.min(cap, curExp + expDelta));
-    curUp = Math.max(curExp, Math.min(cap, curUp + upDelta));
+    // Upside: a player whose good years come about twice as often
+    const u = oddsAt(curUp);
+    const upStep = Math.min(0.9, u.gain * 1.9) * (gainSize + 0.5) - u.lose * 0.5;
+    curUp = Math.max(curExp, Math.min(Math.max(pot, curUp), curUp + upStep));
 
     points.push({
-      age: nextAge,
+      age,
       seasonOffset: yr,
       expectedOvr: Math.round(curExp),
       upsideOvr: Math.round(curUp),

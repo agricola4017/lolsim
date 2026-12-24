@@ -169,8 +169,7 @@ describe('Phase 2 Interactive Development & Archetype Engine', () => {
 
       expect(result.score).toBeGreaterThanOrEqual(75);
       expect(['S', 'A']).toContain(result.grade);
-      expect(result.expectedMentalBoost).toBeGreaterThan(1.0);
-      expect(result.expectedOvrBonus).toBeGreaterThan(0.5);
+      expect(result.gainLift).toBeGreaterThan(0.1);
 
       // Veteran has 'SC', 'TP', 'TF'. Newbie has 'CK', 'Ln'. Transferable should include SC, TP, or TF.
       expect(result.transferableSkills.length).toBeGreaterThan(0);
@@ -182,7 +181,7 @@ describe('Phase 2 Interactive Development & Archetype Engine', () => {
       const poorComp = evaluateMentorCompatibility(peer, newbie);
 
       expect(goodComp.score).toBeGreaterThan(poorComp.score);
-      expect(goodComp.expectedOvrBonus).toBeGreaterThan(poorComp.expectedOvrBonus);
+      expect(goodComp.gainLift).toBeGreaterThan(poorComp.gainLift);
     });
   });
 
@@ -221,25 +220,18 @@ describe('Phase 2 Interactive Development & Archetype Engine', () => {
   });
 
   describe('3. toggleFocusProspect', () => {
-    it('toggles focus prospects on a team and enforces the max-2 cap cleanly', () => {
+    it('keeps one focus prospect per team, replaced by the newest choice', () => {
       const p1 = newbie.pid;
       const p2 = peer.pid;
-      const p3 = veteran.pid;
 
       let next = toggleFocusProspect(state, team.tid, p1);
       expect(next.teams[0].focusPids).toEqual([p1]);
 
       next = toggleFocusProspect(next, team.tid, p2);
-      expect(next.teams[0].focusPids).toEqual([p1, p2]);
+      expect(next.teams[0].focusPids).toEqual([p2]);
 
-      // Adding a 3rd should enforce max-2 cap by shifting out p1
-      next = toggleFocusProspect(next, team.tid, p3);
-      expect(next.teams[0].focusPids).toEqual([p2, p3]);
-      expect(next.teams[0].focusPids?.length).toBe(2);
-
-      // Toggling p2 off
       next = toggleFocusProspect(next, team.tid, p2);
-      expect(next.teams[0].focusPids).toEqual([p3]);
+      expect(next.teams[0].focusPids).toEqual([]);
     });
   });
 

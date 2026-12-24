@@ -22,8 +22,11 @@ import {
   getHistorianRank,
   MysteryClueResult,
   pickMysteryPlayer,
+  PUZZLE_UNLOCK_SEASONS,
   puzzleRewardKey,
+  seasonsUntilPuzzles,
 } from '../engine/puzzles';
+import { formatTokenPieces, getTokens } from '../engine/quests';
 import { LeagueState, Player, Role } from '../types';
 import { formatMoney, getRatingColor } from '../utils/format';
 
@@ -33,7 +36,7 @@ export interface PuzzlesViewProps {
     puzzleId: string,
     points: number,
     cashK: number,
-    tokens: number
+    pieces: number
   ) => void;
   onSelectPlayer: (pid: number) => void;
 }
@@ -285,6 +288,22 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
     }
   };
 
+  const seasonsLeft = seasonsUntilPuzzles(state);
+  if (seasonsLeft > 0) {
+    return (
+      <div className="card" style={{ textAlign: 'center', padding: '32px 18px' }}>
+        <BookOpen size={28} color="var(--text-muted)" />
+        <h1 className="page-title" style={{ marginTop: 8 }}>
+          History puzzles open after {PUZZLE_UNLOCK_SEASONS} seasons
+        </h1>
+        <p className="page-subtitle" style={{ marginTop: 6 }}>
+          They use your own league&apos;s champions and stars, so there needs to be some history
+          first. {seasonsLeft} more season{seasonsLeft === 1 ? '' : 's'} to go.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="stack">
       <style>{`
@@ -308,7 +327,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
             League History Puzzles &amp; Lore Trivia
           </h1>
           <p className="page-subtitle">
-            Test your knowledge of your own save&apos;s champions, stars, and franchises to earn Cash and Dev Momentum Tokens.
+            Test your knowledge of your own save&apos;s champions, stars, and franchises to earn cash and pieces of a development token.
           </p>
         </div>
       </div>
@@ -367,12 +386,12 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
         </div>
 
         <div className="kpi-tile">
-          <div className="kpi-label">Dev Momentum Tokens</div>
+          <div className="kpi-label">Development Tokens</div>
           <div
             className="kpi-val"
             style={{
               color:
-                (state.devMomentumTokens ?? 0) > 0
+                getTokens(state) > 0
                   ? 'var(--accent-amber)'
                   : 'var(--text-muted)',
               display: 'flex',
@@ -381,7 +400,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
             }}
           >
             <Zap size={18} />
-            {state.devMomentumTokens ?? 0}
+            {formatTokenPieces(state.devTokenPieces ?? 0)}
           </div>
           <div className="kpi-sub">Spend in Rivalry &amp; Quests Hub</div>
         </div>
@@ -456,7 +475,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
                   )}
                 </div>
                 <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-muted)', marginTop: 2 }}>
-                  Fill all 9 cells with players matching both row &amp; column criteria to earn +30 Lore Pts, +$150K Cash &amp; +1 Dev Momentum Token. Pays once per season.
+                  Fill all 9 cells with players matching both row &amp; column criteria to earn +30 Lore Pts, +$150K Cash &amp; +¼ token. Pays once per season.
                 </div>
               </div>
 
@@ -495,7 +514,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, color: 'var(--accent-green)' }}>
                   <Trophy size={18} />
                   {gridPaid
-                    ? 'Immaculate Grid Completed! +30 Lore Pts · +$150K Cash · +1 Dev Momentum Token!'
+                    ? 'Immaculate Grid Completed! +30 Lore Pts · +$150K Cash · +¼ token!'
                     : "Immaculate Grid Completed! You already claimed this season's grid reward."}
                 </div>
                 <button type="button" className="btn btn-sm btn-success" onClick={handleNewGrid}>
@@ -924,7 +943,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
                   )}
                 </div>
                 <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-muted)', marginTop: 2 }}>
-                  Identify the mystery league player in 6 tries! Solve to earn +25 Lore Pts, +$120K Cash &amp; +1 Dev Momentum Token. Pays once per season.
+                  Identify the mystery league player in 6 tries! Solve to earn +25 Lore Pts, +$120K Cash &amp; +¼ token. Pays once per season.
                 </div>
               </div>
 
@@ -1071,7 +1090,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
                       }}
                     >
                       {mysteryWon
-                        ? `Solved in ${mysteryGuesses.length}/${MAX_MYSTERY_GUESSES} guesses! ${mysteryPaid ? '(+25 Lore Pts · +$120K · +1 Token)' : "(You already claimed this season's reward)"}`
+                        ? `Solved in ${mysteryGuesses.length}/${MAX_MYSTERY_GUESSES} guesses! ${mysteryPaid ? '(+25 Lore Pts · +$120K · +¼ token)' : "(You already claimed this season's reward)"}`
                         : mysteryGaveUp
                           ? 'Mystery Legend Revealed'
                           : 'Out of Guesses! The Mystery Legend was:'}

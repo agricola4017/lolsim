@@ -4,16 +4,20 @@ import {
   CheckCircle2,
   Film,
   Flame,
-  Gift,
+  GraduationCap,
   ShieldAlert,
   Sparkles,
   Swords,
   Target,
   TrendingUp,
   Trophy,
+  UserPlus,
+  Users,
   Zap,
 } from 'lucide-react';
 import { PlayerAvatar } from '../components/PlayerAvatar';
+import { getNextOffseasonOdds } from '../engine/progression';
+import { formatTokenPieces, getTokens, PIECES_PER_TOKEN } from '../engine/quests';
 import {
   getTopPlayerRivalries,
   getTopTeamRivalries,
@@ -25,7 +29,7 @@ import { formatMoney, formatPct, formatSigned, getRatingColor } from '../utils/f
 
 export interface QuestsViewProps {
   state: LeagueState;
-  onClaimQuest: (questId: string) => void;
+
   onSpendToken: (pid: number) => void;
   onSelectPlayer: (pid: number) => void;
   onSelectTeam: (tid: number) => void;
@@ -63,7 +67,7 @@ const QUEST_TYPE_META: Record<
     border: 'rgba(168, 85, 247, 0.38)',
   },
   youth_breakthrough: {
-    label: 'Youth Breakthrough',
+    label: 'Raise a Star',
     color: '#22a055',
     bg: 'rgba(34, 160, 85, 0.14)',
     border: 'rgba(34, 160, 85, 0.35)',
@@ -73,6 +77,36 @@ const QUEST_TYPE_META: Record<
     color: '#2563eb',
     bg: 'rgba(37, 99, 235, 0.14)',
     border: 'rgba(37, 99, 235, 0.35)',
+  },
+  sign_rookie: {
+    label: 'Roster',
+    color: '#0891b2',
+    bg: 'rgba(8, 145, 178, 0.14)',
+    border: 'rgba(8, 145, 178, 0.35)',
+  },
+  sign_veteran: {
+    label: 'Roster',
+    color: '#0891b2',
+    bg: 'rgba(8, 145, 178, 0.14)',
+    border: 'rgba(8, 145, 178, 0.35)',
+  },
+  pass_torch: {
+    label: 'Mentoring',
+    color: '#22a055',
+    bg: 'rgba(34, 160, 85, 0.14)',
+    border: 'rgba(34, 160, 85, 0.35)',
+  },
+  bench_depth: {
+    label: 'Bench',
+    color: '#0891b2',
+    bg: 'rgba(8, 145, 178, 0.14)',
+    border: 'rgba(8, 145, 178, 0.35)',
+  },
+  shutdown_star: {
+    label: 'Shut Down',
+    color: '#ef4444',
+    bg: 'rgba(239, 68, 68, 0.14)',
+    border: 'rgba(239, 68, 68, 0.35)',
   },
 };
 
@@ -87,13 +121,20 @@ function renderQuestIcon(type: QuestType) {
     case 'youth_breakthrough':
       return <TrendingUp size={13} />;
     case 'giant_slayer':
+    case 'shutdown_star':
       return <Target size={13} />;
+    case 'sign_rookie':
+    case 'sign_veteran':
+      return <UserPlus size={13} />;
+    case 'pass_torch':
+      return <GraduationCap size={13} />;
+    case 'bench_depth':
+      return <Users size={13} />;
   }
 }
 
 export const QuestsView: React.FC<QuestsViewProps> = ({
   state,
-  onClaimQuest,
   onSpendToken,
   onSelectPlayer,
   onSelectTeam,
@@ -106,54 +147,27 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
   const teamMap = useMemo(() => new Map(state.teams.map((t) => [t.tid, t])), [state.teams]);
   const playerMap = useMemo(() => new Map(state.players.map((p) => [p.pid, p])), [state.players]);
 
-  const tokens = state.devMomentumTokens ?? 0;
+  const tokens = getTokens(state);
+  const loosePieces = (state.devTokenPieces ?? 0) % PIECES_PER_TOKEN;
   const boostedSet = useMemo(() => new Set(state.boostedPids ?? []), [state.boostedPids]);
 
   const allQuests = state.quests ?? [];
 
-  const { activeQuests, completedQuests, claimableQuests, boardQuests, claimedQuests } =
-    useMemo(() => {
-      const active: RivalryQuest[] = [];
-      const completed: RivalryQuest[] = [];
-      const claimable: RivalryQuest[] = [];
-      const claimed: RivalryQuest[] = [];
-
-      for (const q of allQuests) {
-        if (q.completed) {
-          completed.push(q);
-          if (!q.claimed) {
-            claimable.push(q);
-          } else {
-            claimed.push(q);
-          }
-        } else {
-          active.push(q);
-        }
-      }
-
-      // Board shows claimable quests first, then active quests
-      const board = [
-        ...claimable,
-        ...active.sort((a, b) => {
-          const pctA = a.goal > 0 ? a.progress / a.goal : 0;
-          const pctB = b.goal > 0 ? b.progress / b.goal : 0;
-          return pctB - pctA || b.seasonCreated - a.seasonCreated;
-        }),
-      ];
-
-      claimed.sort(
-        (a, b) =>
-          (b.completedSeason ?? b.seasonCreated) - (a.completedSeason ?? a.seasonCreated)
-      );
-
-      return {
-        activeQuests: active,
-        completedQuests: completed,
-        claimableQuests: claimable,
-        boardQuests: board,
-        claimedQuests: claimed,
-      };
-    }, [allQuests]);
+  const { activeQuests, completedQuests } = useMemo(() => {
+    const ratio = (q: RivalryQuest) => (q.goal > 0 ? q.progress / q.goal : 0);
+    const doneIn = (q: RivalryQuest) => q.completedSeason ?? q.seasonCreated;
+    return {
+      activeQuests: allQuests
+        .filter((q) => !q.completed)
+        .sort((a, b) => ratio(b) - ratio(a) || b.reward.pieces - a.reward.pieces),
+      completedQuests: allQuests
+        .filter((q) => q.completed)
+        .sort((a, b) => doneIn(b) - doneIn(a)),
+    };
+  }, [allQuests]);
+  const completedThisSeason = completedQuests.filter(
+    (q) => q.completedSeason === state.season
+  ).length;
 
   const userRoster = useMemo(
     () =>
@@ -231,25 +245,9 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
             Rivalry Quests &amp; Momentum Hub
           </h1>
           <p className="page-subtitle">
-            {userTeam?.name} · Earn cash, hype, and Development Momentum Tokens by conquering rivals and developing youth.
+            {userTeam?.name} · Earn cash, hype and pieces of a development token. Harder quests pay more, and rewards arrive as soon as a quest is done.
           </p>
         </div>
-        {claimableQuests.length > 0 && (
-          <div
-            className="badge"
-            style={{
-              background: 'rgba(34, 160, 85, 0.16)',
-              color: 'var(--accent-green)',
-              border: '1px solid rgba(34, 160, 85, 0.45)',
-              padding: '5px 10px',
-              fontSize: 12.5,
-              gap: 6,
-            }}
-          >
-            <Gift size={14} />
-            {claimableQuests.length} Reward{claimableQuests.length > 1 ? 's' : ''} Ready to Claim!
-          </div>
-        )}
       </div>
 
       {/* Header KPI Strip */}
@@ -264,34 +262,17 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
           <div className="kpi-val" style={{ color: 'var(--accent-blue)' }}>
             {completedQuests.length}
           </div>
-          <div className="kpi-sub">{claimedQuests.length} claimed in trophy room</div>
-        </div>
-        <div
-          className="kpi-tile"
-          style={
-            claimableQuests.length > 0
-              ? {
-                  borderColor: 'rgba(34, 160, 85, 0.55)',
-                  background: 'var(--row-success)',
-                }
-              : undefined
-          }
-        >
-          <div className="kpi-label">Claimable Rewards</div>
-          <div
-            className="kpi-val"
-            style={{
-              color: claimableQuests.length > 0 ? 'var(--accent-green)' : 'var(--text-muted)',
-            }}
-          >
-            {claimableQuests.length}
-          </div>
-          <div className="kpi-sub">
-            {claimableQuests.length > 0 ? 'Click Claim Reward below!' : 'Complete quests to unlock'}
-          </div>
+          <div className="kpi-sub">{completedThisSeason} this season</div>
         </div>
         <div className="kpi-tile">
-          <div className="kpi-label">Dev Momentum Tokens</div>
+          <div className="kpi-label">Token Pieces</div>
+          <div className="kpi-val">
+            {loosePieces} / {PIECES_PER_TOKEN}
+          </div>
+          <div className="kpi-sub">{PIECES_PER_TOKEN} pieces make one token</div>
+        </div>
+        <div className="kpi-tile">
+          <div className="kpi-label">Development Tokens</div>
           <div
             className="kpi-val"
             style={{
@@ -307,17 +288,17 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
           <div className="kpi-sub">
             {boostedSet.size > 0
               ? `${boostedSet.size} player${boostedSet.size > 1 ? 's' : ''} boosted for S${state.season + 1}`
-              : 'Guaranteed offseason training boost'}
+              : 'Better odds of a good offseason'}
           </div>
         </div>
       </div>
 
-      {/* Spend Development Momentum Token Card */}
+      {/* Spend a development token */}
       <div className="card">
         <div className="card-title" style={{ flexWrap: 'wrap' }}>
           <span style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
             <Zap size={16} color="var(--accent-amber)" />
-            Spend Development Momentum Token
+            Spend a Development Token
           </span>
           <div className="row-wrap">
             <span
@@ -336,7 +317,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
               <div className="row-wrap" style={{ gap: 6 }}>
                 <select
                   className="select"
-                  aria-label="Select player for Dev Momentum boost"
+                  aria-label="Select player for a development token"
                   value={resolvedBoostPid}
                   onChange={(e) =>
                     setSelectedBoostPid(e.target.value ? Number(e.target.value) : '')
@@ -367,7 +348,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
         </div>
 
         <p style={{ margin: '0 0 12px', fontSize: 12.5, color: 'var(--text-muted)' }}>
-          Apply a Momentum Token to any player on {userTeam?.name} to guarantee an extra progression boost in the upcoming Season {state.season + 1} offseason. Players can be boosted once per season.
+          A token makes a gain more likely and a decline less likely in the Season {state.season + 1} offseason. It is not a guarantee. Each player can get one per season. Odds shown are for this offseason, with the season so far.
         </p>
 
         {userRoster.length === 0 ? (
@@ -383,6 +364,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
             {userRoster.map((p) => {
               const isBoosted = boostedSet.has(p.pid);
               const isStarter = p.rosterSlot < 5;
+              const odds = getNextOffseasonOdds(state, p);
               return (
                 <div
                   key={p.pid}
@@ -425,6 +407,9 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                         <span className={getRatingColor(p.ratings.ovr)}>{p.ratings.ovr}</span>/
                         <span className={getRatingColor(p.ratings.pot)}>{p.ratings.pot}</span>
                       </div>
+                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                        Gain {Math.round(odds.gain * 100)}% · Decline {Math.round(odds.lose * 100)}%
+                      </div>
                     </div>
                   </div>
 
@@ -441,7 +426,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                       }}
                     >
                       <CheckCircle2 size={13} />
-                      Momentum Boosted (S{state.season + 1})
+                      Token used (S{state.season + 1})
                     </div>
                   ) : (
                     <button
@@ -452,7 +437,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                       style={{ width: '100%' }}
                     >
                       <Zap size={12} />
-                      {tokens > 0 ? 'Apply Momentum Boost' : 'No Tokens Available'}
+                      {tokens > 0 ? 'Use a Token' : 'No Tokens Available'}
                     </button>
                   )}
                 </div>
@@ -466,20 +451,20 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
       <div>
         <div className="page-header" style={{ marginBottom: 10 }}>
           <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>
-            Active Rivalry &amp; Milestone Quests ({boardQuests.length})
+            Active Quests ({activeQuests.length})
           </h2>
         </div>
 
-        {boardQuests.length === 0 ? (
+        {activeQuests.length === 0 ? (
           <div className="card" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 24 }}>
-            No active quests right now. Simulate games to spark new rivalries, nemesis matchups, and milestone quests!
+            Every quest is finished for now. New ones arrive each season, and losses can start a new rivalry.
           </div>
         ) : (
           <div className="grid-2">
-            {boardQuests.map((q) => {
+            {activeQuests.map((q) => {
               const meta = QUEST_TYPE_META[q.type];
               const pct = Math.max(0, Math.min(100, Math.round((q.progress / Math.max(1, q.goal)) * 100)));
-              const isReadyToClaim = q.completed && !q.claimed;
+
               const targetTeam = q.targetTid !== undefined ? teamMap.get(q.targetTid) : undefined;
               const targetPlayer = q.targetPid !== undefined ? playerMap.get(q.targetPid) : undefined;
 
@@ -492,8 +477,6 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                     flexDirection: 'column',
                     justifyContent: 'space-between',
                     gap: 10,
-                    borderColor: isReadyToClaim ? 'var(--accent-green)' : undefined,
-                    background: isReadyToClaim ? 'var(--row-success)' : undefined,
                   }}
                 >
                   <div>
@@ -520,7 +503,11 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                         {meta.label}
                       </span>
                       <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                        Season {q.seasonCreated}
+                        {q.chance !== undefined
+                          ? `About ${Math.max(1, Math.round(q.chance * 100))}% likely when offered`
+                          : q.type === 'youth_breakthrough'
+                            ? 'No deadline'
+                            : `Ends with Season ${q.seasonCreated}`}
                       </span>
                     </div>
 
@@ -569,7 +556,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                           marginBottom: 4,
                         }}
                       >
-                        <span>{isReadyToClaim ? 'Completed!' : 'Progress'}</span>
+                        <span>Progress</span>
                         <span style={{ fontVariantNumeric: 'tabular-nums' }}>
                           {q.progress} / {q.goal}
                           {q.type === 'youth_breakthrough' ? ' OVR' : ''} ({pct}%)
@@ -580,14 +567,14 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                           className="rating-bar-fill"
                           style={{
                             width: `${pct}%`,
-                            background: isReadyToClaim ? 'var(--accent-green)' : meta.color,
+                            background: meta.color,
                           }}
                         />
                       </div>
                     </div>
                   </div>
 
-                  {/* Rewards & Claim Button */}
+                  {/* Rewards */}
                   <div
                     style={{
                       display: 'flex',
@@ -628,24 +615,13 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                           border: '1px solid rgba(245, 158, 11, 0.35)',
                         }}
                       >
-                        +{q.reward.devTokens} Token{q.reward.devTokens === 1 ? '' : 's'}
+                        {q.reward.pieces > 0 ? `+${formatTokenPieces(q.reward.pieces)}` : 'No token'}
                       </span>
                       <span className="badge archetype-badge" title="Trophy Badge">
                         🏅 {q.reward.badge}
                       </span>
                     </div>
 
-                    {isReadyToClaim && (
-                      <button
-                        type="button"
-                        className="btn btn-success"
-                        onClick={() => onClaimQuest(q.id)}
-                        style={{ fontWeight: 800 }}
-                      >
-                        <Gift size={14} />
-                        Claim Reward!
-                      </button>
-                    )}
                   </div>
                 </div>
               );
@@ -1156,13 +1132,13 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
             Completed Quest Trophy Room
           </span>
           <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>
-            {claimedQuests.length} Badge{claimedQuests.length === 1 ? '' : 's'} Unlocked
+            {completedQuests.length} Badge{completedQuests.length === 1 ? '' : 's'} Unlocked
           </span>
         </div>
 
-        {claimedQuests.length === 0 ? (
+        {completedQuests.length === 0 ? (
           <div style={{ fontSize: 13, color: 'var(--text-muted)', padding: '8px 0' }}>
-            Complete and claim quests above to fill your franchise Trophy Room with commemorative badges.
+            Complete quests to fill your franchise Trophy Room with commemorative badges.
           </div>
         ) : (
           <div
@@ -1172,7 +1148,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
               gap: 10,
             }}
           >
-            {claimedQuests.map((q) => {
+            {completedQuests.map((q) => {
               const meta = QUEST_TYPE_META[q.type];
               return (
                 <div
@@ -1221,7 +1197,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                     {q.title}
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                    +{formatMoney(q.reward.cashK)} · +{Math.round(q.reward.hype * 100)}% Hype · +{q.reward.devTokens} Token{q.reward.devTokens === 1 ? '' : 's'}
+                    +{formatMoney(q.reward.cashK)} · +{Math.round(q.reward.hype * 100)}% Hype{q.reward.pieces > 0 ? ` · +${formatTokenPieces(q.reward.pieces)}` : ''}
                   </div>
                 </div>
               );

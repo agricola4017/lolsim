@@ -279,7 +279,9 @@ export type TeamIconId =
   | 'viper'
   | 'redstar'
   | 'knight'
-  | 'lotus';
+  | 'lotus'
+  | 'ronin'
+  | 'riptide';
 
 export const TEAM_ICON_LABELS: Record<TeamIconId, string> = {
   storm: 'Storm Lightning',
@@ -297,6 +299,8 @@ export const TEAM_ICON_LABELS: Record<TeamIconId, string> = {
   redstar: 'Crimson Five-Point Star',
   knight: 'Templar Broadsword',
   lotus: 'Blooming Lotus',
+  ronin: 'Crossed Katana',
+  riptide: 'Riptide Waves',
 };
 
 export interface Team {
@@ -316,7 +320,7 @@ export interface Team {
   hype: number; // 0..1
   scrimFocus: ScrimFocus;
   mentorPairs: MentorPair[];
-  focusPids?: number[]; // up to 2 focus prospects receiving extra scrim reps
+  focusPids?: number[]; // at most 1 focus prospect
   strategy?: TeamStrategy;
   history: TeamSeasonHistory[];
 }
@@ -496,6 +500,8 @@ export interface ProgressionReportEntry {
   mentorBoost: boolean;
   mentorIgn?: string;
   performanceCushion: boolean;
+  yearKind?: 'leap' | 'growth' | 'stall' | 'regress';
+  potEvent?: string; // named event that let POT rise early
   focusBoost?: boolean;
   playingTimeGp?: number;
   topGains?: { label: string; delta: number }[];
@@ -588,12 +594,17 @@ export type QuestType =
   | 'bogey_team'
   | 'playoff_revenge'
   | 'youth_breakthrough'
-  | 'giant_slayer';
+  | 'giant_slayer'
+  | 'sign_rookie'
+  | 'sign_veteran'
+  | 'pass_torch'
+  | 'bench_depth'
+  | 'shutdown_star';
 
 export interface QuestReward {
   cashK: number;
   hype: number;
-  devTokens: number;
+  pieces: number; // quarter tokens
   badge: string;
 }
 
@@ -607,6 +618,8 @@ export interface RivalryQuest {
   targetPid?: number;
   progress: number;
   goal: number;
+  chance?: number; // estimated chance of finishing it this season, fixed when offered
+  basePids?: number[]; // the usual starting five, for bench quests
   completed: boolean;
   completedSeason?: number;
   claimed: boolean;
@@ -703,7 +716,10 @@ export interface LeagueState {
   progressionHistory?: Record<number, ProgressionReportEntry[]>;
   quests?: RivalryQuest[];
   rivalryTracker?: RivalryTracker;
-  devMomentumTokens?: number;
+  expansionDeclinedSeason?: number; // the coming season the user turned down adding clubs for
+  rebalanceOffer?: boolean; // an older, inflated league still has a one-time rebalance on offer
+  devTokenPieces?: number; // quarter tokens: 4 make one development token
+  devMomentumTokens?: number; // whole tokens in saves from before version 4
   boostedPids?: number[];
   historicalSnapshots?: HistoricalRosterSnapshot[];
   playoffHistory?: Record<number, PlayoffSeries[]>;

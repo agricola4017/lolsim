@@ -40,6 +40,8 @@ const ABBREV_TO_ICON: Record<string, TeamIconId> = {
   BKN: 'knight',
   TPE: 'lotus',
   TPL: 'lotus',
+  TYO: 'ronin',
+  SYD: 'riptide',
 };
 
 const FALLBACK_ICONS: TeamIconId[] = [
@@ -258,6 +260,36 @@ export const TeamLogo: React.FC<TeamLogoProps> = ({
             fill={secondaryColor}
           />
         </>
+      )}
+
+      {resolved === 'ronin' && (
+        // Tokyo Ronin — Rising Sun behind a Katana
+        <>
+          <circle cx="14" cy="13.6" r="5.6" fill={secondaryColor} />
+          <path
+            d="M8.4 20.4 L18.8 7.6"
+            stroke={color}
+            strokeWidth="3.4"
+            strokeLinecap="round"
+          />
+          <path
+            d="M8.4 20.4 L18.8 7.6 M9 16.8 L12 19.2"
+            stroke={secondaryColor}
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+        </>
+      )}
+
+      {resolved === 'riptide' && (
+        // Sydney Riptide — Three Breaking Waves
+        <path
+          d="M8 11 Q10 8.4 12 11 T16 11 T20 11 M7.6 15 Q9.8 12.4 12 15 T16.2 15 T20.4 15 M9.6 19 Q11.2 16.8 12.8 19 T16 19 T18.6 18.6"
+          fill="none"
+          stroke={secondaryColor}
+          strokeWidth="1.9"
+          strokeLinecap="round"
+        />
       )}
     </svg>
   );

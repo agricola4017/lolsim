@@ -28,6 +28,7 @@ import {
   TeamIconId,
   TimelineEvent,
 } from '../types';
+import { MAX_FOCUS_PROSPECTS, MENTOR_AGE_GAP } from './archetypes';
 import {
   calcTradeValue,
   computeTeamStrategy,
@@ -417,7 +418,7 @@ export function generatePlayer(params: {
 }
 
 /**
- * Generate double round-robin schedule for all teams (18 games each for 10 teams).
+ * Generate double round-robin schedule for all teams (22 games each for 12 teams).
  */
 export function generateRegularSeasonSchedule(teams: Team[], season: number): ScheduleGame[] {
   const tids = teams.map((t) => t.tid);
@@ -427,7 +428,7 @@ export function generateRegularSeasonSchedule(teams: Team[], season: number): Sc
   const schedule: ScheduleGame[] = [];
   const arr = [...tids];
 
-  // First half (days 1..9) + Second half with swapped sides (days 10..18)
+  // First half, then second half with swapped sides (days 1..11 and 12..22 for 12 teams)
   for (let half = 0; half < 2; half++) {
     const work = [...arr];
     for (let r = 0; r < rounds; r++) {
@@ -454,14 +455,9 @@ export function generateRegularSeasonSchedule(teams: Team[], season: number): Sc
   return schedule;
 }
 
-export function createNewLeague(options?: { name?: string; userTid?: number }): LeagueState {
-  const season = 2026;
-  const settings: GodModeSettings = { ...DEFAULT_GOD_MODE_SETTINGS };
-  const champions = DEFAULT_CHAMPIONS.map((c) => ({ ...c }));
-  const userTid = options?.userTid ?? 0;
-
-  const teams: Team[] = TEAM_PRESETS.map((preset, idx) => ({
-    tid: idx,
+export function createTeamFromPreset(preset: (typeof TEAM_PRESETS)[number], tid: number): Team {
+  return {
+    tid,
     city: preset.city,
     mascot: preset.mascot,
     name: preset.name,
@@ -478,7 +474,16 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
     wins: 0,
     losses: 0,
     history: [],
-  }));
+  };
+}
+
+export function createNewLeague(options?: { name?: string; userTid?: number }): LeagueState {
+  const season = 2026;
+  const settings: GodModeSettings = { ...DEFAULT_GOD_MODE_SETTINGS };
+  const champions = DEFAULT_CHAMPIONS.map((c) => ({ ...c }));
+  const userTid = options?.userTid ?? 0;
+
+  const teams: Team[] = TEAM_PRESETS.map(createTeamFromPreset);
 
   const players: Player[] = [];
   const usedIgns = new Set<string>();
@@ -489,14 +494,14 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
   // contenders sit around 58-63 OVR, rebuilders around 45-49 OVR, with rare 70s stars & 1-2 80s superstars!
   const teamTargetOvrs = teams.map((_, idx) => {
     if (idx === userTid) return 51;
-    const spread = [61, 58, 56, 54, 53, 51, 49, 48, 46, 45];
+    const spread = [61, 59, 57, 55, 54, 53, 51, 50, 49, 47, 46, 45];
     return spread[idx % spread.length];
   });
 
-  // Seed 2 franchise superstars (78-83 OVR) and 5 stars (69-75 OVR) across non-user teams
+  // Seed 2 franchise superstars (78-83 OVR) and 6 stars (69-75 OVR) across non-user teams
   const starSlots = new Map<string, number>();
   let seededStars = 0;
-  for (let idx = 0; idx < teams.length && seededStars < 7; idx++) {
+  for (let idx = 0; idx < teams.length && seededStars < 8; idx++) {
     if (idx === userTid) continue;
     const slot = seededStars % 5;
     starSlots.set(`${idx}-${slot}`, seededStars < 2 ? randInt(78, 83) : randInt(69, 75));
@@ -547,8 +552,8 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
     }
   }
 
-  // Generate 35 Free Agents (raw youth 34-47, average pros 46-56, occasional 58-66 mercenaries)
-  for (let i = 0; i < 35; i++) {
+  // Generate 45 Free Agents (raw youth 34-47, average pros 46-56, occasional 58-66 mercenaries)
+  for (let i = 0; i < 45; i++) {
     const role = ROLES[i % 5];
     const roll = Math.random();
     const isMercenary = roll < 0.18;
@@ -577,7 +582,7 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
   const schedule = generateRegularSeasonSchedule(teams, season);
 
   const initialState: LeagueState = {
-    version: 3,
+    version: 4,
     name: options?.name ?? 'Premier Rift League',
     season,
     day: 0,
@@ -607,7 +612,7 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
     progressionHistory: {},
     quests: [],
     rivalryTracker: createEmptyRivalryTracker(),
-    devMomentumTokens: 0,
+    devTokenPieces: 0,
     boostedPids: [],
     historicalSnapshots: [],
   };
@@ -1552,6 +1557,44 @@ function runAiOffseasonSignings(state: LeagueState): void {
   }
 }
 
+/** Rookies per offseason, enough to replace retirements across 12 teams. */
+export const ROOKIE_CLASS_SIZE = 24;
+
+/**
+ * Add next season's rookies to free agency. They start raw (34 to 46 OVR), with 7 or 8 at 70+ POT
+ * and about 2 of those at 80+. A ready-now rookie turns up about once every four years.
+ */
+export function addRookieClass(state: LeagueState): void {
+  const usedIgns = new Set(state.players.map((p) => p.ign.toLowerCase()));
+  const elite = randItem([1, 2, 2, 3]);
+  const strong = randInt(7, 8);
+  const pots = Array.from({ length: ROOKIE_CLASS_SIZE }, (_, i) =>
+    i < elite ? randInt(80, 89) : i < strong ? randInt(70, 79) : randInt(48, 69)
+  );
+  const readyNow = Math.random() < 0.25 ? randInt(0, strong - 1) : -1;
+  // Roles rotate from a random start so the best prospects aren't always the same position
+  const roleOffset = randInt(0, 4);
+  pots.forEach((targetPot, i) => {
+    state.players.push(
+      generatePlayer({
+        pid: state.nextPid++,
+        season: state.season + 1,
+        role: ROLES[(i + roleOffset) % 5],
+        age: randInt(17, 20),
+        targetOvr: i === readyNow ? randInt(50, 56) : randInt(34, 46),
+        exactOvr: true,
+        targetPot,
+        archetype: randItem(['exciting_newbie', 'mechanical_prodigy', 'late_bloomer', 'lane_bully', 'teamfight_carry']),
+        tid: -1,
+        rosterSlot: 5,
+        champions: state.champions,
+        settings: state.settings,
+        usedIgns,
+      })
+    );
+  });
+}
+
 /**
  * Advance cleanly through offseason phases -> next season!
  */
@@ -1632,26 +1675,7 @@ export function advancePhase(state: LeagueState): LeagueState {
 
     for (const t of next.teams) tidyRoster(next, t.tid);
 
-    // Inject fresh rookie class into Free Agency (18 new 17-20yo prospects: mostly 34-50 OVR, rare 54-60 ready-now star, high upside!)
-    const usedIgns = new Set(next.players.map((p) => p.ign.toLowerCase()));
-    for (let i = 0; i < 18; i++) {
-      const isBlueChip = i === 0 || (i <= 2 && Math.random() < 0.45);
-      const p = generatePlayer({
-        pid: next.nextPid++,
-        season: next.season + 1,
-        role: ROLES[i % 5],
-        age: randInt(17, 20),
-        targetOvr: isBlueChip ? randInt(50, 58) : randInt(34, 48),
-        targetPot: isBlueChip ? randInt(68, 86) : randInt(50, 74),
-        archetype: randItem(['exciting_newbie', 'mechanical_prodigy', 'late_bloomer', 'lane_bully', 'teamfight_carry']),
-        tid: -1,
-        rosterSlot: 5,
-        champions: next.champions,
-        settings: next.settings,
-        usedIgns,
-      });
-      next.players.push(p);
-    }
+    addRookieClass(next);
 
     next.phase = 'FREE_AGENCY';
     return next;
@@ -1680,7 +1704,7 @@ export function advancePhase(state: LeagueState): LeagueState {
             ? 0.35
             : p.age >= 28 && p.ratings.ovr < 47
               ? 0.45
-              : p.tid === -1 && p.age >= 25 && p.ratings.ovr < 43
+              : p.tid === -1 && p.age >= 23 && p.ratings.ovr < 46
                 ? 0.65
                 : 0;
 
@@ -1708,6 +1732,7 @@ export function advancePhase(state: LeagueState): LeagueState {
 
     // Clean invalid mentor pairs & focus prospects, and fill slots left by retirements
     for (const t of next.teams) {
+      t.mentorPairs = []; // pairs last one season
       dropDepartedDevSlots(next, t.tid);
       tidyRoster(next, t.tid);
     }
@@ -1777,6 +1802,23 @@ export function setTeamScrimFocus(
   return next;
 }
 
+/**
+ * Why this team can't set a mentor pair right now, or null if it can. A team gets one pair a
+ * season, chosen before its first game.
+ */
+export function getMentorBlockReason(state: LeagueState, tid: number): string | null {
+  const beforeFirstGame =
+    state.phase === 'REGULAR_SEASON' && !state.schedule.some((g) => g.played);
+  if (state.phase !== 'PRESEASON' && !beforeFirstGame) {
+    return 'Mentor pairs are set in the preseason and locked once the season starts.';
+  }
+  const ages = state.players.filter((p) => p.tid === tid).map((p) => p.age);
+  if (ages.length < 2 || Math.max(...ages) - Math.min(...ages) < MENTOR_AGE_GAP) {
+    return `Nobody on this roster is ${MENTOR_AGE_GAP} or more years older than a teammate, so there is no possible mentor pair.`;
+  }
+  return null;
+}
+
 export function setMentorPair(
   state: LeagueState,
   tid: number,
@@ -1789,17 +1831,10 @@ export function setMentorPair(
   const mentor = next.players.find((p) => p.pid === mentorPid && p.tid === tid);
   const mentee = next.players.find((p) => p.pid === menteePid && p.tid === tid);
   if (!team || !mentor || !mentee) return state;
+  if (getMentorBlockReason(state, tid) || mentor.age - mentee.age < MENTOR_AGE_GAP) return state;
 
-  // Replace existing pairing for this mentee or mentor
-  // Strict 1-to-1: remove any prior pairing involving either player as mentor or mentee
-  team.mentorPairs = team.mentorPairs.filter(
-    (pair) =>
-      pair.menteePid !== menteePid &&
-      pair.mentorPid !== mentorPid &&
-      pair.mentorPid !== menteePid &&
-      pair.menteePid !== mentorPid
-  );
-  team.mentorPairs.push({ mentorPid, menteePid });
+  // One pair per team, so a new choice replaces the old one
+  team.mentorPairs = [{ mentorPid, menteePid }];
 
   if (!next.rivalryTracker) next.rivalryTracker = createEmptyRivalryTracker();
   if (!next.rivalryTracker.mentorHistory) next.rivalryTracker.mentorHistory = [];
@@ -1831,13 +1866,13 @@ export function removeMentorPair(
 ): LeagueState {
   const next = cloneState(state);
   const team = next.teams.find((t) => t.tid === tid);
-  if (!team) return state;
+  if (!team || getMentorBlockReason(state, tid)) return state;
   team.mentorPairs = team.mentorPairs.filter((pair) => pair.menteePid !== menteePid);
   return next;
 }
 
 /**
- * Toggle a Focus Prospect (up to 2 per team) for extra scrim reps & breakout odds.
+ * Toggle a team's Focus Prospect, who gets better odds of a good offseason.
  */
 export function toggleFocusProspect(
   state: LeagueState,
@@ -1853,8 +1888,8 @@ export function toggleFocusProspect(
   if (current.includes(pid)) {
     team.focusPids = current.filter((id) => id !== pid);
   } else {
-    // Keep at most 2 focus prospects (oldest drops if adding a 3rd)
-    team.focusPids = [...current, pid].slice(-2);
+    // Choosing a new player replaces the old one
+    team.focusPids = [...current, pid].slice(-MAX_FOCUS_PROSPECTS);
   }
   return next;
 }

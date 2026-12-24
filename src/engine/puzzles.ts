@@ -310,16 +310,25 @@ export function puzzleRewardKey(puzzleId: string): string {
     : puzzleId;
 }
 
+/** Seasons a league must finish before its history puzzles open. */
+export const PUZZLE_UNLOCK_SEASONS = 5;
+
+/** Seasons still to finish before puzzles open; 0 once they are open. */
+export function seasonsUntilPuzzles(state: LeagueState): number {
+  return Math.max(0, PUZZLE_UNLOCK_SEASONS - state.awards.length);
+}
+
 /**
- * Award Historian Points + Franchise Rewards (Cash, Hype, Dev Momentum Token) for solving a puzzle!
+ * Award Historian Points and franchise rewards (cash, hype, token pieces) for solving a puzzle.
  */
 export function recordPuzzleReward(
   state: LeagueState,
   puzzleId: string,
   pointsEarned: number,
   rewardCashK = 100,
-  rewardTokens = 0
+  rewardPieces = 0
 ): LeagueState {
+  if (seasonsUntilPuzzles(state) > 0) return state;
   const next = structuredClone(state);
   if (!next.loreProgress) {
     next.loreProgress = {
@@ -344,9 +353,7 @@ export function recordPuzzleReward(
     userTeam.cash += rewardCashK;
     userTeam.hype = Math.min(1, Math.round((userTeam.hype + 0.03) * 100) / 100);
   }
-  if (rewardTokens > 0) {
-    next.devMomentumTokens = (next.devMomentumTokens ?? 0) + rewardTokens;
-  }
+  next.devTokenPieces = (next.devTokenPieces ?? 0) + rewardPieces;
 
   return next;
 }

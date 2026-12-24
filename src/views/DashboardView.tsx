@@ -18,6 +18,7 @@ import {
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { TeamLogo } from '../components/TeamLogo';
 import { getStandings, getTeamPayroll } from '../engine/league';
+import { formatTokenPieces } from '../engine/quests';
 import { calcTeamOvr, getTeamStarters } from '../engine/ratings';
 import {
   ARCHETYPE_LABELS,
@@ -49,6 +50,8 @@ export interface DashboardViewProps {
   onNavigate: (view: string, teamId?: number) => void;
   onSimNextDay: () => void;
   onAdvancePhase: () => void;
+  /** Optional one-time league changes, shown above everything else when they apply. */
+  upgradeCards?: React.ReactNode;
 }
 
 const ROLE_COLORS: Record<Role, string> = {
@@ -131,6 +134,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onNavigate,
   onSimNextDay,
   onAdvancePhase,
+  upgradeCards,
 }) => {
   const teamMap = useMemo(() => new Map<number, Team>(state.teams.map((t) => [t.tid, t])), [state.teams]);
   const playerMap = useMemo(() => new Map(state.players.map((p) => [p.pid, p])), [state.players]);
@@ -196,11 +200,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const latestEvents = useMemo(() => state.events.slice(-12).reverse(), [state.events]);
 
   const activeQuests = useMemo(() => {
-    const list = (state.quests ?? []).filter((q) => !q.claimed);
-    return [...list]
+    return (state.quests ?? [])
+      .filter((q) => !q.completed)
       .sort((a, b) => {
-        // Claimable (completed && !claimed) first, then highest completion ratio
-        if (a.completed !== b.completed) return a.completed ? -1 : 1;
         const ra = a.goal > 0 ? a.progress / a.goal : 0;
         const rb = b.goal > 0 ? b.progress / b.goal : 0;
         return rb - ra;
@@ -282,6 +284,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           )}
         </div>
       </div>
+
+      {upgradeCards}
 
       {/* Top 4 KPI Tiles */}
       <div className="grid-4">
@@ -836,7 +840,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               className="badge archetype-badge"
               style={{ padding: '3px 8px', color: 'var(--text-main)' }}
             >
-              Mentor Pairs: <strong>&nbsp;{userTeam.mentorPairs.length}</strong>
+              Mentor Pair: <strong>&nbsp;{userTeam.mentorPairs.length > 0 ? 'Set' : 'None'}</strong>
             </span>
 
             <span
@@ -854,7 +858,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 padding: '3px 8px',
               }}
             >
-              Focus Prospects: {userTeam.focusPids?.length ?? 0} / 2
+              Focus Prospect: {userTeam.focusPids?.length ? 'Set' : 'None'}
             </span>
           </div>
         </div>
@@ -874,17 +878,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <span className="row-wrap" style={{ gap: 7 }}>
             <Swords size={16} color="var(--accent-amber)" />
             <span>Active Rivalry Quests</span>
-            {activeQuests.some((q) => q.completed && !q.claimed) && (
-              <span
-                className="badge"
-                style={{
-                  background: 'rgba(34, 160, 85, 0.18)',
-                  color: 'var(--accent-green)',
-                }}
-              >
-                Reward Ready
-              </span>
-            )}
+
           </span>
           <button
             type="button"
@@ -904,15 +898,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="grid-3" style={{ gap: 10 }}>
             {activeQuests.map((q) => {
               const pct = q.goal > 0 ? Math.min(100, Math.round((q.progress / q.goal) * 100)) : 0;
-              const isClaimable = q.completed && !q.claimed;
               return (
                 <div
                   key={q.id}
                   style={{
                     padding: '9px 11px',
                     borderRadius: 'var(--radius)',
-                    border: `1px solid ${isClaimable ? 'var(--accent-green)' : 'var(--border)'}`,
-                    background: isClaimable ? 'var(--row-success)' : 'var(--bg-surface-alt)',
+                    border: '1px solid var(--border)',
+                    background: 'var(--bg-surface-alt)',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 6,
@@ -927,21 +920,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <strong style={{ fontSize: 13 }}>{q.title}</strong>
                       <span
                         className="badge"
-                        style={
-                          isClaimable
-                            ? {
-                                background: 'var(--accent-green)',
-                                color: '#fff',
-                                fontSize: 10,
-                              }
-                            : {
-                                background: 'rgba(37, 99, 235, 0.14)',
-                                color: 'var(--accent-blue)',
-                                fontSize: 10,
-                              }
-                        }
+                        style={{
+                          background: 'rgba(37, 99, 235, 0.14)',
+                          color: 'var(--accent-blue)',
+                          fontSize: 10,
+                        }}
                       >
-                        {isClaimable ? 'CLAIMABLE' : `${q.progress}/${q.goal}`}
+                        {q.progress}/{q.goal}
                       </span>
                     </div>
                     <div
@@ -962,9 +947,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         className="rating-bar-fill"
                         style={{
                           width: `${pct}%`,
-                          background: isClaimable
-                            ? 'var(--accent-green)'
-                            : 'var(--accent-amber)',
+                          background: 'var(--accent-amber)',
                         }}
                       />
                     </div>
@@ -982,7 +965,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       </span>
                       <span>
                         +{formatMoney(q.reward.cashK)}
-                        {q.reward.devTokens > 0 ? ` · +${q.reward.devTokens} Token` : ''}
+                        {q.reward.pieces > 0 ? ` · +${formatTokenPieces(q.reward.pieces)}` : ''}
                       </span>
                     </div>
                   </div>

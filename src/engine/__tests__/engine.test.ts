@@ -16,11 +16,16 @@ import { simulateGame } from '../gameSim';
 import { calcOvr, effectiveRating, limitRating, RATING_KEYS } from '../ratings';
 
 describe('LoLSim Core Engine', () => {
-  it('initializes a valid 10-team league with 18-game regular season schedule', () => {
+  it('initializes a valid 12-team league with 22-game regular season schedule', () => {
     const state = createNewLeague();
-    expect(state.teams).toHaveLength(10);
+    expect(state.teams).toHaveLength(12);
     expect(state.champions.length).toBeGreaterThanOrEqual(60);
-    expect(state.schedule).toHaveLength(90); // 10 teams * 18 games / 2
+    expect(state.schedule).toHaveLength(132); // 12 teams * 22 games / 2
+    for (const t of state.teams) {
+      const own = state.schedule.filter((g) => g.blueTid === t.tid || g.redTid === t.tid);
+      expect(own).toHaveLength(22);
+      expect(new Set(own.map((g) => g.day)).size).toBe(22);
+    }
     expect(state.phase).toBe('REGULAR_SEASON');
 
     // Every team should have at least 5 starters

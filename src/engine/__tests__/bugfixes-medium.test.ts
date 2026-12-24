@@ -103,11 +103,12 @@ describe('Franchise quests', () => {
 describe('Puzzle rewards', () => {
   it('pays each puzzle type once per season', () => {
     let state = createNewLeague();
+    state.awards = Array.from({ length: 5 }, () => ({}) as (typeof state.awards)[number]);
     for (let i = 0; i < 50; i++) state = recordPuzzleReward(state, `grid-s2026-${i}`, 30, 150, 1);
-    expect(state.devMomentumTokens).toBe(1);
+    expect(state.devTokenPieces).toBe(1);
     state = recordPuzzleReward(state, 'mystery-s2026-4', 25, 120, 1);
     state = recordPuzzleReward(state, 'grid-s2027-0', 30, 150, 1);
-    expect(state.devMomentumTokens).toBe(3);
+    expect(state.devTokenPieces).toBe(3);
 
     expect(puzzleRewardKey('triv-vorp-2026-3')).toBe(puzzleRewardKey('triv-vorp-2026-9'));
     // Questions about different past seasons stay separate

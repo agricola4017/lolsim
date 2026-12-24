@@ -4,7 +4,8 @@ import { refreshAllTeamStrategies } from './aiStrategy';
 import { evaluateHallOfFame } from './awards';
 import { INTERNATIONAL_PRESETS } from './international';
 import { createNewLeague, rebalanceExistingLeagueRatings } from './league';
-import { refreshFranchiseQuests } from './quests';
+import { MAX_FOCUS_PROSPECTS } from './archetypes';
+import { payQuestReward, PIECES_PER_TOKEN, refreshFranchiseQuests } from './quests';
 
 const LEGACY_DEFAULT_TEAM_NAMES = new Set([
   'Apex Guardians',
@@ -101,7 +102,7 @@ export function hydrateLeague(parsed: LeagueState): LeagueState {
   if (!parsed.rivalryTracker) {
     parsed.rivalryTracker = { teamWinsVs: {}, teamLossesTo: {}, playerLossesTo: {} };
   }
-  if (parsed.devMomentumTokens === undefined) parsed.devMomentumTokens = 0;
+
   if (!parsed.boostedPids) parsed.boostedPids = [];
   if (!parsed.historicalSnapshots) parsed.historicalSnapshots = [];
   if (!parsed.playoffHistory) parsed.playoffHistory = {};
@@ -174,6 +175,35 @@ export function hydrateLeague(parsed: LeagueState): LeagueState {
 
     migrated.version = 3;
   }
+
+  if ((migrated.version ?? 1) < 4) {
+    // Tokens became quarter pieces; tokens already held or earned keep their full value
+    migrated.devTokenPieces = (migrated.devMomentumTokens ?? 0) * PIECES_PER_TOKEN;
+    for (const q of migrated.quests ?? []) {
+      const oldTokens = (q.reward as { devTokens?: number }).devTokens ?? 0;
+      q.reward = {
+        cashK: q.reward.cashK,
+        hype: q.reward.hype,
+        badge: q.reward.badge,
+        pieces: q.completed
+          ? oldTokens * PIECES_PER_TOKEN
+          : q.type === 'youth_breakthrough'
+            ? PIECES_PER_TOKEN
+            : oldTokens,
+      };
+    }
+    // Two focus slots became one; the first choice stays
+    for (const t of migrated.teams) t.focusPids = (t.focusPids ?? []).slice(0, MAX_FOCUS_PROSPECTS);
+    // Older versions let ratings climb. Offer a rebalance once, and never force it.
+    const starters = migrated.players.filter((p) => p.tid >= 0 && p.rosterSlot < 5);
+    const avgStarter = starters.reduce((sum, p) => sum + p.ratings.ovr, 0) / starters.length;
+    migrated.rebalanceOffer = avgStarter >= 60;
+    migrated.version = 4;
+  }
+  delete migrated.devMomentumTokens;
+  if (migrated.devTokenPieces === undefined) migrated.devTokenPieces = 0;
+  // Rewards used to wait for a click
+  for (const q of migrated.quests ?? []) if (q.completed && !q.claimed) payQuestReward(migrated, q);
 
   // Retired players were once judged without most of their awards. This only ever adds inductees.
   for (const p of migrated.players) {

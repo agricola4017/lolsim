@@ -107,7 +107,7 @@ describe('Phase 4 Comprehensive Engine Tests', () => {
   it('4. Power Rankings & Monte Carlo Odds (computePowerRankings)', () => {
     const league = createNewLeague();
     const rankings = computePowerRankings(league);
-    expect(rankings.length).toBe(10);
+    expect(rankings.length).toBe(12);
     for (const r of rankings) {
       expect(r.playoffPct).toBeGreaterThanOrEqual(0);
       expect(r.playoffPct).toBeLessThanOrEqual(100);
@@ -139,10 +139,13 @@ describe('Phase 4 Comprehensive Engine Tests', () => {
     const trivia = generateSaveTrivia(league);
     expect(trivia).toBeDefined();
 
+    // Puzzles stay locked until five seasons are finished
+    expect(recordPuzzleReward(league, 'puzzle-test-1', 100, 50, 2)).toBe(league);
+    league.awards = Array.from({ length: 5 }, () => ({}) as (typeof league.awards)[number]);
     const updatedLeague = recordPuzzleReward(league, 'puzzle-test-1', 100, 50, 2);
-    expect(updatedLeague.devMomentumTokens).toBe((league.devMomentumTokens ?? 0) + 2);
+    expect(updatedLeague.devTokenPieces).toBe(2);
     const doubleUpdated = recordPuzzleReward(updatedLeague, 'puzzle-test-1', 100, 50, 2);
-    expect(doubleUpdated.devMomentumTokens).toBe(updatedLeague.devMomentumTokens);
+    expect(doubleUpdated.devTokenPieces).toBe(2);
   });
 
   it('6. Mirror-Era Dream Matchup Fix', () => {

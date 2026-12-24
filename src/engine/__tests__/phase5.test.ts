@@ -11,7 +11,7 @@ import { getPlayerLastNStats, getTeamLastNForm } from '../trends';
 
 describe('Phase 5 Tests: Non-Generic Presets, Last-5 Trends, & God Mode Tools', () => {
   it('1. City-Owned Franchise Presets with Dual Colors & Unique Matching Icons', () => {
-    expect(TEAM_PRESETS).toHaveLength(10);
+    expect(TEAM_PRESETS).toHaveLength(12);
     const seenNames = new Set<string>();
     const seenCities = new Set<string>();
     const seenAbbrevs = new Set<string>();
