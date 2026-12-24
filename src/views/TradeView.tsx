@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { PlayerAvatar } from '../components/PlayerAvatar';
+import { TeamLogo } from '../components/TeamLogo';
 import {
   computeTeamStrategy,
   findTradeCounterOffers,
@@ -71,7 +72,13 @@ function RosterTradeCard({
     <div className="card">
       <div className="card-title">
         <div className="row-wrap" style={{ gap: 8 }}>
-          <span className="team-dot" style={{ background: team.color }} />
+          <TeamLogo
+            abbrev={team.abbrev}
+            color={team.color}
+            secondaryColor={team.secondaryColor}
+            icon={team.icon}
+            size={20}
+          />
           <span>
             {team.name} ({team.abbrev})
           </span>

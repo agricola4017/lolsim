@@ -1,5 +1,6 @@
 import { GameTags } from '../components/GameTags';
 import { LastSeasonBadge } from '../components/LastSeasonBadge';
+import { TeamLogo } from '../components/TeamLogo';
 import React, { useMemo, useState } from 'react';
 import { Calendar, Eye, Play } from 'lucide-react';
 import { GameRecord, LeagueState, Team } from '../types';
@@ -132,7 +133,15 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
     const isUser = tid === state.userTid;
     return (
       <div className="row-wrap" style={{ gap: 6, flexWrap: 'nowrap' }}>
-        {t && <span className="team-dot" style={{ background: t.color }} />}
+        {t && (
+          <TeamLogo
+            abbrev={t.abbrev}
+            color={t.color}
+            secondaryColor={t.secondaryColor}
+            icon={t.icon}
+            size={18}
+          />
+        )}
         <button
           type="button"
           className="team-link"

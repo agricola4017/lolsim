@@ -1,7 +1,42 @@
+import { TEAM_PRESETS } from '../data/names';
 import { LeagueState } from '../types';
 import { refreshAllTeamStrategies } from './aiStrategy';
+import { INTERNATIONAL_PRESETS } from './international';
 import { rebalanceExistingLeagueRatings } from './league';
 import { refreshFranchiseQuests } from './quests';
+
+const LEGACY_DEFAULT_TEAM_NAMES = new Set([
+  'Apex Guardians',
+  'Cloudbreak',
+  'Cascade Stormbreakers',
+  'Crimson Titans',
+  'House of Ash',
+  'Ashen Crown',
+  'Aether Esports',
+  'Koi Monarch',
+  'Koi Dynasty',
+  'Royal Blades',
+  'Redline',
+  'Crimson Syndicate',
+  'Seoul Solstice',
+  'Northwatch',
+  'Northwatch Wardens',
+  'Busan Tempest',
+  'Blackwater',
+  'Blackwater Reavers',
+  'Jade Phoenix',
+  'Gilded Fang',
+  'Gilded Fang Dragons',
+  'Golden Dragons',
+  'Verdant Five',
+  'Verdant Wraiths',
+  'Ironclad Gaming',
+  'Cinderblock',
+  'Cinderblock Forge',
+  'Nova Horizon',
+  'Mirage',
+  'Mirage Nomads',
+]);
 
 const LEGACY_STORAGE_KEY = 'lolsim_league_v1';
 const SLOTS_META_KEY = 'lolsim_slots_meta_v1';
@@ -59,6 +94,51 @@ function hydrateLeague(parsed: LeagueState): LeagueState {
       seen.add(p.ign.toLowerCase());
     }
     migrated.version = 2;
+  }
+
+  if ((migrated.version ?? 1) < 3) {
+    migrated.teams = migrated.teams.map((t, idx) => {
+      const preset = TEAM_PRESETS[t.tid] ?? TEAM_PRESETS[idx];
+      if (!preset) return t;
+      if (!t.customBranded && LEGACY_DEFAULT_TEAM_NAMES.has(t.name)) {
+        return {
+          ...t,
+          city: preset.city,
+          mascot: preset.mascot,
+          name: preset.name,
+          abbrev: preset.abbrev,
+          color: preset.color,
+          secondaryColor: preset.secondaryColor,
+          icon: preset.icon,
+        };
+      }
+      return {
+        ...t,
+        city: t.city ?? preset.city,
+        mascot: t.mascot ?? preset.mascot,
+        icon: t.icon ?? preset.icon,
+      };
+    });
+
+    if (Array.isArray(migrated.internationalRivals)) {
+      migrated.internationalRivals = migrated.internationalRivals.map((r, idx) => {
+        const preset =
+          INTERNATIONAL_PRESETS.find((p) => p.id === r.id) ?? INTERNATIONAL_PRESETS[idx];
+        if (!preset) return r;
+        return {
+          ...r,
+          city: preset.city,
+          mascot: preset.mascot,
+          name: preset.name,
+          abbrev: preset.abbrev,
+          color: preset.color,
+          secondaryColor: preset.secondaryColor,
+          icon: preset.icon,
+        };
+      });
+    }
+
+    migrated.version = 3;
   }
 
   refreshAllTeamStrategies(migrated);

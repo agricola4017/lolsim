@@ -1,4 +1,4 @@
-import { LeagueState } from '../types';
+import { LeagueState, TeamIconId } from '../types';
 import { calcTeamOvr } from './ratings';
 
 export interface PowerRankingRow {
@@ -9,6 +9,8 @@ export interface PowerRankingRow {
   name: string;
   abbrev: string;
   color: string;
+  secondaryColor: string;
+  icon?: TeamIconId;
   wins: number;
   losses: number;
   teamOvr: number;
@@ -167,6 +169,8 @@ export function computePowerRankings(state: LeagueState, trials = 200): PowerRan
       name: entry.team.name,
       abbrev: entry.team.abbrev,
       color: entry.team.color,
+      secondaryColor: entry.team.secondaryColor,
+      icon: entry.team.icon,
       wins: entry.team.wins,
       losses: entry.team.losses,
       teamOvr: entry.teamOvr,

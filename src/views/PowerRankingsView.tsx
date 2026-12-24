@@ -1,4 +1,5 @@
 import { LastSeasonBadge } from '../components/LastSeasonBadge';
+import { TeamLogo } from '../components/TeamLogo';
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, RefreshCw } from 'lucide-react';
 import { computePowerRankings, PowerRankingRow } from '../engine/powerRankings';
@@ -287,7 +288,13 @@ export const PowerRankingsView: React.FC<PowerRankingsViewProps> = ({
 
                   <td>
                     <div className="cell-inline" style={{ gap: 7 }}>
-                      <span className="team-dot" style={{ background: row.color }} />
+                      <TeamLogo
+                        abbrev={row.abbrev}
+                        color={row.color}
+                        secondaryColor={row.secondaryColor}
+                        icon={row.icon}
+                        size={20}
+                      />
                       <button
                         type="button"
                         className="player-link"

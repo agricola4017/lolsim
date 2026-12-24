@@ -3,6 +3,7 @@ import { getGameBadges, PlayerGameBadges } from '../engine/playerGameBadges';
 import { MatchTimeline } from '../components/MatchTimeline';
 import { GameTags } from '../components/GameTags';
 import { LastSeasonBadge } from '../components/LastSeasonBadge';
+import { TeamLogo } from '../components/TeamLogo';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -408,7 +409,15 @@ export const GameView: React.FC<GameViewProps> = ({
             <span className="badge" style={{ background: 'var(--accent-blue)', color: '#fff', fontSize: 10.5 }}>
               BLUE
             </span>
-            {blueTeam && <span className="team-dot" style={{ background: blueTeam.color }} />}
+            {blueTeam && (
+              <TeamLogo
+                abbrev={blueTeam.abbrev}
+                color={blueTeam.color}
+                secondaryColor={blueTeam.secondaryColor}
+                icon={blueTeam.icon}
+                size={20}
+              />
+            )}
             <span>{blueTeam?.abbrev ?? 'BLU'}</span>
             <LastSeasonBadge state={state} tid={game.blue.tid} />
             {liveFinished && game.blue.won && (
@@ -426,7 +435,15 @@ export const GameView: React.FC<GameViewProps> = ({
             )}
             <span>{redTeam?.abbrev ?? 'RED'}</span>
             <LastSeasonBadge state={state} tid={game.red.tid} />
-            {redTeam && <span className="team-dot" style={{ background: redTeam.color }} />}
+            {redTeam && (
+              <TeamLogo
+                abbrev={redTeam.abbrev}
+                color={redTeam.color}
+                secondaryColor={redTeam.secondaryColor}
+                icon={redTeam.icon}
+                size={20}
+              />
+            )}
             <span className="badge" style={{ background: 'var(--accent-red)', color: '#fff', fontSize: 10.5 }}>
               RED
             </span>

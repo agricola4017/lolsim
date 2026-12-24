@@ -1,25 +1,81 @@
 import React from 'react';
+import { TeamIconId } from '../types';
 
 export interface TeamLogoProps {
   abbrev: string;
   color: string;
   secondaryColor?: string;
+  icon?: TeamIconId;
   size?: number;
 }
 
+const ABBREV_TO_ICON: Record<string, TeamIconId> = {
+  SEA: 'storm',
+  CBK: 'storm',
+  LAX: 'crown',
+  ASH: 'crown',
+  PAR: 'koi',
+  KOI: 'koi',
+  LDN: 'syndicate',
+  RED: 'syndicate',
+  SEL: 'warden',
+  NWT: 'warden',
+  INC: 'kraken',
+  BWT: 'kraken',
+  BEI: 'dragon',
+  GFG: 'dragon',
+  SHZ: 'spectre',
+  V5: 'spectre',
+  SAO: 'forge',
+  CBX: 'forge',
+  MEX: 'mirage',
+  MRG: 'mirage',
+  GWJ: 'zenith',
+  GZN: 'zenith',
+  BSN: 'viper',
+  BSV: 'viper',
+  SHA: 'redstar',
+  SHR: 'redstar',
+  BER: 'knight',
+  BKN: 'knight',
+  TPE: 'lotus',
+  TPL: 'lotus',
+};
+
+const FALLBACK_ICONS: TeamIconId[] = [
+  'storm',
+  'crown',
+  'koi',
+  'syndicate',
+  'warden',
+  'kraken',
+  'dragon',
+  'spectre',
+  'forge',
+  'mirage',
+];
+
+function resolveIcon(abbrev: string, explicit?: TeamIconId): TeamIconId {
+  if (explicit) return explicit;
+  const upper = (abbrev || '').toUpperCase();
+  if (ABBREV_TO_ICON[upper]) return ABBREV_TO_ICON[upper];
+  const hash = upper
+    .split('')
+    .reduce((acc, ch, idx) => acc + ch.charCodeAt(0) * (idx + 7), 0);
+  return FALLBACK_ICONS[hash % FALLBACK_ICONS.length];
+}
+
 /**
- * Crisp, instantly recognizable SVG team crest icon per franchise abbreviation.
+ * Recognizable two-color city franchise crest SVG matched to each team's mascot & colors.
  */
 export const TeamLogo: React.FC<TeamLogoProps> = ({
   abbrev,
   color,
   secondaryColor = '#ffffff',
+  icon,
   size = 20,
 }) => {
-  const hash = abbrev
-    .split('')
-    .reduce((acc, ch, idx) => acc + ch.charCodeAt(0) * (idx + 7), 0);
-  const emblem = hash % 10;
+  const resolved = resolveIcon(abbrev, icon);
 
   return (
     <svg
@@ -27,35 +83,79 @@ export const TeamLogo: React.FC<TeamLogoProps> = ({
       height={size}
       viewBox="0 0 28 28"
       style={{ flexShrink: 0, display: 'inline-block', verticalAlign: 'middle' }}
-      aria-label={`${abbrev} logo`}
+      aria-label={`${abbrev} crest`}
     >
-      {/* Shield / Crest Base */}
+      {/* Two-Tone Heraldic Esports Shield */}
       <path
-        d="M14 2 L24 6 L23 16 C22.5 21 18.5 24.5 14 26.5 C9.5 24.5 5.5 21 5 16 L4 6 Z"
+        d="M14 1.8 L24.2 5.6 L23.2 15.8 C22.6 21.1 18.6 24.8 14 26.6 C9.4 24.8 5.4 21.1 4.8 15.8 L3.8 5.6 Z"
         fill={color}
         stroke={secondaryColor}
-        strokeWidth="1.6"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      {/* Subtle right-half shading for crisp 2-color depth */}
+      <path
+        d="M14 2.7 L23.2 6.1 L22.3 15.6 C21.8 20.3 18.2 23.7 14 25.4 Z"
+        fill="#000000"
+        fillOpacity="0.14"
       />
 
-      {/* Distinct Center Emblem per Team */}
-      {emblem === 0 && (
-        // Crown
+      {/* Custom Mascot Emblem in Secondary Color */}
+      {resolved === 'storm' && (
+        // Seattle Stormbreakers — Sharp Lightning Bolt + Rain Slash
         <path
-          d="M8.5 18 L9.5 11.5 L12.2 14 L14 10 L15.8 14 L18.5 11.5 L19.5 18 Z"
+          d="M16.2 6.6 L9.6 15.2 H14.1 L12 21.8 L19.2 12.8 H14.7 Z"
           fill={secondaryColor}
         />
       )}
-      {emblem === 1 && (
-        // Lightning Bolt
+
+      {resolved === 'crown' && (
+        // Los Angeles Monarchs — Three-Spire Royal Crown + Base Band
+        <>
+          <path
+            d="M8.2 17.2 L9.2 10.6 L12.2 13.6 L14 9 L15.8 13.6 L18.8 10.6 L19.8 17.2 Z"
+            fill={secondaryColor}
+          />
+          <rect x="8.5" y="18.2" width="11" height="1.9" rx="0.8" fill={secondaryColor} />
+        </>
+      )}
+
+      {resolved === 'koi' && (
+        // Paris Koi — Curved Jumping Koi Silhouette & Tail Fin
+        <>
+          <path
+            d="M17.8 8.4 C13.2 8.2 9.6 11.4 10.2 15.8 C10.6 18.4 12.8 20 15.6 20.6 L13.4 18 C12.5 16.8 12.4 14.8 13.6 13.2 C14.7 11.8 16.4 11.3 18.4 11.6 C19 10.3 18.7 9.1 17.8 8.4 Z"
+            fill={secondaryColor}
+          />
+          <circle cx="16.2" cy="10.2" r="0.9" fill={color} />
+        </>
+      )}
+
+      {resolved === 'syndicate' && (
+        // London Syndicate — Crossed Daggers + Center Gem
+        <>
+          <path
+            d="M9.2 9.2 L18.8 18.8 M18.8 9.2 L9.2 18.8"
+            stroke={secondaryColor}
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+          <polygon points="14,11.6 16.4,14 14,16.4 11.6,14" fill={secondaryColor} />
+        </>
+      )}
+
+      {resolved === 'warden' && (
+        // Seoul Wardens — Crenellated Watchtower Bastion
         <path
-          d="M15.5 7.5 L10 15 H14 L12.5 21 L18.5 13 H14.5 Z"
+          d="M9 20 V10 H11.4 V12.2 H12.8 V10 H15.2 V12.2 H16.6 V10 H19 V20 H15.4 V16.4 H12.6 V20 Z"
           fill={secondaryColor}
         />
       )}
-      {emblem === 2 && (
-        // Twin Wings / Skyline Chevrons
+
+      {resolved === 'kraken' && (
+        // Incheon Kraken — Sea Trident
         <path
-          d="M8.5 17 L14 11 L19.5 17 M10 20 L14 15.8 L18 20"
+          d="M14 7.4 V20.8 M10 9.6 V13.2 C10 14.9 11.6 15.8 14 15.8 C16.4 15.8 18 14.9 18 13.2 V9.6 M14 7.4 L12.4 9.4 M14 7.4 L15.6 9.4"
           fill="none"
           stroke={secondaryColor}
           strokeWidth="2.1"
@@ -63,58 +163,101 @@ export const TeamLogo: React.FC<TeamLogoProps> = ({
           strokeLinejoin="round"
         />
       )}
-      {emblem === 3 && (
-        // Four-Point Nova Star
+
+      {resolved === 'dragon' && (
+        // Beijing Dragons — Horned Imperial Dragon Crest
         <path
-          d="M14 7.5 L15.8 12.2 L20.5 14 L15.8 15.8 L14 20.5 L12.2 15.8 L7.5 14 L12.2 12.2 Z"
+          d="M9.5 10.2 L12.2 8 L14 10.4 L15.8 8 L18.5 10.2 L17.4 15.2 L14 20.4 L10.6 15.2 Z M11.8 13.4 L13.2 14.2 M16.2 13.4 L14.8 14.2"
           fill={secondaryColor}
         />
       )}
-      {emblem === 4 && (
-        // Crossed Blades / X
-        <path
-          d="M9.5 10 L18.5 19 M18.5 10 L9.5 19"
-          stroke={secondaryColor}
-          strokeWidth="2.4"
-          strokeLinecap="round"
-        />
-      )}
-      {emblem === 5 && (
-        // Diamond / Prism
-        <polygon points="14,7.5 19.5,14 14,20.5 8.5,14" fill={secondaryColor} />
-      )}
-      {emblem === 6 && (
-        // Flame / Phoenix
-        <path
-          d="M14 8 C17 11.5 18.5 14 17.5 17.5 C16.8 19.5 15.5 20.5 14 20.5 C12.5 20.5 11.2 19.5 10.5 17.5 C9.5 14 11 11.5 14 8 Z"
-          fill={secondaryColor}
-        />
-      )}
-      {emblem === 7 && (
-        // Sun / Solstice
+
+      {resolved === 'spectre' && (
+        // Shenzhen Spectres — Hooded Wraith Visor & Glowing Eyes
         <>
-          <circle cx="14" cy="14" r="3.6" fill={secondaryColor} />
           <path
-            d="M14 7.5 V9.5 M14 18.5 V20.5 M7.5 14 H9.5 M18.5 14 H20.5"
-            stroke={secondaryColor}
-            strokeWidth="1.8"
-            strokeLinecap="round"
+            d="M14 7.6 C10.4 7.6 8.6 10.6 8.8 14.8 L10.4 19.8 L12.6 17.8 L14 20.2 L15.4 17.8 L17.6 19.8 L19.2 14.8 C19.4 10.6 17.6 7.6 14 7.6 Z"
+            fill={secondaryColor}
+          />
+          <path
+            d="M11 13.4 L13.1 14.2 L11.4 14.9 Z M17 13.4 L14.9 14.2 L16.6 14.9 Z"
+            fill={color}
           />
         </>
       )}
-      {emblem === 8 && (
-        // Castle / Ironclad Bastion
+
+      {resolved === 'forge' && (
+        // São Paulo Forge — Blacksmith Anvil & Spark Flame
+        <>
+          <path
+            d="M8.4 15.2 H18.8 L20.4 16.6 L18.2 18 H15.8 L16.8 20.2 H10.8 L11.8 18 H9.4 Z"
+            fill={secondaryColor}
+          />
+          <path
+            d="M14 7.8 C15.8 9.8 16.5 11.4 15.8 13 C15.3 14 14.7 14.4 14 14.4 C13.3 14.4 12.7 14 12.2 13 C11.5 11.4 12.2 9.8 14 7.8 Z"
+            fill={secondaryColor}
+          />
+        </>
+      )}
+
+      {resolved === 'mirage' && (
+        // Mexico City Mirage — Desert Crescent & Sun Star
+        <>
+          <path
+            d="M16.2 8.8 A5.6 5.6 0 1 0 16.8 19.4 A4.3 4.3 0 1 1 16.2 8.8 Z"
+            fill={secondaryColor}
+          />
+          <circle cx="16.8" cy="14" r="2.1" fill={secondaryColor} />
+        </>
+      )}
+
+      {resolved === 'zenith' && (
+        // Gwangju Zenith — Twin Mountain Peak & Rising Apex Halo
+        <>
+          <circle cx="14" cy="9.4" r="2.1" fill={secondaryColor} />
+          <path
+            d="M8.2 19.4 L12.4 12.6 L14.4 15.6 L16.2 13.2 L19.8 19.4 Z"
+            fill={secondaryColor}
+          />
+        </>
+      )}
+
+      {resolved === 'viper' && (
+        // Busan Vipers — Twin Strike Fangs
         <path
-          d="M9.5 19 V11 H11.8 V13 H13 V11 H15 V13 H16.2 V11 H18.5 V19 Z"
+          d="M9.6 8.8 L12.6 10.4 L11.8 19.6 L9.4 14.6 Z M18.4 8.8 L15.4 10.4 L16.2 19.6 L18.6 14.6 Z M12.2 12.2 H15.8 L14 15 Z"
           fill={secondaryColor}
         />
       )}
-      {emblem === 9 && (
-        // Crescent / Tempest Wave
-        <path
-          d="M16.5 9.2 A5.5 5.5 0 1 0 16.5 18.8 A4.2 4.2 0 1 1 16.5 9.2 Z"
+
+      {resolved === 'redstar' && (
+        // Shanghai Redstars — Crisp Five-Point Championship Star
+        <polygon
+          points="14,7.2 15.9,11.8 20.8,12.2 17,15.4 18.2,20.2 14,17.6 9.8,20.2 11,15.4 7.2,12.2 12.1,11.8"
           fill={secondaryColor}
         />
+      )}
+
+      {resolved === 'knight' && (
+        // Berlin Knights — Vertical Broadsword
+        <path
+          d="M14 6.8 L15.4 8.8 V15.6 H18.2 V17.4 H15.2 V20.8 H12.8 V17.4 H9.8 V15.6 H12.6 V8.8 Z"
+          fill={secondaryColor}
+        />
+      )}
+
+      {resolved === 'lotus' && (
+        // Taipei Lotus — Three-Petal Blooming Lotus
+        <>
+          <path
+            d="M14 8 C16 11 16 15.2 14 18.6 C12 15.2 12 11 14 8 Z"
+            fill={secondaryColor}
+          />
+          <path
+            d="M13.2 18.6 C9.8 17.6 8.2 14.8 8.6 11.4 C10.8 12.4 12.4 15 13.2 18.6 Z M14.8 18.6 C18.2 17.6 19.8 14.8 19.4 11.4 C17.2 12.4 15.6 15 14.8 18.6 Z"
+            fill={secondaryColor}
+          />
+        </>
       )}
     </svg>
   );

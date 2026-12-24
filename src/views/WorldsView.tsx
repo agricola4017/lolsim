@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { ensureInternationalRivals } from '../engine/international';
+import { TeamLogo } from '../components/TeamLogo';
 import { getStandings } from '../engine/league';
 import { getTeamStarters } from '../engine/ratings';
 import {
@@ -551,7 +552,13 @@ export const WorldsView: React.FC<WorldsViewProps> = ({
               >
                 {team.seedLabel}
               </span>
-              <span className="team-dot" style={{ background: team.color }} />
+              <TeamLogo
+                abbrev={team.abbrev}
+                color={team.color}
+                secondaryColor={team.secondaryColor}
+                icon={team.icon}
+                size={17}
+              />
               {team.tid !== undefined ? (
                 <button
                   type="button"
@@ -1423,7 +1430,13 @@ export const WorldsView: React.FC<WorldsViewProps> = ({
                       <span className="badge" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
                         {seedLabel}
                       </span>
-                      <span className="team-dot" style={{ background: team.color }} />
+                      <TeamLogo
+                        abbrev={team.abbrev}
+                        color={team.color}
+                        secondaryColor={team.secondaryColor}
+                        icon={team.icon}
+                        size={19}
+                      />
                       <button
                         type="button"
                         className="player-link"
@@ -1508,7 +1521,13 @@ export const WorldsView: React.FC<WorldsViewProps> = ({
                     <tr key={r.id}>
                       <td className="sticky-col">
                         <div className="row-wrap" style={{ gap: 6, flexWrap: 'nowrap' }}>
-                          <span className="team-dot" style={{ background: r.color }} />
+                          <TeamLogo
+                            abbrev={r.abbrev}
+                            color={r.color}
+                            secondaryColor={r.secondaryColor}
+                            icon={r.icon}
+                            size={19}
+                          />
                           <span style={{ fontWeight: 700 }}>{r.name}</span>
                           <span style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>
                             ({r.abbrev})

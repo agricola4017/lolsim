@@ -5,6 +5,7 @@ import {
   Region,
   ROLES,
   Team,
+  TeamIconId,
   WorldsSeries,
   WorldsTournament,
 } from '../types';
@@ -14,61 +15,79 @@ import { getTeamStarters } from './ratings';
 
 export const INTERNATIONAL_PRESETS: {
   id: string;
+  city: string;
+  mascot: string;
   name: string;
   abbrev: string;
   region: Region;
   color: string;
   secondaryColor: string;
+  icon: TeamIconId;
   seedLabel: string;
   targetOvr: number;
 }[] = [
   {
     id: 'intl-lck-1',
+    city: 'Gwangju',
+    mascot: 'Zenith',
     name: 'Gwangju Zenith',
-    abbrev: 'GZN',
+    abbrev: 'GWJ',
     region: 'KR',
     color: '#dc2626',
     secondaryColor: '#facc15',
+    icon: 'zenith',
     seedLabel: 'LCK #1',
     targetOvr: 63,
   },
   {
     id: 'intl-lck-2',
+    city: 'Busan',
+    mascot: 'Vipers',
     name: 'Busan Vipers',
-    abbrev: 'BSV',
+    abbrev: 'BSN',
     region: 'KR',
     color: '#ea580c',
-    secondaryColor: '#fed7aa',
+    secondaryColor: '#fef08a',
+    icon: 'viper',
     seedLabel: 'LCK #2',
     targetOvr: 59,
   },
   {
     id: 'intl-lpl-1',
+    city: 'Shanghai',
+    mascot: 'Redstars',
     name: 'Shanghai Redstars',
-    abbrev: 'SHR',
+    abbrev: 'SHA',
     region: 'CN',
-    color: '#b91c1c',
+    color: '#991b1b',
     secondaryColor: '#fde047',
+    icon: 'redstar',
     seedLabel: 'LPL #1',
     targetOvr: 62,
   },
   {
     id: 'intl-lec-1',
+    city: 'Berlin',
+    mascot: 'Knights',
     name: 'Berlin Knights',
-    abbrev: 'BKN',
+    abbrev: 'BER',
     region: 'EU',
-    color: '#2563eb',
-    secondaryColor: '#93c5fd',
+    color: '#1d4ed8',
+    secondaryColor: '#e2e8f0',
+    icon: 'knight',
     seedLabel: 'LEC #1',
     targetOvr: 58,
   },
   {
     id: 'intl-pcs-1',
+    city: 'Taipei',
+    mascot: 'Lotus',
     name: 'Taipei Lotus',
-    abbrev: 'TPL',
+    abbrev: 'TPE',
     region: 'TW',
-    color: '#0891b2',
-    secondaryColor: '#a5f3fc',
+    color: '#0e7490',
+    secondaryColor: '#f9a8d4',
+    icon: 'lotus',
     seedLabel: 'PCS #1',
     targetOvr: 55,
   },
@@ -105,11 +124,14 @@ export function ensureInternationalRivals(state: LeagueState): InternationalTeam
 
     return {
       id: preset.id,
+      city: preset.city,
+      mascot: preset.mascot,
       name: preset.name,
       abbrev: preset.abbrev,
       region: preset.region,
       color: preset.color,
       secondaryColor: preset.secondaryColor,
+      icon: preset.icon,
       seedLabel: preset.seedLabel,
       starters,
       worldsTitles: 0,
@@ -138,11 +160,14 @@ export function buildWorldsTournament(
     return {
       id: `reg-${tid}`,
       tid,
+      city: t.city,
+      mascot: t.mascot,
       name: t.name,
       abbrev: t.abbrev,
       region: t.region,
       color: t.color,
       secondaryColor: t.secondaryColor,
+      icon: t.icon,
       seedLabel,
       starters,
       worldsTitles: prevTitles,

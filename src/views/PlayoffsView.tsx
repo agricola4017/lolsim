@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Award, Calendar, Eye, FastForward, Play, Sparkles, Trophy } from 'lucide-react';
 import { getStandings } from '../engine/league';
 import { SeasonSummaryPanel } from '../components/SeasonSummaryPanel';
+import { TeamLogo } from '../components/TeamLogo';
 import { GameRecord, LeagueState, PlayoffSeries, Team } from '../types';
 import { formatPct } from '../utils/format';
 
@@ -488,7 +489,13 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
           </span>
           {team ? (
             <>
-              <span className="team-dot" style={{ background: team.color }} />
+              <TeamLogo
+                abbrev={team.abbrev}
+                color={team.color}
+                secondaryColor={team.secondaryColor}
+                icon={team.icon}
+                size={18}
+              />
               <span
                 style={{
                   overflow: 'hidden',
@@ -600,7 +607,13 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
             </span>
             {team ? (
               <>
-                <span className="team-dot" style={{ background: team.color }} />
+                <TeamLogo
+                  abbrev={team.abbrev}
+                  color={team.color}
+                  secondaryColor={team.secondaryColor}
+                  icon={team.icon}
+                  size={18}
+                />
                 <span
                   style={{
                     fontWeight: isUser ? 800 : 700,

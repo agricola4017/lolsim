@@ -31,6 +31,8 @@ import {
   Region,
   Role,
   ROLES,
+  TEAM_ICON_LABELS,
+  TeamIconId,
 } from '../types';
 import { formatMoney } from '../utils/format';
 
@@ -87,10 +89,13 @@ export interface GodModeViewProps {
   onEditTeam?: (
     tid: number,
     patch: {
+      city?: string;
+      mascot?: string;
       name?: string;
       abbrev?: string;
       color?: string;
       secondaryColor?: string;
+      icon?: TeamIconId;
       cash?: number;
       hype?: number;
     }
@@ -218,11 +223,16 @@ export function GodModeView({
   // Section 4B: Franchise Editor state
   const initialEditTeam = state.teams.find((t) => t.tid === state.userTid) ?? state.teams[0];
   const [editTeamTid, setEditTeamTid] = useState<number>(initialEditTeam?.tid ?? 0);
+  const [editTeamCity, setEditTeamCity] = useState<string>(initialEditTeam?.city ?? '');
+  const [editTeamMascot, setEditTeamMascot] = useState<string>(initialEditTeam?.mascot ?? '');
   const [editTeamName, setEditTeamName] = useState<string>(initialEditTeam?.name ?? '');
   const [editTeamAbbrev, setEditTeamAbbrev] = useState<string>(initialEditTeam?.abbrev ?? '');
   const [editTeamColor, setEditTeamColor] = useState<string>(initialEditTeam?.color ?? '#2563eb');
   const [editTeamSecColor, setEditTeamSecColor] = useState<string>(
     initialEditTeam?.secondaryColor ?? '#1e293b'
+  );
+  const [editTeamIcon, setEditTeamIcon] = useState<TeamIconId>(
+    initialEditTeam?.icon ?? 'storm'
   );
   const [editTeamCash, setEditTeamCash] = useState<number>(initialEditTeam?.cash ?? 1000);
   const [editTeamHype, setEditTeamHype] = useState<number>(initialEditTeam?.hype ?? 0.5);
@@ -231,10 +241,13 @@ export function GodModeView({
     setEditTeamTid(tid);
     const t = state.teams.find((x) => x.tid === tid);
     if (t) {
+      setEditTeamCity(t.city ?? '');
+      setEditTeamMascot(t.mascot ?? '');
       setEditTeamName(t.name);
       setEditTeamAbbrev(t.abbrev);
       setEditTeamColor(t.color);
       setEditTeamSecColor(t.secondaryColor ?? '#1e293b');
+      setEditTeamIcon(t.icon ?? 'storm');
       setEditTeamCash(t.cash);
       setEditTeamHype(t.hype);
     }
@@ -242,17 +255,24 @@ export function GodModeView({
 
   const handleSaveTeamBranding = () => {
     if (!onEditTeam) return;
+    const composedName =
+      editTeamName.trim() ||
+      [editTeamCity.trim(), editTeamMascot.trim()].filter(Boolean).join(' ') ||
+      'Franchise';
     onEditTeam(editTeamTid, {
-      name: editTeamName.trim() || 'Franchise',
+      city: editTeamCity.trim(),
+      mascot: editTeamMascot.trim(),
+      name: composedName,
       abbrev: editTeamAbbrev.trim().toUpperCase().slice(0, 5) || 'TM',
       color: editTeamColor,
       secondaryColor: editTeamSecColor,
+      icon: editTeamIcon,
       cash: Math.max(0, Math.round(editTeamCash || 0)),
       hype: Math.max(0, Math.min(1, Number(editTeamHype) || 0)),
     });
     setBanner({
       ok: true,
-      text: `Saved franchise branding & finances for ${editTeamName.trim() || 'selected team'}.`,
+      text: `Saved franchise branding & finances for ${composedName}.`,
     });
   };
 
@@ -1371,7 +1391,8 @@ export function GodModeView({
               abbrev={editTeamAbbrev || 'TM'}
               color={editTeamColor}
               secondaryColor={editTeamSecColor}
-              size={26}
+              icon={editTeamIcon}
+              size={28}
             />
           </div>
 
@@ -1396,7 +1417,43 @@ export function GodModeView({
             <div className="grid-2" style={{ gap: 10 }}>
               <label className="stack" style={{ gap: 4 }}>
                 <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
-                  Franchise Name
+                  City
+                </span>
+                <input
+                  type="text"
+                  className="input"
+                  value={editTeamCity}
+                  onChange={(e) => {
+                    const nextCity = e.target.value;
+                    setEditTeamCity(nextCity);
+                    if (editTeamMascot.trim()) {
+                      setEditTeamName(`${nextCity.trim()} ${editTeamMascot.trim()}`.trim());
+                    }
+                  }}
+                />
+              </label>
+
+              <label className="stack" style={{ gap: 4 }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
+                  Mascot / Nickname
+                </span>
+                <input
+                  type="text"
+                  className="input"
+                  value={editTeamMascot}
+                  onChange={(e) => {
+                    const nextMascot = e.target.value;
+                    setEditTeamMascot(nextMascot);
+                    if (editTeamCity.trim()) {
+                      setEditTeamName(`${editTeamCity.trim()} ${nextMascot.trim()}`.trim());
+                    }
+                  }}
+                />
+              </label>
+
+              <label className="stack" style={{ gap: 4 }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
+                  Full Franchise Name
                 </span>
                 <input
                   type="text"
@@ -1417,6 +1474,23 @@ export function GodModeView({
                   value={editTeamAbbrev}
                   onChange={(e) => setEditTeamAbbrev(e.target.value.toUpperCase())}
                 />
+              </label>
+
+              <label className="stack" style={{ gap: 4, gridColumn: '1 / -1' }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
+                  Crest Icon / Emblem
+                </span>
+                <select
+                  className="select"
+                  value={editTeamIcon}
+                  onChange={(e) => setEditTeamIcon(e.target.value as TeamIconId)}
+                >
+                  {(Object.keys(TEAM_ICON_LABELS) as TeamIconId[]).map((ic) => (
+                    <option key={ic} value={ic}>
+                      {TEAM_ICON_LABELS[ic]}
+                    </option>
+                  ))}
+                </select>
               </label>
 
               <label className="stack" style={{ gap: 4 }}>

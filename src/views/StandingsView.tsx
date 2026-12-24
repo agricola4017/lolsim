@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { ArchetypeBadge } from '../components/ArchetypeBadge';
 import { ChevronDown, ChevronUp, GitCompare, Search } from 'lucide-react';
 import { PlayerAvatar } from '../components/PlayerAvatar';
+import { TeamLogo } from '../components/TeamLogo';
 import { AdvancedMetrics, computeAdvancedMetrics } from '../engine/analytics';
 import { computeTeamStrategy } from '../engine/aiStrategy';
 import { getStandings } from '../engine/league';
@@ -714,7 +715,13 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                       </td>
                       <td className="sticky-col">
                         <div className="row-wrap" style={{ gap: 7 }}>
-                          <span className="team-dot" style={{ backgroundColor: t.color }} />
+                          <TeamLogo
+                            abbrev={t.abbrev}
+                            color={t.color}
+                            secondaryColor={t.secondaryColor}
+                            icon={t.icon}
+                            size={20}
+                          />
                           <button
                             type="button"
                             className="player-link"

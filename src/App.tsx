@@ -997,6 +997,7 @@ export default function App() {
                             abbrev={blueT?.abbrev ?? 'BLU'}
                             color={blueT?.color ?? '#2563eb'}
                             secondaryColor={blueT?.secondaryColor}
+                            icon={blueT?.icon}
                             size={16}
                           />
                           <span>{blueT?.abbrev ?? 'BLU'}</span>
@@ -1015,6 +1016,7 @@ export default function App() {
                             abbrev={redT?.abbrev ?? 'RED'}
                             color={redT?.color ?? '#dc2626'}
                             secondaryColor={redT?.secondaryColor}
+                            icon={redT?.icon}
                             size={16}
                           />
                           <span>{redT?.abbrev ?? 'RED'}</span>

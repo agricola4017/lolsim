@@ -16,6 +16,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { PlayerAvatar } from '../components/PlayerAvatar';
+import { TeamLogo } from '../components/TeamLogo';
 import { getStandings, getTeamPayroll } from '../engine/league';
 import { calcTeamOvr, getTeamStarters } from '../engine/ratings';
 import {
@@ -236,9 +237,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <div className="page-header">
         <div>
           <div className="row-wrap">
-            <span
-              className="team-dot"
-              style={{ backgroundColor: userTeam.color, width: 14, height: 14 }}
+            <TeamLogo
+              abbrev={userTeam.abbrev}
+              color={userTeam.color}
+              secondaryColor={userTeam.secondaryColor}
+              icon={userTeam.icon}
+              size={28}
             />
             <h1 className="page-title">
               {userTeam.name} ({userTeam.abbrev})
@@ -411,7 +415,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   >
                     <div>
                       <div className="row-wrap" style={{ gap: 6 }}>
-                        <span className="team-dot" style={{ backgroundColor: blue?.color }} />
+                        {blue && (
+                          <TeamLogo
+                            abbrev={blue.abbrev}
+                            color={blue.color}
+                            secondaryColor={blue.secondaryColor}
+                            icon={blue.icon}
+                            size={20}
+                          />
+                        )}
                         <strong style={{ fontSize: 14 }}>{blue?.name}</strong><LastSeasonBadge state={state} tid={blue?.tid ?? -1} />
                       </div>
                       <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
@@ -437,7 +449,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         style={{ gap: 6, justifyContent: 'flex-end' }}
                       >
                         <strong style={{ fontSize: 14 }}>{red?.name}</strong><LastSeasonBadge state={state} tid={red?.tid ?? -1} />
-                        <span className="team-dot" style={{ backgroundColor: red?.color }} />
+                        {red && (
+                          <TeamLogo
+                            abbrev={red.abbrev}
+                            color={red.color}
+                            secondaryColor={red.secondaryColor}
+                            icon={red.icon}
+                            size={20}
+                          />
+                        )}
                       </div>
                       <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
                         {red?.wins}-{red?.losses} • OVR{' '}
@@ -598,7 +618,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       >
                         {won ? 'W' : 'L'}
                       </span>
-                      <span className="team-dot" style={{ backgroundColor: opp?.color }} />
+                      {opp && (
+                        <TeamLogo
+                          abbrev={opp.abbrev}
+                          color={opp.color}
+                          secondaryColor={opp.secondaryColor}
+                          icon={opp.icon}
+                          size={18}
+                        />
+                      )}
                       <strong style={{ fontSize: 13 }}>
                         vs {opp?.name ?? `Team ${oppTid}`}
                       </strong>

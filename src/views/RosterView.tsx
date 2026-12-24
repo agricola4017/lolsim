@@ -14,6 +14,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { PlayerAvatar } from '../components/PlayerAvatar';
+import { TeamLogo } from '../components/TeamLogo';
 import { getStandings, getTeamPayroll } from '../engine/league';
 import { calcTeamOvr } from '../engine/ratings';
 import { getPlayerLastNStats } from '../engine/trends';
@@ -870,9 +871,12 @@ export const RosterView: React.FC<RosterViewProps> = ({
       <div className="page-header">
         <div>
           <div className="row-wrap">
-            <span
-              className="team-dot"
-              style={{ backgroundColor: team.color, width: 14, height: 14 }}
+            <TeamLogo
+              abbrev={team.abbrev}
+              color={team.color}
+              secondaryColor={team.secondaryColor}
+              icon={team.icon}
+              size={28}
             />
             <h1 className="page-title">{team.name} Roster<LastSeasonBadge state={state} tid={team.tid} /></h1>
             {isUserTeam && (

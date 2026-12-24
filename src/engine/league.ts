@@ -25,6 +25,7 @@ import {
   ScheduleGame,
   ScrimFocus,
   Team,
+  TeamIconId,
   TimelineEvent,
 } from '../types';
 import {
@@ -442,11 +443,14 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
 
   const teams: Team[] = TEAM_PRESETS.map((preset, idx) => ({
     tid: idx,
+    city: preset.city,
+    mascot: preset.mascot,
     name: preset.name,
     abbrev: preset.abbrev,
     region: preset.region,
     color: preset.color,
     secondaryColor: preset.secondaryColor,
+    icon: preset.icon,
     cash: 1500,
     hype: preset.hype,
     scrimFocus: 'balanced',
@@ -554,7 +558,7 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
   const schedule = generateRegularSeasonSchedule(teams, season);
 
   const initialState: LeagueState = {
-    version: 2,
+    version: 3,
     name: options?.name ?? 'Premier Rift League',
     season,
     day: 0,
@@ -2176,10 +2180,13 @@ export function godModeEditTeam(
   state: LeagueState,
   tid: number,
   patch: {
+    city?: string;
+    mascot?: string;
     name?: string;
     abbrev?: string;
     color?: string;
     secondaryColor?: string;
+    icon?: TeamIconId;
     cash?: number;
     hype?: number;
   }
@@ -2187,18 +2194,22 @@ export function godModeEditTeam(
   const next = cloneState(state);
   const team = next.teams.find((t) => t.tid === tid);
   if (!team) return state;
+  if (patch.city !== undefined) team.city = patch.city.trim();
+  if (patch.mascot !== undefined) team.mascot = patch.mascot.trim();
   if (patch.name !== undefined && patch.name.trim()) team.name = patch.name.trim();
   if (patch.abbrev !== undefined && patch.abbrev.trim()) {
     team.abbrev = patch.abbrev.trim().toUpperCase().slice(0, 5);
   }
   if (patch.color !== undefined) team.color = patch.color;
   if (patch.secondaryColor !== undefined) team.secondaryColor = patch.secondaryColor;
+  if (patch.icon !== undefined) team.icon = patch.icon;
   if (patch.cash !== undefined && Number.isFinite(patch.cash)) {
     team.cash = Math.max(0, Math.round(patch.cash));
   }
   if (patch.hype !== undefined && Number.isFinite(patch.hype)) {
     team.hype = Math.max(0, Math.min(1, patch.hype));
   }
+  team.customBranded = true;
   return next;
 }
 

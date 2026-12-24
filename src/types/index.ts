@@ -264,13 +264,52 @@ export interface TeamSeasonHistory {
   rosterPids: number[];
 }
 
+export type TeamIconId =
+  | 'storm'
+  | 'crown'
+  | 'koi'
+  | 'syndicate'
+  | 'warden'
+  | 'kraken'
+  | 'dragon'
+  | 'spectre'
+  | 'forge'
+  | 'mirage'
+  | 'zenith'
+  | 'viper'
+  | 'redstar'
+  | 'knight'
+  | 'lotus';
+
+export const TEAM_ICON_LABELS: Record<TeamIconId, string> = {
+  storm: 'Storm Lightning',
+  crown: 'Royal Crown',
+  koi: 'Koi Crest',
+  syndicate: 'Syndicate Crossblades',
+  warden: 'Watchtower Bastion',
+  kraken: 'Kraken Trident',
+  dragon: 'Imperial Dragon',
+  spectre: 'Jade Spectre',
+  forge: 'Forge Anvil & Flame',
+  mirage: 'Desert Sun & Crescent',
+  zenith: 'Zenith Peak & Sun',
+  viper: 'Viper Fangs',
+  redstar: 'Crimson Five-Point Star',
+  knight: 'Templar Broadsword',
+  lotus: 'Blooming Lotus',
+};
+
 export interface Team {
   tid: number;
+  city?: string;
+  mascot?: string;
   name: string;
   abbrev: string;
   region: Region;
   color: string;
   secondaryColor: string;
+  icon?: TeamIconId;
+  customBranded?: boolean;
   wins: number;
   losses: number;
   cash: number; // in $K
@@ -485,11 +524,14 @@ export interface GodModeSettings {
 export interface InternationalTeam {
   id: string; // e.g. 'reg-0' or 'intl-lck-1'
   tid?: number; // present if regional league team
+  city?: string;
+  mascot?: string;
   name: string;
   abbrev: string;
   region: Region;
   color: string;
   secondaryColor: string;
+  icon?: TeamIconId;
   seedLabel: string; // e.g. 'PRL #1', 'LCK #1', 'LPL #1'
   starters: Player[];
   worldsTitles: number;
@@ -628,6 +670,7 @@ export interface HistoricalRosterSnapshot {
   abbrev: string;
   color: string;
   secondaryColor: string;
+  icon?: TeamIconId;
   wins: number;
   losses: number;
   playoffResult: string;
