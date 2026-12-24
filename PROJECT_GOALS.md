@@ -36,6 +36,13 @@
 10. **Holistic All-Time Lore, Dream Matchups & Deep Advanced Analytics**
    - **All-Time Leaderboards:** GOAT Rankings, Best Teams of All Time, Best Single-Season Performances, and a **Dream Matchup Simulator** to pit your roster (or any historical squad) against legendary teams from league history!
    - **BBGM-Depth Advanced Stats:** Track a rich suite of advanced metrics—**LoL VORP**, **Win Shares / Impact Rating**, **Lane / Teamfight / Macro Ratings**, **Damage per Gold (Efficiency)**, **Kill Share / Death Share / DMG%**, **Solo Kill & First Blood %**, **Clutch / Playoff Rating**, and **always-available mid-season & post-season league-wide player comparisons**.
+11. **Dynamic Rivalry & Storyline Quests**
+   - Automatically generate organic quests from actual league history rather than artificial fetch tasks:
+     - **Nemesis Player:** *"Break the curse — `[Player X]` has beaten your squad 4x in a row."*
+     - **Bogey Team / All-Time Rival:** *"`[Team Y]` has beaten you 6x all-time — flip the script."*
+     - **Playoff Revenge Arc:** *"`[Team Z]` eliminated you in last season's Playoffs — knock them out or sweep them this year."*
+     - **Franchise & Youth Milestones:** *"Raise a rookie from `<58` to `70+ OVR`"*, *"Defeat the defending champions"*, *"Win a title with a homegrown superstar."*
+   - **Reward Suite:** Completing quests grants a tailored mix of **Org Cash / Bonus Budget** (fund mercenaries & facilities), **Team Hype / Prestige** (improves Free Agent willingness to sign), **Development Momentum / Scrim Tokens** (small targeted progression/breakthrough boost for your roster or a chosen prospect), and permanent **Storyline & Trophy Room entries**.
 
 ---
 
@@ -105,6 +112,7 @@ Goal: A playable, genuinely fun, end-to-end League of Legends management sim ske
 - [ ] **3.3 End-of-Season Summary & League History:** BBGM-style Season Summary screen (Champion, Runner-up, all awards, notable retirements, league leaders), multi-season League History table, Hall of Fame with weighted peak+career induction score.
 - [ ] **3.4 Player Storylines, Roster Legacy, All-Time Rankings & Dream Matchups:** Rich narrative timeline milestones, Team History & Dynasty tracker, **GOAT Rankings**, **Best Teams of All Time**, **Best Single-Season Performances**, and a **Historical Dream Matchup Simulator** (sim exhibitions/Bo5s against any historical roster!).
 - [ ] **3.5 Deep BBGM-Style Advanced Analytics:** Compute and display **LoL VORP**, **Win Shares**, **Lane / Teamfight / Macro Ratings**, **DMG/Gold Efficiency**, **Kill/Death Share**, **Clutch Rating**, and sortable mid-season & post-season league-wide comparisons.
+- [ ] **3.6 Dynamic Rivalry & Storyline Quests:** Track head-to-head team & player records + playoff eliminations to dynamically spawn Revenge/Nemesis/Milestone quests with meaningful rewards (**Org Cash**, **Team Hype / FA Appeal**, **Development Momentum / Scrim Boosts**, and permanent **Storyline Badges**).
 
 ### Phase 4: Cross-League Coverage, Player Comparison & Spectator Polish
 - [ ] **4.1 Side-by-Side Player Comparison:** Compare 2–4 players across ratings, OVR/POT trajectories, and historical performance metrics directly from Free Agency, Trade Machine, and Player Profiles (with green/red best-in-row highlights).
