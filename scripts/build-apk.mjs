@@ -79,7 +79,7 @@ console.log('1/2 Syncing web bundle & icons into Android project...');
 execSync('npm run cap:sync', { cwd: root, stdio: 'inherit', env });
 
 console.log('2/2 Building installable Android APK via Gradle...');
-const gradleCmd = isWin ? 'gradlew.bat assembleDebug' : './gradlew assembleDebug';
+const gradleCmd = isWin ? '.\\gradlew.bat assembleDebug' : './gradlew assembleDebug';
 execSync(gradleCmd, { cwd: path.join(root, 'android'), stdio: 'inherit', env });
 
 const builtApk = path.join(
