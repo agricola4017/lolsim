@@ -86,6 +86,15 @@ function describeOtherResults(next: LeagueState, games: GameRecord[]): Notice {
   const last = games[games.length - 1];
   const r = describeGame(next, last, last.winnerTid);
   const score = r.series ? `series ${r.series[0]}–${r.series[1]}` : `${r.kills} kills`;
+  if (next.worlds?.completed && next.worlds.games.some((g) => g.gid === last.gid)) {
+    return {
+      id: `result-${last.gid}`,
+      gid: last.gid,
+      kind: 'info',
+      title: `${next.worlds.championName} won Worlds`,
+      subtitle: `Beat ${r.opponent} in the final, ${score}`,
+    };
+  }
   return {
     id: `result-${last.gid}`,
     gid: last.gid,

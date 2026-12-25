@@ -745,6 +745,235 @@ textarea {
   }
 }
 
+/* Worlds bracket */
+.worlds-bracket-scroll {
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+.worlds-slot {
+  position: absolute;
+  display: flex;
+  align-items: center;
+}
+.worlds-half-title {
+  position: absolute;
+  left: 0;
+  margin: 0;
+}
+.worlds-series {
+  width: 100%;
+  transition: border-color 0.12s;
+}
+.worlds-series-mvp {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--accent-amber);
+}
+.worlds-series-mvp svg {
+  margin-right: 3px;
+  vertical-align: -1px;
+}
+.worlds-team {
+  justify-content: flex-start;
+  gap: 7px;
+  min-height: 31px;
+  padding: 5px 9px;
+}
+.worlds-team.lost {
+  opacity: 0.58;
+}
+.worlds-team-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.worlds-team.winner .worlds-team-name {
+  font-weight: 800;
+}
+.worlds-team-link {
+  display: flex;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.worlds-team-link:hover {
+  text-decoration: underline;
+}
+.worlds-team-wins {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.worlds-empty-slot {
+  font-size: 11.5px;
+  font-style: italic;
+  color: var(--text-muted);
+}
+.worlds-actions {
+  padding: 5px 7px;
+  gap: 5px;
+}
+.worlds-play-buttons,
+.worlds-game-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: 100%;
+}
+.worlds-play-buttons .btn {
+  flex: 1;
+  min-height: 25px;
+  padding: 2px 4px;
+  font-size: 11px;
+}
+.worlds-slot .worlds-game-chips {
+  gap: 3px;
+}
+.worlds-slot .worlds-game-chips .btn {
+  padding: 2px 3px !important;
+}
+.worlds-series .series-header {
+  gap: 8px;
+  white-space: nowrap;
+}
+.worlds-round-picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.worlds-round-picker .btn {
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+}
+.worlds-round-picker > div {
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+}
+.worlds-round-picker span {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Worlds places on the playoffs bracket */
+.worlds-places-note {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+  font-size: 13px;
+}
+.worlds-places-note svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--accent-blue);
+}
+.worlds-places-note span {
+  display: block;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.worlds-tag {
+  flex-shrink: 0;
+  background: var(--accent-blue);
+  color: #fff;
+  font-size: 10px;
+}
+.worlds-place {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.worlds-place svg {
+  flex-shrink: 0;
+}
+.worlds-place.in {
+  font-weight: 700;
+  color: var(--accent-blue);
+}
+
+/* Worlds team introductions */
+.worlds-intros {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 12px;
+}
+.worlds-intro {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-top: 3px solid;
+  border-radius: var(--radius);
+  background: var(--bg-surface-alt);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.worlds-intro.user {
+  background: var(--row-user);
+}
+.worlds-intro header,
+.worlds-course {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.worlds-intro p {
+  margin: 9px 0 0;
+}
+.worlds-intro ul {
+  margin: 9px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.worlds-intro li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 7px;
+  padding: 4px 0;
+  border-top: 1px solid var(--border);
+}
+.worlds-intro li > span:first-child {
+  font-weight: 800;
+}
+.worlds-intro-line {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.worlds-intro-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.playoffs-fold {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.playoffs-fold svg {
+  flex-shrink: 0;
+  transition: transform 0.15s;
+}
+.playoffs-fold[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
 .bracket-round-title {
   margin-top: 6px;
   font-size: 11.5px;

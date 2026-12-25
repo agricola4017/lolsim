@@ -88,7 +88,7 @@ describe('Phase 4B — Strategic AI, Star Ambition & International Worlds', () =
     state.phase = 'WORLDS';
 
     expect(state.worlds.participants).toHaveLength(8);
-    expect(state.worlds.series).toHaveLength(7); // 4 QF + 2 SF + 1 Finals
+    expect(state.worlds.series).toHaveLength(14); // 7 upper, 6 lower and the grand final
 
     // Sim 1 individual game in QF1
     const qf1Id = state.worlds.series[0].id;

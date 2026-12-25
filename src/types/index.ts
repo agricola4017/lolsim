@@ -547,11 +547,21 @@ export interface InternationalTeam {
   /** Everyone on the roster when Worlds began (regional teams only; missing in older saves) */
   rosterPids?: number[];
   worldsTitles: number;
+  /** Introduction written when Worlds starts (missing in older saves) */
+  blurb?: TeamBlurb;
+}
+
+export interface TeamBlurb {
+  record: string;
+  placing: string;
+  journey: string;
+  stars: { pid: number; ign: string; role: Role; ovr: number; line: string }[];
+  playstyle: string;
 }
 
 export interface WorldsSeries {
   id: string;
-  round: number; // 0=QF, 1=SF, 2=Finals
+  round: number; // play order. The final is the series with no nextSeriesId, not a fixed round
   roundName: string;
   bestOf: number;
   blueId: string; // '' if TBD
@@ -563,6 +573,9 @@ export interface WorldsSeries {
   gids: number[];
   nextSeriesId?: string;
   nextSlot?: 'blue' | 'red';
+  /** Where the loser drops to. Missing in the lower bracket, the final and older single-elimination saves. */
+  loserSeriesId?: string;
+  loserSlot?: 'blue' | 'red';
 }
 
 export interface WorldsTournament {

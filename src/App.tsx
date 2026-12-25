@@ -10,7 +10,6 @@ import {
   Crown,
   Flame,
   GitCompare,
-  Globe,
   History,
   Home,
   Menu,
@@ -85,7 +84,7 @@ import { getNewGames, getSimNotices, isUserGame, Notice } from './utils/notices'
 import { DashboardView } from './views/DashboardView';
 import { RosterView } from './views/RosterView';
 import { StandingsView } from './views/StandingsView';
-import { PlayoffsView } from './views/PlayoffsView';
+import { PostseasonView } from './views/PostseasonView';
 import { GameView } from './views/GameView';
 import { ScheduleView } from './views/ScheduleView';
 import { PlayerView } from './views/PlayerView';
@@ -100,7 +99,6 @@ import { QuestsView } from './views/QuestsView';
 import { TeamHistoryView } from './views/TeamHistoryView';
 import { PowerRankingsView } from './views/PowerRankingsView';
 import { PuzzlesView } from './views/PuzzlesView';
-import { WorldsView } from './views/WorldsView';
 
 type ViewId =
   | 'dashboard'
@@ -111,7 +109,6 @@ type ViewId =
   | 'standings'
   | 'power_rankings'
   | 'playoffs'
-  | 'worlds'
   | 'schedule'
   | 'game'
   | 'player'
@@ -142,7 +139,6 @@ const VALID_VIEWS = new Set<ViewId>([
   'standings',
   'power_rankings',
   'playoffs',
-  'worlds',
   'schedule',
   'game',
   'player',
@@ -161,7 +157,9 @@ function parseHashRoute(hash: string, fallbackTid: number): ParsedRoute {
   if (!cleaned) return { view: 'dashboard' };
   const [pathPart, queryPart] = cleaned.split('?');
   const parts = pathPart.split('/').filter(Boolean);
-  const rawView = (parts[0] ?? 'dashboard').replace(/-/g, '_') as ViewId;
+  const name = (parts[0] ?? 'dashboard').replace(/-/g, '_');
+  // Worlds used to have its own page
+  const rawView = (name === 'worlds' ? 'playoffs' : name) as ViewId;
   const view: ViewId = VALID_VIEWS.has(rawView) ? rawView : 'dashboard';
   const param = parts[1];
   const params = new URLSearchParams(queryPart ?? '');
@@ -432,13 +430,13 @@ export default function App({ boot }: { boot: BootResult }) {
             : `Worlds ${next.season} 8-Team Bracket Is Set`,
           detail: latestAwd?.finalsMvp
             ? `Finals MVP: ${latestAwd.finalsMvp.ign}. Now the Top 3 PRL teams take on LCK, LPL, LEC, and PCS champions!`
-            : 'Top 3 regional teams advance to the 8-team Worlds knockout bracket!',
+            : 'Top 3 regional teams advance to the 8-team Worlds, where every team gets a second chance!',
           qualified: Boolean(userWonTitle || userInWorlds),
           accentColor: userWonTitle ? '#eab308' : '#2563eb',
           actionLabel: 'Open Worlds Bracket',
-          onAction: () => pushRoute({ view: 'worlds' }),
+          onAction: () => pushRoute({ view: 'playoffs' }),
         });
-        if (!stay) pushRoute({ view: 'worlds' });
+        if (!stay) pushRoute({ view: 'playoffs' });
         return undefined;
       }
 
@@ -831,7 +829,7 @@ export default function App({ boot }: { boot: BootResult }) {
       return [{ label: 'Open playoffs bracket', run: () => navigate('playoffs') }];
     }
     if (state.phase === 'WORLDS') {
-      return [{ label: 'Open Worlds bracket', run: () => navigate('worlds') }];
+      return [{ label: 'Open Worlds bracket', run: () => navigate('playoffs') }];
     }
     if (state.phase === 'RESIGNING') {
       const openResign = () => {
@@ -879,8 +877,7 @@ export default function App({ boot }: { boot: BootResult }) {
         { id: 'dashboard', label: 'Dashboard', icon: Home },
         { id: 'standings', label: 'Standings & Stats', icon: Trophy },
         { id: 'power_rankings', label: 'Power Rankings', icon: BarChart3 },
-        { id: 'playoffs', label: 'Playoffs Bracket', icon: Crown },
-        { id: 'worlds', label: 'Worlds Championship', icon: Globe },
+        { id: 'playoffs', label: 'Playoffs & Worlds', icon: Crown },
         { id: 'schedule', label: 'Schedule & Games', icon: Calendar },
         { id: 'awards', label: 'Awards & History', icon: Award },
         { id: 'lore', label: 'GOAT & Dream Matchups', icon: Swords },
@@ -1339,26 +1336,18 @@ export default function App({ boot }: { boot: BootResult }) {
           )}
 
           {view === 'playoffs' && (
-            <PlayoffsView
+            <PostseasonView
               state={state}
-              onSimPlayoffGame={handleSimPlayoffGame}
-              onSimSeries={handleSimPlayoffSeries}
               onSimNextDay={handleSimNextDay}
-              onSelectGame={(gid) => openGame(gid, false)}
-              onSelectPlayer={openPlayer}
-              onSelectTeam={(tid) => navigate('roster', tid)}
-            />
-          )}
-
-          {view === 'worlds' && (
-            <WorldsView
-              state={state}
+              onSimPlayoffGame={handleSimPlayoffGame}
+              onSimPlayoffSeries={handleSimPlayoffSeries}
               onSimWorldsGame={(seriesId, live) =>
                 finishSim(simWorldsGame(state, seriesId).nextState, { live })
               }
               onSimWorldsSeries={(seriesId) => finishSim(simWorldsSeries(state, seriesId))}
               onSimRemainingWorlds={() => finishSim(simRemainingWorlds(state))}
               onSelectGame={(gid) => openGame(gid, false)}
+              onSelectPlayer={openPlayer}
               onSelectTeam={(tid) => navigate('roster', tid)}
             />
           )}
@@ -1575,8 +1564,8 @@ export default function App({ boot }: { boot: BootResult }) {
         </button>
         <button
           type="button"
-          className={`mobile-bottom-btn ${view === 'playoffs' || view === 'worlds' ? 'active' : ''}`}
-          onClick={() => navigate(state.phase === 'WORLDS' ? 'worlds' : 'playoffs')}
+          className={`mobile-bottom-btn ${view === 'playoffs' ? 'active' : ''}`}
+          onClick={() => navigate('playoffs')}
         >
           <Crown size={18} />
           <span>{state.phase === 'WORLDS' ? 'Worlds' : 'Playoffs'}</span>

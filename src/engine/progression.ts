@@ -22,6 +22,7 @@ import {
   YearOdds,
   YearOddsInput,
 } from './archetypes';
+import { getWorldsFinal } from './international';
 import {
   calcOvr,
   calcSkills,
@@ -177,7 +178,7 @@ export function findPotEvent(state: LeagueState, player: Player, kind: YearKind)
   const improving = kind === 'growth' || kind === 'leap';
   const awards = state.awards.find((a) => a.season === state.season);
   if (awards?.finalsMvp?.pid === player.pid) return 'Finals MVP';
-  const final = state.worlds?.series.find((s) => s.round === 2);
+  const final = state.worlds && getWorldsFinal(state.worlds);
   const worldsTeam = state.worlds?.participants.find(
     (t) => t.id === final?.blueId || t.id === final?.redId ? t.tid === player.tid : false
   );

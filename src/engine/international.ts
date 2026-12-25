@@ -14,6 +14,7 @@ import { cloneState } from './cloneState';
 import { simulateGame } from './gameSim';
 import { ensureTeamStarters, generatePlayer } from './league';
 import { calcOvr, calcSkills, calcTeamOvr, getTeamStarters, limitRating, RATING_KEYS } from './ratings';
+import { addWorldsBlurbs } from './worldsBlurbs';
 
 export const INTERNATIONAL_PRESETS: {
   id: string;
@@ -213,6 +214,54 @@ export function evolveInternationalRivals(state: LeagueState): void {
   }
 }
 
+type BracketSlot = [key: string, slot: 'blue' | 'red'];
+
+/**
+ * Eight teams, double elimination, 14 series: a first loss drops a team to the lower bracket and a
+ * second knocks it out. The grand final is a single series. Upper-bracket semifinal losers cross
+ * over, so they don't meet the team they just beat in round 1.
+ */
+const WORLDS_BRACKET: {
+  key: string;
+  round: number;
+  name: string;
+  win?: BracketSlot;
+  lose?: BracketSlot;
+}[] = [
+  { key: 'u1', round: 0, name: 'Upper Round 1', win: ['us1', 'blue'], lose: ['l1', 'blue'] },
+  { key: 'u2', round: 0, name: 'Upper Round 1', win: ['us1', 'red'], lose: ['l1', 'red'] },
+  { key: 'u3', round: 0, name: 'Upper Round 1', win: ['us2', 'blue'], lose: ['l2', 'blue'] },
+  { key: 'u4', round: 0, name: 'Upper Round 1', win: ['us2', 'red'], lose: ['l2', 'red'] },
+  { key: 'us1', round: 1, name: 'Upper Semifinals', win: ['uf', 'blue'], lose: ['m2', 'blue'] },
+  { key: 'us2', round: 1, name: 'Upper Semifinals', win: ['uf', 'red'], lose: ['m1', 'blue'] },
+  { key: 'l1', round: 2, name: 'Lower Round 1', win: ['m1', 'red'] },
+  { key: 'l2', round: 2, name: 'Lower Round 1', win: ['m2', 'red'] },
+  { key: 'm1', round: 3, name: 'Lower Round 2', win: ['ls', 'blue'] },
+  { key: 'm2', round: 3, name: 'Lower Round 2', win: ['ls', 'red'] },
+  { key: 'uf', round: 4, name: 'Upper Final', win: ['gf', 'blue'], lose: ['lf', 'blue'] },
+  { key: 'ls', round: 5, name: 'Lower Semifinal', win: ['lf', 'red'] },
+  { key: 'lf', round: 6, name: 'Lower Final', win: ['gf', 'red'] },
+  { key: 'gf', round: 7, name: 'Grand Final' },
+];
+
+/** The series that decides Worlds, in both the current format and older single-elimination saves. */
+export function getWorldsFinal(worlds: WorldsTournament): WorldsSeries | undefined {
+  return worlds.series.find((s) => !s.nextSeriesId);
+}
+
+/** Past Worlds that keep every match. Older ones keep only the final's, so saves stay small. */
+const FULL_WORLDS_KEPT = 3;
+
+function trimOldWorlds(history: WorldsTournament[]): WorldsTournament[] {
+  return history.map((w, i) => {
+    const isOld = i < history.length - FULL_WORLDS_KEPT;
+    // Single-elimination saves stay as they are
+    if (!isOld || !w.series.some((s) => s.loserSeriesId)) return w;
+    const finalGids = new Set(getWorldsFinal(w)?.gids);
+    return { ...w, games: w.games.filter((g) => finalGids.has(g.gid)) };
+  });
+}
+
 /**
  * Build the 8-Team International Worlds Bracket at the end of regional Playoffs:
  * Top 3 from your regional league (Champion, Runner-Up, top SF loser) + 5 International Champions!
@@ -258,99 +307,32 @@ export function buildWorldsTournament(
   const pcs1 = rivals[4];
 
   const participants = [reg1, lck1, lpl1, reg2, lec1, lck2, reg3, pcs1];
+  addWorldsBlurbs(state, participants);
 
-  // Classic 8-Team Bo5 Knockout Bracket avoiding same-region QF where possible
-  const series: WorldsSeries[] = [
-    {
-      id: `w-${state.season}-qf1`,
-      round: 0,
-      roundName: 'Worlds Quarterfinals',
-      bestOf: 5,
-      blueId: reg1.id,
-      redId: pcs1.id,
-      blueWins: 0,
-      redWins: 0,
-      gids: [],
-      nextSeriesId: `w-${state.season}-sf1`,
-      nextSlot: 'blue',
-    },
-    {
-      id: `w-${state.season}-qf2`,
-      round: 0,
-      roundName: 'Worlds Quarterfinals',
-      bestOf: 5,
-      blueId: lpl1.id,
-      redId: lec1.id,
-      blueWins: 0,
-      redWins: 0,
-      gids: [],
-      nextSeriesId: `w-${state.season}-sf1`,
-      nextSlot: 'red',
-    },
-    {
-      id: `w-${state.season}-qf3`,
-      round: 0,
-      roundName: 'Worlds Quarterfinals',
-      bestOf: 5,
-      blueId: lck1.id,
-      redId: reg3.id,
-      blueWins: 0,
-      redWins: 0,
-      gids: [],
-      nextSeriesId: `w-${state.season}-sf2`,
-      nextSlot: 'blue',
-    },
-    {
-      id: `w-${state.season}-qf4`,
-      round: 0,
-      roundName: 'Worlds Quarterfinals',
-      bestOf: 5,
-      blueId: reg2.id,
-      redId: lck2.id,
-      blueWins: 0,
-      redWins: 0,
-      gids: [],
-      nextSeriesId: `w-${state.season}-sf2`,
-      nextSlot: 'red',
-    },
-    {
-      id: `w-${state.season}-sf1`,
-      round: 1,
-      roundName: 'Worlds Semifinals',
-      bestOf: 5,
-      blueId: '',
-      redId: '',
-      blueWins: 0,
-      redWins: 0,
-      gids: [],
-      nextSeriesId: `w-${state.season}-fin`,
-      nextSlot: 'blue',
-    },
-    {
-      id: `w-${state.season}-sf2`,
-      round: 1,
-      roundName: 'Worlds Semifinals',
-      bestOf: 5,
-      blueId: '',
-      redId: '',
-      blueWins: 0,
-      redWins: 0,
-      gids: [],
-      nextSeriesId: `w-${state.season}-fin`,
-      nextSlot: 'red',
-    },
-    {
-      id: `w-${state.season}-fin`,
-      round: 2,
-      roundName: 'Worlds Grand Finals',
-      bestOf: 5,
-      blueId: '',
-      redId: '',
-      blueWins: 0,
-      redWins: 0,
-      gids: [],
-    },
+  // First-round pairings keep teams from the same region apart
+  const pairs = [
+    [reg1, pcs1],
+    [lpl1, lec1],
+    [lck1, reg3],
+    [reg2, lck2],
   ];
+  const sid = (key: string) => `w-${state.season}-${key}`;
+  const series = WORLDS_BRACKET.map(({ key, round, name, win, lose }): WorldsSeries => {
+    const pair = round === 0 ? pairs[Number(key.slice(1)) - 1] : undefined;
+    return {
+      id: sid(key),
+      round,
+      roundName: `Worlds ${name}`,
+      bestOf: 5,
+      blueId: pair?.[0].id ?? '',
+      redId: pair?.[1].id ?? '',
+      blueWins: 0,
+      redWins: 0,
+      gids: [],
+      ...(win ? { nextSeriesId: sid(win[0]), nextSlot: win[1] } : {}),
+      ...(lose ? { loserSeriesId: sid(lose[0]), loserSlot: lose[1] } : {}),
+    };
+  });
 
   return {
     season: state.season,
@@ -469,6 +451,12 @@ export function simWorldsGame(
         if (ser.nextSlot === 'blue') nextSer.blueId = winId;
         else nextSer.redId = winId;
       }
+      const loserSer = worlds.series.find((s) => s.id === ser.loserSeriesId);
+      if (loserSer) {
+        const loserId = winId === ser.blueId ? ser.redId : ser.blueId;
+        if (ser.loserSlot === 'blue') loserSer.blueId = loserId;
+        else loserSer.redId = loserId;
+      }
     } else {
       // WORLDS CHAMPION CROWNED!
       worlds.completed = true;
@@ -518,8 +506,7 @@ export function simWorldsGame(
         tids: winP.tid !== undefined ? [winP.tid] : undefined,
       });
 
-      if (!next.worldsHistory) next.worldsHistory = [];
-      next.worldsHistory.push(structuredClone(worlds));
+      next.worldsHistory = trimOldWorlds([...(next.worldsHistory ?? []), structuredClone(worlds)]);
       next.phase = 'RESIGNING';
     }
   }
@@ -540,7 +527,8 @@ export function simWorldsSeries(state: LeagueState, seriesId: string): LeagueSta
 export function simRemainingWorlds(state: LeagueState): LeagueState {
   let cur = state;
   let guard = 0;
-  while (cur.phase === 'WORLDS' && cur.worlds && !cur.worlds.completed && guard < 40) {
+  const mostGames = (state.worlds?.series.length ?? 0) * 5;
+  while (cur.phase === 'WORLDS' && cur.worlds && !cur.worlds.completed && guard < mostGames) {
     const active = cur.worlds.series.find((s) => !s.winnerId && s.blueId && s.redId);
     if (!active) break;
     cur = simWorldsGame(cur, active.id).nextState;

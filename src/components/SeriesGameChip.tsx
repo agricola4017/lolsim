@@ -8,17 +8,18 @@ export const SeriesGameChip: React.FC<{
   number: number;
   game?: GameRecord;
   winner?: MatchTeam;
-  active?: boolean;
+  /** Leaves out the winner's name and the kills, for narrow bracket cards. */
+  compact?: boolean;
   onClick: () => void;
-}> = ({ number, game, winner, active, onClick }) => {
+}> = ({ number, game, winner, compact, onClick }) => {
   const kills = game && (game.blue.won ? [game.blue, game.red] : [game.red, game.blue]);
   return (
     <button
       type="button"
-      className={`btn btn-sm ${active ? 'btn-primary' : ''}`}
+      className="btn btn-sm"
       style={{ minHeight: 26, padding: '2px 7px', fontSize: 11, gap: 4 }}
       onClick={onClick}
-      title={`Open game ${number}`}
+      title={winner ? `Game ${number}: ${winner.name} won` : `Open game ${number}`}
     >
       G{number}
       {kills && winner && (
@@ -30,10 +31,14 @@ export const SeriesGameChip: React.FC<{
             icon={winner.icon}
             size={14}
           />
-          <strong>{winner.abbrev}</strong>
-          <span style={{ fontVariantNumeric: 'tabular-nums' }}>
-            {kills[0].kills}–{kills[1].kills}
-          </span>
+          {!compact && (
+            <>
+              <strong>{winner.abbrev}</strong>
+              <span style={{ fontVariantNumeric: 'tabular-nums' }}>
+                {kills[0].kills}–{kills[1].kills}
+              </span>
+            </>
+          )}
         </>
       )}
     </button>

@@ -1151,6 +1151,31 @@ export function simPlayoffGame(
   return { nextState: next, game };
 }
 
+export interface WorldsPlaces {
+  /** Both teams in the final, as soon as they reach it. */
+  finalists: number[];
+  semifinalLosers: number[];
+  /** The semifinal loser with the better regular season, once both semifinals are decided. */
+  third?: number;
+}
+
+/** Who has qualified for Worlds so far in this season's playoffs, or in the given bracket. */
+export function getWorldsPlaces(state: LeagueState, playoffs = state.playoffs): WorldsPlaces {
+  const final = playoffs.find((s) => s.round === 2);
+  const semis = playoffs.filter((s) => s.round === 1);
+  const semifinalLosers = semis
+    .filter((s) => s.winnerTid !== undefined)
+    .map((s) => (s.winnerTid === s.highSeedTid ? s.lowSeedTid : s.highSeedTid));
+  const decided = semis.length > 0 && semifinalLosers.length === semis.length;
+  return {
+    finalists: [final?.highSeedTid ?? -1, final?.lowSeedTid ?? -1].filter((tid) => tid >= 0),
+    semifinalLosers,
+    third: decided
+      ? getStandings(state).find((t) => semifinalLosers.includes(t.tid))?.tid
+      : undefined,
+  };
+}
+
 function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): void {
   const championTid = finals.winnerTid!;
   const runnerUpTid =
@@ -1251,13 +1276,9 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
   if (!state.playoffHistory) state.playoffHistory = {};
   state.playoffHistory[state.season] = structuredClone(state.playoffs);
 
-  // Launch the 8-Team International Worlds Championship (Top 3 PRL teams + 5 International Powerhouses!)
-  const sfLosers = state.playoffs
-    .filter((s) => s.round === 1 && s.winnerTid !== undefined)
-    .map((s) => (s.winnerTid === s.highSeedTid ? s.lowSeedTid : s.highSeedTid))
-    .filter((tid) => tid >= 0 && tid !== championTid && tid !== runnerUpTid);
+  // The champion, the runner-up and the better semifinal loser go to Worlds
   const thirdSeedTid =
-    standings.find((s) => sfLosers.includes(s.tid))?.tid ??
+    getWorldsPlaces(state).third ??
     standings.find((s) => s.tid !== championTid && s.tid !== runnerUpTid)?.tid ??
     championTid;
 
@@ -1270,7 +1291,7 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
     season: state.season,
     day: state.day,
     type: 'playoffs',
-    text: `WORLDS ${state.season} BEGINS! Top 3 PRL teams battle LCK, LPL, LEC, and PCS champions in the 8-team knockout bracket!`,
+    text: `WORLDS ${state.season} BEGINS! Top 3 PRL teams battle LCK, LPL, LEC, and PCS champions in an 8-team double-elimination bracket!`,
   });
 }
 

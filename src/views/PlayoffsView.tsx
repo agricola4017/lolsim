@@ -1,16 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Award, Calendar, Eye, FastForward, Play, Sparkles, Trophy } from 'lucide-react';
-import { getStandings } from '../engine/league';
+import { Award, Eye, FastForward, Globe, Play, Sparkles, Trophy } from 'lucide-react';
+import { getStandings, getWorldsPlaces } from '../engine/league';
 import { SeasonSummaryPanel } from '../components/SeasonSummaryPanel';
 import { SeriesGameChip } from '../components/SeriesGameChip';
 import { TeamLogo } from '../components/TeamLogo';
 import { GameRecord, LeagueState, PlayoffSeries, Team } from '../types';
+import { buildElbowPath } from '../utils/bracket';
 import { formatPct } from '../utils/format';
 
 export interface PlayoffsViewProps {
   state: LeagueState;
+  season: number;
+  /** The league teams at that season's Worlds, or undefined if the season had no Worlds. */
+  worldsTids?: number[];
   onSimPlayoffGame: (seriesId: string, openLive?: boolean) => void;
-  onSimNextDay: () => void;
   onSelectGame: (gid: number) => void;
   onSelectPlayer: (pid: number) => void;
   onSelectTeam?: (tid: number) => void;
@@ -30,36 +33,19 @@ const COL3_X = COL2_X + COL_W + GAP_X; // 632
 const COL4_X = COL3_X + COL_W + CHAMP_GAP_X; // 944
 const TOTAL_W = COL4_X + CHAMP_W; // 1144
 
-const SLOT_H = 204;
+const SLOT_H = 224;
 const SLOT_GAP = 16;
-const STEP = SLOT_H + SLOT_GAP; // 220
-const TOTAL_H = SLOT_H * 4 + SLOT_GAP * 3; // 864
+const STEP = SLOT_H + SLOT_GAP;
+const TOTAL_H = SLOT_H * 4 + SLOT_GAP * 3;
 
-const Y_BYE1 = SLOT_H / 2; // 102
-const Y_QF2 = STEP + SLOT_H / 2; // 322
-const Y_BYE2 = STEP * 2 + SLOT_H / 2; // 542
-const Y_QF1 = STEP * 3 + SLOT_H / 2; // 762
-const Y_SF1 = (Y_BYE1 + Y_QF2) / 2; // 212
-const Y_SF2 = (Y_BYE2 + Y_QF1) / 2; // 652
-const Y_FIN = (Y_SF1 + Y_SF2) / 2; // 432
-const Y_CHAMP = Y_FIN; // 432
-
-function buildElbowPath(x1: number, y1: number, x2: number, y2: number, radius = 8): string {
-  if (Math.abs(y1 - y2) < 0.5) {
-    return `M ${x1} ${y1} L ${x2} ${y2}`;
-  }
-  const mx = (x1 + x2) / 2;
-  const dy = y2 > y1 ? 1 : -1;
-  const r = Math.min(radius, Math.abs(y2 - y1) / 2, (x2 - x1) / 2);
-  return [
-    `M ${x1} ${y1}`,
-    `L ${mx - r} ${y1}`,
-    `Q ${mx} ${y1} ${mx} ${y1 + dy * r}`,
-    `L ${mx} ${y2 - dy * r}`,
-    `Q ${mx} ${y2} ${mx + r} ${y2}`,
-    `L ${x2} ${y2}`,
-  ].join(' ');
-}
+const Y_BYE1 = SLOT_H / 2;
+const Y_QF2 = STEP + SLOT_H / 2;
+const Y_BYE2 = STEP * 2 + SLOT_H / 2;
+const Y_QF1 = STEP * 3 + SLOT_H / 2;
+const Y_SF1 = (Y_BYE1 + Y_QF2) / 2;
+const Y_SF2 = (Y_BYE2 + Y_QF1) / 2;
+const Y_FIN = (Y_SF1 + Y_SF2) / 2;
+const Y_CHAMP = Y_FIN;
 
 function maskSeriesForSnapshot(rawSeries: PlayoffSeries[], stage: SnapshotStage): PlayoffSeries[] {
   if (stage === 'current') return rawSeries;
@@ -128,34 +114,22 @@ function isTeamActiveInSeries(series: PlayoffSeries | undefined, tid: number): b
 
 export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
   state,
+  season: selectedSeason,
+  worldsTids,
   onSimPlayoffGame,
-  onSimNextDay,
   onSelectGame,
   onSelectPlayer,
   onSelectTeam,
   onSimSeries,
 }) => {
-  const [selectedSeason, setSelectedSeason] = useState<number>(state.season);
   const [snapshotStage, setSnapshotStage] = useState<SnapshotStage>('current');
   const [hoveredTid, setHoveredTid] = useState<number | null>(null);
   const [showSummary, setShowSummary] = useState(false);
 
   useEffect(() => {
-    setSelectedSeason(state.season);
     setSnapshotStage('current');
     setShowSummary(false);
-  }, [state.season]);
-
-  const availableSeasons = useMemo(() => {
-    const set = new Set<number>([state.season]);
-    if (state.playoffHistory) {
-      for (const key of Object.keys(state.playoffHistory)) {
-        const num = Number(key);
-        if (!Number.isNaN(num)) set.add(num);
-      }
-    }
-    return [...set].sort((a, b) => b - a);
-  }, [state.season, state.playoffHistory]);
+  }, [selectedSeason]);
 
   const teamMap = useMemo(() => {
     const map = new Map<number, Team>();
@@ -284,10 +258,6 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
   const actualFinals = rawSeries.find((s) => s.round === 2);
   const actualFinalsFinished = actualFinals?.winnerTid !== undefined;
   const displayFinalsFinished = finals?.winnerTid !== undefined;
-  const hasActiveSeries =
-    isCurrentSeason &&
-    rawSeries.some((s) => s.winnerTid === undefined && s.highSeedTid >= 0 && s.lowSeedTid >= 0);
-
   const userInPlayoffs = rawSeries.some(
     (s) => s.highSeedTid === state.userTid || s.lowSeedTid === state.userTid
   );
@@ -307,6 +277,14 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
     state.phase === 'PLAYOFFS' &&
     !actualFinalsFinished &&
     (userMissed || userEliminated);
+
+  // Past seasons take third place from who actually went, since that season's table isn't kept
+  const showPlaces = isCurrentSeason || worldsTids !== undefined;
+  const places = useMemo(() => {
+    const now = getWorldsPlaces(state, displaySeries);
+    if (isCurrentSeason || now.third === undefined) return now;
+    return { ...now, third: now.semifinalLosers.find((tid) => worldsTids?.includes(tid)) };
+  }, [state, displaySeries, isCurrentSeason, worldsTids]);
 
   const seasonAwards = state.awards.find((a) => a.season === selectedSeason);
 
@@ -442,12 +420,33 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
     );
   };
 
+  /** On a semifinal card: whether its loser takes the third Worlds place, and why. */
+  const renderThirdPlace = (series: PlayoffSeries) => {
+    if (!showPlaces || series.round !== 1 || series.winnerTid === undefined) return null;
+    const tid = series.winnerTid === series.highSeedTid ? series.lowSeedTid : series.highSeedTid;
+    const abbrev = teamMap.get(tid)?.abbrev ?? 'Loser';
+    const record = (id?: number) => (id === undefined ? null : getTeamRecordLabel(id));
+    const own = record(tid);
+    const rival = record(places.semifinalLosers.find((id) => id !== tid));
+    const why = own && own === rival ? `on tiebreak, both ${own}` : `on record, ${own}`;
+    const qualifies = places.third === tid;
+    return (
+      <div className={`worlds-place${qualifies ? ' in' : ''}`}>
+        <Globe size={12} />
+        {places.third === undefined
+          ? `${abbrev} (${own}) waits for the last Worlds place`
+          : `${abbrev} ${qualifies ? 'qualifies' : 'misses Worlds'} ${why}`}
+      </div>
+    );
+  };
+
   const renderTeamRow = (series: PlayoffSeries, tid: number, seed: number, wins: number) => {
     const team = tid >= 0 ? teamMap.get(tid) : undefined;
     const isWinner = series.winnerTid !== undefined && series.winnerTid === tid;
     const isLoser = series.winnerTid !== undefined && series.winnerTid !== tid && tid >= 0;
     const isUser = tid >= 0 && tid === state.userTid;
     const isHovered = tid >= 0 && hoveredTid === tid;
+    const goesToWorlds = showPlaces && series.round === 2 && places.finalists.includes(tid);
     const needed = Math.ceil(series.bestOf / 2);
     const rec = isProjectedRegularSeason ? getTeamRecordLabel(tid) : null;
 
@@ -509,6 +508,11 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
               >
                 {team.name}
               </span>
+              {goesToWorlds && (
+                <span className="badge worlds-tag" title="Qualified for Worlds">
+                  Worlds
+                </span>
+              )}
             </>
           ) : (
             <span style={{ color: 'var(--text-muted)', fontStyle: 'italic', fontSize: 12 }}>TBD</span>
@@ -529,7 +533,7 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
             </span>
           ) : (
             <>
-              {tid >= 0 && renderWinPips(needed, wins, team?.color ?? 'var(--accent-blue)', isWinner)}
+              {tid >= 0 && !goesToWorlds && renderWinPips(needed, wins, team?.color ?? 'var(--accent-blue)', isWinner)}
               <span
                 style={{
                   fontWeight: 800,
@@ -690,6 +694,7 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
 
         {renderTeamRow(series, series.highSeedTid, series.highSeed, series.highWins)}
         {renderTeamRow(series, series.lowSeedTid, series.lowSeed, series.lowWins)}
+        {renderThirdPlace(series)}
 
         {series.winnerTid !== undefined && mvp && (
           <div
@@ -886,76 +891,6 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
 
   return (
     <div className="stack">
-      {/* Header + Season Selector + Sim Action */}
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">
-            Season {selectedSeason} Playoffs
-            {!isCurrentSeason && (
-              <span
-                className="badge"
-                style={{
-                  marginLeft: 10,
-                  verticalAlign: 'middle',
-                  background: 'var(--bg-surface-alt)',
-                  border: '1px solid var(--border-strong)',
-                  color: 'var(--text-muted)',
-                }}
-              >
-                Archive
-              </span>
-            )}
-          </h1>
-          <p className="page-subtitle">
-            {isProjectedRegularSeason
-              ? `If Playoffs Started Today (Day ${state.day} Snapshot) — Top 6 teams qualify for Best-of-5 series.`
-              : actualFinalsFinished
-                ? `${actualChampTeam?.name ?? 'Champion'} captured the Season ${selectedSeason} title!`
-                : '6-Team Best-of-5 Championship Bracket'}
-          </p>
-        </div>
-
-        <div className="row-wrap" style={{ gap: 8 }}>
-          <div className="row-wrap" style={{ gap: 6 }}>
-            <Calendar size={14} style={{ color: 'var(--text-muted)' }} />
-            <label htmlFor="playoff-season-select" style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
-              Season:
-            </label>
-            <select
-              id="playoff-season-select"
-              className="select"
-              value={selectedSeason}
-              onChange={(e) => {
-                setSelectedSeason(Number(e.target.value));
-                setSnapshotStage('current');
-                setShowSummary(false);
-              }}
-              style={{ minHeight: 34 }}
-            >
-              {availableSeasons.map((yr) => (
-                <option key={yr} value={yr}>
-                  Season {yr} {yr === state.season ? '(Current)' : '(Saved)'}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {isCurrentSeason && isProjectedRegularSeason && (
-            <button className="btn btn-success" onClick={onSimNextDay}>
-              <Play size={14} />
-              Sim Next Day
-            </button>
-          )}
-
-          {isCurrentSeason && state.phase === 'PLAYOFFS' && hasActiveSeries && (
-            <button className="btn btn-success" onClick={onSimNextDay}>
-              <Play size={14} />
-              Sim Next Playoff Day
-            </button>
-          )}
-        </div>
-      </div>
-
       {/* Champion Banner (shown once Finals finishes for the selected season) */}
       {actualFinals && actualFinalsFinished && actualChampTeam && (
         <div
@@ -1268,6 +1203,18 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
             <span className="hint-touch">Tap</span>&nbsp;a team to trace its bracket path
           </span>
         </div>
+
+        {showPlaces && (
+          <div className="worlds-places-note">
+            <Globe size={15} />
+            <div>
+              <strong>3 teams qualify for Worlds</strong>
+              <span>
+                The champion, the runner-up, and the semifinal loser with the better regular season.
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* Phones: rounds stacked top to bottom, because the diagram is 1144px wide */}
         <div className="mobile-only-cards">
