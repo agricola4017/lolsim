@@ -7,6 +7,7 @@ import {
   Team,
 } from '../types';
 import { computeAdvancedMetrics } from './analytics';
+import { seasonPerformance } from './impact';
 import { simulateGame } from './gameSim';
 import { calcTeamOvr, effectiveRating, getTeamStarters } from './ratings';
 import { aggregateStats } from '../utils/format';
@@ -22,9 +23,12 @@ export interface GoatEntry {
   mvps: number;
   finalsMvps: number;
   allLeague: number;
-  careerVorp: number;
-  careerWs: number;
   careerGp: number;
+  /** Points from each part of the career. */
+  awards: number;
+  rings: number;
+  impact: number;
+  longevity: number;
   goatScore: number;
 }
 
@@ -47,51 +51,91 @@ export interface BestSeasonEntry {
   seasonScore: number;
 }
 
+export type GoatMeasure = 'balanced' | 'awards' | 'rings' | 'impact' | 'longevity';
+export type GoatPillar = Exclude<GoatMeasure, 'balanced'>;
+
+export const GOAT_MEASURES: Record<GoatMeasure, { label: string; desc: string }> = {
+  balanced: { label: 'Balanced', desc: 'Awards, championships, Impact and longevity count equally.' },
+  awards: { label: 'Awards', desc: 'Leans on MVPs, All-League teams and other honours.' },
+  rings: { label: 'Championships', desc: 'Leans on league and Worlds titles.' },
+  impact: { label: 'Impact', desc: 'Leans on how far above an ordinary player they performed.' },
+  longevity: { label: 'Longevity', desc: 'Leans on seasons and matches played.' },
+};
+
+/** What the favoured pillar and the other three are multiplied by. */
+const LEAN = 2.5;
+const REST = 0.5;
+
+export function goatScoreFor(pillars: Record<GoatPillar, number>, measure: GoatMeasure): number {
+  const weight = (p: GoatPillar) => (measure === 'balanced' ? 1 : measure === p ? LEAN : REST);
+  const total = (Object.keys(pillars) as GoatPillar[]).reduce((sum, p) => sum + pillars[p] * weight(p), 0);
+  return Math.round(total * 10) / 10;
+}
+
+/** A career in four parts, each on a similar scale. */
+export function goatPillars(state: LeagueState, p: Player): Record<GoatPillar, number> {
+  const gp = p.stats.reduce((sum, s) => sum + s.gp, 0);
+  const count = (type: string) => p.awards.filter((a) => a.type === type).length;
+  const titles = titlesPlayed(p);
+  const worlds = worldsTitles(state, p.pid);
+
+  const awards =
+    count('Regular Season MVP') * 30 +
+    count('Finals MVP') * 18 +
+    count('Semifinals MVP') * 6 +
+    count('Outstanding Player') * 10 +
+    count('1st Team All-League') * 12 +
+    count('2nd Team All-League') * 7 +
+    count('3rd Team All-League') * 4 +
+    count('All-Star') * 2 +
+    count('Rookie of the Year') * 5;
+
+  // Seasons from before Impact was scored are estimated from KDA
+  const seasons = [...new Set(p.stats.map((s) => s.season))];
+  const rated = seasons.map((season) => seasonPerformance(p.stats, season));
+  const impact = rated.reduce((sum, r) => sum + Math.max(0, r.impact - 95) * Math.min(r.gp, 30), 0) / 30;
+
+  const fullSeasons = rated.filter((r) => r.gp >= 6).length;
+
+  return {
+    awards,
+    rings: titles * 40 + worlds * 50,
+    impact: Math.round(impact * 2 * 10) / 10,
+    longevity: Math.round((fullSeasons * 12 + gp / 5) * 10) / 10,
+  };
+}
+
+/** Titles only count for players who took the stage that season. */
+function titlesPlayed(p: Player): number {
+  const played = (season: number) => p.stats.filter((s) => s.season === season).reduce((n, s) => n + s.gp, 0) >= 3;
+  return p.awards.filter((a) => a.type === 'Champion' && played(a.season)).length;
+}
+
+function worldsTitles(state: LeagueState, pid: number): number {
+  const all = [...(state.worldsHistory ?? [])];
+  if (state.worlds?.completed && !all.some((w) => w.season === state.worlds!.season)) all.push(state.worlds);
+  return all.filter((w) => {
+    const champion = w.participants.find((t) => t.id === w.championId);
+    return champion?.rosterPids?.includes(pid) || champion?.starters.some((s) => s.pid === pid);
+  }).length;
+}
+
 /**
- * Compute transparent BBGM-style GOAT Rankings across all active & retired players.
+ * GOAT rankings across all active and retired players, from awards, championships, Impact and
+ * longevity. A measure other than balanced leans towards one of them.
  */
-export function computeGoatRankings(state: LeagueState, limit = 50): GoatEntry[] {
+export function computeGoatRankings(state: LeagueState, limit = 50, measure: GoatMeasure = 'balanced'): GoatEntry[] {
   const teamMap = new Map(state.teams.map((t) => [t.tid, t]));
 
   const entries: GoatEntry[] = state.players
+    .filter((p) => p.stats.some((s) => s.gp > 0))
     .map((p) => {
-      // Only credit championships/awards proportionally to players who actually played!
-      const careerMetrics = computeAdvancedMetrics(p, p.stats, p.stats);
-      const titles = p.awards.filter((a) => {
-        if (a.type !== 'Champion') return false;
-        const seasonGp = p.stats
-          .filter((s) => s.season === a.season)
-          .reduce((acc, s) => acc + s.gp, 0);
-        return seasonGp >= 3;
-      }).length;
-      const mvps = p.awards.filter((a) => a.type === 'Regular Season MVP').length;
-      const finalsMvps = p.awards.filter((a) => a.type === 'Finals MVP').length;
-      const semiMvps = p.awards.filter((a) => a.type === 'Semifinals MVP').length;
-      const firstTeam = p.awards.filter((a) => a.type === '1st Team All-League').length;
-      const secondTeam = p.awards.filter((a) => a.type === '2nd Team All-League').length;
-      const thirdTeam = p.awards.filter((a) => a.type === '3rd Team All-League').length;
-      const allStar = p.awards.filter((a) => a.type === 'All-Star').length;
-      const roy = p.awards.filter((a) => a.type === 'Rookie of the Year').length;
-
-      // Balanced GOAT formula requiring actual stage games played (prevents 0-GP benchwarmers from outranking starters)
-      const gpScale = Math.min(1, careerMetrics.gp / 12);
-      const peakTerm = Math.max(0, effectiveRating(p.peakOvr) - 52) * 0.9 * gpScale;
-      const goatScore =
-        Math.round(
-          (titles * 18 +
-            mvps * 22 +
-            finalsMvps * 14 +
-            semiMvps * 5 +
-            firstTeam * 8 +
-            secondTeam * 4.5 +
-            thirdTeam * 2.5 +
-            allStar * 1.5 +
-            roy * 3 +
-            careerMetrics.vorp * 3.4 +
-            careerMetrics.winShares * 2.1 +
-            peakTerm) *
-            10
-        ) / 10;
+      const count = (type: string) => p.awards.filter((a) => a.type === type).length;
+      const pillars = goatPillars(state, p);
+      // A handful of matches is not a career
+      const gp = p.stats.reduce((sum, s) => sum + s.gp, 0);
+      const scale = Math.min(1, gp / 12);
+      for (const key of Object.keys(pillars) as GoatPillar[]) pillars[key] = Math.round(pillars[key] * scale * 10) / 10;
 
       const status =
         p.tid === -2
@@ -107,17 +151,15 @@ export function computeGoatRankings(state: LeagueState, limit = 50): GoatEntry[]
         role: p.role,
         status,
         peakOvr: p.peakOvr,
-        titles,
-        mvps,
-        finalsMvps,
-        allLeague: firstTeam + secondTeam + thirdTeam,
-        careerVorp: careerMetrics.vorp,
-        careerWs: careerMetrics.winShares,
-        careerGp: careerMetrics.gp,
-        goatScore,
+        titles: titlesPlayed(p),
+        mvps: count('Regular Season MVP'),
+        finalsMvps: count('Finals MVP'),
+        allLeague: count('1st Team All-League') + count('2nd Team All-League') + count('3rd Team All-League'),
+        careerGp: gp,
+        ...pillars,
+        goatScore: goatScoreFor(pillars, measure),
       };
     })
-    .filter((e) => e.careerGp >= 1)
     .sort((a, b) => b.goatScore - a.goatScore)
     .slice(0, limit);
 

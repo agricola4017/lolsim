@@ -20,6 +20,8 @@ import {
   getBestTeamsOfAllTime,
   GoatEntry,
   simulateDreamMatchup,
+  GOAT_MEASURES,
+  GoatMeasure,
 } from '../engine/history';
 import {
   GamePlayerBox,
@@ -52,8 +54,10 @@ type GoatSortKey =
   | 'finalsMvps'
   | 'allLeague'
   | 'careerGp'
-  | 'careerVorp'
-  | 'careerWs'
+  | 'awards'
+  | 'rings'
+  | 'impact'
+  | 'longevity'
   | 'goatScore';
 
 type TeamSortKey =
@@ -323,6 +327,7 @@ export const LoreAndDreamView: React.FC<LoreAndDreamViewProps> = ({
   const [activeTab, setActiveTab] = useState<LoreTab>('goat');
 
   // GOAT tab state
+  const [goatMeasure, setGoatMeasure] = useState<GoatMeasure>('balanced');
   const [goatSortKey, setGoatSortKey] = useState<GoatSortKey>('goatScore');
   const [goatSortDir, setGoatSortDir] = useState<SortDir>('desc');
   const [goatRoleFilter, setGoatRoleFilter] = useState<Role | 'ALL'>('ALL');
@@ -385,7 +390,10 @@ export const LoreAndDreamView: React.FC<LoreAndDreamViewProps> = ({
   );
 
   // Computed data
-  const goatRankings = useMemo(() => computeGoatRankings(state, 100), [state]);
+  const goatRankings = useMemo(
+    () => computeGoatRankings(state, 100, goatMeasure),
+    [state, goatMeasure]
+  );
   const bestTeamsRaw = useMemo(
     () => getBestTeamsOfAllTime(state, includeCurrent),
     [state, includeCurrent]
@@ -424,10 +432,11 @@ export const LoreAndDreamView: React.FC<LoreAndDreamViewProps> = ({
           return (a.allLeague - b.allLeague) * mult;
         case 'careerGp':
           return (a.careerGp - b.careerGp) * mult;
-        case 'careerVorp':
-          return (a.careerVorp - b.careerVorp) * mult;
-        case 'careerWs':
-          return (a.careerWs - b.careerWs) * mult;
+        case 'awards':
+        case 'rings':
+        case 'impact':
+        case 'longevity':
+          return (a[goatSortKey] - b[goatSortKey]) * mult;
         case 'goatScore':
         default:
           return (a.goatScore - b.goatScore) * mult;
@@ -943,6 +952,24 @@ export const LoreAndDreamView: React.FC<LoreAndDreamViewProps> = ({
                 Showing {sortedGoat.length} legends · Top 3 highlighted
               </span>
             </div>
+            <div className="row-wrap" style={{ gap: 6, marginBottom: 6 }} role="group" aria-label="GOAT measure">
+              {(Object.keys(GOAT_MEASURES) as GoatMeasure[]).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  className={`btn btn-sm ${goatMeasure === m ? 'btn-primary' : ''}`}
+                  aria-pressed={goatMeasure === m}
+                  onClick={() => {
+                    setGoatMeasure(m);
+                    setGoatSortKey('goatScore');
+                    setGoatSortDir('desc');
+                  }}
+                >
+                  {GOAT_MEASURES[m].label}
+                </button>
+              ))}
+            </div>
+            <p className="preview-sub" style={{ margin: '0 0 10px' }}>{GOAT_MEASURES[goatMeasure].desc}</p>
 
             {sortedGoat.length === 0 ? (
               <p style={{ margin: 0, color: 'var(--text-muted)' }}>
@@ -984,11 +1011,17 @@ export const LoreAndDreamView: React.FC<LoreAndDreamViewProps> = ({
                       <th className="sortable num" onClick={() => toggleGoatSort('careerGp')}>
                         GP{sortArrow(goatSortKey === 'careerGp', goatSortDir)}
                       </th>
-                      <th className="sortable num" onClick={() => toggleGoatSort('careerVorp')}>
-                        VORP{sortArrow(goatSortKey === 'careerVorp', goatSortDir)}
+                      <th className="sortable num" onClick={() => toggleGoatSort('awards')}>
+                        Awards pts{sortArrow(goatSortKey === 'awards', goatSortDir)}
                       </th>
-                      <th className="sortable num" onClick={() => toggleGoatSort('careerWs')}>
-                        WS{sortArrow(goatSortKey === 'careerWs', goatSortDir)}
+                      <th className="sortable num" onClick={() => toggleGoatSort('rings')}>
+                        Title pts{sortArrow(goatSortKey === 'rings', goatSortDir)}
+                      </th>
+                      <th className="sortable num" onClick={() => toggleGoatSort('impact')}>
+                        Impact pts{sortArrow(goatSortKey === 'impact', goatSortDir)}
+                      </th>
+                      <th className="sortable num" onClick={() => toggleGoatSort('longevity')}>
+                        Longevity pts{sortArrow(goatSortKey === 'longevity', goatSortDir)}
                       </th>
                       <th className="sortable num" onClick={() => toggleGoatSort('goatScore')}>
                         GOAT Score{sortArrow(goatSortKey === 'goatScore', goatSortDir)}
@@ -1051,8 +1084,10 @@ export const LoreAndDreamView: React.FC<LoreAndDreamViewProps> = ({
                           <td className="num">{entry.finalsMvps}</td>
                           <td className="num">{entry.allLeague}</td>
                           <td className="num">{entry.careerGp}</td>
-                          <td className="num">{entry.careerVorp.toFixed(1)}</td>
-                          <td className="num">{entry.careerWs.toFixed(1)}</td>
+                          <td className="num">{Math.round(entry.awards)}</td>
+                          <td className="num">{Math.round(entry.rings)}</td>
+                          <td className="num">{Math.round(entry.impact)}</td>
+                          <td className="num">{Math.round(entry.longevity)}</td>
                           <td
                             className="num"
                             style={{
