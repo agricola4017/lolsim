@@ -436,6 +436,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
         </td>
 
         <td className="num">{p.age}</td>
+        <td className="num">{p.yearsWithTeam}</td>
 
         <td>
           <ArchetypeBadge archetype={p.archetype} />
@@ -663,6 +664,8 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 style={{ gap: 5, marginTop: 3, fontSize: 11.5, color: 'var(--text-muted)' }}
               >
                 <span>Age {p.age}</span>
+                <span>•</span>
+                <span title="Years with team">YWT {p.yearsWithTeam}</span>
                 <span>•</span>
                 <ArchetypeBadge archetype={p.archetype} compact />
                 <span>•</span>
@@ -1050,6 +1053,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                   <th className="sticky-col">Player</th>
                   <th>Role</th>
                   <th className="num">Age</th>
+                  <th className="num" title="Years with team">YWT</th>
                   <th>Archetype</th>
                   <th className="num">OVR</th>
                   <th className="num">POT</th>
@@ -1070,7 +1074,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 {bench.length > 0 && (
                   <tr>
                     <td
-                      colSpan={16}
+                      colSpan={17}
                       style={{
                         backgroundColor: 'var(--bg-surface-alt)',
                         fontSize: 11,
@@ -1091,7 +1095,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 {roster.length === 0 && (
                   <tr>
                     <td
-                      colSpan={16}
+                      colSpan={17}
                       style={{ textAlign: 'center', padding: 20, color: 'var(--text-muted)' }}
                     >
                       No players currently on this roster.
