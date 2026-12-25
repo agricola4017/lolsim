@@ -13,6 +13,7 @@ import {
 } from '../types';
 import { STREAK_SIZE } from './form';
 import { gameImpact } from './impact';
+import { RATING_PER_EDGE } from './meta';
 import { TEAM_TRAIT_CAP, TRAIT_SIZE, TRAITS } from './traits';
 import { estimateLiveWinChance, LiveSnapshot } from './odds';
 import { effectiveRating, getRoleFitMultiplier, normRating } from './ratings';
@@ -73,6 +74,8 @@ interface SimTeamState {
   elderUntil: number;
   synergyBonus: number;
   strength: number; // average lane, fight and macro power before the game starts
+  /** Rating points each player gets from the meta. */
+  metaMod?: number;
   /** Situations this side has played through. */
   situations: Set<Situation>;
 }
@@ -89,6 +92,8 @@ export interface MatchContext {
   foes?: Set<number>;
   /** True in a season whose strong style changed. */
   styleShift?: boolean;
+  /** Each side's meta edge in win chance points, blue then red. */
+  edge?: [number, number];
 }
 
 /** A team counts as stronger when its starters average this much more OVR. */
@@ -132,7 +137,7 @@ function applyForm(ts: SimTeamState, matchSituations: Set<Situation>, minute: nu
     const streak = sp.player.streak ? (sp.player.streak.hot ? STREAK_SIZE : -STREAK_SIZE) : 0;
     const closer =
       ts.team.specialist?.kind !== 'closer' ? 0 : goldLead >= BIG_LEAD ? 3 : goldLead <= -BIG_LEAD ? -2 : 0;
-    sp.mod = streak + traitMods[i] * scale + closer;
+    sp.mod = streak + traitMods[i] * scale + closer + (ts.metaMod ?? 0);
     const lane = ts.team.specialist?.kind === 'lane_coach' ? 2 : 0;
     sp.laningPower = Math.max(1, sp.base.laning + sp.mod + lane);
     sp.fightPower = Math.max(1, sp.base.fight + sp.mod);
@@ -410,7 +415,7 @@ function createTeamState(
     };
   });
 
-  applyGamePlan(team.gamePlan, simPlayers);
+  applyGamePlan(team.gamePlan ?? team.style, simPlayers);
   for (const p of simPlayers) {
     p.base = {
       laning: p.laningPower,
@@ -552,6 +557,9 @@ export function simulateGame(params: {
   const draft = buildDraft(blueStarters, redStarters, champions);
   const blue = createTeamState(blueTeam, blueStarters, draft.bluePicks, draft.blueBans);
   const red = createTeamState(redTeam, redStarters, draft.redPicks, draft.redBans);
+
+  blue.metaMod = (context.edge?.[0] ?? 0) * RATING_PER_EDGE;
+  red.metaMod = (context.edge?.[1] ?? 0) * RATING_PER_EDGE;
 
   const matchSituations = (own: Player[], opponents: Player[]) => {
     const set = new Set<Situation>();

@@ -13,6 +13,7 @@ import { hasBudget, spendable } from './budget';
 import { cloneState } from './cloneState';
 import { STAR_OVR } from './frontOffice';
 import { seasonPerformance } from './impact';
+import { STYLE_NAMES, styleOf } from './meta';
 
 /**
  * The owner review: a short meeting each preseason, promises for extra budget, and a report card at
@@ -38,7 +39,6 @@ export const PROMISE_TERMS: Record<PromiseKind, { cash: number; points: number; 
   style: { cash: 100, points: 10, level: 'Medium' },
   final: { cash: 200, points: 20, level: 'Hard' },
 };
-const STYLE_NAMES: Record<GamePlan, string> = { lane: 'Lane', fight: 'Teamfights', objectives: 'Objectives' };
 
 const ownerTypeOf = (season: number, tid: number): OwnerType => OWNER_TYPES[(season + tid) % OWNER_TYPES.length];
 const rosterOf = (state: LeagueState, tid: number) => state.players.filter((p) => p.tid === tid);
@@ -105,7 +105,7 @@ function buildMeeting(state: LeagueState, type: OwnerType, patience: number): Ow
 
   const bench = [...roster].filter((p) => p.age <= 21).sort((a, b) => a.age - b.age)[0] ?? byOvr[5] ?? byOvr[4];
   const expiring = byOvr.find((p) => p.contract.exp <= state.season);
-  const plan = state.teams.find((t) => t.tid === tid)!.gamePlan ?? 'fight';
+  const plan = styleOf(state.teams.find((t) => t.tid === tid)!);
   const offers: OwnerPromise[] = [];
   if (star) offers.push({ kind: 'keep', pid: star.pid });
   if (bench) offers.push({ kind: 'starts', pid: bench.pid });
@@ -161,7 +161,8 @@ export function askPatience(state: LeagueState): LeagueState {
 export function checkStylePromise(state: LeagueState): void {
   const meeting = state.owner?.meeting;
   if (!meeting || meeting.season !== state.season || !managed(state)) return;
-  const plan = state.teams.find((t) => t.tid === state.userTid)?.gamePlan;
+  const team = state.teams.find((t) => t.tid === state.userTid)!;
+  const plan = styleOf(team);
   for (const p of meeting.promises) {
     if (p.kind === 'style' && plan !== p.style) p.broken = true;
   }

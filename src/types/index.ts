@@ -390,6 +390,12 @@ export interface Team {
   sponsor?: { season: number; id: SponsorId };
   /** Season in which the club used its one buyout. */
   buyoutSeason?: number;
+  /** The style the club plays when no game plan is set. */
+  style?: GamePlan;
+  /** The style played last season, and for how many seasons running. */
+  styleRecord?: { style: GamePlan; seasons: number };
+  /** Titles rivals have studied this team through. */
+  titlesStudied?: number;
   specialist?: { season: number; kind: SpecialistKind; name: string };
   focusPids?: number[]; // at most 1 focus prospect
   strategy?: TeamStrategy;
@@ -612,6 +618,16 @@ export interface OwnerState {
   askedPatience?: boolean;
   /** Clubs on offer after a firing. */
   jobOffers?: { tid: number; type: OwnerType }[];
+}
+
+export interface MetaState {
+  season: number;
+  strong: GamePlan;
+  weak: GamePlan;
+  previousStrong?: GamePlan;
+  /** Champions changed by this season's patch, by name. */
+  buffed?: string[];
+  nerfed?: string[];
 }
 
 export type SponsorId = 'safe' | 'goal_a' | 'goal_b';
@@ -1073,6 +1089,7 @@ export interface LeagueState {
   /** Players the user has bought a scouting report on. */
   scouted?: number[];
   owner?: OwnerState;
+  meta?: MetaState;
   /** Another club's bid for one of the user's players. */
   buyoutBid?: { pid: number; tid: number; fee: number };
   /** Season of the newest academy prospects. */

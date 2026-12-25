@@ -56,6 +56,7 @@ import {
   STARTING_CASH,
 } from './budget';
 import { runAiBuyouts } from './buyouts';
+import { bestStyle, openMeta, patchMeta, teamEdge } from './meta';
 import { checkStylePromise, openOwnerMeeting, settleBeforeFreeAgency, writeReport } from './owner';
 import { hireAiSpecialists, reportSpecialist } from './specialists';
 import { bonusTerms, likesBonus, payBonuses } from './contracts';
@@ -653,6 +654,7 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
   paySalaries(initialState);
   hireAiSpecialists(initialState);
   openOwnerMeeting(initialState);
+  openMeta(initialState);
   buyAiPerks(initialState);
   addSeasonPreview(initialState);
   refreshFranchiseQuests(initialState);
@@ -1215,6 +1217,7 @@ export function simPlayoffGame(
       decider: Math.max(series.highWins, series.lowWins) === Math.ceil(series.bestOf / 2) - 1 &&
         series.highWins === series.lowWins,
       foes: matchFoes(next, blueTid, redTid),
+      ...metaContext(next, blueTid, redTid, true),
     },
   });
 
@@ -1259,6 +1262,15 @@ export function getWorldsPlaces(state: LeagueState, playoffs = state.playoffs): 
     third: decided
       ? getStandings(state).find((t) => semifinalLosers.includes(t.tid))?.tid
       : undefined,
+  };
+}
+
+function metaContext(state: LeagueState, blueTid: number, redTid: number, playoffs: boolean) {
+  const edge = (tid: number) => teamEdge(state, tid)[playoffs ? 'playoffs' : 'season'];
+  const meta = state.meta;
+  return {
+    edge: [edge(blueTid), edge(redTid)] as [number, number],
+    styleShift: Boolean(meta?.previousStrong && meta.previousStrong !== meta.strong),
   };
 }
 
@@ -1446,6 +1458,7 @@ export function simNextDay(state: LeagueState): LeagueState {
         context: {
           progress: targetDay / next.schedule[next.schedule.length - 1].day,
           foes: matchFoes(next, sg.blueTid, sg.redTid),
+          ...metaContext(next, sg.blueTid, sg.redTid, false),
         },
       });
       game.analystOdds = getAnalystOdds(desk, sg.blueTid, sg.redTid);
@@ -1751,6 +1764,9 @@ export function advancePhase(state: LeagueState): LeagueState {
     aiCallUps(next);
     paySalaries(next);
     hireAiSpecialists(next);
+    // Coach's call follows the roster the season starts with
+    const own = next.teams.find((t) => t.tid === next.userTid);
+    if (own) own.style = bestStyle(next, own.tid);
     // Analysts make their picks once rosters are set
     addSeasonPreview(next);
     offerProveWrong(next);
@@ -1772,6 +1788,7 @@ export function advancePhase(state: LeagueState): LeagueState {
 
   if (next.phase === 'RESIGNING') {
     settleBeforeFreeAgency(next);
+    patchMeta(next);
     // AI teams auto-re-sign key expiring players (except restless stars requesting a trade!)
     const skipUser = !next.settings.spectatorMode;
     const { minContract, maxContract, salaryCap, capType } = next.settings;

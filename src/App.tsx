@@ -106,6 +106,7 @@ import { draftPlayer, userPick } from './engine/draft';
 import { TradeOfferCards } from './components/TradeOfferCards';
 import { acceptTradeOffer, declineTradeOffer } from './engine/tradeOffers';
 import { buyReport } from './engine/scouting';
+import { MetaCard } from './components/MetaCard';
 import { OwnerCard } from './components/OwnerCard';
 import { acceptJob, askPatience, makePromises, promisesAtRisk } from './engine/owner';
 import { BuyoutCard } from './components/BuyoutCard';
@@ -1324,6 +1325,7 @@ export default function App({ boot }: { boot: BootResult }) {
                   }}
                   onSelectPlayer={openPlayer}
                 />
+                <MetaCard state={state} />
                 <OwnerCard
                   state={state}
                   onPromise={(picks) => setState((prev) => makePromises(prev, picks))}
