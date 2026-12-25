@@ -809,6 +809,21 @@ export interface SeasonSummary {
   upsets: { gid: number; chance: number; winner: string; loser: string; stage: string }[];
 }
 
+export interface DraftPick {
+  tid: number;
+  round: number;
+  pid?: number;
+  /** The rookie refused to sign and is a free agent. */
+  heldOut?: boolean;
+}
+
+export interface DraftState {
+  season: number;
+  pool: number[]; // this class of rookies
+  picks: DraftPick[];
+  next: number; // index of the pick being made
+}
+
 export interface LeagueState {
   version: number;
   name: string;
@@ -843,6 +858,8 @@ export interface LeagueState {
   seasonPreviews?: SeasonPreview[];
   /** One per finished season, so past seasons stay readable. */
   seasonSummaries?: SeasonSummary[];
+  /** This offseason's rookie draft. */
+  draft?: DraftState;
   worlds?: WorldsTournament;
   worldsHistory?: WorldsTournament[];
   internationalRivals?: InternationalTeam[];

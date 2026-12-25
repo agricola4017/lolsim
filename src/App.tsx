@@ -16,6 +16,7 @@ import {
   Moon,
   Newspaper,
   Table2,
+  ListOrdered,
   Puzzle,
   Shield,
   Sun,
@@ -101,6 +102,8 @@ import { QuestsView } from './views/QuestsView';
 import { TeamHistoryView } from './views/TeamHistoryView';
 import { PowerRankingsView } from './views/PowerRankingsView';
 import { SeasonStatsView } from './views/SeasonStatsView';
+import { DraftView } from './views/DraftView';
+import { draftPlayer, userPick } from './engine/draft';
 import { PuzzlesView } from './views/PuzzlesView';
 
 type ViewId =
@@ -113,6 +116,7 @@ type ViewId =
   | 'power_rankings'
   | 'season_preview'
   | 'season_stats'
+  | 'draft'
   | 'playoffs'
   | 'schedule'
   | 'game'
@@ -145,6 +149,7 @@ const VALID_VIEWS = new Set<ViewId>([
   'power_rankings',
   'season_preview',
   'season_stats',
+  'draft',
   'playoffs',
   'schedule',
   'game',
@@ -448,6 +453,11 @@ export default function App({ boot }: { boot: BootResult }) {
       }
 
       if (stay) return undefined;
+
+      if (prev.phase === 'RESIGNING' && next.phase === 'FREE_AGENCY' && userPick(next)) {
+        pushRoute({ view: 'draft' });
+        return undefined;
+      }
 
       // A season's first day opens on the analysts' picks
       if (prev.phase === 'PRESEASON' && next.phase === 'REGULAR_SEASON') {
@@ -894,6 +904,7 @@ export default function App({ boot }: { boot: BootResult }) {
         { id: 'playoffs', label: 'Playoffs & Worlds', icon: Crown },
         { id: 'schedule', label: 'Schedule & Games', icon: Calendar },
         { id: 'season_stats', label: 'Season Stats', icon: Table2 },
+        { id: 'draft', label: 'Rookie Draft', icon: ListOrdered },
         { id: 'awards', label: 'Awards & History', icon: Award },
         { id: 'lore', label: 'GOAT & Dream Matchups', icon: Swords },
         { id: 'puzzles', label: 'History Puzzles & Trivia', icon: Puzzle },
@@ -1301,6 +1312,14 @@ export default function App({ boot }: { boot: BootResult }) {
             />
           )}
 
+          {view === 'draft' && (
+            <DraftView
+              state={state}
+              onDraft={(pid) => setState((prev) => draftPlayer(prev, pid))}
+              onSelectPlayer={openPlayer}
+            />
+          )}
+
           {view === 'season_stats' && (
             <SeasonStatsView
               state={state}
@@ -1450,6 +1469,8 @@ export default function App({ boot }: { boot: BootResult }) {
                     );
                   }
                 }
+                // A lost bidding war still moves the rookie to the other team
+                if (!res.ok && res.state !== state) setState(res.state);
                 return { ok: res.ok, error: res.error };
               }}
               onSelectPlayer={openPlayer}

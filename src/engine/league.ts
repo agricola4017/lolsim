@@ -43,6 +43,7 @@ import {
   TRADE_ACCEPT_RATIO,
 } from './aiStrategy';
 import { cloneState } from './cloneState';
+import { contestRookie, isDraftOpen, runDraft, startDraft } from './draft';
 import { computeSeasonAwards, detectGameFeats, evaluateHallOfFame } from './awards';
 import { simulateGame } from './gameSim';
 import {
@@ -865,7 +866,7 @@ export function repairRosterSlots(players: Player[], tid: number): void {
 }
 
 /** Tidy a roster after any move: AI teams re-optimize, the user's own lineup is kept. */
-function tidyRoster(state: LeagueState, tid: number): void {
+export function tidyRoster(state: LeagueState, tid: number): void {
   if (tid < 0) return;
   if (isUserManaged(state, tid)) repairRosterSlots(state.players, tid);
   else autoSortTeamRosterInPlace(state.players, tid);
@@ -1715,13 +1716,20 @@ export function advancePhase(state: LeagueState): LeagueState {
 
     for (const t of next.teams) tidyRoster(next, t.tid);
 
+    const firstRookie = next.nextPid;
     addRookieClass(next);
+    startDraft(
+      next,
+      next.players.filter((p) => p.pid >= firstRookie).map((p) => p.pid)
+    );
 
     next.phase = 'FREE_AGENCY';
     return next;
   }
 
   if (next.phase === 'FREE_AGENCY') {
+    // Any picks the user skipped are made for them
+    runDraft(next, true);
     // AI completes rosters
     runAiOffseasonSignings(next);
 
@@ -1938,7 +1946,7 @@ export function toggleFocusProspect(
 }
 
 /** Sorts a new arrival behind the current bench until the roster is tidied. */
-const NEW_ARRIVAL_SLOT = 99;
+export const NEW_ARRIVAL_SLOT = 99;
 
 export function signFreeAgent(
   state: LeagueState,
@@ -1953,6 +1961,9 @@ export function signFreeAgent(
   if (!player || !team) return { ok: false, error: 'Invalid player or team.', state };
   if (player.tid !== -1 && !(next.phase === 'RESIGNING' && player.tid === tid)) {
     return { ok: false, error: 'Player is not available to sign.', state };
+  }
+  if (isDraftOpen(next) && next.phase === 'FREE_AGENCY' && next.draft!.pool.includes(pid)) {
+    return { ok: false, error: `${player.ign} is in the rookie draft. Finish the draft first.`, state };
   }
 
   const demand = calcContractDemand(player, next.settings.minContract, next.settings.maxContract);
@@ -1969,6 +1980,22 @@ export function signFreeAgent(
   }
 
   const isResign = player.tid === tid;
+  if (
+    !isResign &&
+    tid === next.userTid &&
+    !next.settings.spectatorMode &&
+    next.phase === 'FREE_AGENCY' &&
+    next.draft?.pool.includes(pid)
+  ) {
+    const winner = contestRookie(next, player, amount);
+    if (winner) {
+      return {
+        ok: false,
+        error: `${player.ign} chose ${winner.team.name}’s offer of $${winner.amount}K over yours.`,
+        state: next,
+      };
+    }
+  }
   player.tid = tid;
   if (!isResign) {
     player.rosterSlot = NEW_ARRIVAL_SLOT;
