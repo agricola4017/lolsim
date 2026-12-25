@@ -14,6 +14,7 @@ import {
 import { STREAK_SIZE } from './form';
 import { gameImpact } from './impact';
 import { RATING_PER_EDGE } from './meta';
+import { SIGNATURE_BOOST } from './signatures';
 import { TEAM_TRAIT_CAP, TRAIT_SIZE, TRAITS } from './traits';
 import { estimateLiveWinChance, LiveSnapshot } from './odds';
 import { effectiveRating, getRoleFitMultiplier, normRating } from './ratings';
@@ -94,6 +95,11 @@ export interface MatchContext {
   styleShift?: boolean;
   /** Each side's meta edge in win chance points, blue then red. */
   edge?: [number, number];
+  /** Styles set for this series, blue then red, in place of each side's usual one. */
+  plans?: [GamePlan | undefined, GamePlan | undefined];
+  /** Champions banned or kept open by a call before the series. */
+  banned?: string[];
+  kept?: string[];
 }
 
 /** A team counts as stronger when its starters average this much more OVR. */
@@ -137,7 +143,8 @@ function applyForm(ts: SimTeamState, matchSituations: Set<Situation>, minute: nu
     const streak = sp.player.streak ? (sp.player.streak.hot ? STREAK_SIZE : -STREAK_SIZE) : 0;
     const closer =
       ts.team.specialist?.kind !== 'closer' ? 0 : goldLead >= BIG_LEAD ? 3 : goldLead <= -BIG_LEAD ? -2 : 0;
-    sp.mod = streak + traitMods[i] * scale + closer + (ts.metaMod ?? 0);
+    const signature = sp.player.signature?.champ === sp.champ.name ? SIGNATURE_BOOST : 0;
+    sp.mod = streak + traitMods[i] * scale + closer + signature + (ts.metaMod ?? 0);
     const lane = ts.team.specialist?.kind === 'lane_coach' ? 2 : 0;
     sp.laningPower = Math.max(1, sp.base.laning + sp.mod + lane);
     sp.fightPower = Math.max(1, sp.base.fight + sp.mod);
@@ -192,7 +199,9 @@ function pickAssisters<T extends { role: Role }>(pool: T[], count: number): T[] 
 function buildDraft(
   blueStarters: Player[],
   redStarters: Player[],
-  champions: Champion[]
+  champions: Champion[],
+  banned: string[] = [],
+  kept: string[] = []
 ): {
   blueBans: string[];
   redBans: string[];
@@ -206,7 +215,8 @@ function buildDraft(
     const roleMatch = c.primaryRole === role ? 1.0 : c.roles.includes(role) ? 0.85 : 0.25;
     const mastery = p.champMastery[c.id] ?? 55;
     const metaPower = (c.early + c.mid + c.late) / 3;
-    return roleMatch * (mastery * 0.65 + metaPower * 0.35) + Math.random() * 14;
+    const own = p.signature?.champ === c.name || kept.includes(c.name) ? 15 : 0;
+    return roleMatch * (mastery * 0.65 + metaPower * 0.35) + own + Math.random() * 14;
   };
 
   const pickBan = (opponents: Player[]): Champion => {
@@ -215,9 +225,10 @@ function buildDraft(
     // Scan opponent top mastery champs
     for (const opp of opponents) {
       for (const c of champions) {
-        if (taken.has(c.id)) continue;
+        if (taken.has(c.id) || kept.includes(c.name)) continue;
         if (!c.roles.includes(opp.role)) continue;
-        const s = (opp.champMastery[c.id] ?? 50) + Math.random() * 25;
+        // Rivals go after signature champions
+        const s = (opp.champMastery[c.id] ?? 50) + Math.random() * 25 + (opp.signature?.champ === c.name ? 20 : 0);
         if (s > bestScore) {
           bestScore = s;
           best = c;
@@ -232,7 +243,11 @@ function buildDraft(
   // 3 bans each (alternating)
   const blueBans: string[] = [];
   const redBans: string[] = [];
-  for (let i = 0; i < 3; i++) {
+  for (const c of champions.filter((x) => banned.includes(x.name))) {
+    taken.add(c.id);
+    blueBans.push(c.name);
+  }
+  for (let i = blueBans.length; i < 3; i++) {
     blueBans.push(pickBan(redStarters).name);
     redBans.push(pickBan(blueStarters).name);
   }
@@ -307,7 +322,8 @@ function createTeamState(
   team: Team,
   starters: Player[],
   picks: Champion[],
-  bans: string[]
+  bans: string[],
+  plan?: GamePlan
 ): SimTeamState {
   // Roster continuity synergy (Years With Team, subtle 0..+4% bonus)
   const avgYwt =
@@ -415,7 +431,7 @@ function createTeamState(
     };
   });
 
-  applyGamePlan(team.gamePlan ?? team.style, simPlayers);
+  applyGamePlan(plan ?? team.gamePlan ?? team.style, simPlayers);
   for (const p of simPlayers) {
     p.base = {
       laning: p.laningPower,
@@ -554,9 +570,9 @@ export function simulateGame(params: {
     context = {},
   } = params;
 
-  const draft = buildDraft(blueStarters, redStarters, champions);
-  const blue = createTeamState(blueTeam, blueStarters, draft.bluePicks, draft.blueBans);
-  const red = createTeamState(redTeam, redStarters, draft.redPicks, draft.redBans);
+  const draft = buildDraft(blueStarters, redStarters, champions, context.banned, context.kept);
+  const blue = createTeamState(blueTeam, blueStarters, draft.bluePicks, draft.blueBans, context.plans?.[0]);
+  const red = createTeamState(redTeam, redStarters, draft.redPicks, draft.redBans, context.plans?.[1]);
 
   blue.metaMod = (context.edge?.[0] ?? 0) * RATING_PER_EDGE;
   red.metaMod = (context.edge?.[1] ?? 0) * RATING_PER_EDGE;

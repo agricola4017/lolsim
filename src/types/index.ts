@@ -282,6 +282,9 @@ export interface Player {
   /** Skill badges taught by a mentor, kept even when the ratings alone wouldn't give them. */
   /** Last season in which a mentoring lesson worked. */
   lessonSeason?: number;
+  /** Games and total Impact on each champion. */
+  champLog?: Record<string, [number, number]>;
+  signature?: { champ: string; season: number };
   learnedSkills?: SkillBadge[];
   rumor?: TraitId;
   streak?: PlayerStreak;
@@ -629,6 +632,8 @@ export interface MetaState {
   buffed?: string[];
   nerfed?: string[];
 }
+
+export type CallKind = 'deny' | 'comfort' | 'counter';
 
 export type SponsorId = 'safe' | 'goal_a' | 'goal_b';
 export type SponsorGoal = 'rookie' | 'rival' | 'allstar' | 'playoffs';
@@ -1090,6 +1095,8 @@ export interface LeagueState {
   scouted?: number[];
   owner?: OwnerState;
   meta?: MetaState;
+  /** The call made for the user's current elimination series. */
+  call?: { season: number; seriesId: string; kind: CallKind; style?: GamePlan; champ?: string };
   /** Another club's bid for one of the user's players. */
   buyoutBid?: { pid: number; tid: number; fee: number };
   /** Season of the newest academy prospects. */

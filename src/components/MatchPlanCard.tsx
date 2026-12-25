@@ -54,6 +54,8 @@ export const MatchPlanCard: React.FC<Props> = ({ state, onChoose, onSetManualBen
           {grudges ? ` · ${grudges} against a former team` : ''}
         </span>
       </div>
+      {state.phase !== 'PLAYOFFS' && (
+      <>
       <div className="row-wrap" style={{ gap: 6 }}>
         {PLANS.map(([id, label]) => (
           <button
@@ -68,6 +70,8 @@ export const MatchPlanCard: React.FC<Props> = ({ state, onChoose, onSetManualBen
         ))}
       </div>
       <p className="preview-sub">{chosen[2]} Stays until you change it.</p>
+      </>
+      )}
       {state.phase === 'PLAYOFFS' && series && (
         <>
           <label className="row-wrap" style={{ gap: 6, fontSize: 13 }}>

@@ -57,6 +57,8 @@ import {
 } from './budget';
 import { runAiBuyouts } from './buyouts';
 import { bestStyle, openMeta, patchMeta, teamEdge } from './meta';
+import { callEffects } from './elimination';
+import { fadeSignatures } from './signatures';
 import { checkStylePromise, openOwnerMeeting, settleBeforeFreeAgency, writeReport } from './owner';
 import { hireAiSpecialists, reportSpecialist } from './specialists';
 import { bonusTerms, likesBonus, payBonuses } from './contracts';
@@ -1217,7 +1219,7 @@ export function simPlayoffGame(
       decider: Math.max(series.highWins, series.lowWins) === Math.ceil(series.bestOf / 2) - 1 &&
         series.highWins === series.lowWins,
       foes: matchFoes(next, blueTid, redTid),
-      ...metaContext(next, blueTid, redTid, true),
+      ...seriesExtras(next, series.id, blueTid, redTid, gameNum),
     },
   });
 
@@ -1272,6 +1274,14 @@ function metaContext(state: LeagueState, blueTid: number, redTid: number, playof
     edge: [edge(blueTid), edge(redTid)] as [number, number],
     styleShift: Boolean(meta?.previousStrong && meta.previousStrong !== meta.strong),
   };
+}
+
+/** A playoff match's meta edge, with whatever the user's series call adds. */
+function seriesExtras(state: LeagueState, seriesId: string, blueTid: number, redTid: number, gameNumber: number) {
+  const meta = metaContext(state, blueTid, redTid, true);
+  const call = callEffects(state, seriesId, blueTid, gameNumber);
+  if (!call) return meta;
+  return { ...meta, ...call, edge: [meta.edge[0] + call.edge[0], meta.edge[1] + call.edge[1]] as [number, number] };
 }
 
 function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): void {
@@ -1789,6 +1799,7 @@ export function advancePhase(state: LeagueState): LeagueState {
   if (next.phase === 'RESIGNING') {
     settleBeforeFreeAgency(next);
     patchMeta(next);
+    fadeSignatures(next);
     // AI teams auto-re-sign key expiring players (except restless stars requesting a trade!)
     const skipUser = !next.settings.spectatorMode;
     const { minContract, maxContract, salaryCap, capType } = next.settings;

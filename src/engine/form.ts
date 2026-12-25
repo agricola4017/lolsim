@@ -1,5 +1,6 @@
 import { GameRecord, LeagueState, Player, PlayerStatsLine, Situation } from '../types';
 import { summarizeImpact } from './impact';
+import { recordChampion } from './signatures';
 import { hasTrait, TRAITS } from './traits';
 
 /** Hot and cold streaks, plus the record a player builds up in each trait situation. */
@@ -42,6 +43,7 @@ export function recordForm(
       if (!p) continue;
       advanceStreak(p, squad);
       if (pb.impact === undefined) continue;
+      recordChampion(p, pb.champName, pb.impact, game.season);
       p.recentImpact = [...(p.recentImpact ?? []), pb.impact].slice(-RECENT_KEPT);
 
       const own = new Set(situations);

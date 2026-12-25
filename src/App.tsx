@@ -106,6 +106,8 @@ import { draftPlayer, userPick } from './engine/draft';
 import { TradeOfferCards } from './components/TradeOfferCards';
 import { acceptTradeOffer, declineTradeOffer } from './engine/tradeOffers';
 import { buyReport } from './engine/scouting';
+import { EliminationCallCard } from './components/EliminationCallCard';
+import { makeCall } from './engine/elimination';
 import { MetaCard } from './components/MetaCard';
 import { OwnerCard } from './components/OwnerCard';
 import { acceptJob, askPatience, makePromises, promisesAtRisk } from './engine/owner';
@@ -1300,6 +1302,10 @@ export default function App({ boot }: { boot: BootResult }) {
                     setCounterTid(tid);
                     pushRoute({ view: 'trade' });
                   }}
+                />
+                <EliminationCallCard
+                  state={state}
+                  onCall={(kind, style) => setState((prev) => makeCall(prev, kind, style))}
                 />
                 <MatchPlanCard
                   state={state}

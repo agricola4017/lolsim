@@ -57,6 +57,11 @@ export function ImpactCard({ state, player }: { state: LeagueState; player: Play
           {isStuckStar(state, player) && (
             <span className="badge" title="A very good player on a weak, losing team">Stuck star</span>
           )}
+          {player.signature && (
+            <span className="badge" title="A small boost when picked, and rivals try to ban it">
+              Signature: {player.signature.champ}
+            </span>
+          )}
         </span>
       </div>
 
