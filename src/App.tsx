@@ -17,6 +17,7 @@ import {
   Table2,
   ListOrdered,
   Puzzle,
+  Save,
   Shield,
   Sun,
   Swords,
@@ -95,6 +96,7 @@ import { AwardsHistoryView } from './views/AwardsHistoryView';
 import { FreeAgentsView } from './views/FreeAgentsView';
 import { TradeView } from './views/TradeView';
 import { GodModeView } from './views/GodModeView';
+import { SavesView } from './views/SavesView';
 import { DevelopmentView } from './views/DevelopmentView';
 import { LoreAndDreamView } from './views/LoreAndDreamView';
 import { QuestsView } from './views/QuestsView';
@@ -157,6 +159,7 @@ type ViewId =
   | 'quests'
   | 'free_agents'
   | 'trade'
+  | 'saves'
   | 'god_mode';
 
 interface ParsedRoute {
@@ -166,6 +169,8 @@ interface ParsedRoute {
   gid?: number;
   live?: boolean;
   comparePids?: number[];
+  /** Open the player page with its editor showing. */
+  edit?: boolean;
 }
 
 const VALID_VIEWS = new Set<ViewId>([
@@ -190,6 +195,7 @@ const VALID_VIEWS = new Set<ViewId>([
   'quests',
   'free_agents',
   'trade',
+  'saves',
   'god_mode',
 ]);
 
@@ -211,7 +217,7 @@ function parseHashRoute(hash: string, fallbackTid: number): ParsedRoute {
   }
   if (view === 'player') {
     const pid = param !== undefined && !Number.isNaN(Number(param)) ? Number(param) : undefined;
-    return { view, pid };
+    return { view, pid, edit: params.get('edit') === '1' };
   }
   if (view === 'game') {
     const gid = param !== undefined && !Number.isNaN(Number(param)) ? Number(param) : undefined;
@@ -234,7 +240,7 @@ function buildHashUrl(route: ParsedRoute): string {
     return `#/${slug}/${route.tid}`;
   }
   if (route.view === 'player' && route.pid !== undefined) {
-    return `#/${slug}/${route.pid}`;
+    return `#/${slug}/${route.pid}${route.edit ? '?edit=1' : ''}`;
   }
   if (route.view === 'game' && route.gid !== undefined) {
     return `#/${slug}/${route.gid}${route.live ? '?live=1' : ''}`;
@@ -268,6 +274,7 @@ export default function App({ boot }: { boot: BootResult }) {
     initialRoute.pid ?? state.players[0]?.pid ?? 1
   );
   const [selectedGid, setSelectedGid] = useState<number | null>(initialRoute.gid ?? null);
+  const [editPlayer, setEditPlayer] = useState<boolean>(Boolean(initialRoute.edit));
   const [autoPlayLive, setAutoPlayLive] = useState<boolean>(Boolean(initialRoute.live));
   const [comparePids, setComparePids] = useState<number[]>(initialRoute.comparePids ?? []);
   const [playMenuOpen, setPlayMenuOpen] = useState(false);
@@ -324,6 +331,7 @@ export default function App({ boot }: { boot: BootResult }) {
     if (route.pid !== undefined) setSelectedPid(route.pid);
     if (route.gid !== undefined) setSelectedGid(route.gid);
     setAutoPlayLive(Boolean(route.live));
+    setEditPlayer(Boolean(route.edit));
     if (route.comparePids !== undefined) setComparePids(route.comparePids);
     setMobileSidebarOpen(false);
     setPlayMenuOpen(false);
@@ -341,6 +349,7 @@ export default function App({ boot }: { boot: BootResult }) {
       if (parsed.pid !== undefined) setSelectedPid(parsed.pid);
       if (parsed.gid !== undefined) setSelectedGid(parsed.gid);
       setAutoPlayLive(Boolean(parsed.live));
+      setEditPlayer(Boolean(parsed.edit));
       if (parsed.comparePids !== undefined) setComparePids(parsed.comparePids);
       setMobileSidebarOpen(false);
       setPlayMenuOpen(false);
@@ -989,7 +998,8 @@ export default function App({ boot }: { boot: BootResult }) {
     {
       section: 'Tools',
       items: [
-        { id: 'god_mode', label: 'God Mode & Config', icon: Shield, god: true },
+        { id: 'saves', label: 'Saves', icon: Save },
+        { id: 'god_mode', label: 'God Mode', icon: Shield, god: true },
       ],
     },
   ];
@@ -1102,11 +1112,11 @@ export default function App({ boot }: { boot: BootResult }) {
           <button
             type="button"
             className="sidebar-quick-tools-btn"
-            onClick={() => navigate('god_mode')}
-            title="God Mode, Save Slots & League Config"
+            onClick={() => navigate('saves')}
+            title="Save slots, export and new leagues"
           >
-            <Shield size={13} />
-            <span>Tools</span>
+            <Save size={13} />
+            <span>Saves</span>
           </button>
         </div>
 
@@ -1577,6 +1587,7 @@ export default function App({ boot }: { boot: BootResult }) {
               onScout={(pid) => setState((prev) => buyReport(prev, pid))}
               state={state}
               pid={selectedPid}
+              openEditor={editPlayer}
               onSelectPlayer={openPlayer}
               onSelectTeam={(tid) => navigate('roster', tid)}
               onComparePlayer={addComparePlayer}
@@ -1664,6 +1675,22 @@ export default function App({ boot }: { boot: BootResult }) {
             />
           )}
 
+          {view === 'saves' && (
+            <SavesView
+              state={state}
+              onExportLeague={handleExportLeague}
+              onImportLeague={handleImportLeague}
+              onResetLeague={handleResetLeague}
+              onRebalanceRatings={() => setState((prev) => rebalanceExistingLeagueRatings(prev))}
+              activeSlotId={activeSlotId}
+              leagueSlots={leagueSlots}
+              onSwitchLeagueSlot={handleSwitchLeagueSlot}
+              onCreateLeagueSlot={handleCreateLeagueSlot}
+              onCloneLeagueSlot={handleCloneLeagueSlot}
+              onDeleteLeagueSlot={handleDeleteLeagueSlot}
+            />
+          )}
+
           {view === 'god_mode' && (
             <GodModeView
               state={state}
@@ -1676,14 +1703,11 @@ export default function App({ boot }: { boot: BootResult }) {
                 setState(res.state);
                 return res.releasedCount;
               }}
-              onEditPlayer={(pid, patch) => setState((prev) => godModeEditPlayer(prev, pid, patch))}
+              onOpenPlayer={(pid) => pushRoute({ view: 'player', pid, edit: true })}
               onSwitchTeam={(tid) => {
                 setState((prev) => godModeSwitchTeam(prev, tid));
                 setSelectedTid(tid);
               }}
-              onExportLeague={handleExportLeague}
-              onImportLeague={handleImportLeague}
-              onResetLeague={handleResetLeague}
               storyTools={
                 <StorylineTools
                   state={state}
@@ -1697,14 +1721,6 @@ export default function App({ boot }: { boot: BootResult }) {
                   onPlayAs={(playAsPowerhouse) => setState((prev) => ({ ...prev, playAsPowerhouse }))}
                 />
               }
-              onRebalanceRatings={() => setState((prev) => rebalanceExistingLeagueRatings(prev))}
-              onSendToFreeAgency={(pid) => setState((prev) => releasePlayer(prev, pid, true))}
-              activeSlotId={activeSlotId}
-              leagueSlots={leagueSlots}
-              onSwitchLeagueSlot={handleSwitchLeagueSlot}
-              onCreateLeagueSlot={handleCreateLeagueSlot}
-              onCloneLeagueSlot={handleCloneLeagueSlot}
-              onDeleteLeagueSlot={handleDeleteLeagueSlot}
               onEditTeam={(tid, patch) => setState((prev) => godModeEditTeam(prev, tid, patch))}
               onAutoPlaySeasons={(count) => {
                 const next = godModeAutoPlaySeasons(state, count);

@@ -4,12 +4,10 @@ import { ArchetypeBadge } from '../components/ArchetypeBadge';
 import {
   Activity,
   Award,
-  Check,
   Crown,
   Edit3,
   GraduationCap,
   Lock,
-  RotateCcw,
   Scale,
   Sparkles,
   Star,
@@ -26,17 +24,13 @@ import {
   getPlayerDevStatus,
   projectPlayerTrajectory,
 } from '../engine/archetypes';
-import { calcOvr, calcPlayerValue, limitRating, RATING_GROUPS, RATING_KEYS } from '../engine/ratings';
+import { calcPlayerValue, RATING_GROUPS } from '../engine/ratings';
 import {
-  ARCHETYPE_LABELS,
   LeagueState,
   Player,
-  PlayerArchetype,
-  PlayerRatings,
   PlayerStatsLine,
   RatingKey,
   Role,
-  ROLES,
   SKILL_BADGE_INFO,
 } from '../types';
 import {
@@ -53,6 +47,8 @@ import { potMid, potRange, potText, REPORT_COST, reportProblem } from '../engine
 import { PlayerStory } from '../components/PlayerStory';
 import { isUnseenProspect } from '../engine/origin';
 import { useNarrow } from '../utils/useNarrow';
+import { PlayerEditor, PlayerEditPatch } from '../components/PlayerEditor';
+import { Flash, FlashBanner } from '../components/FlashBanner';
 
 export interface PlayerViewProps {
   state: LeagueState;
@@ -62,22 +58,10 @@ export interface PlayerViewProps {
   onScout: (pid: number) => void;
   onComparePlayer: (pid: number) => void;
   onToggleWatch: (pid: number) => void;
-  onGodModeEditPlayer: (
-    pid: number,
-    patch: {
-      ign?: string;
-      age?: number;
-      role?: Role;
-      archetype?: PlayerArchetype;
-      tid?: number;
-      contractAmount?: number;
-      contractExp?: number;
-      ratings?: Partial<Record<RatingKey, number>>;
-      pot?: number;
-      locked?: boolean;
-    }
-  ) => void;
+  onGodModeEditPlayer: (pid: number, patch: PlayerEditPatch) => void;
   onGodModeSendToFA?: (pid: number) => void;
+  /** Arrive with the editor open, as from God Mode's player search. */
+  openEditor?: boolean;
 }
 
 const ROLE_BG: Record<Role, string> = {
@@ -105,17 +89,15 @@ function getOvrPillStyle(val: number): React.CSSProperties {
   return { background: 'var(--bg-surface-alt)', color: 'var(--text-muted)' };
 }
 
-function buildRatingsDraft(r: PlayerRatings): Record<RatingKey, number> {
-  const out = {} as Record<RatingKey, number>;
-  for (const k of RATING_KEYS) {
-    out[k] = r[k];
-  }
-  return out;
-}
-
 /** Looks the player up first, so the page below never renders (or skips hooks) without one. */
 export function PlayerView(props: PlayerViewProps) {
-  const { state, pid } = props;
+  const { state, pid, openEditor = false } = props;
+  const [editorOpen, setEditorOpen] = useState(openEditor);
+  const [savedNote, setSavedNote] = useState<Flash | null>(null);
+  useEffect(() => {
+    setEditorOpen(openEditor);
+    setSavedNote(null);
+  }, [pid, openEditor]);
   const player = useMemo(
     () => state.players.find((p) => p.pid === pid),
     [state.players, pid]
@@ -129,6 +111,25 @@ export function PlayerView(props: PlayerViewProps) {
       </div>
     );
   }
+  const canEdit = state.settings.enabled || openEditor;
+  const editor = (
+    <>
+      <FlashBanner flash={savedNote} onDismiss={() => setSavedNote(null)} />
+      {canEdit && editorOpen && (
+        <PlayerEditor
+          key={player.pid}
+          state={state}
+          player={player}
+          onApply={(patch, message) => {
+            props.onGodModeEditPlayer(player.pid, patch);
+            setSavedNote({ ok: true, text: message });
+            setEditorOpen(false);
+          }}
+          onClose={() => setEditorOpen(false)}
+        />
+      )}
+    </>
+  );
   // The child you raised has no ratings to read until a club takes them
   if (isUnseenProspect(state, player)) {
     return (
@@ -138,26 +139,53 @@ export function PlayerView(props: PlayerViewProps) {
           <p style={{ margin: 0, fontSize: 13 }}>
             {player.role} · age {player.age} · {player.country}. Ratings stay unseen until a club drafts them.
           </p>
+          {canEdit && !editorOpen && (
+            <button type="button" className="btn btn-sm btn-god" style={{ marginTop: 8 }} onClick={() => setEditorOpen(true)}>
+              <Edit3 size={14} />
+              Edit Player
+            </button>
+          )}
         </div>
+        {editor}
         <PlayerStory state={state} player={player} onSelectPlayer={props.onSelectPlayer} />
       </div>
     );
   }
-  return <PlayerProfile {...props} player={player} />;
+  return (
+    <PlayerProfile
+      {...props}
+      player={player}
+      canEdit={canEdit}
+      editor={editor}
+      editorOpen={editorOpen}
+      onToggleEditor={() => {
+        setSavedNote(null);
+        setEditorOpen((v) => !v);
+      }}
+    />
+  );
 }
 
 function PlayerProfile({
   state,
-  pid,
   player,
   onSelectPlayer,
   onSelectTeam,
   onComparePlayer,
   onScout,
   onToggleWatch,
-  onGodModeEditPlayer,
   onGodModeSendToFA,
-}: PlayerViewProps & { player: Player }) {
+  canEdit,
+  editor,
+  editorOpen,
+  onToggleEditor,
+}: PlayerViewProps & {
+  player: Player;
+  canEdit: boolean;
+  editor: React.ReactNode;
+  editorOpen: boolean;
+  onToggleEditor: () => void;
+}) {
   const narrow = useNarrow();
   const teamMap = useMemo(
     () => new Map(state.teams.map((t) => [t.tid, t])),
@@ -170,43 +198,6 @@ function PlayerProfile({
   );
 
   const [statsMode, setStatsMode] = useState<'regular' | 'playoffs' | 'all'>('regular');
-  const [godEditOpen, setGodEditOpen] = useState(false);
-
-  // God mode editor draft state
-  const [draftIgn, setDraftIgn] = useState('');
-  const [draftAge, setDraftAge] = useState(20);
-  const [draftRole, setDraftRole] = useState<Role>('MID');
-  const [draftArchetype, setDraftArchetype] = useState<PlayerArchetype>('exciting_newbie');
-  const [draftTid, setDraftTid] = useState(-1);
-  const [draftAmount, setDraftAmount] = useState(100);
-  const [draftExp, setDraftExp] = useState(1);
-  const [draftPot, setDraftPot] = useState(75);
-  const [draftLocked, setDraftLocked] = useState(false);
-  const [draftRatings, setDraftRatings] = useState<Record<RatingKey, number>>(() =>
-    buildRatingsDraft(player.ratings)
-  );
-
-  const syncDraftFromPlayer = (p: Player) => {
-    setDraftIgn(p.ign);
-    setDraftAge(p.age);
-    setDraftRole(p.role);
-    setDraftArchetype(p.archetype);
-    setDraftTid(p.tid);
-    setDraftAmount(p.contract.amount);
-    setDraftExp(p.contract.exp);
-    setDraftPot(p.ratings.pot);
-    setDraftLocked(Boolean(p.locked));
-    setDraftRatings(buildRatingsDraft(p.ratings));
-  };
-
-  useEffect(() => {
-    setGodEditOpen(false);
-  }, [pid]);
-
-  useEffect(() => {
-    syncDraftFromPlayer(player);
-  }, [pid, player]);
-
   const team = player.tid >= 0 ? teamMap.get(player.tid) : undefined;
   const tradeValue = calcPlayerValue(player);
   const godModeEnabled = state.settings.enabled;
@@ -352,45 +343,6 @@ function PlayerProfile({
     () => [...player.storyline].reverse(),
     [player.storyline]
   );
-
-  const previewDraftOvr = useMemo(
-    () => calcOvr(draftRatings, draftRole),
-    [draftRatings, draftRole]
-  );
-
-  const applyPreset = (mode: 'plus15' | 'set100' | 'set250' | 'set1000') => {
-    const next = { ...draftRatings };
-    if (mode === 'plus15') {
-      for (const k of RATING_KEYS) {
-        next[k] = limitRating((next[k] ?? 50) + 15, true);
-      }
-      setDraftPot((prev) => limitRating(prev + 15, true));
-    } else {
-      const val = mode === 'set100' ? 100 : mode === 'set250' ? 250 : 1000;
-      for (const k of RATING_KEYS) {
-        next[k] = val;
-      }
-      setDraftPot(val);
-    }
-    setDraftRatings(next);
-  };
-
-  const handleSaveGodMode = (e: React.FormEvent) => {
-    e.preventDefault();
-    onGodModeEditPlayer(player.pid, {
-      ign: draftIgn.trim() || player.ign,
-      age: Math.max(15, Math.min(99, Math.round(draftAge) || player.age)),
-      role: draftRole,
-      archetype: draftArchetype,
-      tid: draftTid,
-      contractAmount: Math.max(0, Math.round(draftAmount) || 0),
-      contractExp: Math.max(state.season, Math.round(draftExp) || state.season),
-      ratings: draftRatings,
-      pot: limitRating(draftPot, true),
-      locked: draftLocked,
-    });
-    setGodEditOpen(false);
-  };
 
   const formatTopChamps = (champsPlayed: Record<string, number>) => {
     const entries = Object.entries(champsPlayed ?? {})
@@ -755,258 +707,30 @@ function PlayerProfile({
                 <Scale size={14} />
                 Compare
               </button>
-              {godModeEnabled && (
-                <>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-god"
-                    onClick={() => {
-                      if (!godEditOpen) syncDraftFromPlayer(player);
-                      setGodEditOpen((v) => !v);
-                    }}
-                  >
-                    <Edit3 size={14} />
-                    {godEditOpen ? 'Close God Editor' : 'Edit Player (God Mode)'}
-                  </button>
-                  {onGodModeSendToFA && player.tid >= 0 && (
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-danger"
-                      onClick={() => onGodModeSendToFA(player.pid)}
-                      title="Immediately send player to Free Agency with zero penalty"
-                    >
-                      Send to FA (No Penalty)
-                    </button>
-                  )}
-                </>
+              {canEdit && (
+                <button type="button" className="btn btn-sm btn-god" onClick={onToggleEditor}>
+                  <Edit3 size={14} />
+                  {editorOpen ? 'Close Editor' : godModeEnabled ? 'Edit Player (God Mode)' : 'Edit Player'}
+                </button>
+              )}
+              {godModeEnabled && onGodModeSendToFA && player.tid >= 0 && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  onClick={() => onGodModeSendToFA(player.pid)}
+                  title="Immediately send player to Free Agency with zero penalty"
+                >
+                  Send to FA (No Penalty)
+                </button>
               )}
             </div>
           </div>
         </div>
       </div>
 
+      {editor}
+
       <PlayerStory state={state} player={player} onSelectPlayer={onSelectPlayer} />
-
-      {/* Inline God Mode Editor */}
-      {godModeEnabled && godEditOpen && (
-        <form className="card god-card stack" onSubmit={handleSaveGodMode}>
-          <div className="card-title">
-            <span className="row-wrap" style={{ color: 'var(--god-purple)' }}>
-              <Sparkles size={16} />
-              God Mode Player Editor — {player.ign}
-            </span>
-            <div className="row-wrap">
-              <span className="badge god-badge">Preview OVR: {previewDraftOvr}</span>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => applyPreset('plus15')}
-              >
-                +15 All
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => applyPreset('set100')}
-              >
-                Set 100
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => applyPreset('set250')}
-              >
-                Set 250
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm btn-god"
-                onClick={() => applyPreset('set1000')}
-              >
-                Set 1000
-              </button>
-            </div>
-          </div>
-
-          <div className="grid-4">
-            <label className="stack" style={{ gap: 4 }}>
-              <span className="kpi-label">IGN</span>
-              <input
-                className="input"
-                type="text"
-                value={draftIgn}
-                onChange={(e) => setDraftIgn(e.target.value)}
-              />
-            </label>
-            <label className="stack" style={{ gap: 4 }}>
-              <span className="kpi-label">Age</span>
-              <input
-                className="input"
-                type="number"
-                min={15}
-                max={99}
-                value={draftAge}
-                onChange={(e) => setDraftAge(Number(e.target.value))}
-              />
-            </label>
-            <label className="stack" style={{ gap: 4 }}>
-              <span className="kpi-label">Role</span>
-              <select
-                className="select"
-                value={draftRole}
-                onChange={(e) => setDraftRole(e.target.value as Role)}
-              >
-                {ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="stack" style={{ gap: 4 }}>
-              <span className="kpi-label">Archetype</span>
-              <select
-                className="select"
-                value={draftArchetype}
-                onChange={(e) => setDraftArchetype(e.target.value as PlayerArchetype)}
-              >
-                {(Object.keys(ARCHETYPE_LABELS) as PlayerArchetype[]).map((arch) => (
-                  <option key={arch} value={arch}>
-                    {ARCHETYPE_LABELS[arch]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="stack" style={{ gap: 4 }}>
-              <span className="kpi-label">Team</span>
-              <select
-                className="select"
-                value={draftTid}
-                onChange={(e) => setDraftTid(Number(e.target.value))}
-              >
-                <option value={-1}>Free Agent</option>
-                <option value={-2}>Retired</option>
-                {state.teams.map((t) => (
-                  <option key={t.tid} value={t.tid}>
-                    {t.abbrev} — {t.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="stack" style={{ gap: 4 }}>
-              <span className="kpi-label">Contract ($K/yr)</span>
-              <input
-                className="input"
-                type="number"
-                min={0}
-                value={draftAmount}
-                onChange={(e) => setDraftAmount(Number(e.target.value))}
-              />
-            </label>
-            <label className="stack" style={{ gap: 4 }}>
-              <span className="kpi-label">Contract Exp (Season)</span>
-              <input
-                className="input"
-                type="number"
-                min={1}
-                value={draftExp}
-                onChange={(e) => setDraftExp(Number(e.target.value))}
-              />
-            </label>
-            <label className="stack" style={{ gap: 4 }}>
-              <span className="kpi-label">POT (Uncapped)</span>
-              <input
-                className="input"
-                type="number"
-                min={0}
-                max={999999}
-                value={draftPot}
-                onChange={(e) => setDraftPot(Number(e.target.value))}
-              />
-            </label>
-          </div>
-
-          <div className="grid-4" style={{ gap: 10 }}>
-            {RATING_GROUPS.map((grp) => (
-              <div
-                key={grp.title}
-                style={{
-                  background: 'var(--bg-surface)',
-                  border: '1px solid var(--border)',
-                  borderRadius: 'var(--radius)',
-                  padding: 10,
-                }}
-              >
-                <div className="kpi-label" style={{ marginBottom: 6 }}>
-                  {grp.title}
-                </div>
-                <div className="stack" style={{ gap: 6 }}>
-                  {grp.keys.map((k) => (
-                    <label
-                      key={k.key}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 8,
-                        fontSize: 12.5,
-                      }}
-                    >
-                      <span>{k.label}</span>
-                      <input
-                        className="input"
-                        type="number"
-                        min={0}
-                        max={999999}
-                        style={{ width: 82, minHeight: 28, padding: '3px 6px', textAlign: 'right' }}
-                        value={draftRatings[k.key] ?? 50}
-                        onChange={(e) =>
-                          setDraftRatings((prev) => ({
-                            ...prev,
-                            [k.key]: Number(e.target.value),
-                          }))
-                        }
-                      />
-                    </label>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-            <label className="row-wrap" style={{ cursor: 'pointer', fontSize: 13 }}>
-              <input
-                type="checkbox"
-                checked={draftLocked}
-                onChange={(e) => setDraftLocked(e.target.checked)}
-              />
-              <span>Lock ratings (immune to offseason progression/regression)</span>
-            </label>
-            <div className="row-wrap">
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => syncDraftFromPlayer(player)}
-              >
-                <RotateCcw size={13} />
-                Reset
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => setGodEditOpen(false)}
-              >
-                Cancel
-              </button>
-              <button type="submit" className="btn btn-sm btn-god">
-                <Check size={14} />
-                Apply Changes
-              </button>
-            </div>
-          </div>
-        </form>
-      )}
 
       {/* Last 5 Games Form & Trend Card */}
       <div className="card">

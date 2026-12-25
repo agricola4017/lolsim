@@ -140,7 +140,7 @@ export const LeagueUpgradeCards: React.FC<LeagueUpgradeCardsProps> = ({
             Older versions let ratings climb, so players here are rated higher than the game now
             expects. Rebalancing lowers everyone by the same amount, so the order of players stays
             the same. God Mode edits are left alone. It can&apos;t be undone, and you can also do it
-            later from God Mode.
+            later from Saves.
           </p>
           <div className="row-wrap" style={{ gap: 8 }}>
             <button type="button" className="btn btn-primary" onClick={() => onRebalance(true)}>
