@@ -108,6 +108,12 @@ const QUEST_TYPE_META: Record<
     bg: 'rgba(239, 68, 68, 0.14)',
     border: 'rgba(239, 68, 68, 0.35)',
   },
+  prove_wrong: {
+    label: 'Analysts',
+    color: '#d97706',
+    bg: 'rgba(217, 119, 6, 0.14)',
+    border: 'rgba(217, 119, 6, 0.35)',
+  },
 };
 
 function renderQuestIcon(type: QuestType) {
@@ -122,6 +128,7 @@ function renderQuestIcon(type: QuestType) {
       return <TrendingUp size={13} />;
     case 'giant_slayer':
     case 'shutdown_star':
+    case 'prove_wrong':
       return <Target size={13} />;
     case 'sign_rookie':
     case 'sign_veteran':

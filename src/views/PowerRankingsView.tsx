@@ -1,13 +1,19 @@
 import { LastSeasonBadge } from '../components/LastSeasonBadge';
 import { TeamLogo } from '../components/TeamLogo';
 import React, { useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, RefreshCw } from 'lucide-react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
+import { AnalystsPanel } from '../components/AnalystsPanel';
+import { SeasonPreviewPanel } from '../components/SeasonPreviewPanel';
 import { computePowerRankings, PowerRankingRow } from '../engine/powerRankings';
 import { LeagueState, PHASE_LABELS } from '../types';
 import { formatSigned, getRatingColor } from '../utils/format';
 
+export type RankingsTab = 'rankings' | 'analysts' | 'preview';
+
 export interface PowerRankingsViewProps {
   state: LeagueState;
+  initialTab?: RankingsTab;
+  onSelectPlayer: (pid: number) => void;
   onSelectTeam: (tid: number) => void;
 }
 
@@ -45,16 +51,15 @@ function getTitleBarColor(pct: number): string {
 
 export const PowerRankingsView: React.FC<PowerRankingsViewProps> = ({
   state,
+  initialTab = 'rankings',
+  onSelectPlayer,
   onSelectTeam,
 }) => {
-  const [simRun, setSimRun] = useState(0);
+  const [tab, setTab] = useState<RankingsTab>(initialTab);
   const [sortKey, setSortKey] = useState<SortKey>('rank');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
 
-  const rankings = useMemo(() => {
-    void simRun;
-    return computePowerRankings(state, 200);
-  }, [state, simRun]);
+  const rankings = useMemo(() => computePowerRankings(state), [state]);
 
   const sortedRankings = useMemo(() => {
     const dir = sortDir === 'asc' ? 1 : -1;
@@ -122,21 +127,39 @@ export const PowerRankingsView: React.FC<PowerRankingsViewProps> = ({
         <div>
           <h1 className="page-title">Power Rankings &amp; Playoff Odds</h1>
           <p className="page-subtitle">
-            Season {state.season} composite strength index (OVR, form &amp; GD@15) with 200-trial
-            Monte Carlo projections.
+            Season {state.season} rankings from rosters, form and early leads, with odds from 1,000 simulated seasons.
           </p>
         </div>
 
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => setSimRun((n) => n + 1)}
-        >
-          <RefreshCw size={14} />
-          Re-run Monte Carlo Odds
-        </button>
       </div>
 
+      <div className="tabs" role="tablist" aria-label="Power rankings and analysts">
+        {(
+          [
+            ['rankings', 'Rankings & odds'],
+            ['preview', 'Season preview'],
+            ['analysts', 'Analysts'],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            className={`tab-btn ${tab === id ? 'active' : ''}`}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'preview' && (
+        <SeasonPreviewPanel state={state} onSelectTeam={onSelectTeam} onSelectPlayer={onSelectPlayer} />
+      )}
+      {tab === 'analysts' && <AnalystsPanel state={state} />}
+      {tab === 'rankings' && (
+        <>
       {/* Top KPI Strip */}
       <div className="grid-4">
         <div className="kpi-tile">
@@ -409,6 +432,8 @@ export const PowerRankingsView: React.FC<PowerRankingsViewProps> = ({
           </tbody>
         </table>
       </div>
+        </>
+      )}
     </div>
   );
 };

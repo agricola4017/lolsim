@@ -5,6 +5,7 @@ import { evaluateHallOfFame } from './awards';
 import { INTERNATIONAL_PRESETS } from './international';
 import { createNewLeague, rebalanceExistingLeagueRatings } from './league';
 import { MAX_FOCUS_PROSPECTS } from './archetypes';
+import { addSeasonPreview } from './analysts';
 import { payQuestReward, PIECES_PER_TOKEN, refreshFranchiseQuests } from './quests';
 
 const LEGACY_DEFAULT_TEAM_NAMES = new Set([
@@ -211,6 +212,8 @@ export function hydrateLeague(parsed: LeagueState): LeagueState {
   }
 
   refreshAllTeamStrategies(migrated);
+  // Picks made after results are in would not be predictions, so a season under way gets none
+  if (!migrated.games.some((g) => g.season === migrated.season)) addSeasonPreview(migrated);
   if ((migrated.quests ?? []).length === 0) {
     refreshFranchiseQuests(migrated);
   }

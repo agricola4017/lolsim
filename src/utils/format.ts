@@ -226,3 +226,10 @@ export function aggregateStats(lines: PlayerStatsLine[]): {
     avgMvpScore,
   };
 }
+
+/** 1st, 2nd, 3rd, 4th and so on. */
+export function ordinal(n: number): string {
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  const suffix = teen ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+  return `${n}${suffix}`;
+}

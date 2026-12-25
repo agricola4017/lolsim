@@ -407,6 +407,8 @@ export interface GameRecord {
   mvpPid: number;
   playByPlay: PlayByPlayEvent[];
   goldTimeline: { min: number; diff: number; win?: number }[]; // win = blue's chance, 0 to 100
+  /** Each analyst's percentage for blue, fixed before the match. Missing at Worlds and in older saves. */
+  analystOdds?: number[];
 }
 
 export interface ScheduleGame {
@@ -616,7 +618,8 @@ export type QuestType =
   | 'sign_veteran'
   | 'pass_torch'
   | 'bench_depth'
-  | 'shutdown_star';
+  | 'shutdown_star'
+  | 'prove_wrong';
 
 export interface QuestReward {
   cashK: number;
@@ -641,6 +644,8 @@ export interface RivalryQuest {
   completedSeason?: number;
   claimed: boolean;
   reward: QuestReward;
+  /** Regular-season place to reach, for the analyst quest */
+  targetPlace?: number;
 }
 
 export type RivalryTier = 'none' | 'spark' | 'heated' | 'bitter_feud' | 'dynasty_clash';
@@ -711,6 +716,36 @@ export interface HistoricalRosterSnapshot {
   starters: Player[];
 }
 
+export interface PreviewPlayer {
+  pid: number;
+  ign: string;
+  role: Role;
+  tid: number;
+  ovr: number;
+}
+
+/** What the analysts predicted before a season. Saved once, so it can be graded at the end. */
+export interface SeasonPreview {
+  season: number;
+  analysts: {
+    id: string;
+    championTid: number;
+    titleChance: number;
+    reason: string;
+    mvpPid: number;
+  }[];
+  /** Every team from first to last, with combined percentages. */
+  teams: { tid: number; title: number; playoffs: number }[];
+  mvpFavourites: (PreviewPlayer & { votes: number })[];
+  allStars: PreviewPlayer[];
+  rookies: (PreviewPlayer & { age: number; low: number; high: number })[];
+  watch: { tid: number; reason: string }[];
+  darkHorse: { tid: number; chance: number; reason: string };
+  user: { tid: number; rank: number; strength: string; worry: string };
+  /** Correct match picks per analyst, saved when the season ends. */
+  record?: { right: number[]; total: number };
+}
+
 export interface LeagueState {
   version: number;
   name: string;
@@ -742,6 +777,7 @@ export interface LeagueState {
   playoffHistory?: Record<number, PlayoffSeries[]>;
   loreProgress?: LoreProgress;
   prevPowerRanks?: Record<number, number>;
+  seasonPreviews?: SeasonPreview[];
   worlds?: WorldsTournament;
   worldsHistory?: WorldsTournament[];
   internationalRivals?: InternationalTeam[];

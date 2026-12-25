@@ -52,8 +52,10 @@ import {
 import { runOffseasonProgression } from './progression';
 import {
   createEmptyRivalryTracker,
+  offerProveWrong,
   recordPlayoffEliminationQuest,
   refreshFranchiseQuests,
+  settleAnalystQuest,
   updateRivalriesAndQuestsAfterGame,
 } from './quests';
 import {
@@ -62,6 +64,7 @@ import {
   updateDeepRivalriesAfterSeries,
 } from './rivalries';
 import { computePowerRankings } from './powerRankings';
+import { addSeasonPreview, getAnalystOdds, gradeSeasonPreview, openAnalystDesk } from './analysts';
 import {
   ARCHETYPE_BIASES,
   calcContractDemand,
@@ -618,6 +621,7 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
     historicalSnapshots: [],
   };
 
+  addSeasonPreview(initialState);
   refreshFranchiseQuests(initialState);
   refreshAllTeamStrategies(initialState);
   ensureInternationalRivals(initialState);
@@ -1118,6 +1122,7 @@ export function simPlayoffGame(
   const redStarters = ensureTeamStarters(next, redTid);
 
   next.day += 1;
+  const analystOdds = getAnalystOdds(openAnalystDesk(next), blueTid, redTid);
   const game = simulateGame({
     gid: next.nextGid++,
     season: next.season,
@@ -1133,6 +1138,7 @@ export function simPlayoffGame(
     gameNumber: gameNum,
   });
 
+  game.analystOdds = analystOdds;
   next.games.push(game);
   recordGameStatsIntoState(next, game);
   series.gids.push(game.gid);
@@ -1184,6 +1190,7 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
   // Compute and persist official Season Awards
   const seasonAwards = computeSeasonAwards(state, championTid, runnerUpTid);
   state.awards.push(seasonAwards);
+  gradeSeasonPreview(state);
 
   const playerMap = new Map(state.players.map((p) => [p.pid, p]));
   const addAward = (pid: number | undefined, label: string, tid?: number) => {
@@ -1307,6 +1314,7 @@ export function simNextDay(state: LeagueState): LeagueState {
     const next = cloneState(state);
     const nextUnplayed = next.schedule.find((g) => !g.played);
     if (!nextUnplayed) {
+      settleAnalystQuest(next, getStandings(next).findIndex((t) => t.tid === next.userTid) + 1);
       next.playoffs = buildPlayoffBracket(next);
       next.phase = 'PLAYOFFS';
       next.events.push({
@@ -1327,6 +1335,8 @@ export function simNextDay(state: LeagueState): LeagueState {
     }
     next.day = targetDay;
     const todaysGames = next.schedule.filter((g) => g.day === targetDay && !g.played);
+    // Fixed before the first match of the day, so results can't change them
+    const desk = openAnalystDesk(next);
 
     for (const sg of todaysGames) {
       const blueTeam = next.teams.find((t) => t.tid === sg.blueTid)!;
@@ -1345,6 +1355,7 @@ export function simNextDay(state: LeagueState): LeagueState {
         champions: next.champions,
         playoffs: false,
       });
+      game.analystOdds = getAnalystOdds(desk, sg.blueTid, sg.redTid);
 
       sg.played = true;
       sg.gid = game.gid;
@@ -1361,6 +1372,7 @@ export function simNextDay(state: LeagueState): LeagueState {
 
     // Auto-transition to playoffs once regular season schedule finishes
     if (next.schedule.every((g) => g.played)) {
+      settleAnalystQuest(next, getStandings(next).findIndex((t) => t.tid === next.userTid) + 1);
       next.playoffs = buildPlayoffBracket(next);
       next.phase = 'PLAYOFFS';
       next.events.push({
@@ -1626,6 +1638,9 @@ export function advancePhase(state: LeagueState): LeagueState {
     for (const t of next.teams) {
       ensureTeamStarters(next, t.tid);
     }
+    // Analysts make their picks once rosters are set
+    addSeasonPreview(next);
+    offerProveWrong(next);
     next.phase = 'REGULAR_SEASON';
     return next;
   }

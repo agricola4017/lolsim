@@ -14,6 +14,7 @@ import {
   Home,
   Menu,
   Moon,
+  Newspaper,
   Puzzle,
   Shield,
   Sun,
@@ -108,6 +109,7 @@ type ViewId =
   | 'watch_list'
   | 'standings'
   | 'power_rankings'
+  | 'season_preview'
   | 'playoffs'
   | 'schedule'
   | 'game'
@@ -138,6 +140,7 @@ const VALID_VIEWS = new Set<ViewId>([
   'watch_list',
   'standings',
   'power_rankings',
+  'season_preview',
   'playoffs',
   'schedule',
   'game',
@@ -442,6 +445,12 @@ export default function App({ boot }: { boot: BootResult }) {
 
       if (stay) return undefined;
 
+      // A season's first day opens on the analysts' picks
+      if (prev.phase === 'PRESEASON' && next.phase === 'REGULAR_SEASON') {
+        pushRoute({ view: 'season_preview' });
+        return undefined;
+      }
+
       if (prev.phase !== 'RESIGNING' && next.phase === 'RESIGNING') {
         const expiring = next.players.filter(
           (p) => p.tid === next.userTid && p.contract.exp <= next.season
@@ -646,7 +655,7 @@ export default function App({ boot }: { boot: BootResult }) {
     setSelectedPid(fresh.players[0]?.pid ?? 1);
     setSelectedGid(null);
     setComparePids([]);
-    pushRoute({ view: 'dashboard' });
+    pushRoute({ view: 'season_preview' });
   };
 
   /** True if the current league is safely saved, or the user agrees to lose what isn't. */
@@ -696,7 +705,7 @@ export default function App({ boot }: { boot: BootResult }) {
     setSelectedPid(fresh.players[0]?.pid ?? 1);
     setSelectedGid(null);
     setComparePids([]);
-    pushRoute({ view: 'dashboard' });
+    pushRoute({ view: 'season_preview' });
     return true;
   };
 
@@ -877,6 +886,7 @@ export default function App({ boot }: { boot: BootResult }) {
         { id: 'dashboard', label: 'Dashboard', icon: Home },
         { id: 'standings', label: 'Standings & Stats', icon: Trophy },
         { id: 'power_rankings', label: 'Power Rankings', icon: BarChart3 },
+        { id: 'season_preview', label: 'Season Preview', icon: Newspaper },
         { id: 'playoffs', label: 'Playoffs & Worlds', icon: Crown },
         { id: 'schedule', label: 'Schedule & Games', icon: Calendar },
         { id: 'awards', label: 'Awards & History', icon: Award },
@@ -1286,8 +1296,11 @@ export default function App({ boot }: { boot: BootResult }) {
             />
           )}
 
-          {view === 'power_rankings' && (
+          {(view === 'power_rankings' || view === 'season_preview') && (
             <PowerRankingsView
+              key={view}
+              initialTab={view === 'season_preview' ? 'preview' : 'rankings'}
+              onSelectPlayer={openPlayer}
               state={state}
               onSelectTeam={(tid) => navigate('roster', tid)}
             />

@@ -1,4 +1,5 @@
-import { LeagueState, PlayoffSeries, TeamIconId } from '../types';
+import { LeagueState, TeamIconId } from '../types';
+import { forecastSeason } from './forecast';
 import { calcTeamOvr } from './ratings';
 
 export interface PowerRankingRow {
@@ -23,12 +24,10 @@ export interface PowerRankingRow {
 }
 
 /**
- * Compute live Power Rankings + 200-trial Monte Carlo Playoff % & Title % Odds!
- * Once the bracket is set, the odds follow the real series and only simulate what is left.
+ * Rank every team by roster, results and early leads, with its playoff and title odds.
  */
-export function computePowerRankings(state: LeagueState, trials = 200): PowerRankingRow[] {
+export function computePowerRankings(state: LeagueState, trials = 1000): PowerRankingRow[] {
   const seasonGames = state.games.filter((g) => g.season === state.season && !g.playoffs);
-  const remaining = state.schedule.filter((sg) => !sg.played && !sg.playoffs);
 
   const teamBase = state.teams.map((t) => {
     const teamOvr = calcTeamOvr(state.players, t.tid);
@@ -72,30 +71,14 @@ export function computePowerRankings(state: LeagueState, trials = 200): PowerRan
       last5,
       avgGd15,
       powerScore,
-      simStrength: teamOvr + (winPct - 0.5) * 8,
     };
   });
 
-  // 200-trial Monte Carlo season + playoff simulation
-  const playoffHits = new Map<number, number>();
-  const titleHits = new Map<number, number>();
-  const strengthMap = new Map(teamBase.map((x) => [x.team.tid, x.simStrength]));
-
-  const winProb = (aTid: number, bTid: number, noise = 6): number => {
-    const diff = (strengthMap.get(aTid) ?? 50) - (strengthMap.get(bTid) ?? 50);
-    return 1 / (1 + Math.exp(-diff / noise));
-  };
-
-  const simBo5 = (aTid: number, bTid: number, aWins = 0, bWins = 0): number => {
-    let aw = aWins;
-    let bw = bWins;
-    const p = winProb(aTid, bTid, 7);
-    while (aw < 3 && bw < 3) {
-      if (Math.random() < p) aw++;
-      else bw++;
-    }
-    return aw >= 3 ? aTid : bTid;
-  };
+  const forecast = forecastSeason(
+    state,
+    new Map(teamBase.map((x) => [x.team.tid, x.teamOvr])),
+    trials
+  );
 
   const bracket = [...state.playoffs].sort((a, b) => a.round - b.round);
   const qualified = new Set<number>();
@@ -109,63 +92,6 @@ export function computePowerRankings(state: LeagueState, trials = 200): PowerRan
   }
   const championTid = bracket.find((s) => s.nextSeriesId === undefined)?.winnerTid;
 
-  /** Play out what is left of the real bracket and return the champion. */
-  const simBracket = (): number => {
-    const advanced = new Map<string, number>();
-    const entrant = (s: PlayoffSeries, slot: 'high' | 'low'): number => {
-      const tid = slot === 'high' ? s.highSeedTid : s.lowSeedTid;
-      return tid >= 0 ? tid : (advanced.get(`${s.id}:${slot}`) ?? -1);
-    };
-    let champ = -1;
-    for (const s of bracket) {
-      const winner =
-        s.winnerTid ?? simBo5(entrant(s, 'high'), entrant(s, 'low'), s.highWins, s.lowWins);
-      if (s.nextSeriesId) advanced.set(`${s.nextSeriesId}:${s.nextSlot}`, winner);
-      else champ = winner;
-    }
-    return champ;
-  };
-
-  for (let tr = 0; tr < trials; tr++) {
-    if (bracket.length > 0) {
-      for (const tid of qualified) playoffHits.set(tid, (playoffHits.get(tid) ?? 0) + 1);
-      const winner = simBracket();
-      titleHits.set(winner, (titleHits.get(winner) ?? 0) + 1);
-      continue;
-    }
-
-    const simWins = new Map<number, number>();
-    for (const x of teamBase) simWins.set(x.team.tid, x.team.wins);
-
-    for (const sg of remaining) {
-      const pBlue = winProb(sg.blueTid, sg.redTid, 7.5);
-      const wTid = Math.random() < pBlue ? sg.blueTid : sg.redTid;
-      simWins.set(wTid, (simWins.get(wTid) ?? 0) + 1);
-    }
-
-    const ordered = [...teamBase]
-      .sort((a, b) => {
-        const wa = simWins.get(a.team.tid) ?? 0;
-        const wb = simWins.get(b.team.tid) ?? 0;
-        if (wb !== wa) return wb - wa;
-        return b.simStrength - a.simStrength + (Math.random() - 0.5) * 2;
-      })
-      .map((x) => x.team.tid);
-
-    const top6 = ordered.slice(0, 6);
-    for (const tid of top6) {
-      playoffHits.set(tid, (playoffHits.get(tid) ?? 0) + 1);
-    }
-
-    // Play out 6-team bracket (QF1: #3 vs #6, QF2: #4 vs #5, SF1: #1 vs QF2, SF2: #2 vs QF1, Finals)
-    const qf1W = simBo5(top6[2], top6[5]);
-    const qf2W = simBo5(top6[3], top6[4]);
-    const sf1W = simBo5(top6[0], qf2W);
-    const sf2W = simBo5(top6[1], qf1W);
-    const champ = simBo5(sf1W, sf2W);
-    titleHits.set(champ, (titleHits.get(champ) ?? 0) + 1);
-  }
-
   // Sort by Power Score descending
   const sorted = [...teamBase].sort((a, b) => b.powerScore - a.powerScore);
   const prevRanks = state.prevPowerRanks ?? {};
@@ -174,8 +100,9 @@ export function computePowerRankings(state: LeagueState, trials = 200): PowerRan
     const rank = idx + 1;
     const prevRank = prevRanks[entry.team.tid] ?? rank;
     const delta = prevRank - rank;
-    const playoffPct = Math.round(((playoffHits.get(entry.team.tid) ?? 0) / trials) * 1000) / 10;
-    const titlePct = Math.round(((titleHits.get(entry.team.tid) ?? 0) / trials) * 1000) / 10;
+    const odds = forecast.get(entry.team.tid);
+    const playoffPct = Math.round((odds?.playoffs ?? 0) * 1000) / 10;
+    const titlePct = Math.round((odds?.title ?? 0) * 1000) / 10;
 
     // Pick star player for 1-line blurb
     const star = state.players

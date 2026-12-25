@@ -1,6 +1,8 @@
 import { GameTags } from '../components/GameTags';
 import { LastSeasonBadge } from '../components/LastSeasonBadge';
 import { TeamLogo } from '../components/TeamLogo';
+import { AnalystOddsLine } from '../components/AnalystOddsLine';
+import { openAnalystDesk } from '../engine/analysts';
 import React, { useMemo, useState } from 'react';
 import { Calendar, Eye, Play } from 'lucide-react';
 import { GameRecord, LeagueState, Team } from '../types';
@@ -120,6 +122,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   }, [state.games, state.playoffs, state.season, selectedTid]);
 
   const rows = tab === 'regular' ? regularRows : playoffRows;
+  const desk = useMemo(() => openAnalystDesk(state), [state]);
 
   const canSimDay =
     state.phase === 'REGULAR_SEASON' ||
@@ -292,6 +295,13 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                           Upcoming
                         </span>
                       )}
+                      <AnalystOddsLine
+                        state={state}
+                        desk={desk}
+                        game={row.game}
+                        blueTid={row.blueTid}
+                        redTid={row.redTid}
+                      />
                     </td>
                     <td>{renderTeamCell(row.blueTid, row.game?.winnerTid)}</td>
                     <td>{renderTeamCell(row.redTid, row.game?.winnerTid)}</td>

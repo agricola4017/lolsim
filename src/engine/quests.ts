@@ -1,3 +1,4 @@
+import { ordinal } from '../utils/format';
 import {
   GameRecord,
   LeagueState,
@@ -314,9 +315,34 @@ export function refreshFranchiseQuests(state: LeagueState): void {
         : q.seasonCreated === state.season)
   );
 
+  offerProveWrong(state);
   offerRaiseAStar(state, roster);
   offerRivalryQuests(state);
   offerRosterQuests(state, roster);
+}
+
+/** Finish above where the analysts put you before the season. */
+export function offerProveWrong(state: LeagueState): void {
+  const preview = state.seasonPreviews?.find((p) => p.season === state.season);
+  if (!preview || preview.user.tid !== state.userTid || gamesLeft(state) === 0) return;
+  const { rank } = preview.user;
+  const place = Math.max(1, rank - 2);
+  addQuest(state, {
+    key: 'analysts',
+    type: 'prove_wrong',
+    title: 'Prove the Analysts Wrong',
+    description: `The analysts have you ${ordinal(rank)}. Finish the regular season ${place === 1 ? 'first' : `${ordinal(place)} or better`}.`,
+    goal: 1,
+    targetPlace: place,
+    reward: buildReward(4, `Proved the analysts wrong in S${state.season}`),
+  });
+}
+
+/** Settle the analyst quest once the regular season is over. */
+export function settleAnalystQuest(state: LeagueState, finalPlace: number): void {
+  for (const q of openQuests(state, 'prove_wrong')) {
+    if (q.seasonCreated === state.season && finalPlace <= (q.targetPlace ?? 0)) completeQuest(state, q);
+  }
 }
 
 function offerRaiseAStar(state: LeagueState, roster: Player[]): void {
