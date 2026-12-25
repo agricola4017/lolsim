@@ -201,7 +201,10 @@ export function applyOrigin(state: LeagueState, rookiePids: number[], make: Make
 
 /** Whether the user raised this player and no club has taken them yet, so ratings stay unseen. */
 export const isUnseenProspect = (state: LeagueState, p: Player) =>
-  p.pid === state.originRun?.pid && p.origin?.season === state.season && p.tid === -1;
+  p.pid === state.originRun?.pid &&
+  p.origin?.season === state.season &&
+  p.tid === -1 &&
+  Boolean(state.draft && state.draft.next < state.draft.picks.length && !state.draft.picks.some((d) => d.pid === p.pid));
 
 function wishGranted(state: LeagueState, p: Player): boolean {
   const origin = p.origin!;

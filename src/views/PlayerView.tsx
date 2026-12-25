@@ -51,6 +51,7 @@ import {
 } from '../utils/format';
 import { potMid, potRange, potText, REPORT_COST, reportProblem } from '../engine/scouting';
 import { PlayerStory } from '../components/PlayerStory';
+import { isUnseenProspect } from '../engine/origin';
 
 export interface PlayerViewProps {
   state: LeagueState;
@@ -124,6 +125,20 @@ export function PlayerView(props: PlayerViewProps) {
       <div className="card">
         <h2 className="page-title">Player Not Found</h2>
         <p className="page-subtitle">No player exists with ID #{pid}.</p>
+      </div>
+    );
+  }
+  // The child you raised has no ratings to read until a club takes them
+  if (isUnseenProspect(state, player)) {
+    return (
+      <div className="stack">
+        <div className="card">
+          <div className="card-title">{player.ign}</div>
+          <p style={{ margin: 0, fontSize: 13 }}>
+            {player.role} · age {player.age} · {player.country}. Ratings stay unseen until a club drafts them.
+          </p>
+        </div>
+        <PlayerStory state={state} player={player} onSelectPlayer={props.onSelectPlayer} />
       </div>
     );
   }

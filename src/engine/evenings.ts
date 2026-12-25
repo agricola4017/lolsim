@@ -58,7 +58,7 @@ function learn(p: Player): string {
   if (hidden) {
     hidden.revealed = true;
     const info = TRAITS[hidden.id];
-    return `You learn that ${p.ign} is a ${info.name}: ${info.desc.toLowerCase()}.`;
+    return `You learn that ${p.ign} has a hidden trait, ${info.name}: ${info.desc.toLowerCase()}.`;
   }
   const rumor = getRumor(p);
   if (rumor) return `You ask about the ${rumor.name} talk. There’s nothing to it.`;
