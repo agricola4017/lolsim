@@ -322,6 +322,8 @@ export interface Team {
   mentorPairs: MentorPair[];
   focusPids?: number[]; // at most 1 focus prospect
   strategy?: TeamStrategy;
+  /** Season the current plan started. Teams keep a plan for its whole length. */
+  planSince?: number;
   history: TeamSeasonHistory[];
 }
 

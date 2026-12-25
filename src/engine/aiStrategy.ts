@@ -35,10 +35,109 @@ export function computeTeamStrategy(state: LeagueState, tid: number): TeamStrate
   return 'balanced';
 }
 
+/** Seasons a team sticks with each plan. */
+export const PLAN_YEARS: Record<TeamStrategy, number> = {
+  win_now: 2,
+  retool_2_3y: 3,
+  rebuild_5y: 5,
+  balanced: 1,
+};
+
+const PLAN_NEWS: Record<TeamStrategy, string> = {
+  win_now: 'are going all in to win now',
+  retool_2_3y: 'are retooling over the next few seasons',
+  rebuild_5y: 'are rebuilding around young players',
+  balanced: 'are staying the course',
+};
+
+const PLAYOFF_BONUS: Record<string, number> = {
+  Champion: 15,
+  Finals: 10,
+  Semifinals: 6,
+  Quarterfinals: 3,
+};
+
+/** Teams best first, by last season's results and the roster they hold now. */
+function rankForPlans(state: LeagueState) {
+  const ovrs = new Map(state.teams.map((t) => [t.tid, calcTeamOvr(state.players, t.tid)]));
+  const average = [...ovrs.values()].reduce((a, b) => a + b, 0) / Math.max(1, ovrs.size);
+  const score = (team: LeagueState['teams'][number]) => {
+    const roster = (ovrs.get(team.tid)! - average) * 4;
+    const last = team.history.find((h) => h.season === state.season - 1);
+    if (!last) return 50 + roster;
+    const winPct = last.wins / Math.max(1, last.wins + last.losses);
+    return winPct * 100 + (PLAYOFF_BONUS[last.playoffResult] ?? 0) + roster;
+  };
+  return [...state.teams].sort((a, b) => score(b) - score(a));
+}
+
+function adoptPlan(state: LeagueState, tid: number, plan: TeamStrategy): void {
+  const team = state.teams.find((t) => t.tid === tid)!;
+  const changed = team.planSince !== undefined && team.strategy !== plan;
+  team.strategy = plan;
+  team.planSince = state.season;
+  if (!changed) return;
+  state.events.push({
+    id: `plan-${state.season}-${state.day}-${tid}`,
+    season: state.season,
+    day: state.day,
+    type: 'league',
+    text: `${team.name} ${PLAN_NEWS[plan]}.`,
+    tids: [tid],
+  });
+}
+
+/**
+ * Give every team a plan and hold them to it. A new one is chosen before a season when the old
+ * one has run its course, a contender has sunk, or a rebuild has already worked.
+ */
 export function refreshAllTeamStrategies(state: LeagueState): void {
-  for (const t of state.teams) {
-    t.strategy = computeTeamStrategy(state, t.tid);
+  const ranked = rankForPlans(state);
+  const beforeSeason = state.teams.every((t) => t.wins + t.losses === 0);
+  ranked.forEach((team, place) => {
+    const fresh: TeamStrategy =
+      place < 4 ? 'win_now' : place >= ranked.length - 3 ? 'rebuild_5y' : 'retool_2_3y';
+    const held = team.planSince !== undefined && team.strategy !== undefined;
+    if (held && !beforeSeason) return;
+    if (held) {
+      const expired = state.season - team.planSince! >= PLAN_YEARS[team.strategy!];
+      const sunk = team.strategy === 'win_now' && place >= ranked.length - 3;
+      const arrived = team.strategy === 'rebuild_5y' && place < 4;
+      if (!expired && !sunk && !arrived) return;
+    }
+    adoptPlan(state, team.tid, fresh);
+  });
+}
+
+/** Halfway through, a contender that is losing sells and a surprise leader goes for it. */
+export function reviewPlansMidseason(state: LeagueState): void {
+  const table = [...state.teams].sort((a, b) => b.wins - a.wins || a.losses - b.losses);
+  table.forEach((team, place) => {
+    if (team.strategy === 'win_now' && place >= table.length - 3) {
+      adoptPlan(state, team.tid, 'retool_2_3y');
+    } else if (team.strategy !== 'win_now' && place < 3) {
+      adoptPlan(state, team.tid, 'win_now');
+    }
+  });
+}
+
+/** A small nudge between similar free agents: rebuilders take the younger one, contenders the proven one. */
+export function planLean(player: Player, strategy: TeamStrategy | undefined): number {
+  if (strategy === 'rebuild_5y') return player.age <= 21 ? 3 : 0;
+  if (strategy === 'win_now') return player.age >= 22 && player.age <= 27 ? 3 : 0;
+  return 0;
+}
+
+/** Whether a team wants to keep a player whose contract is ending. */
+export function wantsToKeep(player: Player, strategy: TeamStrategy | undefined): boolean {
+  const { age, ratings } = player;
+  const { ovr, pot } = ratings;
+  if (strategy === 'win_now') return ovr >= 50 || (age <= 21 && pot >= 62);
+  if (strategy === 'rebuild_5y') {
+    return (age <= 23 && (ovr >= 46 || pot >= 58)) || (age <= 26 && ovr >= 52);
   }
+  if (strategy === 'retool_2_3y') return (age <= 27 && ovr >= 49) || (age <= 22 && pot >= 58);
+  return ovr >= 49 || (age <= 21 && pot >= 60);
 }
 
 /**

@@ -37,6 +37,9 @@ import {
   isTradeRosterOk,
   MAX_AI_ROSTER,
   refreshAllTeamStrategies,
+  reviewPlansMidseason,
+  planLean,
+  wantsToKeep,
   TRADE_ACCEPT_RATIO,
 } from './aiStrategy';
 import { cloneState } from './cloneState';
@@ -1364,6 +1367,8 @@ export function simNextDay(state: LeagueState): LeagueState {
       recordGameStatsIntoState(next, game);
     }
 
+    if (targetDay === 11) reviewPlansMidseason(next);
+
     // Refresh strategies & check star ambition / trade requests periodically during the regular season
     if (targetDay % 4 === 0 || targetDay === 14) {
       refreshAllTeamStrategies(next);
@@ -1553,8 +1558,8 @@ function runAiOffseasonSignings(state: LeagueState): void {
           .sort((a, b) => {
             const fitA = getRoleFitMultiplier(a, need.role);
             const fitB = getRoleFitMultiplier(b, need.role);
-            const scoreA = calcPlayerValue(a) * fitA + (a.role === need.role ? 8 : 0);
-            const scoreB = calcPlayerValue(b) * fitB + (b.role === need.role ? 8 : 0);
+            const scoreA = calcPlayerValue(a) * fitA + planLean(a, team.strategy) + (a.role === need.role ? 8 : 0);
+            const scoreB = calcPlayerValue(b) * fitB + planLean(b, team.strategy) + (b.role === need.role ? 8 : 0);
             return scoreB - scoreA;
           });
 
@@ -1694,7 +1699,7 @@ export function advancePhase(state: LeagueState): LeagueState {
       const demand = calcContractDemand(p, minContract, maxContract);
       const payroll = committed.get(p.tid) ?? 0;
       const affordable = capType !== 'hard' || payroll + demand.amount <= salaryCap;
-      const keep = p.ratings.ovr >= 49 || (p.age <= 21 && p.ratings.pot >= 60);
+      const keep = wantsToKeep(p, next.teams.find((t) => t.tid === p.tid)?.strategy);
       if (keep && affordable) {
         committed.set(p.tid, payroll + demand.amount);
         p.contract = {
