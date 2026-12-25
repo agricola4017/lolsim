@@ -592,6 +592,10 @@ function PlayerProfile({
                     <span className="team-dot" style={{ background: team.color }} />
                     {team.name} ({team.abbrev})
                   </button>
+                ) : player.tid === -3 ? (
+                  <span style={{ fontWeight: 600 }}>
+                    {teamMap.get(player.academyTid ?? -1)?.abbrev} academy
+                  </span>
                 ) : player.tid === -1 ? (
                   <span style={{ fontWeight: 600, color: 'var(--accent-amber)' }}>
                     Free Agent
@@ -1312,7 +1316,9 @@ function PlayerProfile({
               >
                 {player.tid === -1
                   ? 'Free Agent — sign to a roster to track live Playing-Time Tier, Focus status, and Mentorship.'
-                  : 'Retired — offseason development and mentorship inactive.'}
+                  : player.tid === -3
+                    ? 'Academy — develops off the roster. Call them up from the Roster page.'
+                    : 'Retired — offseason development and mentorship inactive.'}
               </div>
             )}
           </div>

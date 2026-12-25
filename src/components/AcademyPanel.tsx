@@ -1,5 +1,5 @@
 import React from 'react';
-import { ACADEMY_JOIN_AGE, ACADEMY_SIZE, academyProblem, getAcademy } from '../engine/academy';
+import { ACADEMY_JOIN_AGE, ACADEMY_SIZE, academyProblem, callUpProblem, getAcademy } from '../engine/academy';
 import { LeagueState, Player } from '../types';
 
 interface Props {
@@ -20,7 +20,7 @@ export const AcademyPanel: React.FC<Props> = ({ state, onJoin, onCallUp, onSelec
     .sort((a, b) => b.ratings.pot - a.ratings.pot)
     .slice(0, 5);
 
-  const row = (p: Player, label: string, act: (pid: number) => void) => (
+  const row = (p: Player, label: string, act: (pid: number) => void, problem?: string) => (
     <li key={p.pid}>
       <button type="button" className="player-link" onClick={() => onSelectPlayer(p.pid)}>
         {p.ign}
@@ -28,7 +28,7 @@ export const AcademyPanel: React.FC<Props> = ({ state, onJoin, onCallUp, onSelec
       <span className="preview-sub">
         {p.role} · age {p.age} · {p.ratings.ovr}/{p.ratings.pot}
       </span>
-      <button type="button" className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={() => act(p.pid)}>
+      <button type="button" className="btn btn-sm" style={{ marginLeft: 'auto' }} disabled={Boolean(problem)} title={problem} onClick={() => act(p.pid)}>
         {label}
       </button>
     </li>
@@ -48,7 +48,7 @@ export const AcademyPanel: React.FC<Props> = ({ state, onJoin, onCallUp, onSelec
       </p>
       <ul className="preview-list">
         {academy.length === 0 && <li>Nobody is in the academy.</li>}
-        {academy.map((p) => row(p, 'Call up', onCallUp))}
+        {academy.map((p) => row(p, 'Call up', onCallUp, callUpProblem(state, p)))}
       </ul>
       {(roster.length > 0 || prospects.length > 0) && (
         <>

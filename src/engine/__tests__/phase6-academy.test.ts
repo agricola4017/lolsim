@@ -44,6 +44,16 @@ describe('Academy', () => {
   }, 30000);
 });
 
+describe('Hard salary cap', () => {
+  it('blocks a call-up it cannot fit', () => {
+    const { s, pid } = prospect();
+    s.settings.capType = 'hard';
+    const joined = joinAcademy(s, s.userTid, pid);
+    joined.settings.salaryCap = getTeamPayroll(joined, joined.userTid);
+    expect(callUp(joined, pid).players.find((p) => p.pid === pid)!.tid).toBe(ACADEMY_TID);
+  });
+});
+
 describe('Bench calls', () => {
   it('tire players from the third match, less with more stamina', () => {
     const p = fresh.players[0];

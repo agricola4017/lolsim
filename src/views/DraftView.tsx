@@ -1,5 +1,6 @@
 import React from 'react';
-import { availableRookies, holdoutChance, isDraftOpen, userPick } from '../engine/draft';
+import { availableRookies, holdoutChance, isDraftOpen, rookieSalary, userPick } from '../engine/draft';
+import { fitsCap } from '../engine/league';
 import { LeagueState, ROLES } from '../types';
 import { getRatingColor } from '../utils/format';
 
@@ -22,6 +23,7 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onSelectPlayer }) =
 
   const open = isDraftOpen(state) && state.phase === 'FREE_AGENCY';
   const myTurn = open ? userPick(state) : undefined;
+  const capFull = !fitsCap(state, state.userTid, rookieSalary(state));
   const teamById = new Map(state.teams.map((t) => [t.tid, t]));
   const playerById = new Map(state.players.map((p) => [p.pid, p]));
   const rookies = availableRookies(state).sort(
@@ -35,7 +37,7 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onSelectPlayer }) =
           <h1 className="page-title">Season {draft.season + 1} Rookie Draft</h1>
           <p className="page-subtitle">
             {myTurn
-              ? `Your pick: number ${draft.next + 1}, round ${myTurn.round}.`
+              ? `Your pick: number ${draft.next + 1}, round ${myTurn.round}.${capFull ? ' A rookie salary would break the hard cap, so pass or clear space.' : ''}`
               : open
                 ? 'Waiting for the other teams.'
                 : 'The draft is over. Undrafted rookies are free agents.'}
@@ -43,7 +45,7 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onSelectPlayer }) =
         </div>
         {myTurn && (
           <div className="row-wrap">
-            <button type="button" className="btn btn-primary" onClick={() => onDraft(rookies[0]?.pid)}>
+            <button type="button" className="btn btn-primary" disabled={capFull} onClick={() => onDraft(rookies[0]?.pid)}>
               Draft best available
             </button>
             <button type="button" className="btn" onClick={() => onDraft()}>
@@ -82,7 +84,7 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onSelectPlayer }) =
                     </td>
                     <td>
                       {myTurn && (
-                        <button type="button" className="btn btn-sm btn-primary" onClick={() => onDraft(p.pid)}>
+                        <button type="button" className="btn btn-sm btn-primary" disabled={capFull} onClick={() => onDraft(p.pid)}>
                           Draft
                         </button>
                       )}

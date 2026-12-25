@@ -1,7 +1,7 @@
 import { DraftPick, LeagueState, Player, ROLES, Team } from '../types';
 import { calcStrategyAdjustedValue } from './aiStrategy';
 import { cloneState } from './cloneState';
-import { firstContractSeason, NEW_ARRIVAL_SLOT, tidyRoster } from './league';
+import { firstContractSeason, fitsCap, NEW_ARRIVAL_SLOT, tidyRoster } from './league';
 import { getTeamStarters } from './ratings';
 
 export const DRAFT_ROUNDS = 2;
@@ -97,6 +97,7 @@ export function availableRookies(state: LeagueState): Player[] {
 
 function aiChoice(state: LeagueState, tid: number): Player | undefined {
   if (state.players.filter((p) => p.tid === tid).length >= DRAFT_ROSTER_LIMIT) return undefined;
+  if (!fitsCap(state, tid, rookieSalary(state))) return undefined;
   const strategy = state.teams.find((t) => t.tid === tid)!.strategy ?? 'balanced';
   const starters = getTeamStarters(state.players, tid);
   const score = (p: Player) => {
@@ -150,6 +151,7 @@ export function draftPlayer(state: LeagueState, pid?: number): LeagueState {
   const draft = next.draft!;
   const pick = draft.picks[draft.next];
   if (pid !== undefined) {
+    if (!fitsCap(next, pick.tid, rookieSalary(next))) return state;
     const player = availableRookies(next).find((p) => p.pid === pid);
     if (!player) return state;
     makePick(next, pick, player);
@@ -175,6 +177,7 @@ export function contestRookie(state: LeagueState, player: Player, userAmount: nu
   const bids = state.teams
     .filter((t) => t.tid !== state.userTid)
     .filter((t) => state.players.filter((p) => p.tid === t.tid).length < 8)
+    .filter((t) => fitsCap(state, t.tid, base * 1.6))
     .sort(() => Math.random() - 0.5)
     .slice(0, player.ratings.pot >= 70 ? 3 : 2)
     .map((team) => ({ team, amount: Math.round((base * (0.8 + Math.random() * 0.8)) / 5) * 5 }));

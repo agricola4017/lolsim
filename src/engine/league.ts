@@ -871,6 +871,12 @@ export function repairRosterSlots(players: Player[], tid: number): void {
 }
 
 /** Tidy a roster after any move: AI teams re-optimize, the user's own lineup is kept. */
+/** Whether a team can take on another salary. Only a hard cap ever says no. */
+export function fitsCap(state: LeagueState, tid: number, amount: number): boolean {
+  const { capType, salaryCap } = state.settings;
+  return capType !== 'hard' || getTeamPayroll(state, tid) + amount <= salaryCap;
+}
+
 export function tidyRoster(state: LeagueState, tid: number): void {
   if (tid < 0) return;
   if (isUserManaged(state, tid)) repairRosterSlots(state.players, tid);

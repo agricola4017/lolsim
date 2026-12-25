@@ -1,6 +1,6 @@
 import { LeagueState, Player, ROLES } from '../types';
 import { cloneState } from './cloneState';
-import { NEW_ARRIVAL_SLOT, tidyRoster } from './league';
+import { fitsCap, NEW_ARRIVAL_SLOT, tidyRoster } from './league';
 import { getTeamStarters } from './ratings';
 
 /** `tid` of a player in an academy: not on a match roster, and not a free agent. */
@@ -43,7 +43,15 @@ function place(state: LeagueState, tid: number, player: Player): void {
   if (fromRoster) tidyRoster(state, tid);
 }
 
+/** Why a player can't be called up, or undefined if they can. */
+export function callUpProblem(state: LeagueState, player: Player): string | undefined {
+  return fitsCap(state, player.academyTid!, player.contract.amount)
+    ? undefined
+    : 'Their salary would break the hard cap.';
+}
+
 function promote(state: LeagueState, player: Player): void {
+  if (callUpProblem(state, player)) return;
   const tid = player.academyTid!;
   player.tid = tid;
   player.academyTid = undefined;
