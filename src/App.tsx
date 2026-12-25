@@ -105,6 +105,7 @@ import { DraftView } from './views/DraftView';
 import { draftPlayer, userPick } from './engine/draft';
 import { TradeOfferCards } from './components/TradeOfferCards';
 import { acceptTradeOffer, declineTradeOffer } from './engine/tradeOffers';
+import { answerBudgetOffer, chooseSponsor } from './engine/budget';
 import { buyPerk, getStarPromise, PROMISE_TEXT } from './engine/frontOffice';
 import { FrontOfficeCard } from './components/FrontOfficeCard';
 import { MatchPlanCard } from './components/MatchPlanCard';
@@ -1302,11 +1303,13 @@ export default function App({ boot }: { boot: BootResult }) {
                 <FrontOfficeCard
                   state={state}
                   onBuy={(id) => setState((prev) => buyPerk(prev, prev.userTid, id))}
+                  onSponsor={(id) => setState((prev) => chooseSponsor(prev, prev.userTid, id))}
                 />
                 <LeagueUpgradeCards
                   state={state}
                   onAddClubs={(pids) => setState((prev) => addMissingClubs(prev, pids))}
                   onDeclineClubs={() => setState(declineClubs)}
+                  onBudget={(accept) => setState((prev) => answerBudgetOffer(prev, accept))}
                   onRebalance={(accept) =>
                     setState((prev) => ({
                       ...(accept ? rebalanceExistingLeagueRatings(prev) : prev),

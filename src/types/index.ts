@@ -379,6 +379,11 @@ export interface Team {
   hype: number; // 0..1
   scrimFocus: ScrimFocus;
   mentorPairs: MentorPair[];
+  /** Season whose salaries have been paid. */
+  paidSeason?: number;
+  /** True once the owner has covered a shortfall, which happens only once. */
+  bailedOut?: boolean;
+  sponsor?: { season: number; id: SponsorId };
   focusPids?: number[]; // at most 1 focus prospect
   strategy?: TeamStrategy;
   /** Season the current plan started. Teams keep a plan for its whole length. */
@@ -526,6 +531,9 @@ export interface AwardRecipient {
   summary: string;
 }
 
+export type SponsorId = 'safe' | 'goal_a' | 'goal_b';
+export type SponsorGoal = 'rookie' | 'rival' | 'allstar' | 'playoffs';
+
 export interface AwardBallot {
   analyst: 'numbers' | 'star' | 'form' | 'historian' | 'loyalist';
   /** Player ids, first place first. */
@@ -618,6 +626,8 @@ export interface GodModeSettings {
   minContract: number; // $K
   maxContract: number; // $K
   disableFiring: boolean;
+  /** Salaries are paid from cash. Off in leagues from before budgets until they accept it. */
+  realBudget?: boolean;
   forceTrades: boolean;
   noReleasePenalty: boolean;
   progressionMultiplier: number; // 0.5..2.0
@@ -975,6 +985,8 @@ export interface LeagueState {
   tradeOffers?: TradeOffer[];
   promises?: StarPromise[];
   midseason?: MidseasonAwards;
+  /** An older league has still to answer the offer of a real budget. */
+  budgetOffer?: boolean;
   /** Season of the newest academy prospects. */
   prospectSeason?: number;
   worlds?: WorldsTournament;

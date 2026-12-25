@@ -217,6 +217,9 @@ export function hydrateLeague(parsed: LeagueState): LeagueState {
   if (migrated.prospectSeason === undefined) refreshProspects(migrated, migrated.season);
   for (const p of migrated.players) ensureTraits(p);
 
+  if (migrated.settings.realBudget === undefined && migrated.budgetOffer === undefined) {
+    migrated.budgetOffer = true;
+  }
   refreshAllTeamStrategies(migrated);
   // Picks made after results are in would not be predictions, so a season under way gets none
   if (!migrated.games.some((g) => g.season === migrated.season)) addSeasonPreview(migrated);

@@ -155,6 +155,7 @@ describe('Trades', () => {
 describe('Contracts', () => {
   it('starts offseason deals next season and in-season deals this season', () => {
     const state = createNewLeague({ userTid: 0 });
+    state.teams[0].cash = 10_000; // this is about dates, not money
     const fa = state.players.find((p) => p.tid === -1)!;
     const expiry = (phase: LeagueState['phase']) => {
       const res = signFreeAgent({ ...state, phase }, 0, fa.pid, 50, 2);
@@ -245,7 +246,8 @@ describe('Rating growth', () => {
   it('holds the scale over 12 offseasons instead of inflating', () => {
     const averages: number[] = [];
     for (let league = 0; league < 3; league++) {
-      let state = updateGodModeSettings(createNewLeague(), { spectatorMode: true });
+      // No season is played here, so no income would arrive to pay a real budget's salaries
+      let state = updateGodModeSettings(createNewLeague(), { spectatorMode: true, realBudget: false });
       for (let year = 0; year < 12; year++) {
         for (const t of state.teams) {
           for (const p of roster(state, t.tid).slice(0, 5)) {

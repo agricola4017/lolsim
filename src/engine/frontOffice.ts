@@ -2,6 +2,7 @@ import { LeagueState, PerkId, Player, StarPromise, Team } from '../types';
 import type { YearKind, YearOdds } from './archetypes';
 import { cloneState } from './cloneState';
 import { aggregateSeasonStats } from './awards';
+import { hasBudget, spendable } from './budget';
 
 export const PERKS: { id: PerkId; name: string; cost: number; effect: string }[] = [
   { id: 'bootcamp', name: 'Bootcamp', cost: 400, effect: 'A quiet offseason is a little more likely to become a good one.' },
@@ -24,7 +25,8 @@ export function perkProblem(state: LeagueState, team: Team, id: PerkId): string 
   if (team.perks?.season === state.season && team.perks.ids.length >= MAX_PERKS) {
     return `Only ${MAX_PERKS} a season.`;
   }
-  if (team.cash < perk.cost) return 'Not enough cash.';
+  const free = hasBudget(state) ? spendable(state, team.tid) : team.cash;
+  if (free < perk.cost) return 'Not enough cash.';
   return undefined;
 }
 

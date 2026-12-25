@@ -46,6 +46,15 @@ import {
 import { cloneState } from './cloneState';
 import { aiCallUps, graduateAcademies, refreshProspects, stockAiAcademies } from './academy';
 import { seriesLineup } from './benchCalls';
+import {
+  canAfford,
+  chargeIfSeasonPaid,
+  hasBudget,
+  payBudgetIncome,
+  paySalaries,
+  spendable,
+  STARTING_CASH,
+} from './budget';
 import { buyAiPerks, judgePromises, paySeasonIncome, recordPromise } from './frontOffice';
 import { runTradeWindow, TRADE_DAYS } from './tradeOffers';
 import { contestRookie, isDraftOpen, runDraft, startDraft } from './draft';
@@ -484,7 +493,7 @@ export function createTeamFromPreset(preset: (typeof TEAM_PRESETS)[number], tid:
     color: preset.color,
     secondaryColor: preset.secondaryColor,
     icon: preset.icon,
-    cash: 1500,
+    cash: STARTING_CASH,
     hype: preset.hype,
     scrimFocus: 'balanced',
     mentorPairs: [],
@@ -497,7 +506,7 @@ export function createTeamFromPreset(preset: (typeof TEAM_PRESETS)[number], tid:
 
 export function createNewLeague(options?: { name?: string; userTid?: number }): LeagueState {
   const season = 2026;
-  const settings: GodModeSettings = { ...DEFAULT_GOD_MODE_SETTINGS };
+  const settings: GodModeSettings = { ...DEFAULT_GOD_MODE_SETTINGS, realBudget: true };
   const champions = DEFAULT_CHAMPIONS.map((c) => ({ ...c }));
   const userTid = options?.userTid ?? 0;
 
@@ -636,6 +645,8 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
   };
 
   refreshProspects(initialState, initialState.season);
+  // A new league starts past the preseason, so the first wages are paid here
+  paySalaries(initialState);
   buyAiPerks(initialState);
   addSeasonPreview(initialState);
   refreshFranchiseQuests(initialState);
@@ -907,9 +918,10 @@ export function repairRosterSlots(players: Player[], tid: number): void {
 }
 
 /** Tidy a roster after any move: AI teams re-optimize, the user's own lineup is kept. */
-/** Whether a team can take on another salary. Only a hard cap ever says no. */
+/** Whether a team can take on another salary: it needs room under a hard cap and the cash. */
 export function fitsCap(state: LeagueState, tid: number, amount: number): boolean {
   const { capType, salaryCap } = state.settings;
+  if (!canAfford(state, tid, amount)) return false;
   return capType !== 'hard' || getTeamPayroll(state, tid) + amount <= salaryCap;
 }
 
@@ -944,7 +956,10 @@ export function ensureTeamStarters(state: LeagueState, tid: number): Player[] {
       ROLES.find((role) => !roster.some((p) => p.role === role)) ??
       ROLES.find((_, slot) => !roster.some((p) => p.rosterSlot === slot)) ??
       ROLES[roster.length];
-    const room = capType === 'hard' ? salaryCap - getTeamPayroll(state, tid) : Infinity;
+    const room = Math.min(
+      capType === 'hard' ? salaryCap - getTeamPayroll(state, tid) : Infinity,
+      hasBudget(state) ? spendable(state, tid) : Infinity
+    );
     const pick = state.players
       .filter((p) => p.tid === -1 && p.role === neededRole)
       .map((p) => ({ p, amount: calcContractDemand(p, minContract, maxContract).amount }))
@@ -955,6 +970,7 @@ export function ensureTeamStarters(state: LeagueState, tid: number): Player[] {
       pick.p.rosterSlot = 5 + roster.length;
       pick.p.yearsWithTeam = 0;
       pick.p.contract = { amount: pick.amount, exp: state.season };
+      chargeIfSeasonPaid(state, state.teams.find((t) => t.tid === tid)!, pick.amount);
     } else {
       const emerg = generatePlayer({
         pid: state.nextPid++,
@@ -1363,7 +1379,8 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
   });
 
   judgePromises(state);
-  paySeasonIncome(state);
+  if (hasBudget(state)) payBudgetIncome(state);
+  else paySeasonIncome(state);
 }
 
 /**
@@ -1616,7 +1633,8 @@ function runAiOffseasonSignings(state: LeagueState): void {
         const offerFor = (p: Player): number | null => {
           const { minContract, maxContract, salaryCap, capType } = state.settings;
           const { amount } = calcContractDemand(p, minContract, maxContract);
-          if (capType !== 'hard' || payroll + amount <= salaryCap) return amount;
+          const cash = canAfford(state, team.tid, amount + (need.missing ? 0 : AI_RESERVE));
+          if (cash && (capType !== 'hard' || payroll + amount <= salaryCap)) return amount;
           return need.missing && amount <= minContract * 2 ? minContract : null;
         };
         if (pass === 0 && !need.missing && need.eff >= 45) continue;
@@ -1664,6 +1682,9 @@ function runAiOffseasonSignings(state: LeagueState): void {
     autoSortTeamRosterInPlace(state.players, team.tid);
   }
 }
+
+/** Cash an AI team tries to keep back under a real budget. */
+const AI_RESERVE = 250;
 
 /** Rookies per offseason, enough to replace retirements across 12 teams. */
 export const ROOKIE_CLASS_SIZE = 24;
@@ -1717,6 +1738,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     }
     stockAiAcademies(next);
     aiCallUps(next);
+    paySalaries(next);
     // Analysts make their picks once rosters are set
     addSeasonPreview(next);
     offerProveWrong(next);
@@ -1777,7 +1799,10 @@ export function advancePhase(state: LeagueState): LeagueState {
         continue;
       }
       const payroll = committed.get(p.tid) ?? 0;
-      const affordable = capType !== 'hard' || payroll + demand.amount <= salaryCap;
+      const cash = next.teams.find((t) => t.tid === p.tid)?.cash ?? 0;
+      const affordable =
+        (capType !== 'hard' || payroll + demand.amount <= salaryCap) &&
+        (!hasBudget(next) || payroll + demand.amount + AI_RESERVE <= cash);
       const keep = wantsToKeep(p, next.teams.find((t) => t.tid === p.tid)?.strategy);
       if (keep && affordable) {
         committed.set(p.tid, payroll + demand.amount);
@@ -2062,6 +2087,15 @@ export function signFreeAgent(
   }
 
   const isResign = player.tid === tid;
+  const short = next.players.filter((p) => p.tid === tid).length < 5 && amount <= next.settings.minContract * 2;
+  // An expiring contract isn't counted as owed, so the whole new salary must be free
+  if (!short && !canAfford(next, tid, amount)) {
+    return {
+      ok: false,
+      error: `Not enough cash. $${Math.max(0, spendable(next, tid))}K is free after salaries.`,
+      state,
+    };
+  }
   if (player.refusesTid === tid) {
     return { ok: false, error: `${player.ign} won’t sign with you again after the broken promise.`, state };
   }
@@ -2091,6 +2125,7 @@ export function signFreeAgent(
     amount,
     exp: firstContractSeason(next) + years - 1,
   };
+  chargeIfSeasonPaid(next, team, amount);
 
   if (tid === next.userTid && !next.settings.spectatorMode) recordPromise(next, player, tid);
 

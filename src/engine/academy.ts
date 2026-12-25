@@ -77,7 +77,7 @@ export function academyProblem(state: LeagueState, tid: number, player: Player):
   if (!prospect && state.players.filter((p) => p.tid === tid).length <= 5) {
     return 'The roster needs at least 5 players.';
   }
-  if (prospect && !fitsCap(state, tid, academySalary(state))) return 'Their salary would break the hard cap.';
+  if (prospect && !fitsCap(state, tid, academySalary(state))) return 'There isn’t the cash or cap room for their salary.';
   return undefined;
 }
 
@@ -104,7 +104,7 @@ const calledUpSalary = (state: LeagueState, player: Player) =>
 export function callUpProblem(state: LeagueState, player: Player): string | undefined {
   if (player.age < CALL_UP_AGE) return `Too young to play matches until ${CALL_UP_AGE}.`;
   const raise = calledUpSalary(state, player) - player.contract.amount;
-  return fitsCap(state, player.academyTid!, raise) ? undefined : 'Their salary would break the hard cap.';
+  return fitsCap(state, player.academyTid!, raise) ? undefined : 'There isn’t the cash or cap room for their salary.';
 }
 
 function promote(state: LeagueState, player: Player): void {

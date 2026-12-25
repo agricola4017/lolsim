@@ -14,6 +14,7 @@ export interface LeagueUpgradeCardsProps {
   onAddClubs: (protectedPids: number[]) => void;
   onDeclineClubs: () => void;
   onRebalance: (accept: boolean) => void;
+  onBudget: (accept: boolean) => void;
 }
 
 /** Optional one-time changes offered to leagues that started before 12 teams and slower growth. */
@@ -22,6 +23,7 @@ export const LeagueUpgradeCards: React.FC<LeagueUpgradeCardsProps> = ({
   onAddClubs,
   onDeclineClubs,
   onRebalance,
+  onBudget,
 }) => {
   const [kept, setKept] = useState<number[]>(() => defaultProtected(state, state.userTid));
   const showClubs = shouldOfferClubs(state);
@@ -31,7 +33,9 @@ export const LeagueUpgradeCards: React.FC<LeagueUpgradeCardsProps> = ({
     .sort((a, b) => a.rosterSlot - b.rosterSlot);
   const keptOnTeam = kept.filter((pid) => roster.some((p) => p.pid === pid));
 
-  if (!showClubs && !state.rebalanceOffer) return null;
+  const showBudget =
+    state.budgetOffer && ['PRESEASON', 'RESIGNING', 'FREE_AGENCY'].includes(state.phase);
+  if (!showClubs && !state.rebalanceOffer && !showBudget) return null;
 
   return (
     <>
@@ -98,6 +102,27 @@ export const LeagueUpgradeCards: React.FC<LeagueUpgradeCardsProps> = ({
             </button>
             <button type="button" className="btn" onClick={onDeclineClubs}>
               Not This Year
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showBudget && (
+        <div className="card" style={{ borderColor: 'var(--accent-green)' }}>
+          <div className="card-title">
+            <span>Play with a real budget?</span>
+          </div>
+          <p style={{ margin: '0 0 10px', fontSize: 12.5, color: 'var(--text-muted)' }}>
+            Salaries are paid from your cash, and each season brings an equal league share, sponsor
+            money, fans and prizes. You start with your salaries covered and $500K spare. It can&apos;t
+            be switched off later.
+          </p>
+          <div className="row-wrap" style={{ gap: 8 }}>
+            <button type="button" className="btn btn-primary" onClick={() => onBudget(true)}>
+              Use a Real Budget
+            </button>
+            <button type="button" className="btn" onClick={() => onBudget(false)}>
+              Keep Things as They Are
             </button>
           </div>
         </div>
