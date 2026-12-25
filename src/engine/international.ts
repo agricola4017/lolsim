@@ -13,7 +13,8 @@ import {
 import { cloneState } from './cloneState';
 import { callEffects } from './elimination';
 import { simulateGame } from './gameSim';
-import { ensureTeamStarters, generatePlayer } from './league';
+import { ensureTeamStarters, eventTools, generatePlayer } from './league';
+import { worldsEdge } from './seasonEvents';
 import { calcOvr, calcSkills, calcTeamOvr, getTeamStarters, limitRating, RATING_KEYS } from './ratings';
 import { addWorldsBlurbs } from './worldsBlurbs';
 
@@ -395,6 +396,8 @@ export function simWorldsGame(
   const gameNum = ser.blueWins + ser.redWins + 1;
 
   next.day += 1;
+  const call = callEffects(next, ser.id, blueTid, gameNum);
+  const travel = worldsEdge(next, ser.id, [blueP.tid, redP.tid], eventTools);
   const game = simulateGame({
     gid: next.nextGid++,
     season: next.season,
@@ -411,7 +414,8 @@ export function simWorldsGame(
     context: {
       seriesGame: gameNum,
       decider: ser.blueWins === ser.redWins && ser.blueWins === Math.ceil(ser.bestOf / 2) - 1,
-      ...callEffects(next, ser.id, blueTid, gameNum),
+      ...call,
+      edge: [(call?.edge[0] ?? 0) + travel[0], (call?.edge[1] ?? 0) + travel[1]],
     },
   });
 
