@@ -60,7 +60,7 @@ function getPlayerDebutSeason(p: Player): number {
 function getTeamLabel(p: Player, teamAbbrevMap: Map<number, string>): string {
   if (p.tid >= 0) return teamAbbrevMap.get(p.tid) ?? `T${p.tid}`;
   if (p.tid === -2) return 'Retired';
-  return 'Free Agent';
+  return p.tid === -3 ? 'Academy' : 'Free Agent';
 }
 
 export const PuzzlesView: React.FC<PuzzlesViewProps> = ({

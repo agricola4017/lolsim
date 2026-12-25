@@ -657,7 +657,7 @@ export function CompareView({
                   : `+ Add player (${availablePlayers.length} available)...`}
               </option>
               {availablePlayers.slice(0, 120).map((p) => {
-                const tm = p.tid >= 0 ? teamMap.get(p.tid)?.abbrev : p.tid === -1 ? 'FA' : 'RET';
+                const tm = p.tid >= 0 ? teamMap.get(p.tid)?.abbrev : p.tid === -1 ? 'FA' : p.tid === -3 ? 'ACA' : 'RET';
                 return (
                   <option key={p.pid} value={p.pid}>
                     {p.ign} ({p.role} · {p.ratings.ovr} OVR · {tm})
@@ -737,7 +737,7 @@ export function CompareView({
                     {p.ign}
                   </button>
                   <span style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>
-                    ({tm ? tm.abbrev : p.tid === -1 ? 'FA' : 'RET'} · {p.ratings.ovr})
+                    ({tm ? tm.abbrev : p.tid === -1 ? 'FA' : p.tid === -3 ? 'ACA' : 'RET'} · {p.ratings.ovr})
                   </span>
                   <button
                     type="button"

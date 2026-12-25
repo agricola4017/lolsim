@@ -109,6 +109,8 @@ import { acceptTradeOffer, declineTradeOffer } from './engine/tradeOffers';
 import { buyPerk, getStarPromise, PROMISE_TEXT } from './engine/frontOffice';
 import { FrontOfficeCard } from './components/FrontOfficeCard';
 import { MatchPlanCard } from './components/MatchPlanCard';
+import { AcademyPanel } from './components/AcademyPanel';
+import { callUp, joinAcademy } from './engine/academy';
 import { PuzzlesView } from './views/PuzzlesView';
 
 type ViewId =
@@ -1282,6 +1284,12 @@ export default function App({ boot }: { boot: BootResult }) {
                       teams: prev.teams.map((t) => (t.tid === prev.userTid ? { ...t, gamePlan: plan } : t)),
                     }))
                   }
+                  onSetManualBench={(manualBench) =>
+                    setState((prev) => ({
+                      ...prev,
+                      teams: prev.teams.map((t) => (t.tid === prev.userTid ? { ...t, manualBench } : t)),
+                    }))
+                  }
                 />
                 <FrontOfficeCard
                   state={state}
@@ -1304,6 +1312,7 @@ export default function App({ boot }: { boot: BootResult }) {
           )}
 
           {view === 'roster' && (
+            <>
             <RosterView
               state={state}
               selectedTid={selectedTid}
@@ -1329,6 +1338,15 @@ export default function App({ boot }: { boot: BootResult }) {
               onAutoSortRoster={(tid) => setState((prev) => autoSortTeamRoster(prev, tid))}
               onNavigate={navigate}
             />
+            {selectedTid === state.userTid && (
+              <AcademyPanel
+                state={state}
+                onSelectPlayer={openPlayer}
+                onJoin={(pid) => setState((prev) => joinAcademy(prev, prev.userTid, pid))}
+                onCallUp={(pid) => setState((prev) => callUp(prev, pid))}
+              />
+            )}
+            </>
           )}
 
           {view === 'development' && (

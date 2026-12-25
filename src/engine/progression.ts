@@ -1,3 +1,4 @@
+import { ACADEMY_TID } from './academy';
 import { perkKind, perkOdds } from './frontOffice';
 import {
   ARCHETYPE_LABELS,
@@ -109,13 +110,15 @@ function buildOddsInput(
           Math.min(1, (perfScore - 0.65) * 1.6 + (teamSuccess - 0.5) * 0.8 + playoffBonus)
         )
       : 0;
+  // Academy players have their own matches, which count like a part season on the roster
+  const inAcademy = p.tid === ACADEMY_TID;
   return {
     age: reachedAge,
     archetype: p.archetype,
     ovr: p.ratings.ovr,
     pot: p.ratings.pot,
-    gp,
-    form,
+    gp: inAcademy ? 10 : gp,
+    form: inAcademy ? 0.25 : form,
     mentorScore: mentor && evaluateMentorCompatibility(mentor, p).score,
     mentoring,
     focus: Boolean(team?.focusPids?.includes(p.pid)),

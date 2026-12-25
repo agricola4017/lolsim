@@ -1,11 +1,13 @@
 import React from 'react';
 import { evaluateMatchStakes } from '../engine/rivalries';
 import { getTeamStarters } from '../engine/ratings';
+import { freshness, matchesInSeries } from '../engine/benchCalls';
 import { GamePlan, LeagueState } from '../types';
 
 interface Props {
   state: LeagueState;
   onChoose: (plan: GamePlan | undefined) => void;
+  onSetManualBench: (manual: boolean) => void;
 }
 
 const PLANS: [GamePlan | undefined, string, string][] = [
@@ -16,7 +18,7 @@ const PLANS: [GamePlan | undefined, string, string][] = [
 ];
 
 /** The next match, what is riding on it, and how to play it. */
-export const MatchPlanCard: React.FC<Props> = ({ state, onChoose }) => {
+export const MatchPlanCard: React.FC<Props> = ({ state, onChoose, onSetManualBench }) => {
   const team = state.teams.find((t) => t.tid === state.userTid);
   if (!team || state.settings.spectatorMode) return null;
 
@@ -66,6 +68,24 @@ export const MatchPlanCard: React.FC<Props> = ({ state, onChoose }) => {
         ))}
       </div>
       <p className="preview-sub">{chosen[2]} Stays until you change it.</p>
+      {state.phase === 'PLAYOFFS' && series && (
+        <>
+          <label className="row-wrap" style={{ gap: 6, fontSize: 13 }}>
+            <input
+              type="checkbox"
+              checked={!team.manualBench}
+              onChange={(e) => onSetManualBench(!e.target.checked)}
+            />
+            Coaches substitute tired players
+          </label>
+          <p className="preview-sub">
+            Freshness for the next match:{' '}
+            {getTeamStarters(state.players, team.tid)
+              .map((p) => `${p.ign} ${Math.round(freshness(p, matchesInSeries(state, series, p.pid)) * 100)}%`)
+              .join(' · ')}
+          </p>
+        </>
+      )}
     </div>
   );
 };

@@ -210,7 +210,7 @@ export interface Player {
   country: string;
   archetype: PlayerArchetype;
   avatar: AvatarSpec;
-  tid: number; // >= 0 team id, -1 free agent, -2 retired
+  tid: number; // >= 0 team id, -1 free agent, -2 retired, -3 academy
   rosterSlot: number; // 0..4 starter slots matching ROLES, >=5 bench
   contract: PlayerContract;
   ratings: PlayerRatings;
@@ -232,6 +232,8 @@ export interface Player {
   tradeRequested?: boolean;
   /** Team the player won't sign with again after it broke a promise. */
   refusesTid?: number;
+  /** Team whose academy the player is in. Their `tid` is then ACADEMY_TID. */
+  academyTid?: number;
 }
 
 export type ScrimFocus =
@@ -330,6 +332,8 @@ export interface Team {
   perks?: { season: number; ids: PerkId[] };
   /** How to play matches. Unset leaves it to the coaches, who pick the roster's strongest suit. */
   gamePlan?: GamePlan;
+  /** True when the user picks substitutes themselves during a series. */
+  manualBench?: boolean;
   history: TeamSeasonHistory[];
 }
 

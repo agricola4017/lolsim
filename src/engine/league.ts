@@ -43,6 +43,8 @@ import {
   TRADE_ACCEPT_RATIO,
 } from './aiStrategy';
 import { cloneState } from './cloneState';
+import { aiCallUps, graduateAcademies, stockAiAcademies } from './academy';
+import { seriesLineup } from './benchCalls';
 import { buyAiPerks, judgePromises, paySeasonIncome, recordPromise } from './frontOffice';
 import { runTradeWindow, TRADE_DAYS } from './tradeOffers';
 import { contestRookie, isDraftOpen, runDraft, startDraft } from './draft';
@@ -1137,8 +1139,8 @@ export function simPlayoffGame(
     day: next.day,
     blueTeam,
     redTeam,
-    blueStarters,
-    redStarters,
+    blueStarters: seriesLineup(next, blueTid, series, blueStarters),
+    redStarters: seriesLineup(next, redTid, series, redStarters),
     champions: next.champions,
     playoffs: true,
     seriesId: series.id,
@@ -1374,7 +1376,10 @@ export function simNextDay(state: LeagueState): LeagueState {
       recordGameStatsIntoState(next, game);
     }
 
-    if (targetDay === 11) reviewPlansMidseason(next);
+    if (targetDay === 11) {
+      reviewPlansMidseason(next);
+      aiCallUps(next);
+    }
     // Offers last one match day
     next.tradeOffers = [];
     if (TRADE_DAYS.includes(targetDay)) runTradeWindow(next);
@@ -1654,6 +1659,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     for (const t of next.teams) {
       ensureTeamStarters(next, t.tid);
     }
+    stockAiAcademies(next);
     // Analysts make their picks once rosters are set
     addSeasonPreview(next);
     offerProveWrong(next);
@@ -1802,6 +1808,7 @@ export function advancePhase(state: LeagueState): LeagueState {
 
     // Keep this season's stats before rosters and the calendar move on
     saveSeasonSummary(next);
+    graduateAcademies(next);
 
     // International rivals age, turn over and keep pace with the league's best teams
     evolveInternationalRivals(next);

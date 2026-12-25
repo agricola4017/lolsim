@@ -326,7 +326,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
         return {
           player: p,
           team,
-          teamAbbrev: team ? team.abbrev : p.tid === -1 ? 'FA' : 'RET',
+          teamAbbrev: team ? team.abbrev : p.tid === -1 ? 'FA' : p.tid === -3 ? 'ACA' : 'RET',
           agg,
           visionPerGame,
           adv,
