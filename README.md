@@ -37,7 +37,7 @@ This builds the production Vite bundle, syncs assets & icons into `android/`, co
 - `releases/LoLSim-android.apk` *(ready to transfer to your Android phone via USB, Google Drive, Quick Share, or `adb install -r releases/LoLSim-android.apk`)*
 
 ### 2. Automated Cloud APK Builds (GitHub Actions)
-Every push to `main` (or manual **Run workflow** dispatch) triggers `.github/workflows/build-android-apk.yml`, uploading `LoLSim-Android-Debug-APK` as a downloadable artifact in GitHub Actions.
+Every push to `main` (or manual **Run workflow** dispatch) triggers `.github/workflows/build-android-apk.yml`, uploading `LoLSim-Android-Debug-APK` as a downloadable artifact in GitHub Actions. A build of `main` also publishes `LoLSim-android.apk` under the repository's Releases.
 
 ### Signing
 Android only installs an update signed with the same key as the installed app, and uninstalling deletes the save. Cloud builds use the same `debug.keystore` as local builds, stored as the `ANDROID_KEYSTORE_B64` repository secret:

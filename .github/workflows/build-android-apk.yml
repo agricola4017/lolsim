@@ -8,6 +8,10 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      LOLSIM_VERSION: 1.0.${{ github.run_number }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -71,3 +75,15 @@ jobs:
           name: LoLSim-Android-Debug-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+
+      # Runs only after the signature check passed
+      - name: Publish the APK to Releases
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk LoLSim-android.apk
+          gh release create "v$LOLSIM_VERSION" LoLSim-android.apk \
+            --target "$GITHUB_SHA" \
+            --title "LoLSim $LOLSIM_VERSION" \
+            --notes "Install over your current app. Do not uninstall first, or the save is lost."
