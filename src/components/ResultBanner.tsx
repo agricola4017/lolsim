@@ -122,7 +122,7 @@ export const ResultBanner: React.FC<{
           <Star size={13} fill="#eab308" color="#eab308" style={{ verticalAlign: -2 }} /> Player of
           the game:{' '}
           {mvpInLeague ? (
-            <button type="button" className="player-link" onClick={() => onSelectPlayer(mvp.pid)}>
+            <button type="button" className="player-link" data-pid={mvp.pid} onClick={() => onSelectPlayer(mvp.pid)}>
               {mvp.ign}
             </button>
           ) : (

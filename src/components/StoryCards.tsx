@@ -22,7 +22,7 @@ const Name: React.FC<{ state: LeagueState; pid: number; onSelectPlayer: (pid: nu
   pid,
   onSelectPlayer,
 }) => (
-  <button type="button" className="player-link" onClick={() => onSelectPlayer(pid)}>
+  <button type="button" className="player-link" data-pid={pid} onClick={() => onSelectPlayer(pid)}>
     {state.players.find((p) => p.pid === pid)?.ign}
   </button>
 );

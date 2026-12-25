@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { GameRecord, PlayByPlayEvent } from '../types';
+import { useNarrow } from '../utils/useNarrow';
 
 type EvType = 'kill' | 'teamfight' | 'tower' | 'dragon' | 'herald' | 'baron' | 'inhibitor';
 
@@ -42,8 +43,9 @@ export const MatchTimeline: React.FC<{
   });
   const [hover, setHover] = useState<string | null>(null);
 
-  const W = 900;
-  const H = 300;
+  const narrow = useNarrow();
+  const W = narrow ? 400 : 900;
+  const H = narrow ? 340 : 300;
   const padL = 40;
   const padR = 14;
   const padT = 14;
@@ -65,12 +67,12 @@ export const MatchTimeline: React.FC<{
     const slots = new Map<string, number>();
     return evs.map(({ e, i, t }) => {
       const side = e.tid === game.blue.tid ? 'blue' : 'red';
-      const bucket = `${side}-${Math.round(e.minute * 1.6)}`;
+      const bucket = `${side}-${Math.round(e.minute * (narrow ? 0.8 : 1.6))}`;
       const n = slots.get(bucket) ?? 0;
       slots.set(bucket, n + 1);
       return { e, i, t, side, stack: n };
     });
-  }, [game, lastEvent]);
+  }, [game, lastEvent, narrow]);
 
   const shown = placed.filter((p) => active[p.t]);
   const counts = (side: 'blue' | 'red', t: EvType) => placed.filter((p) => p.side === side && p.t === t).length;
@@ -98,7 +100,8 @@ export const MatchTimeline: React.FC<{
 
   const selected = selectedEvent === null ? undefined : game.playByPlay[selectedEvent];
   const goldPts = goldLine.map((p) => `${toX(p.min).toFixed(1)},${goldY(p.diff).toFixed(1)}`).join(' ');
-  const ticks = Array.from({ length: Math.floor(maxMin / 5) + 1 }, (_, i) => i * 5);
+  const step = narrow ? 10 : 5;
+  const ticks = Array.from({ length: Math.floor(maxMin / step) + 1 }, (_, i) => i * step);
 
   return (
     <div className="card">

@@ -41,7 +41,7 @@ export const SeasonStatsView: React.FC<Props> = ({ state, onSelectPlayer, onSele
   const summary = useMemo(() => getSeasonSummary(state, season), [state, season]);
 
   const playerLink = (p: { pid: number; ign: string }) => (
-    <button type="button" className="player-link" onClick={() => onSelectPlayer(p.pid)}>
+    <button type="button" className="player-link" data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>
       {p.ign}
     </button>
   );

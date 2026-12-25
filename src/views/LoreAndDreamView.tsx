@@ -703,7 +703,7 @@ export const LoreAndDreamView: React.FC<LoreAndDreamViewProps> = ({
                         <button
                           type="button"
                           className="player-link"
-                          onClick={() => onSelectPlayer(p.pid)}
+                          data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}
                         >
                           {p.ign}
                         </button>
@@ -785,7 +785,7 @@ export const LoreAndDreamView: React.FC<LoreAndDreamViewProps> = ({
                           <button
                             type="button"
                             className="player-link"
-                            onClick={() => onSelectPlayer(pb.pid)}
+                            data-pid={pb.pid} onClick={() => onSelectPlayer(pb.pid)}
                           >
                             {pb.ign}
                           </button>
@@ -1066,7 +1066,7 @@ export const LoreAndDreamView: React.FC<LoreAndDreamViewProps> = ({
                             <button
                               type="button"
                               className="player-link"
-                              onClick={() => onSelectPlayer(entry.pid)}
+                              data-pid={entry.pid} onClick={() => onSelectPlayer(entry.pid)}
                               style={{ fontWeight: isTop3 ? 800 : 700 }}
                             >
                               {entry.ign}
@@ -1215,7 +1215,7 @@ export const LoreAndDreamView: React.FC<LoreAndDreamViewProps> = ({
                                     type="button"
                                     className="badge archetype-badge"
                                     style={{ cursor: 'pointer' }}
-                                    onClick={() => onSelectPlayer(p.pid)}
+                                    data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}
                                     title={`${p.role} · ${p.ratings.ovr} OVR`}
                                   >
                                     {p.ign}
@@ -1352,7 +1352,7 @@ export const LoreAndDreamView: React.FC<LoreAndDreamViewProps> = ({
                             <button
                               type="button"
                               className="player-link"
-                              onClick={() => onSelectPlayer(row.pid)}
+                              data-pid={row.pid} onClick={() => onSelectPlayer(row.pid)}
                             >
                               {row.ign}
                             </button>

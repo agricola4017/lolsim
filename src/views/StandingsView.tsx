@@ -1067,7 +1067,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                             <button
                               type="button"
                               className="player-link"
-                              onClick={() => onSelectPlayer(p.pid)}
+                              data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}
                             >
                               {p.ign}
                             </button>
@@ -1247,7 +1247,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                             <button
                               type="button"
                               className="player-link"
-                              onClick={() => onSelectPlayer(p.pid)}
+                              data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}
                             >
                               {p.ign}
                             </button>
@@ -1397,7 +1397,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                             <button
                               type="button"
                               className="player-link"
-                              onClick={() => onSelectPlayer(p.pid)}
+                              data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}
                             >
                               {p.ign}
                             </button>

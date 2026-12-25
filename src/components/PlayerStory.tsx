@@ -34,7 +34,7 @@ export const PlayerStory: React.FC<Props> = ({ state, player, onSelectPlayer }) 
         {parent && (
           <li>
             Child of{' '}
-            <button type="button" className="player-link" onClick={() => onSelectPlayer(parent.pid)}>
+            <button type="button" className="player-link" data-pid={parent.pid} onClick={() => onSelectPlayer(parent.pid)}>
               {parent.ign}
             </button>
           </li>
@@ -47,7 +47,7 @@ export const PlayerStory: React.FC<Props> = ({ state, player, onSelectPlayer }) 
               {class_.map((p, i) => (
                 <React.Fragment key={p.pid}>
                   {i > 0 && ', '}
-                  <button type="button" className="player-link" onClick={() => onSelectPlayer(p.pid)}>
+                  <button type="button" className="player-link" data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>
                     {p.ign}
                   </button>
                 </React.Fragment>
@@ -58,7 +58,7 @@ export const PlayerStory: React.FC<Props> = ({ state, player, onSelectPlayer }) 
         {player.duo && (
           <li>
             The {player.duo.play}, with{' '}
-            <button type="button" className="player-link" onClick={() => onSelectPlayer(player.duo!.pid)}>
+            <button type="button" className="player-link" data-pid={player.duo!.pid} onClick={() => onSelectPlayer(player.duo!.pid)}>
               {player.duo.ign}
             </button>
           </li>

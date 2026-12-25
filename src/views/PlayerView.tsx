@@ -52,6 +52,7 @@ import {
 import { potMid, potRange, potText, REPORT_COST, reportProblem } from '../engine/scouting';
 import { PlayerStory } from '../components/PlayerStory';
 import { isUnseenProspect } from '../engine/origin';
+import { useNarrow } from '../utils/useNarrow';
 
 export interface PlayerViewProps {
   state: LeagueState;
@@ -157,6 +158,7 @@ function PlayerProfile({
   onGodModeEditPlayer,
   onGodModeSendToFA,
 }: PlayerViewProps & { player: Player }) {
+  const narrow = useNarrow();
   const teamMap = useMemo(
     () => new Map(state.teams.map((t) => [t.tid, t])),
     [state.teams]
@@ -403,7 +405,7 @@ function PlayerProfile({
   // SVG Chart geometry
   const renderTrajectoryChart = () => {
     if (trajectoryPoints.length < 1) return null;
-    const W = 460;
+    const W = narrow ? 320 : 460;
     const H = 190;
     const padL = 36;
     const padR = 18;
@@ -1318,7 +1320,7 @@ function PlayerProfile({
                         <button
                           type="button"
                           className="player-link"
-                          onClick={() => onSelectPlayer(mentorPlayer.pid)}
+                          data-pid={mentorPlayer.pid} onClick={() => onSelectPlayer(mentorPlayer.pid)}
                         >
                           {mentorPlayer.ign} ({mentorPlayer.role})
                         </button>
@@ -1332,7 +1334,7 @@ function PlayerProfile({
                             <button
                               type="button"
                               className="player-link"
-                              onClick={() => onSelectPlayer(mentee.pid)}
+                              data-pid={mentee.pid} onClick={() => onSelectPlayer(mentee.pid)}
                             >
                               {mentee.ign} ({mentee.role})
                             </button>

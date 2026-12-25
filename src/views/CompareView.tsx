@@ -731,7 +731,7 @@ export function CompareView({
                   <button
                     type="button"
                     className="player-link"
-                    onClick={() => onSelectPlayer(p.pid)}
+                    data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}
                   >
                     {p.ign}
                   </button>
@@ -811,7 +811,7 @@ export function CompareView({
                                 type="button"
                                 className="player-link"
                                 style={{ fontSize: 14 }}
-                                onClick={() => onSelectPlayer(p.pid)}
+                                data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}
                               >
                                 {p.ign}
                               </button>

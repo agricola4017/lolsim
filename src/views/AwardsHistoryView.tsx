@@ -243,7 +243,7 @@ export function AwardsHistoryView({
                       <button
                         type="button"
                         className="player-link"
-                        onClick={() => onSelectPlayer(r.pid)}
+                        data-pid={r.pid} onClick={() => onSelectPlayer(r.pid)}
                       >
                         {r.ign}
                       </button>
@@ -292,7 +292,7 @@ export function AwardsHistoryView({
               type="button"
               className="player-link"
               style={{ fontSize: 16 }}
-              onClick={() => onSelectPlayer(recipient.pid)}
+              data-pid={recipient.pid} onClick={() => onSelectPlayer(recipient.pid)}
             >
               {recipient.ign}
             </button>
@@ -350,7 +350,7 @@ export function AwardsHistoryView({
                 <button
                   type="button"
                   className="player-link"
-                  onClick={() => onSelectPlayer(r.pid)}
+                  data-pid={r.pid} onClick={() => onSelectPlayer(r.pid)}
                 >
                   {r.ign}
                 </button>
@@ -525,7 +525,7 @@ export function AwardsHistoryView({
                                 <button
                                   type="button"
                                   className="player-link"
-                                  onClick={() => onSelectPlayer(r.pid)}
+                                  data-pid={r.pid} onClick={() => onSelectPlayer(r.pid)}
                                 >
                                   {r.ign}
                                 </button>
@@ -600,7 +600,7 @@ export function AwardsHistoryView({
                               <button
                                 type="button"
                                 className="player-link"
-                                onClick={() => onSelectPlayer(r.pid)}
+                                data-pid={r.pid} onClick={() => onSelectPlayer(r.pid)}
                               >
                                 {r.ign}
                               </button>
@@ -781,7 +781,7 @@ export function AwardsHistoryView({
                                             <button
                                               type="button"
                                               className="player-link"
-                                              onClick={() => onSelectPlayer(player.pid)}
+                                              data-pid={player.pid} onClick={() => onSelectPlayer(player.pid)}
                                             >
                                               {player.ign}
                                             </button>
@@ -919,7 +919,7 @@ export function AwardsHistoryView({
                                   <button
                                     type="button"
                                     className="player-link"
-                                    onClick={() => onSelectPlayer(a.mvp!.pid)}
+                                    data-pid={a.mvp!.pid} onClick={() => onSelectPlayer(a.mvp!.pid)}
                                   >
                                     {a.mvp.ign}
                                   </button>
@@ -940,7 +940,7 @@ export function AwardsHistoryView({
                                   <button
                                     type="button"
                                     className="player-link"
-                                    onClick={() => onSelectPlayer(a.finalsMvp!.pid)}
+                                    data-pid={a.finalsMvp!.pid} onClick={() => onSelectPlayer(a.finalsMvp!.pid)}
                                   >
                                     {a.finalsMvp.ign}
                                   </button>
@@ -956,7 +956,7 @@ export function AwardsHistoryView({
                                   <button
                                     type="button"
                                     className="player-link"
-                                    onClick={() => onSelectPlayer(a.roy!.pid)}
+                                    data-pid={a.roy!.pid} onClick={() => onSelectPlayer(a.roy!.pid)}
                                   >
                                     {a.roy.ign}
                                   </button>
@@ -1019,7 +1019,7 @@ export function AwardsHistoryView({
                             <button
                               type="button"
                               className="player-link"
-                              onClick={() => onSelectPlayer(row.player.pid)}
+                              data-pid={row.player.pid} onClick={() => onSelectPlayer(row.player.pid)}
                             >
                               {row.player.ign}
                             </button>
@@ -1104,7 +1104,7 @@ export function AwardsHistoryView({
                             <button
                               type="button"
                               className="player-link"
-                              onClick={() => onSelectPlayer(p.pid)}
+                              data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}
                             >
                               {p.ign}
                             </button>
@@ -1246,7 +1246,7 @@ export function AwardsHistoryView({
                             <button
                               type="button"
                               className="player-link"
-                              onClick={() => onSelectPlayer(entry.pid)}
+                              data-pid={entry.pid} onClick={() => onSelectPlayer(entry.pid)}
                             >
                               {p?.ign ?? entry.ign}
                             </button>

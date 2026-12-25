@@ -33,7 +33,7 @@ export const AcademyPanel: React.FC<Props> = ({ state, onJoin, onCallUp, onRelea
 
   const row = (p: Player, salary: number, actions: React.ReactNode) => (
     <li key={p.pid}>
-      <button type="button" className="player-link" onClick={() => onSelectPlayer(p.pid)}>
+      <button type="button" className="player-link" data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>
         {p.ign}
       </button>
       <span className="preview-sub">

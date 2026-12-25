@@ -22,7 +22,7 @@ export const TradeOfferCards: React.FC<Props> = ({ state, onAccept, onDecline, o
       if (!p) return null;
       return (
         <span key={pid}>
-          <button type="button" className="player-link" onClick={() => onSelectPlayer(pid)}>
+          <button type="button" className="player-link" data-pid={pid} onClick={() => onSelectPlayer(pid)}>
             {p.ign}
           </button>{' '}
           <span className="preview-sub">

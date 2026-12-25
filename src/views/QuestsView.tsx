@@ -404,7 +404,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                         <button
                           type="button"
                           className="player-link"
-                          onClick={() => onSelectPlayer(p.pid)}
+                          data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}
                           style={{ fontSize: 13.5 }}
                         >
                           {p.ign}
@@ -545,7 +545,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                           <button
                             type="button"
                             className="player-link"
-                            onClick={() => onSelectPlayer(targetPlayer.pid)}
+                            data-pid={targetPlayer.pid} onClick={() => onSelectPlayer(targetPlayer.pid)}
                           >
                             {targetPlayer.ign} ({targetPlayer.role} · {targetPlayer.ratings.ovr} OVR)
                           </button>
@@ -865,7 +865,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                             <button
                               type="button"
                               className="player-link"
-                              onClick={() => onSelectPlayer(pA.pid)}
+                              data-pid={pA.pid} onClick={() => onSelectPlayer(pA.pid)}
                             >
                               {pA.ign}
                             </button>
@@ -879,7 +879,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                             <button
                               type="button"
                               className="player-link"
-                              onClick={() => onSelectPlayer(pB.pid)}
+                              data-pid={pB.pid} onClick={() => onSelectPlayer(pB.pid)}
                             >
                               {pB.ign}
                             </button>
@@ -1085,7 +1085,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                             <button
                               type="button"
                               className="player-link"
-                              onClick={() => onSelectPlayer(player.pid)}
+                              data-pid={player.pid} onClick={() => onSelectPlayer(player.pid)}
                             >
                               {player.ign}
                             </button>

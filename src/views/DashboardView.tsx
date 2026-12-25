@@ -742,7 +742,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             <button
                               type="button"
                               className="player-link"
-                              onClick={() => onSelectPlayer(p.pid)}
+                              data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}
                             >
                               {p.ign}
                             </button>
@@ -1026,7 +1026,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <button
                         type="button"
                         className="player-link"
-                        onClick={() => onSelectPlayer(entry.pid)}
+                        data-pid={entry.pid} onClick={() => onSelectPlayer(entry.pid)}
                       >
                         {entry.ign}
                       </button>
@@ -1160,7 +1160,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <button
                         type="button"
                         className="btn btn-sm"
-                        onClick={() => onSelectPlayer(ev.pids![0])}
+                        data-pid={ev.pids![0]} onClick={() => onSelectPlayer(ev.pids![0])}
                       >
                         {playerMap.get(ev.pids[0])?.ign ?? 'Player'}
                       </button>

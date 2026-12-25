@@ -33,7 +33,7 @@ export const CareerCards: React.FC<Props> = ({ state, onAnswer, onSelectPlayer }
             A new chapter: {CHAPTER_NAMES[question!.chapter]}
           </div>
           <p style={{ margin: '0 0 8px', fontSize: 13 }}>
-            <button type="button" className="player-link" onClick={() => onSelectPlayer(player.pid)}>
+            <button type="button" className="player-link" data-pid={player.pid} onClick={() => onSelectPlayer(player.pid)}>
               {player.ign}
             </button>{' '}
             {asked.ask}
@@ -56,7 +56,7 @@ export const CareerCards: React.FC<Props> = ({ state, onAnswer, onSelectPlayer }
           <ul className="preview-list">
             {retired.map((r) => (
               <li key={r.pid}>
-                <button type="button" className="player-link" onClick={() => onSelectPlayer(r.pid)}>
+                <button type="button" className="player-link" data-pid={r.pid} onClick={() => onSelectPlayer(r.pid)}>
                   {r.ign}
                 </button>
                 <span className="preview-sub">

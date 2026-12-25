@@ -84,7 +84,7 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onSelectPlayer }) =
                 return (
                   <tr key={p.pid}>
                     <td className="sticky-col">
-                      <button type="button" className="player-link" onClick={() => onSelectPlayer(p.pid)}>
+                      <button type="button" className="player-link" data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>
                         {p.ign}
                       </button>
                       {isUnseenProspect(state, p) && <span className="preview-sub"> you raised them</span>}
@@ -131,7 +131,7 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onSelectPlayer }) =
                 <span style={{ width: 42 }}>{team?.abbrev}</span>
                 {player ? (
                   <>
-                    <button type="button" className="player-link" onClick={() => onSelectPlayer(player.pid)}>
+                    <button type="button" className="player-link" data-pid={player.pid} onClick={() => onSelectPlayer(player.pid)}>
                       {player.ign}
                     </button>
                     <span className="preview-sub">

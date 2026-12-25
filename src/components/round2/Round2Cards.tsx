@@ -186,7 +186,7 @@ export const Round2Cards: React.FC<Props> = ({ state, onChange, onSelectPlayer }
       {nick && (
         <Card title="The analysts have a name">
           <p style={text}>
-            <button type="button" className="player-link" onClick={() => onSelectPlayer(nick.pid)}>
+            <button type="button" className="player-link" data-pid={nick.pid} onClick={() => onSelectPlayer(nick.pid)}>
               {ign(nick.pid)}
             </button>{' '}
             {nick.why}. On air they called them <strong>“{nick.nick}”</strong>.

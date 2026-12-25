@@ -609,7 +609,7 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
                   <button
                     type="button"
                     className="player-link"
-                    onClick={() => onSelectPlayer(franchiseSummary.goatLeader!.player.pid)}
+                    data-pid={franchiseSummary.goatLeader!.player.pid} onClick={() => onSelectPlayer(franchiseSummary.goatLeader!.player.pid)}
                   >
                     {franchiseSummary.goatLeader.player.ign}
                   </button>
@@ -630,7 +630,7 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
                   <button
                     type="button"
                     className="player-link"
-                    onClick={() => onSelectPlayer(franchiseSummary.vorpLeader!.player.pid)}
+                    data-pid={franchiseSummary.vorpLeader!.player.pid} onClick={() => onSelectPlayer(franchiseSummary.vorpLeader!.player.pid)}
                   >
                     {franchiseSummary.vorpLeader.player.ign}
                   </button>
@@ -651,7 +651,7 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
                   <button
                     type="button"
                     className="player-link"
-                    onClick={() => onSelectPlayer(franchiseSummary.gpLeader!.player.pid)}
+                    data-pid={franchiseSummary.gpLeader!.player.pid} onClick={() => onSelectPlayer(franchiseSummary.gpLeader!.player.pid)}
                   >
                     {franchiseSummary.gpLeader.player.ign}
                   </button>
@@ -817,7 +817,7 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
                             <button
                               type="button"
                               className="player-link"
-                              onClick={() => onSelectPlayer(player.pid)}
+                              data-pid={player.pid} onClick={() => onSelectPlayer(player.pid)}
                             >
                               {player.ign}
                             </button>
@@ -1195,7 +1195,7 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
                                 <button
                                   type="button"
                                   className="player-link"
-                                  onClick={() => onSelectPlayer(p.pid)}
+                                  data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}
                                 >
                                   {p.ign}
                                 </button>
@@ -1316,7 +1316,7 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
                               <button
                                 type="button"
                                 className="player-link"
-                                onClick={() => onSelectPlayer(player.pid)}
+                                data-pid={player.pid} onClick={() => onSelectPlayer(player.pid)}
                               >
                                 {player.ign}
                               </button>

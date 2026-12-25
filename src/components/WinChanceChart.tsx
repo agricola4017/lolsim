@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
 import { GameRecord } from '../types';
+import { useNarrow } from '../utils/useNarrow';
 
-const W = 640;
 const H = 300;
 const PAD = { left: 44, right: 14, top: 14, bottom: 24 };
-const PLOT_W = W - PAD.left - PAD.right;
 const PLOT_H = H - PAD.top - PAD.bottom;
 
 interface WinPoint {
@@ -54,6 +53,9 @@ export const WinChanceChart: React.FC<{
   onSelectEvent: (idx: number | null) => void;
 }> = ({ game, blueName, redName, lastEvent, axisMinutes, selectedEvent, onSelectEvent }) => {
   const [hoverMin, setHoverMin] = useState<number | null>(null);
+  const narrow = useNarrow();
+  const W = narrow ? 360 : 640;
+  const PLOT_W = W - PAD.left - PAD.right;
   const points = getWinPoints(game, lastEvent);
   if (points.length === 0) return null;
 
@@ -70,7 +72,8 @@ export const WinChanceChart: React.FC<{
   const marked = hovered ?? now;
   const leader = (win: number) => (win >= 50 ? `${blueName} ${win}%` : `${redName} ${100 - win}%`);
   const clip = `win-clip-${game.gid}`;
-  const ticks = Array.from({ length: Math.floor(axisMinutes / 5) + 1 }, (_, i) => i * 5);
+  const step = narrow ? 10 : 5;
+  const ticks = Array.from({ length: Math.floor(axisMinutes / step) + 1 }, (_, i) => i * step);
 
   return (
     <div className="card">

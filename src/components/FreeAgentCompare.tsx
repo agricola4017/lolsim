@@ -162,7 +162,7 @@ export const FreeAgentCompare: React.FC<{
                         <button
                           type="button"
                           className="player-link"
-                          onClick={() => onSelectPlayer(c.pid!)}
+                          data-pid={c.pid!} onClick={() => onSelectPlayer(c.pid!)}
                         >
                           {c.name}
                         </button>

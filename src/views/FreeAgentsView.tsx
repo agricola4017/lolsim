@@ -323,7 +323,7 @@ export function FreeAgentsView({
                               secondaryColor={userTeam?.secondaryColor}
                               size={26}
                             />
-                            <button className="player-link" onClick={() => onSelectPlayer(p.pid)}>
+                            <button className="player-link" data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>
                               {p.ign}
                             </button>
                           </div>
@@ -526,7 +526,7 @@ export function FreeAgentsView({
                         <div className="cell-inline" style={{ gap: 8 }}>
                           <PlayerAvatar avatar={p.avatar} size={28} />
                           <div className="cell-inline" style={{ gap: 4 }}>
-                            <button className="player-link" onClick={() => onSelectPlayer(p.pid)}>
+                            <button className="player-link" data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>
                               {p.ign}
                             </button>
                             {onQuickScoutPlayer && (
@@ -673,7 +673,7 @@ export function FreeAgentsView({
                         <button
                           className="player-link"
                           style={{ fontSize: 14.5 }}
-                          onClick={() => onSelectPlayer(p.pid)}
+                          data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}
                         >
                           {p.ign}
                         </button>

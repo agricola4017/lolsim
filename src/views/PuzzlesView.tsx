@@ -670,7 +670,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
                             <button
                               type="button"
                               className="player-link"
-                              onClick={() => onSelectPlayer(solvedPlayer.pid)}
+                              data-pid={solvedPlayer.pid} onClick={() => onSelectPlayer(solvedPlayer.pid)}
                               style={{
                                 fontSize: 12.5,
                                 fontWeight: 800,
@@ -1099,7 +1099,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
                       <button
                         type="button"
                         className="player-link"
-                        onClick={() => onSelectPlayer(mysteryTarget.pid)}
+                        data-pid={mysteryTarget.pid} onClick={() => onSelectPlayer(mysteryTarget.pid)}
                         style={{ fontSize: 15 }}
                       >
                         {mysteryTarget.ign}
@@ -1247,7 +1247,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
                               <button
                                 type="button"
                                 className="player-link"
-                                onClick={() => onSelectPlayer(p.pid)}
+                                data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}
                               >
                                 {p.ign}
                               </button>

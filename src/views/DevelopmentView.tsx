@@ -1356,7 +1356,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                                 <button
                                   type="button"
                                   className="player-link"
-                                  onClick={() => onSelectPlayer(mentor.pid)}
+                                  data-pid={mentor.pid} onClick={() => onSelectPlayer(mentor.pid)}
                                 >
                                   {mentor.ign}
                                 </button>
@@ -1364,7 +1364,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                                 <button
                                   type="button"
                                   className="player-link"
-                                  onClick={() => onSelectPlayer(mentee.pid)}
+                                  data-pid={mentee.pid} onClick={() => onSelectPlayer(mentee.pid)}
                                 >
                                   {mentee.ign}
                                 </button>
@@ -1497,7 +1497,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                               type="button"
                               className="player-link"
                               style={{ fontSize: 14.5 }}
-                              onClick={() => onSelectPlayer(p.pid)}
+                              data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}
                             >
                               {p.ign}
                             </button>
@@ -1936,7 +1936,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                                 <button
                                   type="button"
                                   className="player-link"
-                                  onClick={() => onSelectPlayer(entry.pid)}
+                                  data-pid={entry.pid} onClick={() => onSelectPlayer(entry.pid)}
                                   title={
                                     livePlayer
                                       ? `View ${entry.ign} profile`

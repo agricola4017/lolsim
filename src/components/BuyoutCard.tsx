@@ -31,7 +31,7 @@ export const BuyoutCard: React.FC<Props> = ({ state, onBuy, onAnswerBid, onSelec
         <div className="row-wrap" style={{ gap: 8, marginBottom: 10 }}>
           <span>
             <strong>{bidder.abbrev}</strong> bids {formatMoney(bid.fee)} for{' '}
-            <button type="button" className="player-link" onClick={() => onSelectPlayer(wanted.pid)}>
+            <button type="button" className="player-link" data-pid={wanted.pid} onClick={() => onSelectPlayer(wanted.pid)}>
               {wanted.ign}
             </button>
           </span>

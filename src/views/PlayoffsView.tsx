@@ -710,7 +710,7 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
               type="button"
               className="player-link"
               style={{ fontSize: 11.5 }}
-              onClick={() => onSelectPlayer(mvp.pid)}
+              data-pid={mvp.pid} onClick={() => onSelectPlayer(mvp.pid)}
             >
               {mvp.ign}
             </button>
@@ -866,7 +866,7 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
                     type="button"
                     className="player-link"
                     style={{ fontSize: 11.5 }}
-                    onClick={() => onSelectPlayer(cardMvp.pid)}
+                    data-pid={cardMvp.pid} onClick={() => onSelectPlayer(cardMvp.pid)}
                   >
                     {cardMvp.ign}
                   </button>
@@ -944,7 +944,7 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
                     <button
                       type="button"
                       className="player-link"
-                      onClick={() => onSelectPlayer(finalsMvp.pid)}
+                      data-pid={finalsMvp.pid} onClick={() => onSelectPlayer(finalsMvp.pid)}
                     >
                       {finalsMvp.ign}
                     </button>{' '}

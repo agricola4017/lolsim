@@ -109,6 +109,7 @@ import { buyReport } from './engine/scouting';
 import { PlaybookCard } from './components/round2/PlaybookCard';
 import { Round2Cards } from './components/round2/Round2Cards';
 import { KitchenTable } from './components/round2/KitchenTable';
+import { MineMarker } from './components/MineMarker';
 import { MuseumView } from './views/MuseumView';
 import { tableNeeded } from './engine/round2/features';
 import { CareerCards } from './components/CareerCards';
@@ -1289,6 +1290,7 @@ export default function App({ boot }: { boot: BootResult }) {
         )}
 
         <main className="page-content">
+          <MineMarker state={state} view={view} />
           {view === 'dashboard' && (
             <DashboardView
               state={state}

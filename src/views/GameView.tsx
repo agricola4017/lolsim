@@ -96,7 +96,7 @@ export const GameView: React.FC<GameViewProps> = ({
   const [liveGid, setLiveGid] = useState<number | null>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(Boolean(autoPlayLive));
   const [speed, setSpeed] = useState<LiveSpeed>(loadLiveSpeed);
-  const [tab, setTab] = useState<'summary' | 'box' | 'log'>('summary');
+  const [tab, setTab] = useState<'summary' | 'box' | 'log'>('box');
   const [selectedEvent, setSelectedEvent] = useState<number | null>(null);
   const logContainerRef = useRef<HTMLDivElement | null>(null);
   const logPinned = useRef(true); // follow new events until the reader scrolls up
@@ -105,7 +105,7 @@ export const GameView: React.FC<GameViewProps> = ({
   useEffect(() => {
     if (!game) return;
     setLiveGid(autoPlayLive ? game.gid : null);
-    setTab('summary');
+    setTab('box');
     setSelectedEvent(null);
     logPinned.current = true;
     if (autoPlayLive) {
@@ -204,7 +204,7 @@ export const GameView: React.FC<GameViewProps> = ({
 
   const renderPlayerName = (p: GamePlayerBox) =>
     leaguePids.has(p.pid) ? (
-      <button type="button" className="player-link" onClick={() => onSelectPlayer(p.pid)}>
+      <button type="button" className="player-link" data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>
         {p.ign}
       </button>
     ) : (

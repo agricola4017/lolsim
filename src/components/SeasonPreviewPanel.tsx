@@ -46,7 +46,7 @@ export const SeasonPreviewPanel: React.FC<Props> = ({ state, onSelectTeam, onSel
     );
   };
   const playerName = (p: { pid: number; ign: string }) => (
-    <button type="button" className="player-link" onClick={() => onSelectPlayer(p.pid)}>
+    <button type="button" className="player-link" data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>
       {p.ign}
     </button>
   );
