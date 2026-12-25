@@ -53,6 +53,8 @@ export interface DashboardViewProps {
   onAdvancePhase: () => void;
   /** Optional one-time league changes, shown above everything else when they apply. */
   upgradeCards?: React.ReactNode;
+  /** Season event news, shown under the next match. */
+  leagueNews?: React.ReactNode;
 }
 
 const ROLE_COLORS: Record<Role, string> = {
@@ -136,6 +138,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onSimNextDay,
   onAdvancePhase,
   upgradeCards,
+  leagueNews,
 }) => {
   const teamMap = useMemo(() => new Map<number, Team>(state.teams.map((t) => [t.tid, t])), [state.teams]);
   const playerMap = useMemo(() => new Map(state.players.map((p) => [p.pid, p])), [state.players]);
@@ -660,6 +663,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           )}
         </div>
       </div>
+
+      {leagueNews}
 
       {/* Starting 5 Quick Table */}
       <div className="card">

@@ -129,7 +129,9 @@ function context(state: LeagueState, tools: LeagueTools): Ctx {
       const waiting = se.plan.slice(0, rank).filter((e) => (WINDOW[e] ?? 0) > (WINDOW[event] ?? 0) && !se.done.includes(`asked:${e}`));
       return se.asked + waiting.length < OPTIONAL_QUESTIONS;
     },
+    // One question at a time, counting other people's
     openDay: (day) =>
+      !state.buyoutBid && !state.tradeOffers?.length &&
       QUESTION_DAYS.includes(day) && !EVENING_DAYS.includes(day) && !TRADE_DAY_LIST.includes(day) && day !== se.mysteryDay,
     ask: (question) => {
       se.queue.push({ n: {}, ...question, tid: state.userTid, season: state.season });
