@@ -443,6 +443,9 @@ describe('Season events: midseason', () => {
     byPid(s, star.pid).tid = s.userTid;
     s.midseason!.allStarBlue[0] = { ...star, tid: s.userTid };
     s.day = 12;
+    // Playing day 12 clears day 11's offers, which would hold the question back
+    s.tradeOffers = [];
+    delete s.buyoutBid;
     afterMatchDay(s, 12, eventTools);
     s.seasonEvents!.queue = s.seasonEvents!.queue.filter((q) => q.event === 'showmatch');
     expect(openQuestion(s)?.fallback).toBe('easy');
