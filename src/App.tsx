@@ -133,6 +133,7 @@ import { AcademyPanel } from './components/AcademyPanel';
 import { callUp, joinAcademy, releaseFromAcademy } from './engine/academy';
 import { PuzzlesView } from './views/PuzzlesView';
 import { StoryCards } from './components/StoryCards';
+import { SeasonEventsCard } from './components/SeasonEventsCard';
 
 type ViewId =
   | 'dashboard'
@@ -1316,6 +1317,7 @@ export default function App({ boot }: { boot: BootResult }) {
                     pushRoute({ view: 'trade' });
                   }}
                 />
+                <SeasonEventsCard state={state} onChange={(change) => setState((prev) => change(prev))} />
                 <PlaybookCard state={state} onChange={(change) => setState((prev) => change(prev))} />
                 <Round2Cards state={state} onChange={(change) => setState((prev) => change(prev))} onSelectPlayer={openPlayer} />
                 <MatchPlanCard

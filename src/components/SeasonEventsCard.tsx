@@ -1,0 +1,112 @@
+import React from 'react';
+import { atRisk, subFor } from '../engine/events/common';
+import { RACE_DAY, raceFor } from '../engine/events/race';
+import { eventTools, getStandings } from '../engine/league';
+import { answerQuestion, openQuestion } from '../engine/seasonEvents';
+import { LeagueState } from '../types';
+
+interface Props {
+  state: LeagueState;
+  onChange: (change: (state: LeagueState) => LeagueState) => void;
+}
+
+const STORIES_SHOWN = 6;
+
+/** The open season event question, then what has been happening: the race, rumours and stories. */
+export const SeasonEventsCard: React.FC<Props> = ({ state, onChange }) => {
+  const events = state.seasonEvents;
+  if (!events) return null;
+  const question = openQuestion(state);
+  const current = events.season === state.season;
+  const regular = state.phase === 'REGULAR_SEASON';
+  // The season that just ended stays on show until the new one starts
+  const stories = events.stories
+    .filter((s) => s.season === state.season || (s.season === state.season - 1 && state.day === 0))
+    .slice(-STORIES_SHOWN)
+    .reverse();
+
+  const race = regular && state.day >= RACE_DAY ? raceFor(state, getStandings(state)) : [];
+  const names = (pick: (r: (typeof race)[number]) => boolean) =>
+    race
+      .filter(pick)
+      .map((r) => state.teams.find((t) => t.tid === r.tid)?.abbrev)
+      .join(', ');
+  const raceLines = [
+    ['Clinched', names((r) => r.clinched)],
+    ['Must win', names((r) => r.mustWin)],
+    ['Out', names((r) => r.out)],
+  ].filter(([, teams]) => teams);
+
+  const rumours = current && regular && state.day <= 17 ? events.rumours : [];
+  const absent =
+    current && regular
+      ? events.out.flatMap((a) => {
+          const p = state.players.find((x) => x.pid === a.pid && x.tid === state.userTid);
+          if (!p || a.tid !== state.userTid || atRisk(state, p)) return [];
+          const sub = subFor(state, p);
+          return sub ? [`${p.ign} misses the next match. ${sub.ign} starts.`] : [];
+        })
+      : [];
+
+  if (!question && stories.length === 0 && raceLines.length === 0 && rumours.length === 0) return null;
+
+  return (
+    <div className="card">
+      <div className="card-title">Around the league</div>
+      {question && (
+        <div style={{ marginBottom: 10 }}>
+          <p style={{ margin: '0 0 2px', fontSize: 14, fontWeight: 700 }}>{question.title}</p>
+          <p style={{ margin: '0 0 8px', fontSize: 13 }}>{question.text}</p>
+          <div className="row-wrap">
+            {question.choices.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className="btn btn-sm"
+                disabled={c.disabled}
+                title={c.disabled ? 'No room for it in the budget or roster' : undefined}
+                onClick={() => onChange((s) => answerQuestion(s, c.id, eventTools))}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+          <p className="preview-sub" style={{ margin: '4px 0 0' }}>
+            If you leave it, the default is taken at the next match.
+          </p>
+        </div>
+      )}
+      {absent.map((line) => (
+        <p key={line} style={{ margin: '0 0 6px', fontSize: 13, fontWeight: 700 }}>
+          {line}
+        </p>
+      ))}
+      {raceLines.length > 0 && (
+        <div style={{ marginBottom: 8, fontSize: 13 }}>
+          <p style={{ margin: '0 0 2px', fontWeight: 700 }}>The race</p>
+          {raceLines.map(([label, teams]) => (
+            <p key={label} style={{ margin: 0 }}>
+              <span className="preview-sub">{label}:</span> {teams}
+            </p>
+          ))}
+        </div>
+      )}
+      {rumours.length > 0 && (
+        <div style={{ marginBottom: 8, fontSize: 13 }}>
+          <p style={{ margin: '0 0 2px', fontWeight: 700 }}>Rumours</p>
+          {rumours.map((r) => (
+            <p key={r.text} style={{ margin: 0 }}>
+              {r.text}
+            </p>
+          ))}
+        </div>
+      )}
+      {stories.map((s) => (
+        <p key={`${s.season}-${s.day}-${s.text}`} style={{ margin: '0 0 4px', fontSize: 13 }}>
+          <span className="preview-sub">{s.day ? `Day ${s.day}` : 'Preseason'}: </span>
+          {s.text}
+        </p>
+      ))}
+    </div>
+  );
+};

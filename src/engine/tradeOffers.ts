@@ -1,6 +1,7 @@
 import { LeagueState, Player, Team, TradeOffer } from '../types';
 import { calcTradeValue } from './aiStrategy';
 import { cloneState } from './cloneState';
+import { rumouredFirst } from './events/rumours';
 import { evaluateTrade, executeTrade } from './league';
 
 /** Match days when other teams come calling. */
@@ -37,6 +38,16 @@ function findSwap(state: LeagueState, team: Team, otherTid: number): [Player, Pl
   return swaps.sort((a, b) => b[1].ratings.ovr - a[1].ratings.ovr)[0];
 }
 
+/** Clubs with a swap they would put to the user, and the player each wants. */
+export function tradeInterest(state: LeagueState): { fromTid: number; pid: number }[] {
+  return state.teams
+    .filter((t) => t.tid !== state.userTid)
+    .flatMap((t) => {
+      const swap = findSwap(state, t, state.userTid);
+      return swap ? [{ fromTid: t.tid, pid: swap[1].pid }] : [];
+    });
+}
+
 const shuffled = <T>(list: T[]) => [...list].sort(() => Math.random() - 0.5);
 
 /** Put offers to the user and let two AI teams deal with each other. Changes the state given. */
@@ -46,7 +57,7 @@ export function runTradeWindow(state: LeagueState): void {
 
   if (userActive) {
     const offers: TradeOffer[] = [];
-    for (const team of ai) {
+    for (const team of rumouredFirst(state, ai)) {
       if (offers.length >= MAX_OFFERS) break;
       const swap = findSwap(state, team, state.userTid);
       if (!swap) continue;

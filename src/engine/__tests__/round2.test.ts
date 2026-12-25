@@ -241,18 +241,19 @@ describe('Small upgrades and long shots', () => {
 });
 
 describe('Many seasons with round 2', () => {
-  it('stays consistent', () => {
+  it('stays consistent', async () => {
     let s = league(11);
-    withSeed(12, () => {
-      for (let season = 0; season < 12; season++) {
+    for (let season = 0; season < 12; season++) {
+      await new Promise((done) => setTimeout(done));
+      withSeed(12 + season, () => {
         s = playTo(playTo(s, 'REGULAR_SEASON'), 'RESIGNING');
         s = startOrigin(s, season);
         while (originCard(s)) s = chooseOrigin(s, (season % 2) as 0 | 1);
         s = playTo(s, 'FREE_AGENCY');
         s = playTo(s, 'PRESEASON');
         if (prophecyOpen(s)) s = nameProphecy(s, prophecyCandidates(s)[0]?.pid);
-      }
-    });
+      });
+    }
     const saved = JSON.parse(JSON.stringify(s)) as LeagueState;
     expect(saved.r2).toEqual(JSON.parse(JSON.stringify(s.r2)));
     expect((s.heirlooms ?? []).length).toBeLessThanOrEqual(SHELF_SIZE);

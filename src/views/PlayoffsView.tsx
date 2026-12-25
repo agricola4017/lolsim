@@ -317,6 +317,8 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
     const bye1Tid = sf1?.highSeedTid ?? -1;
     const bye2Tid = sf2?.highSeedTid ?? -1;
 
+    // The #1 seed may have picked the other quarterfinal's winner
+    const crossed = qf1?.nextSeriesId !== undefined && qf1.nextSeriesId === sf1?.id;
     const specs = [
       {
         id: 'c-bye1-sf1',
@@ -332,7 +334,7 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
         x1: COL1_X + COL_W,
         y1: Y_QF2,
         x2: COL2_X,
-        y2: Y_SF1,
+        y2: crossed ? Y_SF2 : Y_SF1,
         decided: qf2?.winnerTid !== undefined,
         activeForHover: hoveredTid !== null && isTeamActiveInSeries(qf2, hoveredTid),
       },
@@ -350,7 +352,7 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
         x1: COL1_X + COL_W,
         y1: Y_QF1,
         x2: COL2_X,
-        y2: Y_SF2,
+        y2: crossed ? Y_SF1 : Y_SF2,
         decided: qf1?.winnerTid !== undefined,
         activeForHover: hoveredTid !== null && isTeamActiveInSeries(qf1, hoveredTid),
       },
@@ -1090,9 +1092,9 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
         <div className="mobile-only-cards">
           <div className="bracket-round-title">Quarterfinals &amp; Top-2 Byes</div>
           {renderByeCard(1, sf1?.highSeedTid ?? -1, 'SF1')}
-          {qf2 && renderSeriesCard(qf2, 'Quarterfinal 2 (winner to SF1)')}
+          {qf2 && renderSeriesCard(qf2, `Quarterfinal 2 (winner to ${qf2.nextSeriesId?.endsWith('sf2') ? 'SF2' : 'SF1'})`)}
           {renderByeCard(2, sf2?.highSeedTid ?? -1, 'SF2')}
-          {qf1 && renderSeriesCard(qf1, 'Quarterfinal 1 (winner to SF2)')}
+          {qf1 && renderSeriesCard(qf1, `Quarterfinal 1 (winner to ${qf1.nextSeriesId?.endsWith('sf1') ? 'SF1' : 'SF2'})`)}
           <div className="bracket-round-title">Semifinals</div>
           {sf1 && renderSeriesCard(sf1, 'Semifinal 1')}
           {sf2 && renderSeriesCard(sf2, 'Semifinal 2')}

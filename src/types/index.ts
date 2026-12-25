@@ -1256,6 +1256,7 @@ export interface LeagueState {
   evening?: EveningState;
   mystery?: Mystery;
   originRun?: OriginRun;
+  seasonEvents?: import('../engine/events/common').SeasonEventsState;
   timelines?: Timeline[];
   /** A retired player offering to come back to the user's club. */
   comebackOffer?: { pid: number; season: number };

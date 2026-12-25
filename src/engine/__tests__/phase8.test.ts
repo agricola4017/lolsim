@@ -343,17 +343,18 @@ describe('GOAT measures', () => {
 });
 
 describe('Many seasons with a manager', () => {
-  it('stays consistent', () => {
+  it('stays consistent', async () => {
     let s = withSeed(9, () => createNewLeague());
-    withSeed(10, () => {
-      for (let season = 0; season < 8; season++) {
+    for (let season = 0; season < 8; season++) {
+      await new Promise((done) => setTimeout(done));
+      withSeed(10 + season, () => {
         s = playTo(playTo(s, 'REGULAR_SEASON'), 'RESIGNING');
         s = startOrigin(s, season);
         while (originCard(s)) s = chooseOrigin(s, (season % 2) as 0 | 1);
         s = playTo(s, 'FREE_AGENCY');
         s = playTo(s, 'PRESEASON');
-      }
-    });
+      });
+    }
     expect(s.season).toBe(2034);
     for (const t of s.teams) {
       const numbers = s.players.filter((p) => p.tid === t.tid).map((p) => p.number);

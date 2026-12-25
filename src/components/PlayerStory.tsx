@@ -23,8 +23,9 @@ export const PlayerStory: React.FC<Props> = ({ state, player, onSelectPlayer }) 
   const nickname = state.r2?.nicknames?.[player.pid];
   const year = state.r2?.classOf?.[player.pid];
   const class_ = classmates(state, player.pid).slice(0, 6);
+  const school = state.r2?.schools?.find((s) => s.pids.includes(player.pid));
   const has =
-    parent || heirloom || opened.length || sealed || origin || memories.length || player.duo || player.ghost || nickname || class_.length;
+    parent || heirloom || opened.length || sealed || origin || memories.length || player.duo || player.ghost || nickname || school || class_.length;
   if (!has) return null;
 
   return (
@@ -40,6 +41,7 @@ export const PlayerStory: React.FC<Props> = ({ state, player, onSelectPlayer }) 
           </li>
         )}
         {nickname && <li>Known as “{nickname}”</li>}
+        {school && <li>Of {school.name.replace(/^The /, 'the ')}</li>}
         {class_.length > 0 && (
           <li>
             <span>

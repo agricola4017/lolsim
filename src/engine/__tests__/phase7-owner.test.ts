@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LeagueState } from '../../types';
 import { withSeed } from '../../utils/seededRandom';
 import { advancePhase, createNewLeague, godModeAutoPlaySeasons } from '../league';
-import { acceptJob, gradeFor, makePromises, promisesAtRisk, PROMISE_TERMS, writeReport } from '../owner';
+import { acceptJob, gradeFor, makePromises, openOwnerMeeting, promisesAtRisk, PROMISE_TERMS, writeReport } from '../owner';
 import { hydrateLeague } from '../storage';
 
 const me = (s: LeagueState) => s.teams.find((t) => t.tid === s.userTid)!;
@@ -62,6 +62,14 @@ describe('Owner reviews', () => {
     expect(moved.userTid).toBe(tid);
     expect(moved.owner!.security).toBe(60);
     expect(moved.owner!.reports).toHaveLength(1);
+  });
+
+  it('gives the new club a meeting when the season starts before a club was picked', () => {
+    const s = createNewLeague();
+    s.owner!.jobOffers = [{ tid: (s.userTid + 1) % s.teams.length, type: 'youth' }];
+    delete s.owner!.meeting;
+    openOwnerMeeting(s);
+    expect(s.owner!.meeting!.season).toBe(s.season);
   });
 
   it('starts an older league with firing switched off', () => {

@@ -77,7 +77,7 @@ import { checkStylePromise, openOwnerMeeting, settleBeforeFreeAgency, writeRepor
 import { hireAiSpecialists, reportSpecialist } from './specialists';
 import { bonusTerms, likesBonus, payBonuses } from './contracts';
 import { buyAiPerks, judgePromises, paySeasonIncome, recordPromise } from './frontOffice';
-import { runTradeWindow, TRADE_DAYS } from './tradeOffers';
+import { runTradeWindow, TRADE_DAYS, tradeInterest } from './tradeOffers';
 import { contestRookie, isDraftOpen, runDraft, startDraft } from './draft';
 import { applyAwardEffects, holdMidseason, computeSeasonAwards, detectGameFeats, evaluateHallOfFame } from './awards';
 import { simulateGame } from './gameSim';
@@ -127,6 +127,25 @@ import { findHeirlooms, learnFromHeirlooms, settleHeirlooms } from './heirlooms'
 import { addChild, legacyClub, offerComeback } from './legacy';
 import { openLetters, writeLetters } from './letters';
 import { openMystery } from './mystery';
+import { LeagueTools } from './events/common';
+import { applyTiebreaker } from './events/tiebreaker';
+import {
+  afterMatchDay,
+  afterSeries,
+  beforeMatchDay,
+  beforePlayoffGame,
+  eventEdge,
+  eventLineup,
+  eventsFreeAgencyClose,
+  eventsFreeAgencyOpen,
+  eventsNewSeason,
+  eventsRegularEnd,
+  eventsResigning,
+  eventsSeasonStart,
+  eventsWorldsStart,
+  holdSemifinals,
+  markBracket,
+} from './seasonEvents';
 import { assignNumbers, dareGhosts, retireNumber } from './numbers';
 import { applyOrigin, grantWishes } from './origin';
 import { playOtherTimelines, startTimeline } from './timeline';
@@ -719,6 +738,7 @@ function buildLeague(options?: NewLeagueOptions): LeagueState {
   ensureInternationalRivals(initialState);
   for (const t of initialState.teams) assignNumbers(initialState, t.tid);
   writeLetters(initialState);
+  eventsSeasonStart(initialState, eventTools);
   return initialState;
 }
 
@@ -793,8 +813,17 @@ export function getStandings(state: LeagueState): (Team & {
     ordered.push(...breakTies(tied, seasonGames));
     i += tied.length;
   }
-  return ordered;
+  return applyTiebreaker(state, ordered);
 }
+
+/** What season events need from here. */
+export const eventTools: LeagueTools = {
+  standings: (state) => getStandings(state),
+  fitsCap: (state, tid, amount) => fitsCap(state, tid, amount),
+  tidyRoster: (state, tid) => tidyRoster(state, tid),
+  generatePlayer: (params) => generatePlayer(params),
+  tradeInterest: (state) => tradeInterest(state),
+};
 
 function recordGameStatsIntoState(state: LeagueState, game: GameRecord): void {
   const playerMap = new Map(state.players.map((p) => [p.pid, p]));
@@ -1069,6 +1098,7 @@ export function ensureTeamStarters(state: LeagueState, tid: number): Player[] {
 function buildPlayoffBracket(state: LeagueState): PlayoffSeries[] {
   const standings = getStandings(state);
   const s = standings.slice(0, 6);
+  markBracket(state);
   // Classic 6-team LCS-style bracket:
   // QF1: #3 vs #6 -> winner plays #2 in SF2
   // QF2: #4 vs #5 -> winner plays #1 in SF1
@@ -1217,8 +1247,8 @@ function finalizeSeriesIfDone(state: LeagueState, series: PlayoffSeries): void {
   updateDeepRivalriesAfterSeries(state, series);
   onSeriesDone(state, series);
 
-  // Advance winner to next round series
-  if (series.nextSeriesId) {
+  // Advance winner to next round series. Semifinals wait for both quarterfinals
+  if (series.nextSeriesId && !holdSemifinals(state, series, eventTools)) {
     const next = state.playoffs.find((s) => s.id === series.nextSeriesId);
     if (next) {
       const winnerSeed = winnerTid === series.highSeedTid ? series.highSeed : series.lowSeed;
@@ -1236,6 +1266,7 @@ function finalizeSeriesIfDone(state: LeagueState, series: PlayoffSeries): void {
       }
     }
   }
+  afterSeries(state, eventTools);
 }
 
 
@@ -1252,6 +1283,7 @@ export function simPlayoffGame(
     return { nextState: state };
   }
 
+  beforePlayoffGame(next, series, eventTools);
   const gameNum = series.highWins + series.lowWins + 1;
   const highIsBlue = gameNum % 2 === 1;
   const blueTid = highIsBlue ? series.highSeedTid : series.lowSeedTid;
@@ -1331,8 +1363,10 @@ export function getWorldsPlaces(state: LeagueState, playoffs = state.playoffs): 
   };
 }
 
-function metaContext(state: LeagueState, blueTid: number, redTid: number, playoffs: boolean) {
-  const edge = (tid: number) => teamEdge(state, tid)[playoffs ? 'playoffs' : 'season'];
+function metaContext(state: LeagueState, blueTid: number, redTid: number, playoffs: boolean, seriesId?: string) {
+  const edge = (tid: number) =>
+    teamEdge(state, tid)[playoffs ? 'playoffs' : 'season'] +
+    eventEdge(state, tid, tid === blueTid ? redTid : blueTid, seriesId);
   const meta = state.meta;
   const extra = extraEdge(state, blueTid, redTid);
   return {
@@ -1343,7 +1377,7 @@ function metaContext(state: LeagueState, blueTid: number, redTid: number, playof
 
 /** A playoff match's meta edge, with whatever the user's series call adds. */
 function seriesExtras(state: LeagueState, seriesId: string, blueTid: number, redTid: number, gameNumber: number) {
-  const meta = metaContext(state, blueTid, redTid, true);
+  const meta = metaContext(state, blueTid, redTid, true, seriesId);
   const play = playEffects(state, seriesId, blueTid, gameNumber);
   if (!play) return meta;
   return { ...meta, ...play, edge: [meta.edge[0] + play.edge[0], meta.edge[1] + play.edge[1]] as [number, number] };
@@ -1474,6 +1508,7 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
     Object.assign(generatePlayer({ pid: 0, season: state.season, role, age, tid: -1, usedIgns: new Set(), champions: state.champions, settings: state.settings }), { ign })
   );
   state.phase = 'WORLDS';
+  eventsWorldsStart(state, eventTools);
   state.events.push({
     id: `worlds-start-${state.season}`,
     season: state.season,
@@ -1499,6 +1534,7 @@ export function simNextDay(state: LeagueState): LeagueState {
     const next = cloneState(state);
     const nextUnplayed = next.schedule.find((g) => !g.played);
     if (!nextUnplayed) {
+      eventsRegularEnd(next, eventTools);
       settleAnalystQuest(next, getStandings(next).findIndex((t) => t.tid === next.userTid) + 1);
       next.playoffs = buildPlayoffBracket(next);
       next.phase = 'PLAYOFFS';
@@ -1520,14 +1556,15 @@ export function simNextDay(state: LeagueState): LeagueState {
     }
     next.day = targetDay;
     const todaysGames = next.schedule.filter((g) => g.day === targetDay && !g.played);
+    beforeMatchDay(next, targetDay, eventTools);
     // Fixed before the first match of the day, so results can't change them
     const desk = openAnalystDesk(next);
 
     for (const sg of todaysGames) {
       const blueTeam = next.teams.find((t) => t.tid === sg.blueTid)!;
       const redTeam = next.teams.find((t) => t.tid === sg.redTid)!;
-      const blueStarters = ensureTeamStarters(next, sg.blueTid);
-      const redStarters = ensureTeamStarters(next, sg.redTid);
+      const blueStarters = eventLineup(next, sg.blueTid, ensureTeamStarters(next, sg.blueTid));
+      const redStarters = eventLineup(next, sg.redTid, ensureTeamStarters(next, sg.redTid));
 
       const game = simulateGame({
         gid: next.nextGid++,
@@ -1577,8 +1614,11 @@ export function simNextDay(state: LeagueState): LeagueState {
       next.events.push(...ambEvents);
     }
 
+    afterMatchDay(next, targetDay, eventTools);
+
     // Auto-transition to playoffs once regular season schedule finishes
     if (next.schedule.every((g) => g.played)) {
+      eventsRegularEnd(next, eventTools);
       settleAnalystQuest(next, getStandings(next).findIndex((t) => t.tid === next.userTid) + 1);
       next.playoffs = buildPlayoffBracket(next);
       next.phase = 'PLAYOFFS';
@@ -1881,6 +1921,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     for (const t of next.teams) assignNumbers(next, t.tid);
     dareGhosts(next);
     writeLetters(next);
+    eventsSeasonStart(next, eventTools);
     next.phase = 'REGULAR_SEASON';
     return next;
   }
@@ -1898,6 +1939,7 @@ export function advancePhase(state: LeagueState): LeagueState {
   }
 
   if (next.phase === 'RESIGNING') {
+    eventsResigning(next, eventTools);
     settleBeforeFreeAgency(next);
     patchMeta(next);
     namePatch(next);
@@ -1975,10 +2017,12 @@ export function advancePhase(state: LeagueState): LeagueState {
     refreshProspects(next, next.season + 1);
 
     next.phase = 'FREE_AGENCY';
+    eventsFreeAgencyOpen(next, eventTools);
     return next;
   }
 
   if (next.phase === 'FREE_AGENCY') {
+    eventsFreeAgencyClose(next, eventTools);
     // Any picks the user skipped are made for them
     runDraft(next, true);
     // AI completes rosters
@@ -2071,6 +2115,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     next.worlds = undefined;
     next.schedule = generateRegularSeasonSchedule(next.teams, next.season);
     refreshAllTeamStrategies(next);
+    eventsNewSeason(next);
     // Refresh franchise quests (check Youth Breakthrough completion & spawn new seasonal quests)
     refreshFranchiseQuests(next);
     buyAiPerks(next);

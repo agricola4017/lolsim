@@ -119,8 +119,12 @@ function buildMeeting(state: LeagueState, type: OwnerType, patience: number): Ow
 /** Hold the season's meeting if there isn't one. Mutates the state. */
 export function openOwnerMeeting(state: LeagueState): void {
   if (!managed(state)) return;
-  const owner = (state.owner ??= { type: ownerTypeOf(state.season, state.userTid), security: START_SECURITY, reports: [] });
-  if (owner.jobOffers) takeJob(state, owner.jobOffers[0].tid);
+  let owner = (state.owner ??= { type: ownerTypeOf(state.season, state.userTid), security: START_SECURITY, reports: [] });
+  if (owner.jobOffers) {
+    takeJob(state, owner.jobOffers[0].tid);
+    // The new club has a new owner
+    owner = state.owner!;
+  }
   if (owner.meeting?.season === state.season) return;
   owner.meeting = buildMeeting(state, owner.type, owner.patience ?? 0);
 }
