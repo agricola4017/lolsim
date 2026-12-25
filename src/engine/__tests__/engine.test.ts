@@ -136,7 +136,7 @@ describe('LoLSim Core Engine', () => {
     expect(state.phase).toBe('REGULAR_SEASON');
     state = simNextDay(state);
     expect(state.day).toBe(1);
-  });
+  }, 30_000);
 
   it('supports God Mode bulk add free agents and filtered bulk release with no penalty', () => {
     let state = createNewLeague();

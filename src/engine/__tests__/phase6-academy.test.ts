@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { LeagueState } from '../../types';
 import { withSeed } from '../../utils/seededRandom';
-import { ACADEMY_SIZE, ACADEMY_TID, callUp, getAcademy, joinAcademy } from '../academy';
+import {
+  ACADEMY_SIZE,
+  ACADEMY_TID,
+  academyProblem,
+  academySalary,
+  callUp,
+  getAcademy,
+  getProspects,
+  joinAcademy,
+  releaseFromAcademy,
+} from '../academy';
 import { freshness, seriesLineup } from '../benchCalls';
 import { advancePhase, createNewLeague, getTeamPayroll, simToPhaseEnd } from '../league';
 import { getTeamStarters } from '../ratings';
@@ -9,24 +19,49 @@ import { getTeamStarters } from '../ratings';
 const fresh = withSeed(95, () => createNewLeague());
 const prospect = () => {
   const s = structuredClone(fresh);
-  const player = s.players.find((p) => p.tid === -1)!;
-  player.age = 18;
-  return { s, pid: player.pid };
+  return { s, pid: getProspects(s)[0].pid };
 };
+const find = (s: LeagueState, pid: number) => s.players.find((p) => p.pid === pid)!;
 
 describe('Academy', () => {
-  it('holds young players off the roster and payroll until called up', () => {
+  it('offers weak 14 to 16 year olds for a small salary', () => {
+    for (const p of getProspects(fresh)) {
+      expect(p.age).toBeGreaterThanOrEqual(14);
+      expect(p.age).toBeLessThanOrEqual(16);
+      expect(p.ratings.ovr).toBeLessThanOrEqual(32);
+    }
     const { s, pid } = prospect();
     const joined = joinAcademy(s, s.userTid, pid);
-    expect(joined.players.find((p) => p.pid === pid)!.tid).toBe(ACADEMY_TID);
+    expect(find(joined, pid).tid).toBe(ACADEMY_TID);
     expect(getAcademy(joined, s.userTid).map((p) => p.pid)).toEqual([pid]);
-    expect(getTeamPayroll(joined, s.userTid)).toBe(getTeamPayroll(s, s.userTid));
-    const up = callUp(joined, pid);
-    expect(up.players.find((p) => p.pid === pid)!.tid).toBe(s.userTid);
-    expect(getAcademy(up, s.userTid)).toEqual([]);
+    expect(getTeamPayroll(joined, s.userTid)).toBe(getTeamPayroll(s, s.userTid) + academySalary(s));
   });
 
-  it('stays within its size, and AI rosters stay whole over several seasons', () => {
+  it('does not take free agents, or call anyone up before 17', () => {
+    const { s, pid } = prospect();
+    const agent = s.players.find((p) => p.tid === -1)!;
+    agent.age = 17;
+    expect(academyProblem(s, s.userTid, agent)).toBeDefined();
+    const joined = joinAcademy(s, s.userTid, pid);
+    find(joined, pid).age = 16;
+    expect(find(callUp(joined, pid), pid).tid).toBe(ACADEMY_TID);
+    find(joined, pid).age = 17;
+    const up = callUp(joined, pid);
+    expect(find(up, pid).tid).toBe(s.userTid);
+    expect(find(up, pid).contract.amount).toBe(s.settings.minContract);
+  });
+
+  it('takes a young bench player back, keeping their salary', () => {
+    const s = structuredClone(fresh);
+    const sub = s.players.find((p) => p.tid === -1)!;
+    Object.assign(sub, { tid: s.userTid, rosterSlot: 5, age: 19, contract: { amount: 120, exp: s.season } });
+    const down = joinAcademy(s, s.userTid, sub.pid);
+    expect(find(down, sub.pid).tid).toBe(ACADEMY_TID);
+    expect(find(down, sub.pid).contract.amount).toBe(120);
+    expect(find(releaseFromAcademy(down, sub.pid), sub.pid).tid).toBe(-1);
+  });
+
+  it('has two spots, and AI rosters stay whole over several seasons', () => {
     const later = withSeed(96, () => {
       let s: LeagueState = structuredClone(fresh);
       s.settings.spectatorMode = true;
@@ -35,22 +70,22 @@ describe('Academy', () => {
       }
       return advancePhase(s);
     });
-    expect(later.players.some((p) => p.tid === ACADEMY_TID)).toBe(true);
+    expect(later.players.some((p) => p.academyTid !== undefined)).toBe(true);
+    expect(getProspects(later).length).toBeLessThanOrEqual(12);
     for (const t of later.teams) {
       expect(getAcademy(later, t.tid).length).toBeLessThanOrEqual(ACADEMY_SIZE);
       expect(later.players.filter((p) => p.tid === t.tid).length).toBeGreaterThanOrEqual(5);
-      for (const p of getAcademy(later, t.tid)) expect(p.age).toBeLessThan(23);
+      for (const p of getAcademy(later, t.tid)) expect(p.age).toBeLessThan(21);
     }
   }, 30000);
 });
 
 describe('Hard salary cap', () => {
-  it('blocks a call-up it cannot fit', () => {
+  it('blocks a signing it cannot fit', () => {
     const { s, pid } = prospect();
     s.settings.capType = 'hard';
-    const joined = joinAcademy(s, s.userTid, pid);
-    joined.settings.salaryCap = getTeamPayroll(joined, joined.userTid);
-    expect(callUp(joined, pid).players.find((p) => p.pid === pid)!.tid).toBe(ACADEMY_TID);
+    s.settings.salaryCap = getTeamPayroll(s, s.userTid);
+    expect(find(joinAcademy(s, s.userTid, pid), pid).academyTid).toBeUndefined();
   });
 });
 
