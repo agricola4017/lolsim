@@ -24,7 +24,7 @@ import {
   YearOdds,
   YearOddsInput,
 } from './archetypes';
-import { summarizeImpact } from './impact';
+import { seasonPerformance } from './impact';
 import { applyLesson, LessonResult, rollLesson } from './mentoring';
 import { hasTrait } from './traits';
 import { getWorldsFinal } from './international';
@@ -99,7 +99,7 @@ function buildOddsInput(
   mentor: Player | undefined,
   mentoring: boolean
 ): YearOddsInput {
-  const { impact, gp } = calcSeasonPerformance(p, state.season);
+  const { impact, gp } = seasonPerformance(p.stats, state.season);
   // 0 = a slightly below average season or worse, 1 = outstanding. Winning plays no part.
   const form = gp >= 6 ? Math.max(0, Math.min(1, (impact - 94) / 30)) : 0;
   // Academy players have their own matches, which count like a part season on the roster
@@ -116,6 +116,7 @@ function buildOddsInput(
     focus: Boolean(team?.focusPids?.includes(p.pid)),
     token: Boolean(state.boostedPids?.includes(p.pid)),
     cushionMult: state.settings.regressionCushionMultiplier,
+    snubbed: p.snubbedSeason === state.season,
   };
 }
 
@@ -190,16 +191,6 @@ export function findPotEvent(state: LeagueState, player: Player, kind: YearKind)
   return undefined;
 }
 
-/** A season's games played and Impact. Older seasons without Impact are estimated from KDA. */
-function calcSeasonPerformance(player: Player, season: number): { impact: number; gp: number } {
-  const lines = player.stats.filter((s) => s.season === season);
-  const gp = lines.reduce((sum, s) => sum + s.gp, 0);
-  const rated = summarizeImpact(lines);
-  if (rated) return { impact: rated.impact, gp };
-  const total = (pick: (s: (typeof lines)[number]) => number) => lines.reduce((sum, s) => sum + pick(s), 0);
-  const kda = Math.min(12, total((s) => s.kills + s.assists) / Math.max(1, total((s) => s.deaths)));
-  return { impact: gp > 0 ? 100 + (kda - 3.2) * 6 : 0, gp };
-}
 /**
  * Run the offseason. For each player:
  * 1. Pick the kind of year (leap, growth, stall, regress) from age, archetype, playing time, form,

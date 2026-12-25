@@ -53,17 +53,10 @@ describe('Title odds', () => {
 });
 
 describe('Most Improved', () => {
-  it('compares with the rating and team the player had last season', () => {
+  it('goes by the rise in Impact, whatever the teams did', () => {
     const state = createNewLeague();
     state.season = 2027;
     const p = state.players.find((x) => x.tid === 0 && x.rosterSlot === 0)!;
-    p.ratings = { ...p.ratings, season: 2027, ovr: 60 };
-    // Generated at 40, then grew to 55 before the first season they played
-    p.ratingsHistory = [
-      { ...p.ratings, season: 2026, ovr: 40 },
-      { ...p.ratings, season: 2026, ovr: 55 },
-      { ...p.ratings },
-    ];
     const race = (oldTeamWins: number, newTeamWins: number) => {
       p.stats = [
         statLine({ season: 2026, tid: 1, gp: 18, wins: 9, losses: 9 }),
@@ -76,10 +69,8 @@ describe('Most Improved', () => {
       return computeLiveAwardRaces(state).mipRace.find((r) => r.pid === p.pid)!;
     };
 
-    expect(race(9, 9).summary).toContain('+5 OVR (55->60)');
-    // The new team's old record must not matter, and the old team's must
-    expect(race(9, 18).score).toBe(race(9, 0).score);
-    expect(race(2, 9).score).toBeGreaterThan(race(16, 9).score);
+    expect(race(9, 9).summary).toBe('Impact 105 to 123');
+    expect(race(2, 9).score).toBe(race(16, 9).score);
   });
 });
 

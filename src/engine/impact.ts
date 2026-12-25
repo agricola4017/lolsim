@@ -106,6 +106,24 @@ export const GOOD_GAME = 90;
 /** The Impact of a player who costs the minimum. */
 const REPLACEMENT_IMPACT = 85;
 
+/**
+ * A season's games played and Impact. Older seasons without Impact are estimated from KDA. Leave
+ * `playoffs` out to count both.
+ */
+export function seasonPerformance(
+  stats: PlayerStatsLine[],
+  season: number,
+  playoffs?: boolean
+): { impact: number; gp: number } {
+  const lines = stats.filter((s) => s.season === season && (playoffs === undefined || s.playoffs === playoffs));
+  const gp = lines.reduce((sum, s) => sum + s.gp, 0);
+  const rated = summarizeImpact(lines);
+  if (rated) return { impact: rated.impact, gp };
+  const total = (pick: (s: PlayerStatsLine) => number) => lines.reduce((sum, s) => sum + pick(s), 0);
+  const kda = Math.min(12, total((s) => s.kills + s.assists) / Math.max(1, total((s) => s.deaths)));
+  return { impact: gp > 0 ? 100 + (kda - 3.2) * 6 : 0, gp };
+}
+
 /** Impact over a set of stat lines, or undefined if none of those matches were scored. */
 export function summarizeImpact(lines: PlayerStatsLine[]): ImpactSummary | undefined {
   let gp = 0;

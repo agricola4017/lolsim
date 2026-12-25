@@ -292,6 +292,8 @@ export interface YearOddsInput {
   mentoring?: boolean;
   focus?: boolean;
   token?: boolean;
+  /** True after narrowly missing an award this season. */
+  snubbed?: boolean;
   /** God Mode dial for how much a good season protects an ageing player. */
   cushionMult?: number;
 }
@@ -327,6 +329,7 @@ export function getYearOdds(input: YearOddsInput): YearOdds {
   if (input.focus) shift += 0.09;
   if (input.mentorScore !== undefined) shift += mentorGainLift(input.mentorScore);
   if (input.token) shift += 0.2;
+  if (input.snubbed) shift += 0.05;
 
   // A lift comes out of both stalls and declines
   const gain = Math.max(0.01, Math.min(0.85, base.gain + shift));

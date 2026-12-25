@@ -49,7 +49,7 @@ import { seriesLineup } from './benchCalls';
 import { buyAiPerks, judgePromises, paySeasonIncome, recordPromise } from './frontOffice';
 import { runTradeWindow, TRADE_DAYS } from './tradeOffers';
 import { contestRookie, isDraftOpen, runDraft, startDraft } from './draft';
-import { computeSeasonAwards, detectGameFeats, evaluateHallOfFame } from './awards';
+import { applyAwardEffects, holdMidseason, computeSeasonAwards, detectGameFeats, evaluateHallOfFame } from './awards';
 import { simulateGame } from './gameSim';
 import {
   buildWorldsTournament,
@@ -1268,6 +1268,7 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
   };
 
   addAward(seasonAwards.mvp?.pid, 'Regular Season MVP', seasonAwards.mvp?.tid);
+  addAward(seasonAwards.outstanding?.pid, 'Outstanding Player', seasonAwards.outstanding?.tid);
   addAward(seasonAwards.finalsMvp?.pid, 'Finals MVP', seasonAwards.finalsMvp?.tid);
   for (const sm of seasonAwards.semifinalsMvps) {
     addAward(sm.pid, 'Semifinals MVP', sm.tid);
@@ -1284,6 +1285,8 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
   for (const p of state.players.filter((pl) => pl.tid === championTid)) {
     p.awards.push({ season: state.season, type: 'Champion', tid: championTid });
   }
+
+  state.events.push(...applyAwardEffects(state, seasonAwards));
 
   // Record Team Season History & Frozen Historical Roster Snapshots (for Best Teams of All Time & Dream Matchups!)
   const standings = getStandings(state);
@@ -1429,6 +1432,7 @@ export function simNextDay(state: LeagueState): LeagueState {
     }
 
     if (targetDay === 11) {
+      next.events.push(...holdMidseason(next));
       reviewPlansMidseason(next);
       aiCallUps(next);
     }

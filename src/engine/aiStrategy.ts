@@ -376,6 +376,9 @@ export function evaluateStarAmbition(state: LeagueState): TimelineEvent[] {
       happy -= 12;
     }
 
+    // A narrow award miss still stings the season after
+    if (p.snubbedSeason !== undefined && state.season - p.snubbedSeason <= 1) happy -= 12;
+
     p.happiness = Math.max(5, Math.min(100, Math.round(happy)));
 
     const prevRequested = Boolean(p.tradeRequested);

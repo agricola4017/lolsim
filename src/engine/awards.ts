@@ -12,6 +12,8 @@ import {
   Team,
   TimelineEvent,
 } from '../types';
+import { AwardCandidate, BALLOT_POINTS, CLOSE_VOTE, rankByImpact, voteMvp } from './awardVotes';
+import { seasonPerformance } from './impact';
 import { effectiveRating } from './ratings';
 
 export type StatLeaderKey = 'kda' | 'dpm' | 'csm' | 'gd15' | 'vision' | 'kp' | 'kills';
@@ -24,16 +26,8 @@ export interface LiveAwardRaces {
   statLeaders: Record<StatLeaderKey, AwardRecipient[]>;
 }
 
-const ROLE_SCORE_WEIGHTS: Record<
-  Role,
-  { dpmW: number; dsW: number; visW: number; kpW: number; laneW: number }
-> = {
-  TOP: { dpmW: 1.0, dsW: 1.0, visW: 0.6, kpW: 0.8, laneW: 1.0 },
-  JGL: { dpmW: 0.75, dsW: 0.75, visW: 1.15, kpW: 1.3, laneW: 0.75 },
-  MID: { dpmW: 1.15, dsW: 1.15, visW: 0.65, kpW: 0.95, laneW: 1.0 },
-  ADC: { dpmW: 1.2, dsW: 1.2, visW: 0.55, kpW: 0.9, laneW: 1.0 },
-  SUP: { dpmW: 0.35, dsW: 0.35, visW: 1.65, kpW: 1.45, laneW: 0.45 },
-};
+/** Share of the team's games a player needs for season awards: 16 of 22. */
+export const AWARD_GAMES_SHARE = 16 / 22;
 
 function safeNum(val: number, fallback = 0): number {
   return Number.isFinite(val) ? val : fallback;
@@ -140,106 +134,11 @@ export function aggregateSeasonStats(
   return agg.gp > 0 ? agg : null;
 }
 
-/**
- * Compute a balanced MVP / All-League award score combining individual efficiency,
- * role-adjusted damage/vision/KP, laning, objectives, MVP game score, team winningness,
- * and games played availability. Safe for arbitrarily high God Mode stats.
- */
-export function computePlayerAwardScore(
-  player: Player,
-  seasonStats: PlayerStatsLine,
-  teamWinPct: number,
-  teamGp?: number
-): number {
-  const gp = Math.max(0, safeNum(seasonStats.gp, 0));
-  if (gp <= 0) return 0;
-
-  const weights = ROLE_SCORE_WEIGHTS[player.role] ?? ROLE_SCORE_WEIGHTS.MID;
-  const minutes =
-    safeNum(seasonStats.minutes, 0) > 0 ? safeNum(seasonStats.minutes, 0) : gp * 30;
-
-  // 1. KDA efficiency (logarithmically compressed above 8, capped at 18)
-  const kills = Math.max(0, safeNum(seasonStats.kills));
-  const deaths = Math.max(0, safeNum(seasonStats.deaths));
-  const assists = Math.max(0, safeNum(seasonStats.assists));
-  const rawKda = (kills + assists) / Math.max(1, deaths);
-  const kdaEff = softCap(rawKda, 8, 3, 18);
-  const kdaPts = (kdaEff / 5.0) * 18;
-
-  // 2. DPM & Damage Share (weighted higher for MID/ADC/TOP)
-  const rawDpm = Math.max(0, safeNum(seasonStats.damage)) / Math.max(1, minutes);
-  const dpmEff = softCap(rawDpm, 900, 300, 2200);
-  const avgDmgShare = clamp(safeNum(seasonStats.damageShareSum) / gp, 0, 1);
-  const dmgPts =
-    (dpmEff / 600) * 10 * weights.dpmW + (avgDmgShare / 0.25) * 8 * weights.dsW;
-
-  // 3. Vision Score & Kill Participation (weighted higher for SUP/JGL)
-  const visionPg = Math.max(0, safeNum(seasonStats.visionScore)) / gp;
-  const visionEff = softCap(visionPg, 90, 30, 180);
-  const avgKp = clamp(safeNum(seasonStats.kpSum) / gp, 0, 1);
-  const utilPts =
-    (visionEff / 45) * 9 * weights.visW + (avgKp / 0.65) * 8 * weights.kpW;
-
-  // 4. Laning prowess (goldDiff15, csDiff15)
-  const avgGd15 = clamp(safeNum(seasonStats.goldDiff15) / gp, -4000, 6000);
-  const avgCsd15 = clamp(safeNum(seasonStats.csDiff15) / gp, -40, 60);
-  const lanePts = clamp(
-    ((avgGd15 / 500) * 3.5 + (avgCsd15 / 10) * 2.5) * weights.laneW,
-    -8,
-    18
-  );
-
-  // 5. Objective impact (towers / dragons / heralds / barons)
-  const towersPg = Math.max(0, safeNum(seasonStats.towers)) / gp;
-  const dragonsPg = Math.max(0, safeNum(seasonStats.dragons)) / gp;
-  const heraldsPg = Math.max(0, safeNum(seasonStats.heralds)) / gp;
-  const baronsPg = Math.max(0, safeNum(seasonStats.barons)) / gp;
-  const objPts = Math.min(
-    14,
-    towersPg * 1.6 + dragonsPg * 2.2 + heraldsPg * 1.4 + baronsPg * 3.5
-  );
-
-  // 6. Per-game MVP score average
-  const avgMvp = Math.max(0, safeNum(seasonStats.mvpScoreSum)) / gp;
-  const mvpEff = softCap(avgMvp, 100, 35, 220);
-  const mvpPts = (mvpEff / 75) * 20;
-
-  // 7. Team winningness
-  const fallbackWinPct = clamp(safeNum(seasonStats.wins) / gp, 0, 1);
-  const cleanWinPct = clamp(safeNum(teamWinPct, fallbackWinPct), 0, 1);
-  const teamPts = cleanWinPct * 18;
-
-  // 8. Games played weight (gp / max(1, teamGp))
-  const effectiveTeamGp = Math.max(1, safeNum(teamGp ?? gp, gp));
-  const gpWeight = clamp(gp / effectiveTeamGp, 0, 1);
-
-  const rawTotal = Math.max(
-    0,
-    kdaPts + dmgPts + utilPts + lanePts + objPts + mvpPts + teamPts
-  );
-  const finalScore = rawTotal * gpWeight;
-  return Number.isFinite(finalScore) ? Number(finalScore.toFixed(2)) : 0;
-}
-
-function formatAwardSummary(
-  player: Player,
-  stats: PlayerStatsLine,
-  team?: Team
-): string {
-  const gp = Math.max(1, stats.gp);
-  const minutes = stats.minutes > 0 ? stats.minutes : gp * 30;
-  const kda = (stats.kills + stats.assists) / Math.max(1, stats.deaths);
+function impactSummary(impact: number, player: Player, stats: PlayerStatsLine, team?: Team): string {
   const record = team ? `${team.wins}-${team.losses}` : `${stats.wins}-${stats.losses}`;
-
-  if (player.role === 'SUP') {
-    const kp = Math.round((clamp(stats.kpSum / gp, 0, 1)) * 100);
-    const vs = (stats.visionScore / gp).toFixed(0);
-    return `${kda.toFixed(1)} KDA · ${kp}% KP · ${vs} VS · ${record}`;
-  }
-  const dpm = Math.round(stats.damage / Math.max(1, minutes));
-  const gd15 = Math.round(stats.goldDiff15 / gp);
-  const gdStr = gd15 >= 0 ? `+${gd15}` : `${gd15}`;
-  return `${kda.toFixed(1)} KDA · ${dpm} DPM · ${gdStr} GD@15 · ${record}`;
+  const kda = (stats.kills + stats.assists) / Math.max(1, stats.deaths);
+  const detail = player.role === 'SUP' ? `${(stats.visionScore / Math.max(1, stats.gp)).toFixed(0)} VS` : `${kda.toFixed(1)} KDA`;
+  return `Impact ${Math.round(impact)} · ${detail} · ${record}`;
 }
 
 function toRecipient(
@@ -262,7 +161,9 @@ function toRecipient(
 /**
  * Compute live in-season award races, All-League by role, and statistical leaders.
  */
-export function computeLiveAwardRaces(state: LeagueState): LiveAwardRaces {
+export function computeLiveAwardRaces(
+  state: LeagueState
+): LiveAwardRaces & Pick<SeasonAwards, 'outstanding' | 'mvpBallots' | 'controversial'> {
   const teamMap = new Map<number, Team>(state.teams.map((t) => [t.tid, t]));
   const allLeagueByRole: Record<Role, AwardRecipient[]> = {
     TOP: [],
@@ -272,14 +173,10 @@ export function computeLiveAwardRaces(state: LeagueState): LiveAwardRaces {
     SUP: [],
   };
 
-  interface PlayerCandidate {
-    player: Player;
+  interface PlayerCandidate extends AwardCandidate {
     stats: PlayerStatsLine;
-    tid: number;
-    team?: Team;
     teamGp: number;
-    teamWinPct: number;
-    awardScore: number;
+    qualified: boolean;
     recipient: AwardRecipient;
   }
 
@@ -301,18 +198,11 @@ export function computeLiveAwardRaces(state: LeagueState): LiveAwardRaces {
     const teamGp = Math.max(regStats.gp, rawTeamGp, 1);
     maxLeagueGp = Math.max(maxLeagueGp, teamGp);
 
-    const teamWinPct =
+    const winPct =
       team && team.wins + team.losses > 0
         ? team.wins / (team.wins + team.losses)
         : regStats.wins / regStats.gp;
-
-    const awardScore = computePlayerAwardScore(p, regStats, teamWinPct, teamGp);
-    const recipient = toRecipient(
-      p,
-      activeTid,
-      awardScore,
-      formatAwardSummary(p, regStats, team)
-    );
+    const { impact } = seasonPerformance(p.stats, state.season, false);
 
     candidates.push({
       player: p,
@@ -320,25 +210,31 @@ export function computeLiveAwardRaces(state: LeagueState): LiveAwardRaces {
       tid: activeTid,
       team,
       teamGp,
-      teamWinPct,
-      awardScore,
-      recipient,
+      winPct,
+      impact,
+      qualified: regStats.gp >= Math.floor(teamGp * AWARD_GAMES_SHARE),
+      recipient: toRecipient(p, activeTid, impact, impactSummary(impact, p, regStats, team)),
     });
   }
 
-  const byAwardScore = [...candidates].sort((a, b) => {
-    if (b.awardScore !== a.awardScore) return b.awardScore - a.awardScore;
-    return b.player.ratings.ovr - a.player.ratings.ovr;
-  });
+  const eligible = candidates.filter((c) => c.qualified);
+  const byImpact = [...eligible].sort(
+    (a, b) => b.impact - a.impact || b.player.ratings.ovr - a.player.ratings.ovr
+  );
+  const recipientOf = new Map(candidates.map((c) => [c.player.pid, c.recipient]));
 
-  // 1. MVP Race (top 10)
-  const mvpRace = byAwardScore.slice(0, 10).map((c) => c.recipient);
+  // 1. MVP race: the analysts' vote as it stands
+  const vote = voteMvp(state, eligible);
+  const mvpRace = vote.order.slice(0, 10).map((c) => ({
+    ...recipientOf.get(c.player.pid)!,
+    summary: `${vote.points.get(c.player.pid) ?? 0} vote points · ${recipientOf.get(c.player.pid)!.summary}`,
+  }));
 
   // 2. ROY Race (top 5 rookies: young players with no earlier regular-season games).
   // In a league's first season nobody has earlier games, so only the youngest count.
   const isFirstSeason = state.teams.every((t) => !t.history.some((h) => h.season < state.season));
   const maxRookieAge = isFirstSeason ? 19 : 22;
-  const royRace = byAwardScore
+  const royRace = byImpact
     .filter(
       (c) =>
         c.player.age <= maxRookieAge &&
@@ -347,66 +243,33 @@ export function computeLiveAwardRaces(state: LeagueState): LiveAwardRaces {
     .slice(0, 5)
     .map((c) => c.recipient);
 
-  // 3. MIP Race (top 5 most improved vs prior season)
-  const mipEntries: { score: number; recipient: AwardRecipient }[] = [];
-  for (const c of candidates) {
-    const priorSeason = state.season - 1;
-    const priorStats = aggregateSeasonStats(c.player.stats, priorSeason, false, -1);
-    if (!priorStats || priorStats.gp <= 0) continue;
-
-    // Judge last season by the teams they played for then, weighted by games for each
-    let priorTeamGp = priorStats.gp;
-    let weightedWinPct = 0;
-    for (const line of c.player.stats) {
-      if (line.season !== priorSeason || line.playoffs || line.gp <= 0) continue;
-      const record = teamMap.get(line.tid)?.history.find((h) => h.season === priorSeason);
-      const teamGames = record ? record.wins + record.losses : 0;
-      priorTeamGp = Math.max(priorTeamGp, teamGames);
-      weightedWinPct +=
-        line.gp * (record && teamGames > 0 ? record.wins / teamGames : line.wins / line.gp);
-    }
-    const priorWinPct = weightedWinPct / priorStats.gp;
-
-    const priorAwardScore = computePlayerAwardScore(
-      c.player,
-      priorStats,
-      priorWinPct,
-      priorTeamGp
-    );
-    // A rookie can have two entries for one season; the later one is what they played with
-    const prevOvr =
-      c.player.ratingsHistory.filter((r) => r.season === priorSeason).pop()?.ovr ??
-      c.player.ratings.ovr;
-    const ovrJump = c.player.ratings.ovr - prevOvr;
-    const scoreJump = c.awardScore - priorAwardScore;
-
-    if (scoreJump <= 0 && ovrJump <= 0) continue;
-
-    const mipScore = scoreJump * 1.2 + ovrJump * 2.5 + c.awardScore * 0.25;
-    if (mipScore <= 0 || !Number.isFinite(mipScore)) continue;
-
-    const ovrArrow = `${prevOvr}->${c.player.ratings.ovr}`;
-    const ovrSign = ovrJump >= 0 ? `+${ovrJump}` : `${ovrJump}`;
-    const scoreSign = scoreJump >= 0 ? `+${scoreJump.toFixed(1)}` : scoreJump.toFixed(1);
-    mipEntries.push({
-      score: mipScore,
-      recipient: toRecipient(
+  // 3. MIP Race (top 5 biggest rises in Impact over last season)
+  const mipRace = eligible
+    .map((c) => {
+      const prior = seasonPerformance(c.player.stats, state.season - 1, false);
+      return { c, prior, rise: c.impact - prior.impact };
+    })
+    .filter((e) => e.prior.gp >= 6 && e.rise > 0)
+    .sort((a, b) => b.rise - a.rise)
+    .slice(0, 5)
+    .map(({ c, prior, rise }) =>
+      toRecipient(
         c.player,
         c.tid,
-        mipScore,
-        `${ovrSign} OVR (${ovrArrow}) · ${scoreSign} Award Score`
-      ),
-    });
-  }
-  mipEntries.sort((a, b) => b.score - a.score);
-  const mipRace = mipEntries.slice(0, 5).map((e) => e.recipient);
+        rise,
+        `Impact ${Math.round(prior.impact)} to ${Math.round(c.impact)}`
+      )
+    );
 
   // 4. All-League by role (top 5 per role)
   for (const role of ROLES) {
-    allLeagueByRole[role] = byAwardScore
-      .filter((c) => c.player.role === role)
+    allLeagueByRole[role] = rankByImpact(
+      state,
+      eligible,
+      byImpact.filter((c) => c.player.role === role)
+    )
       .slice(0, 5)
-      .map((c) => c.recipient);
+      .map((c) => recipientOf.get(c.player.pid)!);
   }
 
   // 5. Stat Leaders with minimum GP threshold (scales cleanly for short/in-progress seasons)
@@ -500,7 +363,49 @@ export function computeLiveAwardRaces(state: LeagueState): LiveAwardRaces {
     mipRace,
     allLeagueByRole,
     statLeaders,
+    outstanding: byImpact[0]?.recipient,
+    mvpBallots: vote.ballots,
+    controversial: vote.controversial,
   };
+}
+
+/** The top two by Impact in each role, split so neither side gets all the best. */
+function pickAllStars(byRole: Record<Role, AwardRecipient[]>) {
+  const allStarBlue: AwardRecipient[] = [];
+  const allStarRed: AwardRecipient[] = [];
+  ROLES.forEach((role, idx) => {
+    const [first, second] = [...(byRole[role] ?? [])].sort((a, b) => b.score - a.score);
+    if (first) (idx % 2 === 0 ? allStarBlue : allStarRed).push(first);
+    if (second) (idx % 2 === 0 ? allStarRed : allStarBlue).push(second);
+  });
+  return { allStarBlue, allStarRed };
+}
+
+/** Halfway through the season: name the All-Stars and tell the user if their players are in it. */
+export function holdMidseason(state: LeagueState): TimelineEvent[] {
+  const races = computeLiveAwardRaces(state);
+  const stars = pickAllStars(races.allLeagueByRole);
+  state.midseason = { season: state.season, ...stars, mvpRace: races.mvpRace.slice(0, 5) };
+
+  const mine = (list: AwardRecipient[]) => list.filter((r) => r.tid === state.userTid);
+  const lines: string[] = [];
+  const chosen = mine([...stars.allStarBlue, ...stars.allStarRed]);
+  if (chosen.length > 0) lines.push(`${chosen.map((r) => r.ign).join(' and ')} made the midseason All-Stars`);
+  races.mvpRace.slice(0, 3).forEach((r, i) => {
+    if (r.tid === state.userTid) lines.push(`${r.ign} is ${['first', 'second', 'third'][i]} in the MVP race`);
+  });
+  if (lines.length === 0) return [];
+  return [
+    {
+      id: `midseason-${state.season}`,
+      season: state.season,
+      day: state.day,
+      type: 'award',
+      text: `${lines.join('. ')}.`,
+      pids: chosen.map((r) => r.pid),
+      tids: [state.userTid],
+    },
+  ];
 }
 
 function getSeriesGames(
@@ -536,6 +441,8 @@ function computeSeriesTeamMvp(
       minutes: number;
       mvpSum: number;
       kpSum: number;
+      impactSum: number;
+      impactGp: number;
     }
   >();
 
@@ -556,8 +463,14 @@ function computeSeriesTeamMvp(
         minutes: 0,
         mvpSum: 0,
         kpSum: 0,
+        impactSum: 0,
+        impactGp: 0,
       };
       cur.gp += 1;
+      if (pBox.impact !== undefined) {
+        cur.impactSum += pBox.impact;
+        cur.impactGp += 1;
+      }
       cur.kills += Math.max(0, safeNum(pBox.kills));
       cur.deaths += Math.max(0, safeNum(pBox.deaths));
       cur.assists += Math.max(0, safeNum(pBox.assists));
@@ -579,10 +492,12 @@ function computeSeriesTeamMvp(
     const dpm = t.damage / Math.max(1, t.minutes);
 
     const perfScore =
-      softCap(avgMvp, 100, 35, 220) * 0.65 +
-      softCap(kda, 8, 3, 18) * 3.5 +
-      avgKp * 15 +
-      (t.box.role === 'SUP' ? 0 : softCap(dpm, 900, 300, 2000) * 0.015);
+      t.impactGp > 0
+        ? t.impactSum / t.impactGp
+        : softCap(avgMvp, 100, 35, 220) * 0.65 +
+          softCap(kda, 8, 3, 18) * 3.5 +
+          avgKp * 15 +
+          (t.box.role === 'SUP' ? 0 : softCap(dpm, 900, 300, 2000) * 0.015);
 
     const recipient: AwardRecipient = {
       pid,
@@ -620,24 +535,17 @@ export function computeSeasonAwards(
   const allLeagueFirst: AwardRecipient[] = [];
   const allLeagueSecond: AwardRecipient[] = [];
   const allLeagueThird: AwardRecipient[] = [];
-  const allStarBlue: AwardRecipient[] = [];
-  const allStarRed: AwardRecipient[] = [];
 
-  ROLES.forEach((role, idx) => {
+  for (const role of ROLES) {
     const rolePool = races.allLeagueByRole[role] ?? [];
     if (rolePool[0]) allLeagueFirst.push(rolePool[0]);
     if (rolePool[1]) allLeagueSecond.push(rolePool[1]);
     if (rolePool[2]) allLeagueThird.push(rolePool[2]);
+  }
 
-    // Alternating top 2 per role for balanced All-Star Blue vs Red squads
-    if (idx % 2 === 0) {
-      if (rolePool[0]) allStarBlue.push(rolePool[0]);
-      if (rolePool[1]) allStarRed.push(rolePool[1]);
-    } else {
-      if (rolePool[0]) allStarRed.push(rolePool[0]);
-      if (rolePool[1]) allStarBlue.push(rolePool[1]);
-    }
-  });
+  // The All-Stars were named halfway through
+  const { allStarBlue, allStarRed } =
+    state.midseason?.season === state.season ? state.midseason : pickAllStars(races.allLeagueByRole);
 
   // Finals MVP: top performer on championTid in Finals series games
   let finalsMvp: AwardRecipient | undefined;
@@ -716,6 +624,9 @@ export function computeSeasonAwards(
     championTid,
     runnerUpTid,
     mvp,
+    outstanding: races.outstanding,
+    mvpBallots: races.mvpBallots,
+    controversial: races.controversial,
     finalsMvp,
     semifinalsMvps,
     roy,
@@ -726,6 +637,73 @@ export function computeSeasonAwards(
     allStarBlue,
     allStarRed,
   };
+}
+
+const AWARD_RAISE = { top: 0.15, first: 0.1, second: 0.06, allStar: 0.03, cap: 0.25 };
+
+/**
+ * Apply what this season's awards change: contract demands, snubs, and All-League players on
+ * bottom-three teams asking for help. Call once the team records are final.
+ */
+export function applyAwardEffects(state: LeagueState, awards: SeasonAwards): TimelineEvent[] {
+  const events: TimelineEvent[] = [];
+  const ids = (list: AwardRecipient[]) => new Set(list.map((r) => r.pid));
+  const first = ids(awards.allLeagueFirst);
+  const second = ids(awards.allLeagueSecond);
+  const allStars = ids([...awards.allStarBlue, ...awards.allStarRed]);
+  const top = new Set([awards.mvp?.pid, awards.outstanding?.pid]);
+
+  // Snubbed: a narrow MVP loser, and anyone just short of the All-League teams
+  const snubbed = new Set<number>();
+  if (awards.controversial) {
+    const points = new Map<number, number>();
+    for (const b of awards.mvpBallots ?? []) {
+      b.picks.forEach((pid, i) => points.set(pid, (points.get(pid) ?? 0) + BALLOT_POINTS[i]));
+    }
+    const second_ = [...points.entries()].sort((a, b) => b[1] - a[1]).find(([pid]) => pid !== awards.mvp?.pid);
+    if (second_) snubbed.add(second_[0]);
+  }
+  const races = computeLiveAwardRaces(state);
+  for (const role of ROLES) {
+    const [, , third, fourth] = races.allLeagueByRole[role];
+    if (third && fourth && third.score - fourth.score <= CLOSE_VOTE) snubbed.add(fourth.pid);
+  }
+
+  const bottom = new Set(
+    [...state.teams]
+      .sort((a, b) => a.wins - b.wins || b.losses - a.losses)
+      .slice(0, 3)
+      .map((t) => t.tid)
+  );
+  const allLeague = ids([...awards.allLeagueFirst, ...awards.allLeagueSecond, ...awards.allLeagueThird]);
+
+  for (const p of state.players) {
+    const raise =
+      (top.has(p.pid) ? AWARD_RAISE.top : 0) +
+      (first.has(p.pid) ? AWARD_RAISE.first : second.has(p.pid) ? AWARD_RAISE.second : 0) +
+      (allStars.has(p.pid) ? AWARD_RAISE.allStar : 0);
+    if (raise > 0) p.awardRaise = Math.min(AWARD_RAISE.cap, raise);
+    else delete p.awardRaise;
+
+    if (snubbed.has(p.pid)) p.snubbedSeason = state.season;
+
+    if (allLeague.has(p.pid) && bottom.has(p.tid)) {
+      p.wantsHelpSeason = state.season;
+      const team = state.teams.find((t) => t.tid === p.tid)!;
+      const ev: TimelineEvent = {
+        id: `help-${state.season}-${p.pid}`,
+        season: state.season,
+        day: state.day,
+        type: 'league',
+        text: `${p.ign} made All-League on a struggling team and wants help: a new deal with ${team.name} means promising a playoff run.`,
+        pids: [p.pid],
+        tids: [p.tid],
+      };
+      p.storyline.push(ev);
+      events.push(ev);
+    }
+  }
+  return events;
 }
 
 /**
@@ -756,6 +734,8 @@ export function evaluateHallOfFame(player: Player): { eligible: boolean; score: 
       t === 'regular season mvp'
     ) {
       awardScore += 32;
+    } else if (t === 'outstanding player') {
+      awardScore += 25;
     } else if (
       t === 'champion' ||
       t === 'championship' ||

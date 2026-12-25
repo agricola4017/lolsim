@@ -271,6 +271,12 @@ export interface Player {
   /** Hidden until confirmed. */
   traits?: PlayerTrait[];
   /** An analyst's guess about a young player, not always right. */
+  /** How much more the next contract demand asks for after last season's awards, as a share. */
+  awardRaise?: number;
+  /** Season in which the player narrowly missed an award: less happy, better odds of a good year. */
+  snubbedSeason?: number;
+  /** Season an All-League player on a struggling team asked for help. */
+  wantsHelpSeason?: number;
   /** Skill badges taught by a mentor, kept even when the ratings alone wouldn't give them. */
   learnedSkills?: SkillBadge[];
   rumor?: TraitId;
@@ -520,7 +526,26 @@ export interface AwardRecipient {
   summary: string;
 }
 
+export interface AwardBallot {
+  analyst: 'numbers' | 'star' | 'form' | 'historian' | 'loyalist';
+  /** Player ids, first place first. */
+  picks: number[];
+}
+
+/** The All-Stars and MVP race as they stood halfway through a season. */
+export interface MidseasonAwards {
+  season: number;
+  allStarBlue: AwardRecipient[];
+  allStarRed: AwardRecipient[];
+  mvpRace: AwardRecipient[];
+}
+
 export interface SeasonAwards {
+  /** Highest Impact of the season, with no vote. */
+  outstanding?: AwardRecipient;
+  mvpBallots?: AwardBallot[];
+  /** Set when the MVP vote was won by 3 points or fewer. */
+  controversial?: boolean;
   season: number;
   championTid: number;
   runnerUpTid: number;
@@ -949,6 +974,7 @@ export interface LeagueState {
   /** Trades other teams are proposing to the user. They lapse after a match day. */
   tradeOffers?: TradeOffer[];
   promises?: StarPromise[];
+  midseason?: MidseasonAwards;
   /** Season of the newest academy prospects. */
   prospectSeason?: number;
   worlds?: WorldsTournament;

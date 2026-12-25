@@ -81,6 +81,7 @@ const REFUSE_CHANCE = 0.5;
 
 /** What a star will ask for, the same however often it is looked up in one season. */
 export function getStarPromise(state: LeagueState, player: Player): StarPromise['kind'] | undefined {
+  if (player.wantsHelpSeason !== undefined && state.season - player.wantsHelpSeason <= 1) return 'playoffs';
   if (player.ratings.ovr < STAR_OVR) return undefined;
   return (player.pid + state.season) % 2 === 0 ? 'starter' : 'playoffs';
 }

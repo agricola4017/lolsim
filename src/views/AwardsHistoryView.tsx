@@ -16,6 +16,7 @@ import {
   evaluateHallOfFame,
   StatLeaderKey,
 } from '../engine/awards';
+import { ANALYSTS } from '../engine/analysts';
 import {
   ARCHETYPE_LABELS,
   AwardRecipient,
@@ -414,19 +415,25 @@ export function AwardsHistoryView({
       {/* TAB 1: LIVE AWARD RACES */}
       {activeTab === 'races' && (
         <div className="stack">
-          {renderRecipientTable('MVP Race (Top 10)', <Trophy size={16} />, liveRaces.mvpRace)}
+          {renderRecipientTable('MVP Race (Top 10)', <Trophy size={16} />, liveRaces.mvpRace, 'Impact')}
+          <p className="page-subtitle">
+            Five analysts vote for MVP. Outstanding Player goes to the highest Impact with no vote
+            {liveRaces.outstanding ? ` (now ${liveRaces.outstanding.ign}, ${Math.round(liveRaces.outstanding.score)})` : ''}. Season
+            awards need 16 of 22 games.
+          </p>
 
           <div className="grid-2">
             {renderRecipientTable(
               'Rookie of the Year (ROY) Race',
               <Sparkles size={16} />,
-              liveRaces.royRace
+              liveRaces.royRace,
+              'Impact'
             )}
             {renderRecipientTable(
               'Most Improved Player (MIP) Race',
               <TrendingUp size={16} />,
               liveRaces.mipRace,
-              'MIP Score'
+              'Impact rise'
             )}
           </div>
 
@@ -717,6 +724,8 @@ export function AwardsHistoryView({
                     {/* Major Individual Awards */}
                     <div className="grid-4">
                       {renderAwardSpotCard('Regular Season MVP', activeSeasonAwards.mvp)}
+                      {activeSeasonAwards.outstanding &&
+                        renderAwardSpotCard('Outstanding Player', activeSeasonAwards.outstanding)}
                       {renderAwardSpotCard(
                         'Finals MVP',
                         activeSeasonAwards.finalsMvp,
@@ -733,6 +742,61 @@ export function AwardsHistoryView({
                         'var(--god-purple)'
                       )}
                     </div>
+
+                    {/* MVP ballot */}
+                    {activeSeasonAwards.mvpBallots && (
+                      <div className="card">
+                        <div className="card-title">
+                          <span>MVP Ballot (10, 6 and 3 points)</span>
+                          {activeSeasonAwards.controversial && (
+                            <span className="badge" style={{ color: 'var(--accent-red)' }}>
+                              Controversial vote
+                            </span>
+                          )}
+                        </div>
+                        <div className="table-wrap">
+                          <table className="z-table">
+                            <thead>
+                              <tr>
+                                <th className="sticky-col">Analyst</th>
+                                <th>First</th>
+                                <th>Second</th>
+                                <th>Third</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {activeSeasonAwards.mvpBallots.map((ballot) => {
+                                const analyst = ANALYSTS.find((a) => a.id === ballot.analyst)!;
+                                return (
+                                  <tr key={ballot.analyst}>
+                                    <td className="sticky-col">
+                                      {analyst.name}{' '}
+                                      <span style={{ color: 'var(--text-muted)' }}>{analyst.type}</span>
+                                    </td>
+                                    {[0, 1, 2].map((i) => {
+                                      const player = state.players.find((p) => p.pid === ballot.picks[i]);
+                                      return (
+                                        <td key={i}>
+                                          {player && (
+                                            <button
+                                              type="button"
+                                              className="player-link"
+                                              onClick={() => onSelectPlayer(player.pid)}
+                                            >
+                                              {player.ign}
+                                            </button>
+                                          )}
+                                        </td>
+                                      );
+                                    })}
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Semifinals MVPs */}
                     {activeSeasonAwards.semifinalsMvps.length > 0 && (
@@ -859,6 +923,11 @@ export function AwardsHistoryView({
                                   >
                                     {a.mvp.ign}
                                   </button>
+                                  {a.controversial && (
+                                    <span className="badge" title="Won by 3 points or fewer">
+                                      Close vote
+                                    </span>
+                                  )}
                                   {renderTeamLink(a.mvp.tid)}
                                 </span>
                               ) : (

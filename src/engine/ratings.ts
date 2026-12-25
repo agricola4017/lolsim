@@ -283,6 +283,7 @@ export function calcContractDemand(
   const normalized = Math.max(0, (val - 32) / 48);
   let raw = minContract + Math.pow(normalized, 2.2) * (maxContract - minContract) * roleMult[p.role];
   if (p.archetype === 'mercenary') raw *= 1.18;
+  raw *= 1 + (p.awardRaise ?? 0);
   const amount = Math.round(Math.max(minContract, Math.min(maxContract, raw)) / 5) * 5;
   const years =
     p.archetype === 'mercenary'
