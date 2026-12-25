@@ -1,3 +1,4 @@
+import { summarizeImpact } from '../engine/impact';
 import React from 'react';
 import { ExternalLink, GitCompare, Star, X } from 'lucide-react';
 import { LeagueState, SKILL_BADGE_INFO } from '../types';
@@ -105,9 +106,9 @@ export const QuickPlayerModal: React.FC<QuickPlayerModalProps> = ({
             <div style={{ fontWeight: 700, fontSize: 13 }}>{val}</div>
           </div>
           <div>
-            <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)' }}>VORP</div>
+            <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)' }}>IMPACT</div>
             <div style={{ fontWeight: 700, fontSize: 13 }}>
-              {agg.gp > 0 ? adv.vorp.toFixed(1) : '—'}
+              {summarizeImpact(player.stats)?.impact.toFixed(0) ?? '—'}
             </div>
           </div>
         </div>

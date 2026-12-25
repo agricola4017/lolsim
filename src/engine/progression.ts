@@ -24,6 +24,7 @@ import {
   YearOdds,
   YearOddsInput,
 } from './archetypes';
+import { summarizeImpact } from './impact';
 import { getWorldsFinal } from './international';
 import {
   calcOvr,
@@ -96,20 +97,9 @@ function buildOddsInput(
   mentor: Player | undefined,
   mentoring: boolean
 ): YearOddsInput {
-  const { perfScore, gp, teamSuccess, playoffGp } = calcSeasonPerformanceFactor(
-    p,
-    state.season,
-    team
-  );
-  const playoffBonus = playoffGp >= 6 ? 0.25 : playoffGp >= 3 ? 0.12 : 0;
-  // 0 = average season or worse, 1 = outstanding
-  const form =
-    gp >= 6
-      ? Math.max(
-          0,
-          Math.min(1, (perfScore - 0.65) * 1.6 + (teamSuccess - 0.5) * 0.8 + playoffBonus)
-        )
-      : 0;
+  const { impact, gp } = calcSeasonPerformance(p, state.season);
+  // 0 = a slightly below average season or worse, 1 = outstanding. Winning plays no part.
+  const form = gp >= 6 ? Math.max(0, Math.min(1, (impact - 94) / 30)) : 0;
   // Academy players have their own matches, which count like a part season on the roster
   const inAcademy = p.tid === ACADEMY_TID;
   return {
@@ -195,47 +185,16 @@ export function findPotEvent(state: LeagueState, player: Player, kind: YearKind)
   return undefined;
 }
 
-function calcSeasonPerformanceFactor(player: Player, season: number, team?: Team): {
-  perfScore: number;
-  gp: number;
-  teamSuccess: number;
-  playoffGp: number;
-} {
+/** A season's games played and Impact. Older seasons without Impact are estimated from KDA. */
+function calcSeasonPerformance(player: Player, season: number): { impact: number; gp: number } {
   const lines = player.stats.filter((s) => s.season === season);
-  let gp = 0;
-  let playoffGp = 0;
-  let kills = 0;
-  let deaths = 0;
-  let assists = 0;
-  let mvpSum = 0;
-  let wins = 0;
-
-  for (const s of lines) {
-    gp += s.gp;
-    if (s.playoffs) playoffGp += s.gp;
-    kills += s.kills;
-    deaths += s.deaths;
-    assists += s.assists;
-    mvpSum += s.mvpScoreSum;
-    wins += s.wins;
-  }
-
-  if (gp === 0) {
-    return { perfScore: 0, gp: 0, teamSuccess: 0, playoffGp: 0 };
-  }
-
-  const kda = Math.min(12, (kills + assists) / Math.max(1, deaths));
-  const avgMvp = Math.min(120, mvpSum / gp);
-  const winRate = wins / gp;
-  const teamWinPct = team ? team.wins / Math.max(1, team.wins + team.losses) : winRate;
-
-  const perfScore = Math.min(
-    1.5,
-    (kda / 5.5) * 0.45 + (avgMvp / 85) * 0.35 + winRate * 0.2
-  );
-  return { perfScore, gp, teamSuccess: teamWinPct, playoffGp };
+  const gp = lines.reduce((sum, s) => sum + s.gp, 0);
+  const rated = summarizeImpact(lines);
+  if (rated) return { impact: rated.impact, gp };
+  const total = (pick: (s: (typeof lines)[number]) => number) => lines.reduce((sum, s) => sum + pick(s), 0);
+  const kda = Math.min(12, total((s) => s.kills + s.assists) / Math.max(1, total((s) => s.deaths)));
+  return { impact: gp > 0 ? 100 + (kda - 3.2) * 6 : 0, gp };
 }
-
 /**
  * Run the offseason. For each player:
  * 1. Pick the kind of year (leap, growth, stall, regress) from age, archetype, playing time, form,

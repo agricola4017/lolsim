@@ -407,6 +407,10 @@ export function simWorldsGame(
     seriesId: ser.id,
     roundName: ser.roundName,
     gameNumber: gameNum,
+    context: {
+      seriesGame: gameNum,
+      decider: ser.blueWins === ser.redWins && ser.blueWins === Math.ceil(ser.bestOf / 2) - 1,
+    },
   });
 
   worlds.games.push(game);

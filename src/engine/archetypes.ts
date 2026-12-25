@@ -5,6 +5,7 @@ import {
   SkillBadge,
   Team,
 } from '../types';
+import { summarizeImpact } from './impact';
 import { effectiveRating } from './ratings';
 
 export interface ArchetypeProfile {
@@ -418,22 +419,7 @@ export function getPlayerDevStatus(
   isFocus: boolean;
 } {
   const lines = player.stats.filter((s) => s.season === season);
-  let gp = 0;
-  let kills = 0;
-  let deaths = 0;
-  let assists = 0;
-  let mvpSum = 0;
-  let wins = 0;
-
-  for (const s of lines) {
-    gp += s.gp;
-    kills += s.kills;
-    deaths += s.deaths;
-    assists += s.assists;
-    mvpSum += s.mvpScoreSum;
-    wins += s.wins;
-  }
-
+  const gp = lines.reduce((sum, s) => sum + s.gp, 0);
   const playingTimeTier: 'Heavy Reps' | 'Active Starter' | 'Rotation' | 'Benched' =
     gp >= 14
       ? 'Heavy Reps'
@@ -445,21 +431,15 @@ export function getPlayerDevStatus(
             ? 'Active Starter'
             : 'Benched';
 
-  const kda = gp > 0 ? Math.min(12, (kills + assists) / Math.max(1, deaths)) : 0;
-  const avgMvp = gp > 0 ? Math.min(120, mvpSum / gp) : 0;
-  const winRate = gp > 0 ? wins / gp : 0;
-  const perfScore =
-    gp > 0 ? Math.min(1.5, (kda / 5.5) * 0.45 + (avgMvp / 85) * 0.35 + winRate * 0.2) : 0;
+  const rated = summarizeImpact(lines);
+  const perfScore = rated ? rated.impact / 120 : 0;
 
   const profile = ARCHETYPE_PROFILES[player.archetype];
   const inPeakWindow = player.age >= profile.peakStart && player.age <= profile.peakEnd;
-  const teamWinPct = team ? team.wins / Math.max(1, team.wins + team.losses) : 0.5;
-  const combined = perfScore + (teamWinPct - 0.5) * 0.35;
-
   let cushionStatus: 'Protected' | 'Boosted' | 'Neutral' | 'At Risk' = 'Neutral';
-  if (gp >= 6 && combined >= 0.78) {
+  if (gp >= 6 && rated && rated.impact >= 106) {
     cushionStatus = player.age >= 25 ? 'Protected' : 'Boosted';
-  } else if (player.age >= 26 && (gp < 4 || combined < 0.5)) {
+  } else if (player.age >= 26 && (gp < 4 || (rated && rated.impact < 90))) {
     cushionStatus = 'At Risk';
   }
 

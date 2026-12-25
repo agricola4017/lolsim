@@ -1,3 +1,4 @@
+import { ImpactSummary, summarizeImpact } from '../engine/impact';
 import React, { useMemo, useState } from 'react';
 import { Plus, Scale, Search, Sparkles, X } from 'lucide-react';
 import { PlayerAvatar } from '../components/PlayerAvatar';
@@ -66,6 +67,7 @@ interface PlayerComputedStats {
   kp: number | null;
   visPg: number | null;
   adv: AdvancedMetrics;
+  impact?: ImpactSummary;
 }
 
 export function CompareView({
@@ -191,6 +193,7 @@ export function CompareView({
 
       const agg = aggregateStats(lines);
       const adv = computeAdvancedMetrics(p, lines, p.stats);
+      const impact = summarizeImpact(lines);
       if (agg.gp <= 0) {
         out.set(p.pid, {
           gp: 0,
@@ -417,27 +420,51 @@ export function CompareView({
 
   const advancedRows: CompareRowDef[] = [
     {
-      key: 'vorp',
-      label: 'VORP',
+      key: 'impact',
+      label: 'Impact',
       getCell: (_p, s) => ({
-        num: s.adv.gp > 0 ? s.adv.vorp : null,
-        display: s.adv.gp > 0 ? <strong>{formatSigned(s.adv.vorp, 2)}</strong> : '—',
+        num: s.impact ? s.impact.impact : null,
+        display: s.impact ? <strong>{s.impact.impact.toFixed(1)}</strong> : '—',
       }),
     },
     {
-      key: 'winShares',
-      label: 'Win Shares',
+      key: 'laningImpact',
+      label: 'Laning',
       getCell: (_p, s) => ({
-        num: s.adv.gp > 0 ? s.adv.winShares : null,
-        display: s.adv.gp > 0 ? s.adv.winShares.toFixed(2) : '—',
+        num: s.impact ? s.impact.laning : null,
+        display: s.impact ? s.impact.laning.toFixed(0) : '—',
       }),
     },
     {
-      key: 'wsPer18',
-      label: 'WS/18',
+      key: 'fightingImpact',
+      label: 'Fighting',
       getCell: (_p, s) => ({
-        num: s.adv.gp > 0 ? s.adv.wsPer18 : null,
-        display: s.adv.gp > 0 ? s.adv.wsPer18.toFixed(2) : '—',
+        num: s.impact ? s.impact.fighting : null,
+        display: s.impact ? s.impact.fighting.toFixed(0) : '—',
+      }),
+    },
+    {
+      key: 'visionImpact',
+      label: 'Vision',
+      getCell: (_p, s) => ({
+        num: s.impact ? s.impact.vision : null,
+        display: s.impact ? s.impact.vision.toFixed(0) : '—',
+      }),
+    },
+    {
+      key: 'winsAdded',
+      label: 'Wins Added',
+      getCell: (_p, s) => ({
+        num: s.impact ? s.impact.winsAdded : null,
+        display: s.impact ? formatSigned(s.impact.winsAdded, 1) : '—',
+      }),
+    },
+    {
+      key: 'consistency',
+      label: 'Consistency',
+      getCell: (_p, s) => ({
+        num: s.impact ? s.impact.consistency : null,
+        display: s.impact ? formatPct(s.impact.consistency) : '—',
       }),
     },
     {
@@ -464,21 +491,6 @@ export function CompareView({
           s.adv.gp > 0 ? (
             <span className={getRatingColor(s.adv.teamfightRating)}>
               {s.adv.teamfightRating.toFixed(1)}
-            </span>
-          ) : (
-            '—'
-          ),
-      }),
-    },
-    {
-      key: 'macroRating',
-      label: 'Macro Rating',
-      getCell: (_p, s) => ({
-        num: s.adv.gp > 0 ? s.adv.macroRating : null,
-        display:
-          s.adv.gp > 0 ? (
-            <span className={getRatingColor(s.adv.macroRating)}>
-              {s.adv.macroRating.toFixed(1)}
             </span>
           ) : (
             '—'
@@ -515,20 +527,6 @@ export function CompareView({
       getCell: (_p, s) => ({
         num: s.adv.gp > 0 ? s.adv.firstBloodRate : null,
         display: s.adv.gp > 0 ? formatPct(s.adv.firstBloodRate) : '—',
-      }),
-    },
-    {
-      key: 'clutchRating',
-      label: 'Playoff Clutch',
-      getCell: (_p, s) => ({
-        num: s.adv.hasPlayoffSample ? s.adv.clutchRating : null,
-        display: s.adv.hasPlayoffSample ? (
-          <span className={getRatingColor(s.adv.clutchRating)}>
-            {s.adv.clutchRating.toFixed(1)}
-          </span>
-        ) : (
-          '—'
-        ),
       }),
     },
   ];

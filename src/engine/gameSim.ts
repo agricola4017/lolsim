@@ -8,8 +8,12 @@ import {
   Player,
   Role,
   ROLES,
+  Situation,
   Team,
 } from '../types';
+import { STREAK_SIZE } from './form';
+import { gameImpact } from './impact';
+import { TEAM_TRAIT_CAP, TRAIT_SIZE, TRAITS } from './traits';
 import { estimateLiveWinChance, LiveSnapshot } from './odds';
 import { effectiveRating, getRoleFitMultiplier, normRating } from './ratings';
 
@@ -44,6 +48,10 @@ interface SimPlayerState {
   firstBlood: boolean;
   soloKills: number;
   deadUntil: number;
+  /** Power before streaks and traits. */
+  base: { laning: number; fight: number; macro: number; farm: number; survival: number };
+  /** Rating points from a streak and any trait active right now. */
+  mod: number;
 }
 
 interface SimTeamState {
@@ -65,6 +73,64 @@ interface SimTeamState {
   elderUntil: number;
   synergyBonus: number;
   strength: number; // average lane, fight and macro power before the game starts
+  /** Situations this side has played through. */
+  situations: Set<Situation>;
+}
+
+/** What surrounds a match, which hidden traits react to. */
+export interface MatchContext {
+  /** Which game of a series this is, from 1. */
+  seriesGame?: number;
+  /** True when the series is decided by this game. */
+  decider?: boolean;
+  /** How far through the regular season the match is, from 0 to 1. */
+  progress?: number;
+  /** Players facing a former team or a rival. */
+  foes?: Set<number>;
+  /** True in a season whose strong style changed. */
+  styleShift?: boolean;
+}
+
+/** A team counts as stronger when its starters average this much more OVR. */
+const STRONGER_GAP = 3;
+const BIG_LEAD = 3000;
+
+/** Set every player's power for this minute from streaks and the traits now in play. */
+function applyForm(ts: SimTeamState, matchSituations: Set<Situation>, minute: number, goldLead: number, foes?: Set<number>) {
+  if (goldLead <= -BIG_LEAD) ts.situations.add('behind');
+  if (goldLead >= BIG_LEAD) ts.situations.add('ahead');
+  const bestOvr = Math.max(...ts.players.map((p) => p.player.ratings.ovr));
+
+  const traitMods = ts.players.map((sp) => {
+    let mod = 0;
+    for (const { id } of sp.player.traits ?? []) {
+      const { situation, good } = TRAITS[id];
+      const active =
+        situation === 'always' ||
+        (situation === 'behind' && goldLead <= -BIG_LEAD) ||
+        (situation === 'ahead' && goldLead >= BIG_LEAD) ||
+        (situation === 'early' && minute < 15) ||
+        (situation === 'long_game' && minute > 30) ||
+        (situation === 'former' && foes?.has(sp.player.pid)) ||
+        // Locker Room Glue only shortens cold spells, so of the pair only Diva acts in a match
+        (id === 'diva' && bestOvr >= sp.player.ratings.ovr + 4) ||
+        matchSituations.has(situation);
+      if (active) mod += good ? TRAIT_SIZE : -TRAIT_SIZE;
+    }
+    return mod;
+  });
+  const total = traitMods.reduce((a, b) => a + b, 0);
+  const scale = Math.abs(total) > TEAM_TRAIT_CAP ? TEAM_TRAIT_CAP / Math.abs(total) : 1;
+
+  ts.players.forEach((sp, i) => {
+    const streak = sp.player.streak ? (sp.player.streak.hot ? STREAK_SIZE : -STREAK_SIZE) : 0;
+    sp.mod = streak + traitMods[i] * scale;
+    sp.laningPower = Math.max(1, sp.base.laning + sp.mod);
+    sp.fightPower = Math.max(1, sp.base.fight + sp.mod);
+    sp.macroPower = Math.max(1, sp.base.macro + sp.mod);
+    sp.farmPower = Math.max(1, sp.base.farm + sp.mod);
+    sp.survivalWeight = sp.base.survival * Math.max(0.5, 1 + sp.mod / 30);
+  });
 }
 
 function clamp(v: number, min: number, max: number): number {
@@ -330,10 +396,21 @@ function createTeamState(
       firstBlood: false,
       soloKills: 0,
       deadUntil: 0,
+      base: { laning: 0, fight: 0, macro: 0, farm: 0, survival: 0 },
+      mod: 0,
     };
   });
 
   applyGamePlan(team.gamePlan, simPlayers);
+  for (const p of simPlayers) {
+    p.base = {
+      laning: p.laningPower,
+      fight: p.fightPower,
+      macro: p.macroPower,
+      farm: p.farmPower,
+      survival: p.survivalWeight,
+    };
+  }
 
   return {
     team,
@@ -353,6 +430,7 @@ function createTeamState(
     baronUntil: 0,
     elderUntil: 0,
     synergyBonus,
+    situations: new Set<Situation>(),
     strength:
       (synergyBonus *
         simPlayers.reduce((sum, p) => sum + p.laningPower + p.fightPower + p.macroPower, 0)) /
@@ -444,6 +522,7 @@ export function simulateGame(params: {
   seriesId?: string;
   roundName?: string;
   gameNumber?: number;
+  context?: MatchContext;
 }): GameRecord {
   const {
     gid,
@@ -458,11 +537,30 @@ export function simulateGame(params: {
     seriesId,
     roundName,
     gameNumber,
+    context = {},
   } = params;
 
   const draft = buildDraft(blueStarters, redStarters, champions);
   const blue = createTeamState(blueTeam, blueStarters, draft.bluePicks, draft.blueBans);
   const red = createTeamState(redTeam, redStarters, draft.redPicks, draft.redBans);
+
+  const matchSituations = (own: Player[], opponents: Player[]) => {
+    const set = new Set<Situation>();
+    const average = (list: Player[]) => list.reduce((sum, p) => sum + p.ratings.ovr, 0) / list.length;
+    if (playoffs) set.add('playoffs');
+    if (context.decider) set.add('decider');
+    if ((context.seriesGame ?? 0) >= 3) set.add('late_series');
+    if (average(opponents) - average(own) >= STRONGER_GAP) set.add('stronger');
+    if (!playoffs && (context.progress ?? 0) > 0.75) set.add('season_end');
+    if (context.styleShift) set.add('new_style');
+    return set;
+  };
+  const blueSituations = matchSituations(blueStarters, redStarters);
+  const redSituations = matchSituations(redStarters, blueStarters);
+  for (const s of blueSituations) blue.situations.add(s);
+  for (const s of redSituations) red.situations.add(s);
+  blue.situations.add('early');
+  red.situations.add('early');
 
   let minute = 0;
   const playByPlay: PlayByPlayEvent[] = [
@@ -524,6 +622,13 @@ export function simulateGame(params: {
   // Simulate minute-by-minute (1..55 hard cap guarantees zero stall bugs)
   for (minute = 1; minute <= 55; minute++) {
     const deathDuration = minute < 15 ? 0.6 : minute < 25 ? 0.9 : 1.3;
+    const blueLead = getTeamGold(blue) - getTeamGold(red);
+    applyForm(blue, blueSituations, minute, blueLead, context.foes);
+    applyForm(red, redSituations, minute, -blueLead, context.foes);
+    if (minute > 30) {
+      blue.situations.add('long_game');
+      red.situations.add('long_game');
+    }
 
     // 1. Passive gold, CS, poke damage, and vision every minute
     for (let slot = 0; slot < 5; slot++) {
@@ -566,6 +671,7 @@ export function simulateGame(params: {
         bp.damage +=
           stageScale *
           bp.damageWeight *
+          (1 + bp.mod / 50) *
           (0.76 + normRating(bp.laningPower) * 0.24) *
           (0.78 + Math.random() * 0.44);
       }
@@ -573,6 +679,7 @@ export function simulateGame(params: {
         rp.damage +=
           stageScale *
           rp.damageWeight *
+          (1 + rp.mod / 50) *
           (0.76 + normRating(rp.laningPower) * 0.24) *
           (0.78 + Math.random() * 0.44);
       }
@@ -890,7 +997,26 @@ export function simulateGame(params: {
             10
         ) / 10;
 
+      const rated = gameImpact(
+        {
+          role: sp.role,
+          goldDiff15,
+          csDiff15,
+          dpm,
+          kills: sp.kills,
+          assists: sp.assists,
+          deaths: sp.deaths,
+          visionScore: Math.round(sp.visionScore),
+        },
+        won,
+        finalMin
+      );
+
       return {
+        impact: rated.impact,
+        laningImpact: rated.laning,
+        fightingImpact: rated.fighting,
+        visionImpact: rated.vision,
         pid: sp.player.pid,
         ign: sp.player.ign,
         role: sp.role,
@@ -934,6 +1060,7 @@ export function simulateGame(params: {
       bans: side.bans,
       picks: side.picks,
       players: boxes,
+      situations: [...side.situations],
     };
   };
 

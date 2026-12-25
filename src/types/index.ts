@@ -127,6 +127,32 @@ export interface PlayerContract {
   exp: number; // final season year covered
 }
 
+export type TraitId =
+  | 'playoff_riser' | 'stage_fright' | 'clutch' | 'shaky_hands' | 'quick_study' | 'easy_to_read'
+  | 'comeback_king' | 'tilter' | 'closer' | 'coin_flipper' | 'early_demon' | 'slow_starter'
+  | 'late_night' | 'fades_late' | 'upset_artist' | 'flat_track_bully' | 'grudge_holder' | 'overthinker'
+  | 'iron_man' | 'burnout' | 'trendsetter' | 'stuck_in_past' | 'metronome' | 'streaky'
+  | 'locker_room_glue' | 'diva' | 'gamer' | 'practice_hero';
+
+export type Situation =
+  | 'playoffs' | 'decider' | 'late_series' | 'behind' | 'ahead' | 'early' | 'long_game'
+  | 'stronger' | 'former' | 'season_end' | 'new_style' | 'streak' | 'team' | 'always';
+
+export interface PlayerTrait {
+  id: TraitId;
+  /** Matches played in the trait's situation. */
+  seen: number;
+  /** Set when something other than match play revealed it, such as mentoring. */
+  revealed?: boolean;
+}
+
+/** A hot or cold run. Ratings never change. */
+export interface PlayerStreak {
+  hot: boolean;
+  /** Matches left, including the next one. */
+  left: number;
+}
+
 export interface PlayerStatsLine {
   season: number;
   tid: number;
@@ -157,6 +183,14 @@ export interface PlayerStatsLine {
   barons: number;
   mvpScoreSum: number;
   champsPlayed: Record<string, number>;
+  /** Matches with an Impact score. Missing in seasons played before it existed. */
+  impactGp?: number;
+  impactSum?: number;
+  laningSum?: number;
+  fightingSum?: number;
+  visionImpactSum?: number;
+  /** Matches at 90 Impact or better. */
+  goodGames?: number;
 }
 
 export interface PlayerAwardEntry {
@@ -234,6 +268,15 @@ export interface Player {
   refusesTid?: number;
   /** Team whose academy the player is in. Their `tid` is then ACADEMY_TID. */
   academyTid?: number;
+  /** Hidden until confirmed. */
+  traits?: PlayerTrait[];
+  /** An analyst's guess about a young player, not always right. */
+  rumor?: TraitId;
+  streak?: PlayerStreak;
+  /** Impact in the last few matches, newest last. */
+  recentImpact?: number[];
+  /** Impact by situation as [matches, total], which is how a sharp reader spots a trait. */
+  splits?: Partial<Record<Situation, [number, number]>>;
 }
 
 export type ScrimFocus =
@@ -384,6 +427,11 @@ export interface GamePlayerBox {
   firstBlood: boolean;
   soloKills: number;
   mvpScore: number;
+  /** 100 is average for the role and result. Missing in matches saved before it existed. */
+  impact?: number;
+  laningImpact?: number;
+  fightingImpact?: number;
+  visionImpact?: number;
 }
 
 export interface GameTeamBox {
@@ -402,6 +450,8 @@ export interface GameTeamBox {
   bans: string[];
   picks: string[];
   players: GamePlayerBox[];
+  /** Situations this side played through, which hidden traits react to. */
+  situations?: Situation[];
 }
 
 export interface GameRecord {

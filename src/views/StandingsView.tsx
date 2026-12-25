@@ -1,3 +1,4 @@
+import { summarizeImpact } from '../engine/impact';
 import { LastSeasonBadge } from '../components/LastSeasonBadge';
 import React, { useMemo, useState } from 'react';
 import { ArchetypeBadge } from '../components/ArchetypeBadge';
@@ -73,17 +74,15 @@ type AdvStatsSortKey =
   | 'team'
   | 'role'
   | 'gp'
-  | 'vorp'
-  | 'winShares'
-  | 'wsPer18'
+  | 'impact'
+  | 'winsAdded'
+  | 'consistency'
   | 'laneRating'
   | 'teamfightRating'
-  | 'macroRating'
   | 'dmgPerGold'
   | 'killShare'
   | 'soloKillRate'
-  | 'firstBloodRate'
-  | 'clutchRating';
+  | 'firstBloodRate';
 
 type RatingsSortKey =
   | 'ign'
@@ -213,7 +212,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
     dir: 'desc',
   });
   const [advStatsSort, setAdvStatsSort] = useState<{ key: AdvStatsSortKey; dir: SortDir }>({
-    key: 'vorp',
+    key: 'impact',
     dir: 'desc',
   });
   const [ratingsSort, setRatingsSort] = useState<{ key: RatingsSortKey; dir: SortDir }>({
@@ -323,8 +322,10 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
         const team = p.tid >= 0 ? teamMap.get(p.tid) : undefined;
         const visionPerGame = agg.visionScore / agg.gp;
         const adv: AdvancedMetrics = computeAdvancedMetrics(p, lines, p.stats);
+        const impact = summarizeImpact(lines);
         return {
           player: p,
+          impact,
           team,
           teamAbbrev: team ? team.abbrev : p.tid === -1 ? 'FA' : p.tid === -3 ? 'ACA' : 'RET',
           agg,
@@ -397,18 +398,16 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
           return (ROLES.indexOf(a.player.role) - ROLES.indexOf(b.player.role)) * mult;
         case 'gp':
           return (a.adv.gp - b.adv.gp) * mult;
-        case 'vorp':
-          return (a.adv.vorp - b.adv.vorp) * mult;
-        case 'winShares':
-          return (a.adv.winShares - b.adv.winShares) * mult;
-        case 'wsPer18':
-          return (a.adv.wsPer18 - b.adv.wsPer18) * mult;
+        case 'impact':
+          return ((a.impact?.impact ?? -999) - (b.impact?.impact ?? -999)) * mult;
+        case 'winsAdded':
+          return ((a.impact?.winsAdded ?? -999) - (b.impact?.winsAdded ?? -999)) * mult;
+        case 'consistency':
+          return ((a.impact?.consistency ?? -1) - (b.impact?.consistency ?? -1)) * mult;
         case 'laneRating':
           return (a.adv.laneRating - b.adv.laneRating) * mult;
         case 'teamfightRating':
           return (a.adv.teamfightRating - b.adv.teamfightRating) * mult;
-        case 'macroRating':
-          return (a.adv.macroRating - b.adv.macroRating) * mult;
         case 'dmgPerGold':
           return (a.adv.dmgPerGold - b.adv.dmgPerGold) * mult;
         case 'killShare':
@@ -417,11 +416,6 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
           return (a.adv.soloKillRate - b.adv.soloKillRate) * mult;
         case 'firstBloodRate':
           return (a.adv.firstBloodRate - b.adv.firstBloodRate) * mult;
-        case 'clutchRating': {
-          const av = a.adv.hasPlayoffSample ? a.adv.clutchRating : -1;
-          const bv = b.adv.hasPlayoffSample ? b.adv.clutchRating : -1;
-          return (av - bv) * mult;
-        }
       }
     });
     return rows;
@@ -1183,14 +1177,14 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                   <th className="sortable num" onClick={() => toggleAdvStatsSort('gp')}>
                     GP <SortIcon active={advStatsSort.key === 'gp'} dir={advStatsSort.dir} />
                   </th>
-                  <th className="sortable num" onClick={() => toggleAdvStatsSort('vorp')}>
-                    VORP <SortIcon active={advStatsSort.key === 'vorp'} dir={advStatsSort.dir} />
+                  <th className="sortable num" title="100 is average for the role, whatever the team did" onClick={() => toggleAdvStatsSort('impact')}>
+                    Impact <SortIcon active={advStatsSort.key === 'impact'} dir={advStatsSort.dir} />
                   </th>
-                  <th className="sortable num" onClick={() => toggleAdvStatsSort('winShares')}>
-                    WS <SortIcon active={advStatsSort.key === 'winShares'} dir={advStatsSort.dir} />
+                  <th className="sortable num" title="Matches won over what a cheap replacement would have won" onClick={() => toggleAdvStatsSort('winsAdded')}>
+                    Wins Added <SortIcon active={advStatsSort.key === 'winsAdded'} dir={advStatsSort.dir} />
                   </th>
-                  <th className="sortable num" onClick={() => toggleAdvStatsSort('wsPer18')}>
-                    WS/18 <SortIcon active={advStatsSort.key === 'wsPer18'} dir={advStatsSort.dir} />
+                  <th className="sortable num" title="Share of matches at 90 Impact or better" onClick={() => toggleAdvStatsSort('consistency')}>
+                    Consistency <SortIcon active={advStatsSort.key === 'consistency'} dir={advStatsSort.dir} />
                   </th>
                   <th className="sortable num" onClick={() => toggleAdvStatsSort('laneRating')}>
                     Lane Rtg{' '}
@@ -1202,10 +1196,6 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                       active={advStatsSort.key === 'teamfightRating'}
                       dir={advStatsSort.dir}
                     />
-                  </th>
-                  <th className="sortable num" onClick={() => toggleAdvStatsSort('macroRating')}>
-                    Macro Rtg{' '}
-                    <SortIcon active={advStatsSort.key === 'macroRating'} dir={advStatsSort.dir} />
                   </th>
                   <th className="sortable num" onClick={() => toggleAdvStatsSort('dmgPerGold')}>
                     DMG/Gold{' '}
@@ -1226,10 +1216,6 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                       dir={advStatsSort.dir}
                     />
                   </th>
-                  <th className="sortable num" onClick={() => toggleAdvStatsSort('clutchRating')}>
-                    Clutch{' '}
-                    <SortIcon active={advStatsSort.key === 'clutchRating'} dir={advStatsSort.dir} />
-                  </th>
                   <th>Compare</th>
                 </tr>
               </thead>
@@ -1244,7 +1230,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                     </td>
                   </tr>
                 ) : (
-                  advPlayerStatRows.map(({ player: p, team, teamAbbrev, adv }) => {
+                  advPlayerStatRows.map(({ player: p, team, teamAbbrev, adv, impact }) => {
                     const isUser = p.tid === state.userTid;
                     return (
                       <tr key={p.pid} className={isUser ? 'row-user' : undefined}>
@@ -1292,24 +1278,9 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                           </span>
                         </td>
                         <td className="num">{adv.gp}</td>
-                        <td
-                          className="num"
-                          style={{
-                            fontWeight: 700,
-                            color:
-                              adv.vorp > 0
-                                ? 'var(--accent-green)'
-                                : adv.vorp < 0
-                                  ? 'var(--accent-red)'
-                                  : undefined,
-                          }}
-                        >
-                          {formatSigned(adv.vorp, 2)}
-                        </td>
-                        <td className="num" style={{ fontWeight: 700 }}>
-                          {adv.winShares.toFixed(2)}
-                        </td>
-                        <td className="num">{adv.wsPer18.toFixed(2)}</td>
+                        <td className="num" style={{ fontWeight: 700 }}>{impact ? impact.impact.toFixed(1) : '—'}</td>
+                        <td className="num">{impact ? formatSigned(impact.winsAdded, 1) : '—'}</td>
+                        <td className="num">{impact ? formatPct(impact.consistency) : '—'}</td>
                         <td className="num">
                           <span className={getRatingColor(adv.laneRating)}>
                             {adv.laneRating.toFixed(1)}
@@ -1320,24 +1291,11 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                             {adv.teamfightRating.toFixed(1)}
                           </span>
                         </td>
-                        <td className="num">
-                          <span className={getRatingColor(adv.macroRating)}>
-                            {adv.macroRating.toFixed(1)}
-                          </span>
-                        </td>
                         <td className="num">{adv.dmgPerGold.toFixed(2)}</td>
                         <td className="num">{formatPct(adv.killShare)}</td>
                         <td className="num">{adv.soloKillRate.toFixed(2)}</td>
                         <td className="num">{formatPct(adv.firstBloodRate)}</td>
-                        <td className="num">
-                          {adv.hasPlayoffSample ? (
-                            <span className={getRatingColor(adv.clutchRating)}>
-                              {adv.clutchRating.toFixed(1)}
-                            </span>
-                          ) : (
-                            <span style={{ color: 'var(--text-muted)' }}>—</span>
-                          )}
-                        </td>
+                        
                         <td>
                           <div className="cell-inline">
                             <button

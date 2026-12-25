@@ -58,6 +58,9 @@ import {
   simWorldsGame,
 } from './international';
 import { runOffseasonProgression } from './progression';
+import { recordForm } from './form';
+import { GOOD_GAME } from './impact';
+import { ensureTraits } from './traits';
 import {
   createEmptyRivalryTracker,
   offerProveWrong,
@@ -426,6 +429,7 @@ export function generatePlayer(params: {
     amount: demand.amount,
     exp: season + demand.years - 1,
   };
+  ensureTraits(player);
 
   return player;
 }
@@ -753,9 +757,26 @@ function recordGameStatsIntoState(state: LeagueState, game: GameRecord): void {
     }
   }
 
+  recordForm(state, game, playerMap, matchFoes(state, game.blue.tid, game.red.tid));
+
   // Update Head-to-Head Rivalries, Deep Rivalry Heat & Dynamic Quests
   updateRivalriesAndQuestsAfterGame(state, game);
   updateDeepRivalriesAfterGame(state, game);
+}
+
+/** Players in this match who are facing a team they used to play for, or a bitter rival. */
+function matchFoes(state: LeagueState, blueTid: number, redTid: number): Set<number> {
+  const former = state.rivalryTracker?.formerTeamMap ?? {};
+  const key = `${Math.min(blueTid, redTid)}-${Math.max(blueTid, redTid)}`;
+  const heat = state.rivalryTracker?.teamRivalries?.[key]?.tier;
+  const feud = heat === 'bitter_feud' || heat === 'dynasty_clash';
+  const foes = new Set<number>();
+  for (const p of state.players) {
+    if (p.tid !== blueTid && p.tid !== redTid) continue;
+    const opponent = p.tid === blueTid ? redTid : blueTid;
+    if (feud || former[p.pid]?.includes(opponent)) foes.add(p.pid);
+  }
+  return foes;
 }
 
 function createEmptyStatsLine(season: number, tid: number, playoffs: boolean): PlayerStatsLine {
@@ -789,6 +810,12 @@ function createEmptyStatsLine(season: number, tid: number, playoffs: boolean): P
     barons: 0,
     mvpScoreSum: 0,
     champsPlayed: {},
+    impactGp: 0,
+    impactSum: 0,
+    laningSum: 0,
+    fightingSum: 0,
+    visionImpactSum: 0,
+    goodGames: 0,
   };
 }
 
@@ -825,6 +852,13 @@ function accumulateBox(
   line.barons += teamBox.barons / 5;
   line.mvpScoreSum += pb.mvpScore;
   line.champsPlayed[pb.champName] = (line.champsPlayed[pb.champName] ?? 0) + 1;
+  if (pb.impact === undefined) return;
+  line.impactGp = (line.impactGp ?? 0) + 1;
+  line.impactSum = (line.impactSum ?? 0) + pb.impact;
+  line.laningSum = (line.laningSum ?? 0) + (pb.laningImpact ?? 100);
+  line.fightingSum = (line.fightingSum ?? 0) + (pb.fightingImpact ?? 100);
+  line.visionImpactSum = (line.visionImpactSum ?? 0) + (pb.visionImpact ?? 100);
+  if (pb.impact >= GOOD_GAME) line.goodGames = (line.goodGames ?? 0) + 1;
 }
 
 /** True when the user sets this team's lineup by hand (AI teams are always auto-sorted). */
@@ -1152,6 +1186,12 @@ export function simPlayoffGame(
     seriesId: series.id,
     roundName: series.roundName,
     gameNumber: gameNum,
+    context: {
+      seriesGame: gameNum,
+      decider: Math.max(series.highWins, series.lowWins) === Math.ceil(series.bestOf / 2) - 1 &&
+        series.highWins === series.lowWins,
+      foes: matchFoes(next, blueTid, redTid),
+    },
   });
 
   game.analystOdds = analystOdds;
@@ -1373,6 +1413,10 @@ export function simNextDay(state: LeagueState): LeagueState {
         redStarters,
         champions: next.champions,
         playoffs: false,
+        context: {
+          progress: targetDay / next.schedule[next.schedule.length - 1].day,
+          foes: matchFoes(next, sg.blueTid, sg.redTid),
+        },
       });
       game.analystOdds = getAnalystOdds(desk, sg.blueTid, sg.redTid);
 

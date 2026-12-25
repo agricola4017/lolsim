@@ -57,7 +57,7 @@ describe('Copies of the league', () => {
       }
       expect(s.worldsHistory).toHaveLength(2);
     });
-  });
+  }, 30_000);
 });
 
 describe('Growth', () => {

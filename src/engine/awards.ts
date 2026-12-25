@@ -92,6 +92,12 @@ export function aggregateSeasonStats(
     barons: 0,
     mvpScoreSum: 0,
     champsPlayed: {},
+    impactGp: 0,
+    impactSum: 0,
+    laningSum: 0,
+    fightingSum: 0,
+    visionImpactSum: 0,
+    goodGames: 0,
   };
 
   for (const s of matching) {
@@ -120,6 +126,12 @@ export function aggregateSeasonStats(
     agg.heralds += Math.max(0, safeNum(s.heralds));
     agg.barons += Math.max(0, safeNum(s.barons));
     agg.mvpScoreSum += Math.max(0, safeNum(s.mvpScoreSum));
+    agg.impactGp! += safeNum(s.impactGp ?? 0);
+    agg.impactSum! += safeNum(s.impactSum ?? 0);
+    agg.laningSum! += safeNum(s.laningSum ?? 0);
+    agg.fightingSum! += safeNum(s.fightingSum ?? 0);
+    agg.visionImpactSum! += safeNum(s.visionImpactSum ?? 0);
+    agg.goodGames! += safeNum(s.goodGames ?? 0);
     for (const [cid, count] of Object.entries(s.champsPlayed ?? {})) {
       agg.champsPlayed[cid] = (agg.champsPlayed[cid] ?? 0) + safeNum(count);
     }
