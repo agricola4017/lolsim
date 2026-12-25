@@ -204,7 +204,10 @@ export function patchMeta(state: LeagueState): void {
   for (const team of state.teams) {
     if (team.tid === state.userTid && !state.settings.spectatorMode) continue;
     const current = team.style ?? bestStyle(state, team.tid);
-    team.style = fitCount(state, team.tid, strong) > fitCount(state, team.tid, current) ? strong : current;
+    if (team.strategy === 'rebuild_5y') continue;
+    // Win-now clubs move as soon as the strong style suits them as well as their own
+    const margin = team.strategy === 'win_now' ? 0 : 1;
+    team.style = fitCount(state, team.tid, strong) >= fitCount(state, team.tid, current) + margin ? strong : current;
   }
 
   const moves = [

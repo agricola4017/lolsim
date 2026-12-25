@@ -63,7 +63,7 @@ export const FrontOfficeCard: React.FC<Props> = ({ state, onBuy, onSponsor }) =>
         </>
       )}
       <ul className="preview-list">
-        {PERKS.map((perk) => {
+        {PERKS.filter((perk) => perk.id !== 'psychologist' || !hasBudget(state)).map((perk) => {
           const owned = hasPerk(state, team, perk.id);
           const problem = perkProblem(state, team, perk.id);
           return (

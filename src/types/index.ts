@@ -282,6 +282,7 @@ export interface Player {
   /** Skill badges taught by a mentor, kept even when the ratings alone wouldn't give them. */
   /** Last season in which a mentoring lesson worked. */
   lessonSeason?: number;
+  chapter?: CareerChapter;
   /** Games and total Impact on each champion. */
   champLog?: Record<string, [number, number]>;
   signature?: { champ: string; season: number };
@@ -634,6 +635,9 @@ export interface MetaState {
 }
 
 export type CallKind = 'deny' | 'comfort' | 'counter';
+
+export type DynastyTier = 'champion' | 'repeat' | 'dynasty' | 'reign';
+export type CareerChapter = 'prospect' | 'breakout' | 'star' | 'icon' | 'twilight';
 
 export type SponsorId = 'safe' | 'goal_a' | 'goal_b';
 export type SponsorGoal = 'rookie' | 'rival' | 'allstar' | 'playoffs';
@@ -1095,6 +1099,10 @@ export interface LeagueState {
   scouted?: number[];
   owner?: OwnerState;
   meta?: MetaState;
+  /** Permanent banners for dynasties and reigns. */
+  dynasties?: { tid: number; season: number; tier: DynastyTier; name: string }[];
+  /** A career question waiting on the user. */
+  chapterQuestion?: { pid: number; chapter: CareerChapter };
   /** The call made for the user's current elimination series. */
   call?: { season: number; seriesId: string; kind: CallKind; style?: GamePlan; champ?: string };
   /** Another club's bid for one of the user's players. */

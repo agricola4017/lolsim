@@ -7,7 +7,7 @@ import { isTraitKnown, TRAITS } from './traits';
 
 export const SPECIALISTS: Record<SpecialistKind, { name: string; covers: string; catch: string }> = {
   psychologist: {
-    name: 'Match psychologist',
+    name: 'Sports psychologist',
     covers: 'Halves bad traits when behind and in deciding games',
     catch: 'Aggressive players’ early strengths weaken too',
   },

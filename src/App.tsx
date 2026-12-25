@@ -108,6 +108,8 @@ import { acceptTradeOffer, declineTradeOffer } from './engine/tradeOffers';
 import { buyReport } from './engine/scouting';
 import { EliminationCallCard } from './components/EliminationCallCard';
 import { makeCall } from './engine/elimination';
+import { CareerCards } from './components/CareerCards';
+import { answerChapter } from './engine/dynasty';
 import { MetaCard } from './components/MetaCard';
 import { OwnerCard } from './components/OwnerCard';
 import { acceptJob, askPatience, makePromises, promisesAtRisk } from './engine/owner';
@@ -1329,6 +1331,11 @@ export default function App({ boot }: { boot: BootResult }) {
                     if (accept && state.buyoutBid && !keepsWord([state.buyoutBid.pid])) return;
                     setState((prev) => answerBid(prev, accept, tidyRoster));
                   }}
+                  onSelectPlayer={openPlayer}
+                />
+                <CareerCards
+                  state={state}
+                  onAnswer={(choice) => setState((prev) => answerChapter(prev, choice))}
                   onSelectPlayer={openPlayer}
                 />
                 <MetaCard state={state} />

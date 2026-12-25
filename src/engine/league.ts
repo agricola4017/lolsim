@@ -56,6 +56,7 @@ import {
   STARTING_CASH,
 } from './budget';
 import { runAiBuyouts } from './buyouts';
+import { honourChampion, openChapter } from './dynasty';
 import { bestStyle, openMeta, patchMeta, teamEdge } from './meta';
 import { callEffects } from './elimination';
 import { fadeSignatures } from './signatures';
@@ -656,6 +657,7 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
   paySalaries(initialState);
   hireAiSpecialists(initialState);
   openOwnerMeeting(initialState);
+  openChapter(initialState);
   openMeta(initialState);
   buyAiPerks(initialState);
   addSeasonPreview(initialState);
@@ -1333,6 +1335,7 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
   state.events.push(...applyAwardEffects(state, seasonAwards));
   payBonuses(state, seasonAwards);
   reportSpecialist(state);
+  honourChampion(state, championTid);
 
   // Record Team Season History & Frozen Historical Roster Snapshots (for Best Teams of All Time & Dream Matchups!)
   const standings = getStandings(state);
@@ -1959,6 +1962,7 @@ export function advancePhase(state: LeagueState): LeagueState {
 
     next.phase = 'PRESEASON';
     openOwnerMeeting(next);
+    openChapter(next);
     next.events.push({
       id: `newseason-${next.season}`,
       season: next.season,

@@ -49,7 +49,7 @@ export function buyPerk(state: LeagueState, tid: number, id: PerkId): LeagueStat
 export function buyAiPerks(state: LeagueState): void {
   for (const team of state.teams) {
     if (team.tid === state.userTid && !state.settings.spectatorMode) continue;
-    buy(state, team, team.strategy === 'win_now' ? 'psychologist' : team.strategy === 'rebuild_5y' ? 'bootcamp' : 'fan_event');
+    buy(state, team, team.strategy === 'win_now' && !hasBudget(state) ? 'psychologist' : team.strategy === 'rebuild_5y' ? 'bootcamp' : 'fan_event');
   }
 }
 
