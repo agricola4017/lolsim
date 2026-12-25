@@ -1,11 +1,15 @@
 import React from 'react';
 import { ANALYSTS, countRightPicks } from '../engine/analysts';
 import { getStandings } from '../engine/league';
+import { placeBet } from '../engine/round2/upgrades';
 import { LeagueState } from '../types';
 import { ordinal } from '../utils/format';
 
 /** The five analysts, what they trust and how often their match picks have been right. */
-export const AnalystsPanel: React.FC<{ state: LeagueState }> = ({ state }) => {
+export const AnalystsPanel: React.FC<{
+  state: LeagueState;
+  onChange?: (change: (state: LeagueState) => LeagueState) => void;
+}> = ({ state, onChange }) => {
   const now = countRightPicks(state.games.filter((g) => g.season === state.season));
   const past = (state.seasonPreviews ?? []).filter((p) => p.season < state.season && p.record);
   const last = past[past.length - 1];
@@ -31,6 +35,12 @@ export const AnalystsPanel: React.FC<{ state: LeagueState }> = ({ state }) => {
     return `${where} ${says[place <= 2 ? 0 : place <= 6 ? 1 : 2]}`;
   };
 
+  const bet = state.r2?.bet?.season === state.season ? state.r2.bet : undefined;
+  const canBet = (id: string) => {
+    const tid = preview?.analysts.find((a) => a.id === id)?.championTid;
+    return Boolean(onChange && !bet && !state.settings.spectatorMode && state.day === 0 && tid !== undefined && tid !== state.userTid);
+  };
+
   return (
     <div className="preview-grid">
       {ANALYSTS.map((analyst, i) => (
@@ -42,6 +52,15 @@ export const AnalystsPanel: React.FC<{ state: LeagueState }> = ({ state }) => {
             Trusts {analyst.trusts}. Often {analyst.mistake}.
           </span>
           {comment(analyst.id) && <span>{comment(analyst.id)}</span>}
+          {canBet(analyst.id) && (
+            <button type="button" className="btn btn-sm" onClick={() => onChange!((s) => placeBet(s, analyst.id))}>
+              Bet your club finishes above their pick
+            </button>
+          )}
+          {bet?.analyst === analyst.id && <span>{bet.result ?? 'You have a bet on with them.'}</span>}
+          {Boolean(state.r2?.betWins?.[analyst.id]) && (
+            <span className="preview-sub">You have beaten them {state.r2!.betWins![analyst.id]}×.</span>
+          )}
           <span>
             {now.total > 0
               ? `${percent(now.right[i], now.total)}% of picks right this season`

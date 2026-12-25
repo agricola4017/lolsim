@@ -47,14 +47,20 @@ export function addChild(state: LeagueState, rookiePids: number[]): void {
   const text = `${child.ign}, the child of ${parent.ign}, is in this year’s draft.`;
   child.storyline = [{ id: `child-${child.pid}`, season: state.season + 1, day: 0, type: 'debut', text, pids: [child.pid, parent.pid] }];
   state.events.push({ id: `child-${child.pid}`, season: state.season, day: state.day, type: 'league', text, pids: [child.pid] });
-  if (userActive(state) && playedFor(parent, state.userTid) > 0) {
-    remember(state, child, {
-      id: `parent-${child.pid}`,
-      good: true,
-      weight: 1,
-      text: `I grew up on ${parent.ign}’s stories about your club.`,
-    });
-  }
+  if (userActive(state) && playedFor(parent, state.userTid) > 0) inherit(state, child, parent);
+}
+
+/** A child knows how you treated their parent: they carry the strongest memory of you, a little lighter. */
+function inherit(state: LeagueState, child: Player, parent: Player): void {
+  const mine = (parent.memories ?? []).filter((m) => m.tid === state.userTid);
+  const bad = mine.some((m) => !m.good);
+  const strongest = [...mine].sort((a, b) => b.weight - a.weight || b.season - a.season)[0];
+  remember(state, child, {
+    id: `parent-${child.pid}`,
+    good: bad ? strongest.good : true,
+    weight: bad ? Math.max(1, strongest.weight - 1) : 1,
+    text: bad ? `${parent.ign} told me: “${strongest.text}”` : `I grew up on ${parent.ign}’s stories about your club.`,
+  });
 }
 
 /** The club a player is most remembered for. */

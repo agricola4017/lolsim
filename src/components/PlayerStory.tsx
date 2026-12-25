@@ -2,6 +2,7 @@ import React from 'react';
 import { WISH_TEXT } from '../data/originDeck';
 import { LETTER_SEALED } from '../engine/letters';
 import { isUnseenProspect } from '../engine/origin';
+import { classmates } from '../engine/round2/upgrades';
 import { TRAITS } from '../engine/traits';
 import { LeagueState, Player } from '../types';
 
@@ -19,8 +20,11 @@ export const PlayerStory: React.FC<Props> = ({ state, player, onSelectPlayer }) 
   const sealed = player.letter && player.tid !== -2;
   const origin = player.origin;
   const memories = [...(player.memories ?? [])].reverse();
+  const nickname = state.r2?.nicknames?.[player.pid];
+  const year = state.r2?.classOf?.[player.pid];
+  const class_ = classmates(state, player.pid).slice(0, 6);
   const has =
-    parent || heirloom || opened.length || sealed || origin || memories.length || player.duo || player.ghost;
+    parent || heirloom || opened.length || sealed || origin || memories.length || player.duo || player.ghost || nickname || class_.length;
   if (!has) return null;
 
   return (
@@ -35,6 +39,22 @@ export const PlayerStory: React.FC<Props> = ({ state, player, onSelectPlayer }) 
             </button>
           </li>
         )}
+        {nickname && <li>Known as “{nickname}”</li>}
+        {class_.length > 0 && (
+          <li>
+            <span>
+              Class of {year}, with{' '}
+              {class_.map((p, i) => (
+                <React.Fragment key={p.pid}>
+                  {i > 0 && ', '}
+                  <button type="button" className="player-link" onClick={() => onSelectPlayer(p.pid)}>
+                    {p.ign}
+                  </button>
+                </React.Fragment>
+              ))}
+            </span>
+          </li>
+        )}
         {player.duo && (
           <li>
             The {player.duo.play}, with{' '}
@@ -47,7 +67,8 @@ export const PlayerStory: React.FC<Props> = ({ state, player, onSelectPlayer }) 
           <li>
             Wears {player.ghost.ign}’s #{player.ghost.number}
             <span className="preview-sub">
-              gift: {TRAITS[player.ghost.gift].name} · flaw: {TRAITS[player.ghost.flaw].name}
+              gift: {TRAITS[player.ghost.gift].name}
+              {player.ghost.atPeace ? ' · at rest, no flaw' : ` · flaw: ${TRAITS[player.ghost.flaw].name}`}
             </span>
           </li>
         )}

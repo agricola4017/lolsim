@@ -1,5 +1,7 @@
 import { GameRecord, LeagueState, Player, TimelineEvent } from '../types';
 import { remember } from './memories';
+import { inheritedPlay } from './round2/playbook';
+import { sameClass } from './round2/upgrades';
 
 /**
  * Teammates who go through enough together become a duo and invent a named play. The play lives only
@@ -35,7 +37,9 @@ export function recordBonds(state: LeagueState, game: GameRecord, players: Map<n
         const [a, b] = [squad[i], squad[j]];
         const key = bondKey(a.pid, b.pid);
         // Winning together counts for a little more
-        team.bonds[key] = (team.bonds[key] ?? 0) + worth + (box.won ? 0.25 : 0);
+        // A class that came up together knows each other already
+        const closeness = sameClass(state, a.pid, b.pid) ? 1.25 : 1;
+        team.bonds[key] = (team.bonds[key] ?? 0) + (worth + (box.won ? 0.25 : 0)) * closeness;
         if (team.bonds[key] >= DUO_BOND && !a.duo && !b.duo) formDuo(state, a, b);
       }
     }
@@ -45,7 +49,8 @@ export function recordBonds(state: LeagueState, game: GameRecord, players: Map<n
 function formDuo(state: LeagueState, a: Player, b: Player): void {
   // One duo a team, so it stays something special
   if (state.players.some((p) => p.tid === a.tid && p.duo)) return;
-  const play = playName(a.pid, b.pid, state.season);
+  const old = inheritedPlay(state, a, b);
+  const play = old?.play ?? playName(a.pid, b.pid, state.season);
   a.duo = { pid: b.pid, ign: b.ign, play };
   b.duo = { pid: a.pid, ign: a.ign, play };
   const ev: TimelineEvent = {
@@ -53,7 +58,9 @@ function formDuo(state: LeagueState, a: Player, b: Player): void {
     season: state.season,
     day: state.day,
     type: 'feat',
-    text: `${a.ign} and ${b.ign} have a play of their own now: the ${play}.`,
+    text: old
+      ? `${a.ign} and ${b.ign} have learned the ${play}, first run by ${old.from}.`
+      : `${a.ign} and ${b.ign} have a play of their own now: the ${play}.`,
     pids: [a.pid, b.pid],
     tids: [a.tid],
   };

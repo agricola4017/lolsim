@@ -15,6 +15,7 @@ export interface PowerRankingsViewProps {
   initialTab?: RankingsTab;
   onSelectPlayer: (pid: number) => void;
   onSelectTeam: (tid: number) => void;
+  onChange?: (change: (state: LeagueState) => LeagueState) => void;
 }
 
 type SortKey =
@@ -54,6 +55,7 @@ export const PowerRankingsView: React.FC<PowerRankingsViewProps> = ({
   initialTab = 'rankings',
   onSelectPlayer,
   onSelectTeam,
+  onChange,
 }) => {
   const [tab, setTab] = useState<RankingsTab>(initialTab);
   const [sortKey, setSortKey] = useState<SortKey>('rank');
@@ -157,7 +159,7 @@ export const PowerRankingsView: React.FC<PowerRankingsViewProps> = ({
       {tab === 'preview' && (
         <SeasonPreviewPanel state={state} onSelectTeam={onSelectTeam} onSelectPlayer={onSelectPlayer} />
       )}
-      {tab === 'analysts' && <AnalystsPanel state={state} />}
+      {tab === 'analysts' && <AnalystsPanel state={state} onChange={onChange} />}
       {tab === 'rankings' && (
         <>
       {/* Top KPI Strip */}

@@ -11,7 +11,7 @@ import {
   WorldsTournament,
 } from '../types';
 import { cloneState } from './cloneState';
-import { callEffects } from './elimination';
+import { playEffects, spendPlay } from './round2/playbook';
 import { simulateGame } from './gameSim';
 import { ensureTeamStarters, generatePlayer } from './league';
 import { calcOvr, calcSkills, calcTeamOvr, getTeamStarters, limitRating, RATING_KEYS } from './ratings';
@@ -411,9 +411,10 @@ export function simWorldsGame(
     context: {
       seriesGame: gameNum,
       decider: ser.blueWins === ser.redWins && ser.blueWins === Math.ceil(ser.bestOf / 2) - 1,
-      ...callEffects(next, ser.id, blueTid, gameNum),
+      ...playEffects(next, ser.id, blueTid, gameNum),
     },
   });
+  spendPlay(next, ser.id);
 
   worlds.games.push(game);
   ser.gids.push(game.gid);

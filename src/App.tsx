@@ -106,8 +106,11 @@ import { draftPlayer, userPick } from './engine/draft';
 import { TradeOfferCards } from './components/TradeOfferCards';
 import { acceptTradeOffer, declineTradeOffer } from './engine/tradeOffers';
 import { buyReport } from './engine/scouting';
-import { EliminationCallCard } from './components/EliminationCallCard';
-import { makeCall } from './engine/elimination';
+import { PlaybookCard } from './components/round2/PlaybookCard';
+import { Round2Cards } from './components/round2/Round2Cards';
+import { KitchenTable } from './components/round2/KitchenTable';
+import { MuseumView } from './views/MuseumView';
+import { tableNeeded } from './engine/round2/features';
 import { CareerCards } from './components/CareerCards';
 import { answerChapter } from './engine/dynasty';
 import { MetaCard } from './components/MetaCard';
@@ -243,6 +246,8 @@ function buildHashUrl(route: ParsedRoute): string {
 export default function App({ boot }: { boot: BootResult }) {
   const [activeSlotId, setActiveSlotId] = useState<string>(boot.slotId);
   const [state, setState] = useState<LeagueState>(boot.state);
+  /** The signing being talked through at the kitchen table, with the terms first offered. */
+  const [table, setTable] = useState<{ pid: number; amount?: number; years?: number; withBonus?: boolean } | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<Date | null>(null); // null while a save is running
   const [loadError, setLoadError] = useState<string | null>(boot.loadError ?? null);
@@ -1309,10 +1314,8 @@ export default function App({ boot }: { boot: BootResult }) {
                     pushRoute({ view: 'trade' });
                   }}
                 />
-                <EliminationCallCard
-                  state={state}
-                  onCall={(kind, style) => setState((prev) => makeCall(prev, kind, style))}
-                />
+                <PlaybookCard state={state} onChange={(change) => setState((prev) => change(prev))} />
+                <Round2Cards state={state} onChange={(change) => setState((prev) => change(prev))} onSelectPlayer={openPlayer} />
                 <MatchPlanCard
                   state={state}
                   onChoose={(plan) =>
@@ -1400,6 +1403,7 @@ export default function App({ boot }: { boot: BootResult }) {
                 setState((prev) => releasePlayer(prev, pid, prev.settings.enabled ? true : undefined))
               }
               onResignPlayer={(pid) => {
+                if (tableNeeded(state, pid)) return setTable({ pid });
                 if (!acceptsPromise(pid)) return;
                 const res = signFreeAgent(state, state.userTid, pid);
                 if (res.ok) setState(res.state);
@@ -1471,6 +1475,7 @@ export default function App({ boot }: { boot: BootResult }) {
               onSelectPlayer={openPlayer}
               state={state}
               onSelectTeam={(tid) => navigate('roster', tid)}
+              onChange={(change) => setState((prev) => change(prev))}
             />
           )}
 
@@ -1513,6 +1518,7 @@ export default function App({ boot }: { boot: BootResult }) {
               onSelectPlayer={openPlayer}
               onComparePlayer={addComparePlayer}
               onToggleWatch={handleToggleWatch}
+              museum={<MuseumView state={state} onChange={(change) => setState((prev) => change(prev))} />}
             />
           )}
 
@@ -1592,6 +1598,10 @@ export default function App({ boot }: { boot: BootResult }) {
               state={state}
               onSignPlayer={(pid, amount, years, withBonus) => {
                 const target = state.players.find((p) => p.pid === pid);
+                if (tableNeeded(state, pid)) {
+                  setTable({ pid, amount, years, withBonus });
+                  return { ok: false, pending: true };
+                }
                 if (!acceptsPromise(pid)) return { ok: false };
                 const res = signFreeAgent(state, state.userTid, pid, amount, years, withBonus);
                 if (res.ok) {
@@ -1633,6 +1643,8 @@ export default function App({ boot }: { boot: BootResult }) {
                     '#2563eb'
                   );
                 }
+                // A refusal from a manager with a grudge is remembered
+                if (!res.ok && res.state !== state) setState(res.state);
                 return { ok: res.ok, error: res.error };
               }}
               onSelectPlayer={openPlayer}
@@ -1698,6 +1710,22 @@ export default function App({ boot }: { boot: BootResult }) {
       </div>
 
       {/* Animated Signing Toasts, Season End / Qualification Celebrations & Re-Sign Contracts Event */}
+      {table && (
+        <KitchenTable
+          state={state}
+          pid={table.pid}
+          onResult={setState}
+          onClose={() => setTable(null)}
+          onSkip={() => {
+            setTable(null);
+            if (!acceptsPromise(table.pid)) return;
+            const res = signFreeAgent(state, state.userTid, table.pid, table.amount, table.years, table.withBonus);
+            if (res.ok || res.state !== state) setState(res.state);
+            if (!res.ok && res.error) window.alert(res.error);
+          }}
+        />
+      )}
+
       <Notices
         notices={notices}
         onDismiss={dismissNotice}
@@ -1716,6 +1744,7 @@ export default function App({ boot }: { boot: BootResult }) {
         payroll={getTeamPayroll(state, state.userTid)}
         salaryCap={state.settings.salaryCap}
         onResignPlayer={(pid) => {
+          if (tableNeeded(state, pid)) return setTable({ pid });
           if (!acceptsPromise(pid)) return;
                 const res = signFreeAgent(state, state.userTid, pid);
           if (res.ok) {

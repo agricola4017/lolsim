@@ -69,7 +69,9 @@ import {
   storyTurn,
 } from './storyline';
 import { bestStyle, openMeta, patchMeta, teamEdge } from './meta';
-import { callEffects } from './elimination';
+import { playEffects, spendPlay } from './round2/playbook';
+import { extraEdge, onConclude, onNewSeason, onRetire, onRookies, onSeriesDone, onWorlds } from './round2/hooks';
+import { gmComesCalling, gmRefuses, namePatch, noteTrade } from './round2/upgrades';
 import { fadeSignatures } from './signatures';
 import { checkStylePromise, openOwnerMeeting, settleBeforeFreeAgency, writeReport } from './owner';
 import { hireAiSpecialists, reportSpecialist } from './specialists';
@@ -1213,6 +1215,7 @@ function finalizeSeriesIfDone(state: LeagueState, series: PlayoffSeries): void {
   // Check if user was eliminated to spawn a Playoff Revenge quest & update Deep Rivalry Heat!
   recordPlayoffEliminationQuest(state, series);
   updateDeepRivalriesAfterSeries(state, series);
+  onSeriesDone(state, series);
 
   // Advance winner to next round series
   if (series.nextSeriesId) {
@@ -1287,6 +1290,7 @@ export function simPlayoffGame(
   next.games.push(game);
   recordGameStatsIntoState(next, game);
   series.gids.push(game.gid);
+  spendPlay(next, series.id);
 
   if (game.winnerTid === series.highSeedTid) series.highWins += 1;
   else series.lowWins += 1;
@@ -1330,8 +1334,9 @@ export function getWorldsPlaces(state: LeagueState, playoffs = state.playoffs): 
 function metaContext(state: LeagueState, blueTid: number, redTid: number, playoffs: boolean) {
   const edge = (tid: number) => teamEdge(state, tid)[playoffs ? 'playoffs' : 'season'];
   const meta = state.meta;
+  const extra = extraEdge(state, blueTid, redTid);
   return {
-    edge: [edge(blueTid), edge(redTid)] as [number, number],
+    edge: [edge(blueTid) + extra[0], edge(redTid) + extra[1]] as [number, number],
     styleShift: Boolean(meta?.previousStrong && meta.previousStrong !== meta.strong),
   };
 }
@@ -1339,9 +1344,9 @@ function metaContext(state: LeagueState, blueTid: number, redTid: number, playof
 /** A playoff match's meta edge, with whatever the user's series call adds. */
 function seriesExtras(state: LeagueState, seriesId: string, blueTid: number, redTid: number, gameNumber: number) {
   const meta = metaContext(state, blueTid, redTid, true);
-  const call = callEffects(state, seriesId, blueTid, gameNumber);
-  if (!call) return meta;
-  return { ...meta, ...call, edge: [meta.edge[0] + call.edge[0], meta.edge[1] + call.edge[1]] as [number, number] };
+  const play = playEffects(state, seriesId, blueTid, gameNumber);
+  if (!play) return meta;
+  return { ...meta, ...play, edge: [meta.edge[0] + play.edge[0], meta.edge[1] + play.edge[1]] as [number, number] };
 }
 
 function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): void {
@@ -1464,6 +1469,10 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
   // A qualified team may have released players since its last game
   for (const tid of [championTid, runnerUpTid, thirdSeedTid]) ensureTeamStarters(state, tid);
   state.worlds = buildWorldsTournament(state, championTid, runnerUpTid, thirdSeedTid);
+  onConclude(state, championTid, runnerUpTid, standings.map((s) => s.tid));
+  onWorlds(state, state.worlds, (ign, role, age) =>
+    Object.assign(generatePlayer({ pid: 0, season: state.season, role, age, tid: -1, usedIgns: new Set(), champions: state.champions, settings: state.settings }), { ign })
+  );
   state.phase = 'WORLDS';
   state.events.push({
     id: `worlds-start-${state.season}`,
@@ -1556,7 +1565,10 @@ export function simNextDay(state: LeagueState): LeagueState {
     openEvening(next);
     openMystery(next);
     if (targetDay === 11) runAiBuyouts(next, tidyRoster);
-    if (TRADE_DAYS.includes(targetDay)) runTradeWindow(next);
+    if (TRADE_DAYS.includes(targetDay)) {
+      runTradeWindow(next);
+      gmComesCalling(next);
+    }
 
     // Refresh strategies & check star ambition / trade requests periodically during the regular season
     if (targetDay % 4 === 0 || targetDay === 14) {
@@ -1888,6 +1900,7 @@ export function advancePhase(state: LeagueState): LeagueState {
   if (next.phase === 'RESIGNING') {
     settleBeforeFreeAgency(next);
     patchMeta(next);
+    namePatch(next);
     fadeSignatures(next);
     // AI teams auto-re-sign key expiring players (except restless stars requesting a trade!)
     const skipUser = !next.settings.spectatorMode;
@@ -1957,6 +1970,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     const rookiePids = next.players.filter((p) => p.pid >= firstRookie).map((p) => p.pid);
     applyOrigin(next, rookiePids, makeRookie);
     addChild(next, rookiePids);
+    onRookies(next, rookiePids);
     startDraft(next, rookiePids);
     refreshProspects(next, next.season + 1);
 
@@ -2017,6 +2031,7 @@ export function advancePhase(state: LeagueState): LeagueState {
         storyFarewell(next, p);
         const club = legacyClub(p);
         if (club !== undefined) retireNumber(next, p, club);
+        onRetire(next, p, prevTid);
         if (p.hof || p.peakOvr >= 72 || prevTid === next.userTid) {
           next.events.push(ev);
         }
@@ -2062,6 +2077,7 @@ export function advancePhase(state: LeagueState): LeagueState {
 
     next.phase = 'PRESEASON';
     storyTurn(next, makeLegendPlayer, tidyRoster);
+    onNewSeason(next);
     openOwnerMeeting(next);
     openChapter(next);
     next.events.push({
@@ -2460,9 +2476,20 @@ export function executeTrade(
   const next = cloneState(state);
   const teamA = next.teams.find((t) => t.tid === teamATid)!;
   const teamB = next.teams.find((t) => t.tid === teamBTid)!;
+  if (teamATid === next.userTid) {
+    const refusal = gmRefuses(next, teamBTid);
+    if (refusal) return { ok: false, error: refusal, state: next };
+  }
 
   const movedA: string[] = [];
   const movedB: string[] = [];
+
+  if (teamATid === next.userTid || teamBTid === next.userTid) {
+    const worth = (pids: number[]) =>
+      next.players.filter((p) => pids.includes(p.pid)).reduce((n, p) => n + calcTradeValue(p, 'balanced'), 0);
+    const mineIsA = teamATid === next.userTid;
+    noteTrade(next, mineIsA ? teamBTid : teamATid, worth(mineIsA ? bGivesPids : aGivesPids), worth(mineIsA ? aGivesPids : bGivesPids));
+  }
 
   for (const pid of [...aGivesPids, ...bGivesPids]) {
     const p = next.players.find((x) => x.pid === pid);

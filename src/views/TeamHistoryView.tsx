@@ -41,9 +41,11 @@ export interface TeamHistoryViewProps {
   onSelectPlayer: (pid: number) => void;
   onComparePlayer: (pid: number) => void;
   onToggleWatch: (pid: number) => void;
+  /** The user's Museum, shown as its own tab for their franchise. */
+  museum?: React.ReactNode;
 }
 
-type HistoryTab = 'players' | 'seasons' | 'watch';
+type HistoryTab = 'players' | 'seasons' | 'watch' | 'museum';
 type StatusFilter = 'all' | 'active' | 'former' | 'retired';
 type PlayerSortKey =
   | 'contribScore'
@@ -156,6 +158,7 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
   onSelectPlayer,
   onComparePlayer,
   onToggleWatch,
+  museum,
 }) => {
   const [activeTab, setActiveTab] = useState<HistoryTab>(initialTab ?? 'players');
 
@@ -575,7 +578,19 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
           <Star size={14} style={{ verticalAlign: 'middle', marginRight: 5 }} />
           Flagged / Watch List ({watchedPlayers.length})
         </button>
+        {museum && team.tid === state.userTid && (
+          <button
+            type="button"
+            className={`tab-btn ${activeTab === 'museum' ? 'active' : ''}`}
+            onClick={() => setActiveTab('museum')}
+          >
+            <Trophy size={14} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+            Museum
+          </button>
+        )}
       </div>
+
+      {activeTab === 'museum' && team.tid === state.userTid && museum}
 
       {/* TAB 1: FRANCHISE PLAYER HISTORY */}
       {activeTab === 'players' && (

@@ -25,7 +25,7 @@ export interface FreeAgentsViewProps {
     amount?: number,
     years?: number,
     withBonus?: boolean
-  ) => { ok: boolean; error?: string };
+  ) => { ok: boolean; error?: string; pending?: boolean };
   onSelectPlayer: (pid: number) => void;
   onComparePlayer: (pid: number) => void;
   onQuickScoutPlayer?: (pid: number) => void;
@@ -157,6 +157,8 @@ export function FreeAgentsView({
 
   const handleSign = (p: Player, amount: number, years: number, isResign: boolean) => {
     const res = onSignPlayer(p.pid, amount, years, bonusDeals);
+    // The talk at the kitchen table reports its own result
+    if (res.pending) return;
     if (res.ok) {
       setToast({
         ok: true,

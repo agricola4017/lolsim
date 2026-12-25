@@ -104,6 +104,10 @@ export interface MatchContext {
   /** Champions banned or kept open by a call before the series. */
   banned?: string[];
   kept?: string[];
+  /** Sides whose duo stays quiet, because its play is called by hand. */
+  noDuo?: [boolean, boolean];
+  /** A line for the log when a called play suits what the other side brought. */
+  playLine?: { side: 0 | 1; text: string };
 }
 
 /** A team counts as stronger when its starters average this much more OVR. */
@@ -143,7 +147,7 @@ function applyForm(ts: SimTeamState, matchSituations: Set<Situation>, minute: nu
     let mod = ts.surge ? SURGE_SIZE : 0;
     if (heirloom && inPlay(heirloom.trait)) mod += HEIRLOOM_SIZE;
     if (ghost && inPlay(ghost.gift)) mod += GHOST_SIZE;
-    if (ghost && inPlay(ghost.flaw)) mod -= GHOST_SIZE;
+    if (ghost && !ghost.atPeace && inPlay(ghost.flaw)) mod -= GHOST_SIZE;
     for (const { id } of sp.player.traits ?? []) {
       const { situation, good } = TRAITS[id];
       const active = inPlay(id);
@@ -619,9 +623,10 @@ export function simulateGame(params: {
   // In a big game, a duo may try the play only they can do
   const duoPlays = [blue, red].flatMap((side, i) => {
     const pair = duoIn(i === 0 ? blueStarters : redStarters);
-    if (!pair || !(playoffs || context.decider) || Math.random() >= DUO_PLAY_CHANCE) return [];
+    if (!pair || context.noDuo?.[i] || !(playoffs || context.decider) || Math.random() >= DUO_PLAY_CHANCE) return [];
     return [{ side, pair, at: 14 + Math.floor(Math.random() * 12) }];
   });
+  let calledPlay = context.playLine;
 
   let minute = 0;
   const playByPlay: PlayByPlayEvent[] = [
@@ -683,6 +688,10 @@ export function simulateGame(params: {
   // Simulate minute-by-minute (1..55 hard cap guarantees zero stall bugs)
   for (minute = 1; minute <= 55; minute++) {
     const deathDuration = minute < 15 ? 0.6 : minute < 25 ? 0.9 : 1.3;
+    if (calledPlay && minute >= 14) {
+      log('teamfight', (calledPlay.side === 0 ? blue : red).team.tid, calledPlay.text);
+      calledPlay = undefined;
+    }
     for (const { side, pair, at } of duoPlays) {
       if (side.surge || minute < at) continue;
       // Both halves have to be alive to pull it off

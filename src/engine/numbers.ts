@@ -41,6 +41,7 @@ export function assignNumbers(state: LeagueState, tid: number): void {
     const ghost = p.ghost && retired.find((r) => r.number === p.ghost!.number && r.ign === p.ghost!.ign);
     if (ghost) {
       p.number = ghost.number;
+      if (tid === state.userTid && state.r2?.peaceNumbers?.includes(ghost.number)) p.ghost!.atPeace = true;
       continue;
     }
     // The gift and the flaw stay with the club

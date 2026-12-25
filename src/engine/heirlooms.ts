@@ -2,6 +2,7 @@ import { Heirloom, LeagueState, Player, TraitId } from '../types';
 import { cloneState } from './cloneState';
 import { userActive } from './memories';
 import { TRAITS } from './traits';
+import { r2 } from './round2/state';
 
 /**
  * Objects left behind by big moments. The user keeps a small shelf of them and can give one to a
@@ -12,6 +13,13 @@ export const SHELF_SIZE = 6;
 /** Chance a season of carrying an object leaves its trait behind for good. */
 const LEARN_CHANCE = 0.25;
 
+/** What falls off the shelf goes behind glass in the museum. */
+export function storeHeirloom(state: LeagueState, h: Heirloom): void {
+  const list = (r2(state).stored ??= []);
+  list.push({ id: h.id, name: h.name, season: h.season, carriers: h.carriers.map((c) => c.ign) });
+  if (list.length > 30) list.shift();
+}
+
 function addHeirloom(state: LeagueState, heirloom: Omit<Heirloom, 'carriers' | 'season'>, text: string): void {
   state.heirlooms ??= [];
   if (state.heirlooms.some((h) => h.id === heirloom.id)) return;
@@ -19,13 +27,13 @@ function addHeirloom(state: LeagueState, heirloom: Omit<Heirloom, 'carriers' | '
   // The shelf is small: the oldest thing nobody is carrying goes
   if (state.heirlooms.length > SHELF_SIZE) {
     const oldest = state.heirlooms.findIndex((h) => h.holder === undefined);
-    state.heirlooms.splice(oldest, 1);
+    storeHeirloom(state, state.heirlooms.splice(oldest, 1)[0]);
   }
   state.events.push({ id: `heirloom-${heirloom.id}`, season: state.season, day: state.day, type: 'feat', text });
 }
 
 /** True when the user's club won a best of five after losing the first two games. */
-function reverseSwept(state: LeagueState): boolean {
+export function reverseSwept(state: LeagueState): boolean {
   return state.playoffs.some((s) => {
     if (s.winnerTid !== state.userTid || s.bestOf < 5 || s.gids.length < 5) return false;
     return s.gids.slice(0, 2).every((gid) => state.games.find((g) => g.gid === gid)?.winnerTid !== state.userTid);
@@ -122,7 +130,8 @@ export function learnFromHeirlooms(state: LeagueState): void {
     if (!p) continue;
     const situation = TRAITS[h.trait].situation;
     if ((p.traits ?? []).some((t) => TRAITS[t.id].situation === situation)) continue;
-    if (Math.random() >= LEARN_CHANCE) continue;
+    // A scar made good teaches twice as often
+    if (Math.random() >= (h.healed ? LEARN_CHANCE * 2 : LEARN_CHANCE)) continue;
     p.traits = [...(p.traits ?? []), { id: h.trait, seen: 0, revealed: true }];
     // The object has nothing left to teach, so its bonus stops
     delete p.heirloom;

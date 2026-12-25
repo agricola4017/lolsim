@@ -3,6 +3,7 @@ import { hasBudget, spendable } from './budget';
 import { cloneState } from './cloneState';
 import { chargePremium } from './storyline';
 import { calcPlayerValue } from './ratings';
+import { inSchool } from './round2/upgrades';
 
 /**
  * Buyouts: once a season, around game 11, a club can pay another for a player under contract. The
@@ -142,7 +143,8 @@ export function runAiBuyouts(state: LeagueState, tidy: (s: LeagueState, tid: num
         return seller.strategy === 'rebuild_5y' || p.tradeRequested;
       })
       .filter((p) => wantsMove(state, p, buyer))
-      .sort((a, b) => calcPlayerValue(b) - calcPlayerValue(a))[0];
+      // A school's graduates are wanted a little more than their ratings say
+      .sort((a, b) => calcPlayerValue(b) * (inSchool(state, b.pid) ? 1.1 : 1) - calcPlayerValue(a) * (inSchool(state, a.pid) ? 1.1 : 1))[0];
     if (!target) continue;
     const forced = Boolean(target.tradeRequested);
     const fee = forced

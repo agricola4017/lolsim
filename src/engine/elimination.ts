@@ -1,18 +1,7 @@
-import { CallKind, GamePlan, LeagueState, Player } from '../types';
-import { cloneState } from './cloneState';
+import { GamePlan, LeagueState, Player } from '../types';
 import { playerStyle, STYLES, styleOf } from './meta';
 
-/**
- * One call before each elimination series: deny their star's signature champion, protect yours, or
- * prepare for their style. Opponents sometimes play off-style, so the read can be wrong.
- */
-
-const DENY_POINTS = 3.5;
-/** After this many games the opponent has adapted to the ban. */
-const DENY_GAMES = 2;
-const COMFORT_POINTS = 2;
-const COUNTER_RIGHT = 5;
-const COUNTER_WRONG = -2;
+/** Who the user faces in an elimination series, and what scouting knows about them. */
 
 interface Side {
   tid: number;
@@ -85,14 +74,6 @@ export function offStyleChance(state: LeagueState, them: Side): number {
   return 0.2 + (hash(`${state.season}-${them.abbrev}`) % 4) * 0.1;
 }
 
-/** The style they will play this series. Decided by the series, so the call can't change it. */
-export function seriesStyle(state: LeagueState, series: EliminationSeries): GamePlan {
-  const usual = usualStyle(series.them);
-  const roll = hash(`${state.season}-${series.id}-${series.them.abbrev}`);
-  if ((roll % 100) / 100 >= offStyleChance(state, series.them)) return usual;
-  return STYLES.filter((s) => s !== usual)[roll % 2];
-}
-
 const best = (players: Player[]) => [...players].sort((a, b) => b.ratings.ovr - a.ratings.ovr);
 
 /** Their star's signature champion, or failing that the one their best player knows best. */
@@ -133,46 +114,4 @@ export function scoutingLines(state: LeagueState, series: EliminationSeries): st
     );
   }
   return lines;
-}
-
-export function makeCall(state: LeagueState, kind: CallKind, style?: GamePlan): LeagueState {
-  const series = userSeries(state);
-  if (!series || series.started) return state;
-  const target = kind === 'deny' ? starPick(state, series.them) : kind === 'comfort' ? starPick(state, series.us) : undefined;
-  if (kind === 'counter' ? !style : !target) return state;
-  const next = cloneState(state);
-  next.call = { season: next.season, seriesId: series.id, kind, style, champ: target?.champ };
-  return next;
-}
-
-export interface CallEffects {
-  /** Added to each side's edge, blue then red. */
-  edge: [number, number];
-  plans: [GamePlan | undefined, GamePlan | undefined];
-  banned: string[];
-  kept: string[];
-}
-
-/** What the series and the call do to one match. Undefined for matches without the user. */
-export function callEffects(
-  state: LeagueState,
-  seriesId: string,
-  blueTid: number,
-  gameNumber: number
-): CallEffects | undefined {
-  const series = userSeries(state);
-  if (!series || series.id !== seriesId) return undefined;
-  const call = state.call?.season === state.season && state.call.seriesId === seriesId ? state.call : undefined;
-  const theirs = seriesStyle(state, series);
-  let points = 0;
-  if (call?.kind === 'deny' && gameNumber <= DENY_GAMES) points = DENY_POINTS;
-  if (call?.kind === 'comfort') points = COMFORT_POINTS;
-  if (call?.kind === 'counter') points = call.style === theirs ? COUNTER_RIGHT : COUNTER_WRONG;
-  const weBlue = blueTid === series.us.tid;
-  return {
-    edge: weBlue ? [points, 0] : [0, points],
-    plans: weBlue ? [undefined, theirs] : [theirs, undefined],
-    banned: call?.kind === 'deny' && call.champ ? [call.champ] : [],
-    kept: call?.kind === 'comfort' && call.champ ? [call.champ] : [],
-  };
 }

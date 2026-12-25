@@ -1,3 +1,5 @@
+import type { Round2 } from '../engine/round2/types';
+
 export type Role = 'TOP' | 'JGL' | 'MID' | 'ADC' | 'SUP';
 
 export const ROLES: Role[] = ['TOP', 'JGL', 'MID', 'ADC', 'SUP'];
@@ -301,7 +303,7 @@ export interface Player {
   letter?: PlayerLetter;
   number?: number;
   /** A retired legend's number, with what comes attached to it. */
-  ghost?: { number: number; ign: string; gift: TraitId; flaw: TraitId };
+  ghost?: { number: number; ign: string; gift: TraitId; flaw: TraitId; atPeace?: boolean };
   /** Set for a prospect the user raised in an Origin Run. */
   origin?: PlayerOrigin;
   parentPid?: number;
@@ -376,6 +378,9 @@ export interface Heirloom {
   season: number;
   holder?: number;
   carriers: Carrier[];
+  /** Season a lost final marked it, and the season a win made the mark matter. */
+  scar?: number;
+  healed?: number;
 }
 
 export interface EveningState {
@@ -780,8 +785,6 @@ export interface MetaState {
   buffed?: string[];
   nerfed?: string[];
 }
-
-export type CallKind = 'deny' | 'comfort' | 'counter';
 
 export type DynastyTier = 'champion' | 'repeat' | 'dynasty' | 'reign';
 export type CareerChapter = 'prospect' | 'breakout' | 'star' | 'icon' | 'twilight';
@@ -1265,13 +1268,12 @@ export interface LeagueState {
   dynasties?: { tid: number; season: number; tier: DynastyTier; name: string }[];
   /** A career question waiting on the user. */
   chapterQuestion?: { pid: number; chapter: CareerChapter };
-  /** The call made for the user's current elimination series. */
-  call?: { season: number; seriesId: string; kind: CallKind; style?: GamePlan; champ?: string };
   /** Another club's bid for one of the user's players. */
   buyoutBid?: { pid: number; tid: number; fee: number };
   /** Season of the newest academy prospects. */
   prospectSeason?: number;
   worlds?: WorldsTournament;
+  r2?: Round2;
   worldsHistory?: WorldsTournament[];
   internationalRivals?: InternationalTeam[];
 }

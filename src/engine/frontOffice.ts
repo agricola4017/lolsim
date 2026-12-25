@@ -15,13 +15,16 @@ const BOOTCAMP_SHIFT = 0.12; // share of stalls that become growth
 const PSYCH_SHIFT = 0.2; // share of declines that become stalls
 
 export function hasPerk(state: LeagueState, team: Team | undefined, id: PerkId): boolean {
+  // A bootcamp taken as a road trip only brings the growth boost if it went to Seoul
+  const trip = state.r2?.trip;
+  if (id === 'bootcamp' && team?.tid === state.userTid && trip?.season === state.season && trip.notes.length > 0 && !trip.seoul) return false;
   return team?.perks?.season === state.season && team.perks.ids.includes(id);
 }
 
 /** Why a purchase isn't possible, or undefined if it is. */
 export function perkProblem(state: LeagueState, team: Team, id: PerkId): string | undefined {
   const perk = PERKS.find((p) => p.id === id)!;
-  if (hasPerk(state, team, id)) return 'Already bought this season.';
+  if (team.perks?.season === state.season && team.perks.ids.includes(id)) return 'Already bought this season.';
   if (team.perks?.season === state.season && team.perks.ids.length >= MAX_PERKS) {
     return `Only ${MAX_PERKS} a season.`;
   }

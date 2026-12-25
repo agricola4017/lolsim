@@ -95,7 +95,11 @@ export function acceptTradeOffer(
     pids.every((pid) => state.players.some((p) => p.pid === pid && p.tid === tid));
   if (!owns(state.userTid, offer.wants) || !owns(offer.fromTid, offer.gives)) return missing();
 
-  const done = executeTrade(state, state.userTid, offer.fromTid, offer.wants, offer.gives);
+  // Their own offer, so a manager with a grudge doesn't turn it down
+  const gm = state.r2?.rivalGm;
+  const asked = gm?.tid === offer.fromTid ? { ...state, r2: { ...state.r2, rivalGm: { ...gm, refusals: 0 } } } : state;
+  const done = executeTrade(asked, state.userTid, offer.fromTid, offer.wants, offer.gives);
+  if (done.ok && gm && done.state.r2?.rivalGm) done.state.r2.rivalGm.refusals = gm.refusals;
   if (!done.ok) return done;
   done.state.tradeOffers = (done.state.tradeOffers ?? []).filter((o) => o.id !== offerId);
   return done;
