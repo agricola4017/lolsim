@@ -129,6 +129,7 @@ function buildOddsInput(
 
 /** Yearly chance that POT rises for a player who has reached it, or who had a named event. */
 const REACHED_POT_RISE = 0.08;
+const ACADEMY_GAIN = 1.6;
 const EVENT_POT_RISE = 0.15;
 
 /** A player's odds for the coming offseason, from the season so far and the boosts they have now. */
@@ -339,6 +340,8 @@ export function runOffseasonProgression(state: LeagueState): {
 
     let change = rollYearChange(kind);
     if (change >= 2) change = Math.max(2, change * gainSizeFactor(oldPot));
+    // Raw youngsters in an academy have the most to learn
+    if (change > 0 && p.tid === ACADEMY_TID && p.age <= 18) change *= ACADEMY_GAIN;
     change = Math.round(change >= 0 ? change * progMult : change / Math.max(0.5, progMult));
     const roomToPot = Math.max(0, newPot - oldOvr);
     const cappedByPot = change > roomToPot;

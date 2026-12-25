@@ -6,6 +6,7 @@ import { INTERNATIONAL_PRESETS } from './international';
 import { createNewLeague, rebalanceExistingLeagueRatings } from './league';
 import { MAX_FOCUS_PROSPECTS } from './archetypes';
 import { addSeasonPreview } from './analysts';
+import { refreshProspects } from './academy';
 import { payQuestReward, PIECES_PER_TOKEN, refreshFranchiseQuests } from './quests';
 
 const LEGACY_DEFAULT_TEAM_NAMES = new Set([
@@ -210,6 +211,9 @@ export function hydrateLeague(parsed: LeagueState): LeagueState {
   for (const p of migrated.players) {
     if (p.tid === -2 && !p.hof && evaluateHallOfFame(p).eligible) p.hof = true;
   }
+
+  // Leagues from before academies had prospects get their first group now
+  if (migrated.prospectSeason === undefined) refreshProspects(migrated, migrated.season);
 
   refreshAllTeamStrategies(migrated);
   // Picks made after results are in would not be predictions, so a season under way gets none

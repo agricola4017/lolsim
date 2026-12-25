@@ -43,7 +43,7 @@ import {
   TRADE_ACCEPT_RATIO,
 } from './aiStrategy';
 import { cloneState } from './cloneState';
-import { aiCallUps, graduateAcademies, stockAiAcademies } from './academy';
+import { aiCallUps, graduateAcademies, refreshProspects, stockAiAcademies } from './academy';
 import { seriesLineup } from './benchCalls';
 import { buyAiPerks, judgePromises, paySeasonIncome, recordPromise } from './frontOffice';
 import { runTradeWindow, TRADE_DAYS } from './tradeOffers';
@@ -630,6 +630,7 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
     historicalSnapshots: [],
   };
 
+  refreshProspects(initialState, initialState.season);
   buyAiPerks(initialState);
   addSeasonPreview(initialState);
   refreshFranchiseQuests(initialState);
@@ -640,7 +641,7 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
 
 export function getTeamPayroll(state: LeagueState, tid: number): number {
   return state.players
-    .filter((p) => p.tid === tid)
+    .filter((p) => p.tid === tid || (p.academyTid === tid && p.tid === -3))
     .reduce((sum, p) => sum + p.contract.amount, 0);
 }
 
@@ -1666,6 +1667,7 @@ export function advancePhase(state: LeagueState): LeagueState {
       ensureTeamStarters(next, t.tid);
     }
     stockAiAcademies(next);
+    aiCallUps(next);
     // Analysts make their picks once rosters are set
     addSeasonPreview(next);
     offerProveWrong(next);
@@ -1694,7 +1696,7 @@ export function advancePhase(state: LeagueState): LeagueState {
       next.teams.map((t) => [
         t.tid,
         next.players
-          .filter((p) => p.tid === t.tid && p.contract.exp > next.season)
+          .filter((p) => (p.tid === t.tid && p.contract.exp > next.season) || (p.tid === -3 && p.academyTid === t.tid))
           .reduce((sum, p) => sum + p.contract.amount, 0),
       ])
     );
@@ -1749,6 +1751,7 @@ export function advancePhase(state: LeagueState): LeagueState {
       next,
       next.players.filter((p) => p.pid >= firstRookie).map((p) => p.pid)
     );
+    refreshProspects(next, next.season + 1);
 
     next.phase = 'FREE_AGENCY';
     return next;

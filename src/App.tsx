@@ -14,7 +14,6 @@ import {
   Home,
   Menu,
   Moon,
-  Newspaper,
   Table2,
   ListOrdered,
   Puzzle,
@@ -110,7 +109,7 @@ import { buyPerk, getStarPromise, PROMISE_TEXT } from './engine/frontOffice';
 import { FrontOfficeCard } from './components/FrontOfficeCard';
 import { MatchPlanCard } from './components/MatchPlanCard';
 import { AcademyPanel } from './components/AcademyPanel';
-import { callUp, joinAcademy } from './engine/academy';
+import { callUp, joinAcademy, releaseFromAcademy } from './engine/academy';
 import { PuzzlesView } from './views/PuzzlesView';
 
 type ViewId =
@@ -917,16 +916,17 @@ export default function App({ boot }: { boot: BootResult }) {
       section: 'League',
       items: [
         { id: 'dashboard', label: 'Dashboard', icon: Home },
+        { id: 'schedule', label: 'Schedule & Games', icon: Calendar },
+        { id: 'playoffs', label: 'Playoffs & Worlds', icon: Crown },
+        { id: 'draft', label: 'Rookie Draft', icon: ListOrdered },
+      ],
+    },
+    {
+      section: 'This Season',
+      items: [
         { id: 'standings', label: 'Standings & Stats', icon: Trophy },
         { id: 'power_rankings', label: 'Power Rankings', icon: BarChart3 },
-        { id: 'season_preview', label: 'Season Preview', icon: Newspaper },
-        { id: 'playoffs', label: 'Playoffs & Worlds', icon: Crown },
-        { id: 'schedule', label: 'Schedule & Games', icon: Calendar },
         { id: 'season_stats', label: 'Season Stats', icon: Table2 },
-        { id: 'draft', label: 'Rookie Draft', icon: ListOrdered },
-        { id: 'awards', label: 'Awards & History', icon: Award },
-        { id: 'lore', label: 'GOAT & Dream Matchups', icon: Swords },
-        { id: 'puzzles', label: 'History Puzzles & Trivia', icon: Puzzle },
       ],
     },
     {
@@ -935,7 +935,6 @@ export default function App({ boot }: { boot: BootResult }) {
         { id: 'roster', label: 'Roster', icon: Users },
         { id: 'development', label: 'Development & Scrims', icon: TrendingUp },
         { id: 'quests', label: 'Rivalries & Quests', icon: Flame },
-        { id: 'team_history', label: 'Team Legends & History', icon: History },
         { id: 'free_agents', label: 'Free Agents', icon: UserPlus },
         { id: 'trade', label: 'Trade Machine', icon: ArrowLeftRight },
       ],
@@ -945,6 +944,15 @@ export default function App({ boot }: { boot: BootResult }) {
       items: [
         { id: 'compare', label: 'Compare Players', icon: GitCompare },
         { id: 'watch_list', label: 'Flagged / Watch List', icon: Bookmark },
+      ],
+    },
+    {
+      section: 'History & Extras',
+      items: [
+        { id: 'awards', label: 'Awards & History', icon: Award },
+        { id: 'team_history', label: 'Team Legends & History', icon: History },
+        { id: 'lore', label: 'GOAT & Dream Matchups', icon: Swords },
+        { id: 'puzzles', label: 'History Puzzles & Trivia', icon: Puzzle },
       ],
     },
     {
@@ -1079,7 +1087,7 @@ export default function App({ boot }: { boot: BootResult }) {
               return (
                 <button
                   key={item.id}
-                  className={`sidebar-link ${view === item.id ? 'active' : ''} ${item.god ? 'god-mode' : ''}`}
+                  className={`sidebar-link ${view === item.id || (item.id === 'power_rankings' && view === 'season_preview') ? 'active' : ''} ${item.god ? 'god-mode' : ''}`}
                   onClick={() => navigate(item.id)}
                 >
                   <Icon size={16} />
@@ -1344,6 +1352,7 @@ export default function App({ boot }: { boot: BootResult }) {
                 onSelectPlayer={openPlayer}
                 onJoin={(pid) => setState((prev) => joinAcademy(prev, prev.userTid, pid))}
                 onCallUp={(pid) => setState((prev) => callUp(prev, pid))}
+                onRelease={(pid) => setState((prev) => releaseFromAcademy(prev, pid))}
               />
             )}
             </>

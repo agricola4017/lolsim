@@ -893,6 +893,8 @@ export interface LeagueState {
   /** Trades other teams are proposing to the user. They lapse after a match day. */
   tradeOffers?: TradeOffer[];
   promises?: StarPromise[];
+  /** Season of the newest academy prospects. */
+  prospectSeason?: number;
   worlds?: WorldsTournament;
   worldsHistory?: WorldsTournament[];
   internationalRivals?: InternationalTeam[];
