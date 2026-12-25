@@ -18,7 +18,12 @@ import { formatMoney } from '../utils/format';
 
 export interface FreeAgentsViewProps {
   state: LeagueState;
-  onSignPlayer: (pid: number, amount?: number, years?: number) => { ok: boolean; error?: string };
+  onSignPlayer: (
+    pid: number,
+    amount?: number,
+    years?: number,
+    withBonus?: boolean
+  ) => { ok: boolean; error?: string };
   onSelectPlayer: (pid: number) => void;
   onComparePlayer: (pid: number) => void;
   onQuickScoutPlayer?: (pid: number) => void;
@@ -146,12 +151,16 @@ export function FreeAgentsView({
     }
   };
 
+  const [bonusDeals, setBonusDeals] = useState(false);
+
   const handleSign = (p: Player, amount: number, years: number, isResign: boolean) => {
-    const res = onSignPlayer(p.pid, amount, years);
+    const res = onSignPlayer(p.pid, amount, years, bonusDeals);
     if (res.ok) {
       setToast({
         ok: true,
-        text: `${isResign ? 'Re-signed' : 'Signed'} ${p.ign} for ${formatMoney(amount)}/yr (${years}yr).`,
+        text: bonusDeals && state.settings.realBudget
+          ? `${isResign ? 'Re-signed' : 'Signed'} ${p.ign} on a bonus deal (${years}yr).`
+          : `${isResign ? 'Re-signed' : 'Signed'} ${p.ign} for ${formatMoney(amount)}/yr (${years}yr).`,
       });
     } else {
       setToast({
@@ -360,6 +369,16 @@ export function FreeAgentsView({
             </div>
           )}
         </div>
+      )}
+
+      {state.settings.realBudget && (
+        <label className="row-wrap" style={{ gap: 8, fontSize: 12.5 }}>
+          <input type="checkbox" checked={bonusDeals} onChange={(e) => setBonusDeals(e.target.checked)} />
+          <span>
+            <strong>Offer bonus deals:</strong> 85% of the asking salary, plus 30% more if the player
+            makes All-League, wins MVP or wins the title. Older players turn these down.
+          </span>
+        </label>
       )}
 
       {/* Filter Bar */}

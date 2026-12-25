@@ -125,6 +125,8 @@ export interface Champion {
 export interface PlayerContract {
   amount: number; // in $K per year (e.g., 250 = $250K)
   exp: number; // final season year covered
+  /** Paid on making All-League, winning MVP or winning the title. */
+  bonus?: number;
 }
 
 export type TraitId =
@@ -384,6 +386,8 @@ export interface Team {
   /** True once the owner has covered a shortfall, which happens only once. */
   bailedOut?: boolean;
   sponsor?: { season: number; id: SponsorId };
+  /** Season in which the club used its one buyout. */
+  buyoutSeason?: number;
   focusPids?: number[]; // at most 1 focus prospect
   strategy?: TeamStrategy;
   /** Season the current plan started. Teams keep a plan for its whole length. */
@@ -987,6 +991,8 @@ export interface LeagueState {
   midseason?: MidseasonAwards;
   /** An older league has still to answer the offer of a real budget. */
   budgetOffer?: boolean;
+  /** Another club's bid for one of the user's players. */
+  buyoutBid?: { pid: number; tid: number; fee: number };
   /** Season of the newest academy prospects. */
   prospectSeason?: number;
   worlds?: WorldsTournament;

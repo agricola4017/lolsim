@@ -55,6 +55,8 @@ import {
   spendable,
   STARTING_CASH,
 } from './budget';
+import { runAiBuyouts } from './buyouts';
+import { bonusTerms, likesBonus, payBonuses } from './contracts';
 import { buyAiPerks, judgePromises, paySeasonIncome, recordPromise } from './frontOffice';
 import { runTradeWindow, TRADE_DAYS } from './tradeOffers';
 import { contestRookie, isDraftOpen, runDraft, startDraft } from './draft';
@@ -1303,6 +1305,7 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
   }
 
   state.events.push(...applyAwardEffects(state, seasonAwards));
+  payBonuses(state, seasonAwards);
 
   // Record Team Season History & Frozen Historical Roster Snapshots (for Best Teams of All Time & Dream Matchups!)
   const standings = getStandings(state);
@@ -1455,6 +1458,8 @@ export function simNextDay(state: LeagueState): LeagueState {
     }
     // Offers last one match day
     next.tradeOffers = [];
+    delete next.buyoutBid;
+    if (targetDay === 11) runAiBuyouts(next, tidyRoster);
     if (TRADE_DAYS.includes(targetDay)) runTradeWindow(next);
 
     // Refresh strategies & check star ambition / trade requests periodically during the regular season
@@ -1805,11 +1810,13 @@ export function advancePhase(state: LeagueState): LeagueState {
         (!hasBudget(next) || payroll + demand.amount + AI_RESERVE <= cash);
       const keep = wantsToKeep(p, next.teams.find((t) => t.tid === p.tid)?.strategy);
       if (keep && affordable) {
-        committed.set(p.tid, payroll + demand.amount);
-        p.contract = {
-          amount: demand.amount,
-          exp: next.season + demand.years,
-        };
+        const retool = next.teams.find((t) => t.tid === p.tid)?.strategy === 'retool_2_3y';
+        const terms =
+          hasBudget(next) && retool && likesBonus(next, p)
+            ? bonusTerms(demand.amount, minContract)
+            : { amount: demand.amount };
+        committed.set(p.tid, payroll + terms.amount);
+        p.contract = { ...terms, exp: next.season + demand.years };
       } else {
         p.tid = -1;
         p.rosterSlot = 5;
@@ -2060,7 +2067,8 @@ export function signFreeAgent(
   tid: number,
   pid: number,
   customAmount?: number,
-  customYears?: number
+  customYears?: number,
+  withBonus?: boolean
 ): { ok: boolean; error?: string; state: LeagueState } {
   const next = cloneState(state);
   const player = next.players.find((p) => p.pid === pid);
@@ -2074,8 +2082,15 @@ export function signFreeAgent(
   }
 
   const demand = calcContractDemand(player, next.settings.minContract, next.settings.maxContract);
-  const amount = customAmount ?? demand.amount;
   const years = customYears ?? demand.years;
+  const terms =
+    withBonus && hasBudget(next)
+      ? bonusTerms(customAmount ?? demand.amount, next.settings.minContract)
+      : undefined;
+  if (terms && !likesBonus(next, player)) {
+    return { ok: false, error: `${player.ign} wants safe money, not a bonus deal.`, state };
+  }
+  const amount = terms?.amount ?? customAmount ?? demand.amount;
 
   const payroll = getTeamPayroll(next, tid) - (player.tid === tid ? player.contract.amount : 0);
   if (next.settings.capType === 'hard' && payroll + amount > next.settings.salaryCap) {
@@ -2124,6 +2139,7 @@ export function signFreeAgent(
   player.contract = {
     amount,
     exp: firstContractSeason(next) + years - 1,
+    ...(terms && { bonus: terms.bonus }),
   };
   chargeIfSeasonPaid(next, team, amount);
 

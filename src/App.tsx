@@ -105,6 +105,9 @@ import { DraftView } from './views/DraftView';
 import { draftPlayer, userPick } from './engine/draft';
 import { TradeOfferCards } from './components/TradeOfferCards';
 import { acceptTradeOffer, declineTradeOffer } from './engine/tradeOffers';
+import { BuyoutCard } from './components/BuyoutCard';
+import { answerBid, buyOut } from './engine/buyouts';
+import { tidyRoster } from './engine/league';
 import { answerBudgetOffer, chooseSponsor } from './engine/budget';
 import { buyPerk, getStarPromise, PROMISE_TEXT } from './engine/frontOffice';
 import { FrontOfficeCard } from './components/FrontOfficeCard';
@@ -1300,6 +1303,12 @@ export default function App({ boot }: { boot: BootResult }) {
                     }))
                   }
                 />
+                <BuyoutCard
+                  state={state}
+                  onBuy={(pid) => setState((prev) => buyOut(prev, prev.userTid, pid, tidyRoster))}
+                  onAnswerBid={(accept) => setState((prev) => answerBid(prev, accept, tidyRoster))}
+                  onSelectPlayer={openPlayer}
+                />
                 <FrontOfficeCard
                   state={state}
                   onBuy={(id) => setState((prev) => buyPerk(prev, prev.userTid, id))}
@@ -1531,10 +1540,10 @@ export default function App({ boot }: { boot: BootResult }) {
           {view === 'free_agents' && (
             <FreeAgentsView
               state={state}
-              onSignPlayer={(pid, amount, years) => {
+              onSignPlayer={(pid, amount, years, withBonus) => {
                 const target = state.players.find((p) => p.pid === pid);
                 if (!acceptsPromise(pid)) return { ok: false };
-                const res = signFreeAgent(state, state.userTid, pid, amount, years);
+                const res = signFreeAgent(state, state.userTid, pid, amount, years, withBonus);
                 if (res.ok) {
                   setState(res.state);
                   const signed = res.state.players.find((p) => p.pid === pid);
