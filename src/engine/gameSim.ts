@@ -115,7 +115,13 @@ function applyForm(ts: SimTeamState, matchSituations: Set<Situation>, minute: nu
         // Locker Room Glue only shortens cold spells, so of the pair only Diva acts in a match
         (id === 'diva' && bestOvr >= sp.player.ratings.ovr + 4) ||
         matchSituations.has(situation);
-      if (active) mod += good ? TRAIT_SIZE : -TRAIT_SIZE;
+      // A psychologist halves nerves, and with them the early edge of aggressive players
+      const calmed =
+        ts.team.specialist?.kind === 'psychologist' &&
+        (good
+          ? situation === 'early' && sp.player.ratings.riskTaking >= 65
+          : situation === 'behind' || situation === 'decider');
+      if (active) mod += (good ? TRAIT_SIZE : -TRAIT_SIZE) * (calmed ? 0.5 : 1);
     }
     return mod;
   });
@@ -124,8 +130,11 @@ function applyForm(ts: SimTeamState, matchSituations: Set<Situation>, minute: nu
 
   ts.players.forEach((sp, i) => {
     const streak = sp.player.streak ? (sp.player.streak.hot ? STREAK_SIZE : -STREAK_SIZE) : 0;
-    sp.mod = streak + traitMods[i] * scale;
-    sp.laningPower = Math.max(1, sp.base.laning + sp.mod);
+    const closer =
+      ts.team.specialist?.kind !== 'closer' ? 0 : goldLead >= BIG_LEAD ? 3 : goldLead <= -BIG_LEAD ? -2 : 0;
+    sp.mod = streak + traitMods[i] * scale + closer;
+    const lane = ts.team.specialist?.kind === 'lane_coach' ? 2 : 0;
+    sp.laningPower = Math.max(1, sp.base.laning + sp.mod + lane);
     sp.fightPower = Math.max(1, sp.base.fight + sp.mod);
     sp.macroPower = Math.max(1, sp.base.macro + sp.mod);
     sp.farmPower = Math.max(1, sp.base.farm + sp.mod);

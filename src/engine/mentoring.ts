@@ -12,6 +12,9 @@ export const LESSON_NAMES: Record<MentorLesson, string> = {
   strength: 'Pass on a strength',
 };
 
+/** Added by a mentor coach, for mentees under 22. */
+const MENTOR_COACH_LIFT = 0.15;
+
 export const LESSON_CHANCE = { skill: 0.35, flaw: 0.25, flawWithStrength: 0.4, strength: 0.15 };
 
 export interface LessonOption {
@@ -95,10 +98,15 @@ export interface LessonResult {
 const pick = <T>(from: T[]): T => from[Math.floor(Math.random() * from.length)];
 
 /** Roll a season's lesson. Call before either player's offseason changes. */
-export function rollLesson(mentor: Player, mentee: Player, wanted?: MentorLesson): LessonResult {
+export function rollLesson(
+  mentor: Player,
+  mentee: Player,
+  wanted?: MentorLesson,
+  coached = false
+): LessonResult {
   const lesson = chooseLesson(mentor, mentee, wanted);
   const option = getLessonOptions(mentor, mentee).find((o) => o.lesson === lesson);
-  if (!lesson || !option || Math.random() >= option.chance) return { lesson };
+  if (!lesson || !option || Math.random() >= option.chance + (coached && mentee.age < 22 ? MENTOR_COACH_LIFT : 0)) return { lesson };
   if (lesson === 'skill') {
     return { lesson, skill: pick(mentor.skills.filter((sk) => !mentee.skills.includes(sk))) };
   }

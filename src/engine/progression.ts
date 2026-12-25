@@ -221,7 +221,7 @@ export function runOffseasonProgression(state: LeagueState): {
       const mentee = playerMap.get(pair.menteePid);
       if (mentor && mentee && mentor.tid === team.tid && mentee.tid === team.tid) {
         menteeToMentor.set(mentee.pid, mentor);
-        lessons.set(mentee.pid, rollLesson(mentor, mentee, pair.lesson));
+        lessons.set(mentee.pid, rollLesson(mentor, mentee, pair.lesson, team.specialist?.kind === 'mentor_coach'));
         mentorPids.add(mentor.pid);
       }
     }

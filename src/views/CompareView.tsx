@@ -16,6 +16,7 @@ import {
   getRatingColor,
   getRoleColor,
 } from '../utils/format';
+import { potMid, potText } from '../engine/scouting';
 
 export interface CompareViewProps {
   state: LeagueState;
@@ -266,14 +267,14 @@ export function CompareView({
         num: p.ratings.pot,
         display: (
           <span
-            className={`ovr-pill ${p.ratings.pot > 100 ? 'ovr-transcendent' : ''}`}
+            className={`ovr-pill ${potMid(state, p) > 100 ? 'ovr-transcendent' : ''}`}
             style={
-              p.ratings.pot > 100
+              potMid(state, p) > 100
                 ? undefined
-                : { background: 'var(--bg-surface-alt)', color: getRatingHex(p.ratings.pot) }
+                : { background: 'var(--bg-surface-alt)', color: getRatingHex(Math.round(potMid(state, p))) }
             }
           >
-            {p.ratings.pot}
+            {potText(state, p)}
           </span>
         ),
       }),

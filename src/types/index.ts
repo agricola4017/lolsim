@@ -388,6 +388,7 @@ export interface Team {
   sponsor?: { season: number; id: SponsorId };
   /** Season in which the club used its one buyout. */
   buyoutSeason?: number;
+  specialist?: { season: number; kind: SpecialistKind; name: string };
   focusPids?: number[]; // at most 1 focus prospect
   strategy?: TeamStrategy;
   /** Season the current plan started. Teams keep a plan for its whole length. */
@@ -534,6 +535,14 @@ export interface AwardRecipient {
   score: number;
   summary: string;
 }
+
+export type SpecialistKind =
+  | 'psychologist'
+  | 'lane_coach'
+  | 'meta_analyst'
+  | 'drill_sergeant'
+  | 'mentor_coach'
+  | 'closer';
 
 export type SponsorId = 'safe' | 'goal_a' | 'goal_b';
 export type SponsorGoal = 'rookie' | 'rival' | 'allstar' | 'playoffs';
@@ -991,6 +1000,8 @@ export interface LeagueState {
   midseason?: MidseasonAwards;
   /** An older league has still to answer the offer of a real budget. */
   budgetOffer?: boolean;
+  /** Players the user has bought a scouting report on. */
+  scouted?: number[];
   /** Another club's bid for one of the user's players. */
   buyoutBid?: { pid: number; tid: number; fee: number };
   /** Season of the newest academy prospects. */

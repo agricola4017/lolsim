@@ -26,6 +26,7 @@ import {
 } from '../engine/rivalries';
 import { LeagueState, QuestType, RivalryQuest, Role } from '../types';
 import { formatMoney, formatPct, formatSigned, getRatingColor } from '../utils/format';
+import { potMid, potText } from '../engine/scouting';
 
 export interface QuestsViewProps {
   state: LeagueState;
@@ -412,7 +413,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                       <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
                         Age {p.age} · {isStarter ? 'Starter' : 'Bench'} ·{' '}
                         <span className={getRatingColor(p.ratings.ovr)}>{p.ratings.ovr}</span>/
-                        <span className={getRatingColor(p.ratings.pot)}>{p.ratings.pot}</span>
+                        <span className={getRatingColor(Math.round(potMid(state, p)))}>{potText(state, p)}</span>
                       </div>
                       <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
                         Gain {Math.round(odds.gain * 100)}% · Decline {Math.round(odds.lose * 100)}%

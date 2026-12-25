@@ -37,6 +37,7 @@ import {
   formatMoney,
   formatSigned,
 } from '../utils/format';
+import { potMid, potText } from '../engine/scouting';
 
 export interface RosterViewProps {
   state: LeagueState;
@@ -454,10 +455,10 @@ export const RosterView: React.FC<RosterViewProps> = ({
 
         <td className="num">
           <span
-            className={`ovr-pill${p.ratings.pot > 100 ? ' ovr-transcendent' : ''}`}
-            style={getOvrPillStyle(p.ratings.pot)}
+            className={`ovr-pill${potMid(state, p) > 100 ? ' ovr-transcendent' : ''}`}
+            style={getOvrPillStyle(Math.round(potMid(state, p)))}
           >
-            {p.ratings.pot}
+            {potText(state, p)}
           </span><OvrDelta player={p} stat="pot" />
         </td>
 
@@ -723,11 +724,11 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 {p.ratings.ovr}
               </span><OvrDelta player={p} stat="ovr" />
               <span
-                className={`ovr-pill${p.ratings.pot > 100 ? ' ovr-transcendent' : ''}`}
-                style={getOvrPillStyle(p.ratings.pot)}
+                className={`ovr-pill${potMid(state, p) > 100 ? ' ovr-transcendent' : ''}`}
+                style={getOvrPillStyle(Math.round(potMid(state, p)))}
                 title="Potential"
               >
-                {p.ratings.pot}
+                {potText(state, p)}
               </span><OvrDelta player={p} stat="pot" />
             </div>
             <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>OVR / POT</span>

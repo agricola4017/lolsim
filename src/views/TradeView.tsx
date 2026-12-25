@@ -19,6 +19,7 @@ import {
 import { evaluateTrade, getTeamPayroll } from '../engine/league';
 import { LeagueState, Player, Role, Team, TEAM_STRATEGY_LABELS, TeamStrategy } from '../types';
 import { formatMoney } from '../utils/format';
+import { potText } from '../engine/scouting';
 
 export interface TradeViewProps {
   state: LeagueState;
@@ -51,6 +52,7 @@ function getOvrPillStyle(ovr: number): CSSProperties | undefined {
 }
 
 interface RosterTradeCardProps {
+  state: LeagueState;
   team: Team;
   players: Player[];
   selectedPids: number[];
@@ -69,6 +71,7 @@ function RosterTradeCard({
   onSelectPlayer,
   isUser,
   partnerStrategy,
+  state,
 }: RosterTradeCardProps) {
   const selectedSet = new Set(selectedPids);
   const payroll = players.reduce((s, p) => s + p.contract.amount, 0);
@@ -186,7 +189,7 @@ function RosterTradeCard({
                         {p.ratings.ovr}
                       </span>
                       <span style={{ color: 'var(--text-muted)', marginLeft: 4, fontSize: 11 }}>
-                        /{p.ratings.pot}
+                        /{potText(state, p)}
                       </span>
                     </td>
                     <td className="num">{formatMoney(p.contract.amount)}</td>
@@ -681,6 +684,7 @@ export function TradeView({
       {/* Responsive 2-column Roster Pickers */}
       <div className="grid-2">
         <RosterTradeCard
+          state={state}
           team={userTeam}
           players={userRoster}
           selectedPids={userGives}
@@ -690,6 +694,7 @@ export function TradeView({
           partnerStrategy={partnerStrategy}
         />
         <RosterTradeCard
+          state={state}
           team={partnerTeam}
           players={partnerRoster}
           selectedPids={partnerGives}

@@ -8,6 +8,7 @@ import { getPlayerLastNStats } from '../engine/trends';
 import { aggregateStats, formatKda, formatMoney, formatSigned, getRoleColor } from '../utils/format';
 import { ArchetypeBadge } from './ArchetypeBadge';
 import { PlayerAvatar } from './PlayerAvatar';
+import { potText } from '../engine/scouting';
 
 export interface QuickPlayerModalProps {
   state: LeagueState;
@@ -92,7 +93,7 @@ export const QuickPlayerModal: React.FC<QuickPlayerModalProps> = ({
           <div>
             <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)' }}>OVR / POT</div>
             <div style={{ fontWeight: 800, fontSize: 14 }}>
-              {player.ratings.ovr} / {player.ratings.pot}
+              {player.ratings.ovr} / {potText(state, player)}
             </div>
           </div>
           <div>

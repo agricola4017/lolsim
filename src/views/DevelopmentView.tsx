@@ -41,6 +41,7 @@ import {
 } from '../types';
 import { chooseLesson, getLessonOptions, LESSON_NAMES } from '../engine/mentoring';
 import { formatSigned } from '../utils/format';
+import { potMid, potText } from '../engine/scouting';
 
 export interface DevelopmentViewProps {
   state: LeagueState;
@@ -529,7 +530,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
     mentor
       ? roster
           .filter((p) => mentor.age - p.age >= MENTOR_AGE_GAP)
-          .sort((a, b) => a.age - b.age || b.ratings.pot - a.ratings.pot)
+          .sort((a, b) => a.age - b.age || potMid(state, b) - potMid(state, a))
       : [];
   const menteeCandidates = menteesFor(roster.find((p) => p.pid === mentorPid));
 
@@ -1102,7 +1103,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                       >
                         {menteeCandidates.map((p) => (
                           <option key={p.pid} value={p.pid}>
-                            {p.ign} ({p.role} • {p.age}y • {p.ratings.ovr}/{p.ratings.pot})
+                            {p.ign} ({p.role} • {p.age}y • {p.ratings.ovr}/{potText(state, p)})
                           </option>
                         ))}
                       </select>
@@ -1514,11 +1515,11 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                               OVR {p.ratings.ovr}
                             </span>
                             <span
-                              className={`ovr-pill ${p.ratings.pot > 100 ? 'ovr-transcendent' : ''}`}
-                              style={getOvrPillStyle(p.ratings.pot)}
+                              className={`ovr-pill ${potMid(state, p) > 100 ? 'ovr-transcendent' : ''}`}
+                              style={getOvrPillStyle(Math.round(potMid(state, p)))}
                               title="Potential Ceiling"
                             >
-                              POT {p.ratings.pot}
+                              POT {potText(state, p)}
                             </span>
                             <span
                               className="badge"

@@ -3,6 +3,7 @@ import { availableRookies, holdoutChance, isDraftOpen, rookieSalary, userPick } 
 import { fitsCap } from '../engine/league';
 import { LeagueState, ROLES } from '../types';
 import { getRatingColor } from '../utils/format';
+import { potMid, potText } from '../engine/scouting';
 
 interface Props {
   state: LeagueState;
@@ -27,7 +28,7 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onSelectPlayer }) =
   const teamById = new Map(state.teams.map((t) => [t.tid, t]));
   const playerById = new Map(state.players.map((p) => [p.pid, p]));
   const rookies = availableRookies(state).sort(
-    (a, b) => b.ratings.pot - a.ratings.pot || b.ratings.ovr - a.ratings.ovr
+    (a, b) => potMid(state, b) - potMid(state, a) || b.ratings.ovr - a.ratings.ovr
   );
 
   return (
@@ -92,7 +93,7 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onSelectPlayer }) =
                     <td>{p.role}</td>
                     <td className="num">{p.age}</td>
                     <td className={`num ${getRatingColor(p.ratings.ovr)}`}>{p.ratings.ovr}</td>
-                    <td className={`num ${getRatingColor(p.ratings.pot)}`}>{p.ratings.pot}</td>
+                    <td className={`num ${getRatingColor(Math.round(potMid(state, p)))}`}>{potText(state, p)}</td>
                     <td className="num">{starter ? starter.ratings.ovr : '—'}</td>
                     <td className="num">{Math.round(holdoutChance(state, state.userTid, p) * 100)}%</td>
                   </tr>

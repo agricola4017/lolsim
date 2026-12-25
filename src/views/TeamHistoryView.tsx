@@ -31,6 +31,7 @@ import {
   formatSigned,
   getRatingColor,
 } from '../utils/format';
+import { potMid, potText } from '../engine/scouting';
 
 export interface TeamHistoryViewProps {
   state: LeagueState;
@@ -450,7 +451,7 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
           cmp = (a.yoyDelta ?? -999) - (b.yoyDelta ?? -999);
           break;
         case 'pot':
-          cmp = a.player.ratings.pot - b.player.ratings.pot;
+          cmp = potMid(state, a.player) - potMid(state, b.player);
           break;
         case 'gp':
           cmp = a.gp - b.gp;
@@ -1187,7 +1188,7 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
                               <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                                 {pTeam ? pTeam.abbrev : p.tid === -2 ? 'Retired' : 'FA'} ·{' '}
                                 <span className={getRatingColor(p.ratings.ovr)}>{p.ratings.ovr}</span>/
-                                <span className={getRatingColor(p.ratings.pot)}>{p.ratings.pot}</span>
+                                <span className={getRatingColor(Math.round(potMid(state, p)))}>{potText(state, p)}</span>
                               </div>
                             </div>
                           </div>
@@ -1347,8 +1348,8 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
                           >
                             {yoyDelta === null ? '—' : formatSigned(yoyDelta)}
                           </td>
-                          <td className={`num ${getRatingColor(player.ratings.pot)}`}>
-                            {player.ratings.pot}
+                          <td className={`num ${getRatingColor(Math.round(potMid(state, player)))}`}>
+                            {potText(state, player)}
                           </td>
                           <td className="num">{gp}</td>
                           <td className="num">

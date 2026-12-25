@@ -105,7 +105,10 @@ import { DraftView } from './views/DraftView';
 import { draftPlayer, userPick } from './engine/draft';
 import { TradeOfferCards } from './components/TradeOfferCards';
 import { acceptTradeOffer, declineTradeOffer } from './engine/tradeOffers';
+import { buyReport } from './engine/scouting';
 import { BuyoutCard } from './components/BuyoutCard';
+import { SpecialistCard } from './components/SpecialistCard';
+import { hireSpecialist } from './engine/specialists';
 import { answerBid, buyOut } from './engine/buyouts';
 import { tidyRoster } from './engine/league';
 import { answerBudgetOffer, chooseSponsor } from './engine/budget';
@@ -1309,6 +1312,10 @@ export default function App({ boot }: { boot: BootResult }) {
                   onAnswerBid={(accept) => setState((prev) => answerBid(prev, accept, tidyRoster))}
                   onSelectPlayer={openPlayer}
                 />
+                <SpecialistCard
+                  state={state}
+                  onHire={(id) => setState((prev) => hireSpecialist(prev, prev.userTid, id))}
+                />
                 <FrontOfficeCard
                   state={state}
                   onBuy={(id) => setState((prev) => buyPerk(prev, prev.userTid, id))}
@@ -1507,6 +1514,7 @@ export default function App({ boot }: { boot: BootResult }) {
 
           {view === 'player' && (
             <PlayerView
+              onScout={(pid) => setState((prev) => buyReport(prev, pid))}
               state={state}
               pid={selectedPid}
               onSelectPlayer={openPlayer}

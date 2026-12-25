@@ -49,12 +49,14 @@ import {
   getRatingColor,
   getRoleColor,
 } from '../utils/format';
+import { potMid, potRange, potText, REPORT_COST, reportProblem } from '../engine/scouting';
 
 export interface PlayerViewProps {
   state: LeagueState;
   pid: number;
   onSelectPlayer: (pid: number) => void;
   onSelectTeam: (tid: number) => void;
+  onScout: (pid: number) => void;
   onComparePlayer: (pid: number) => void;
   onToggleWatch: (pid: number) => void;
   onGodModeEditPlayer: (
@@ -134,6 +136,7 @@ function PlayerProfile({
   onSelectPlayer,
   onSelectTeam,
   onComparePlayer,
+  onScout,
   onToggleWatch,
   onGodModeEditPlayer,
   onGodModeSendToFA,
@@ -232,6 +235,7 @@ function PlayerProfile({
   }, [player.ratingsHistory, player.ratings.season]);
 
   // Career OVR/POT trajectory points
+  const potUncertain = potRange(state, player).low !== potRange(state, player).high;
   const trajectoryPoints = useMemo(() => {
     const bySeason = new Map<number, { season: number; ovr: number; pot: number }>();
     for (const r of player.ratingsHistory) {
@@ -465,7 +469,7 @@ function PlayerProfile({
                 stroke="var(--accent-amber)"
                 strokeWidth="2"
                 strokeDasharray="5 4"
-                points={potPolyline}
+                points={potUncertain ? '' : potPolyline}
               />
               <polyline
                 fill="none"
@@ -483,11 +487,11 @@ function PlayerProfile({
             const ovrColor = pt.ovr > 100 ? '#a855f7' : 'var(--accent-blue)';
             return (
               <g key={pt.season}>
-                <circle cx={x} cy={yPot} r="3.5" fill="var(--accent-amber)">
+                <circle cx={x} cy={yPot} r={potUncertain ? 0 : 3.5} fill="var(--accent-amber)">
                   <title>{`S${pt.season} POT: ${pt.pot}`}</title>
                 </circle>
                 <circle cx={x} cy={yOvr} r="4.5" fill={ovrColor} stroke="#fff" strokeWidth="1.2">
-                  <title>{`S${pt.season} OVR: ${pt.ovr} | POT: ${pt.pot}`}</title>
+                  <title>{`S${pt.season} OVR: ${pt.ovr}${potUncertain ? '' : ` | POT: ${pt.pot}`}`}</title>
                 </circle>
                 <text
                   x={x}
@@ -677,15 +681,28 @@ function PlayerProfile({
               <div style={{ textAlign: 'center' }}>
                 <div className="kpi-label">POT</div>
                 <span
-                  className={`ovr-pill ${player.ratings.pot > 100 ? 'ovr-transcendent' : ''}`}
+                  className={`ovr-pill ${potMid(state, player) > 100 ? 'ovr-transcendent' : ''}`}
                   style={{
                     fontSize: 18,
                     padding: '4px 10px',
-                    ...getOvrPillStyle(player.ratings.pot),
+                    ...getOvrPillStyle(Math.round(potMid(state, player))),
                   }}
                 >
-                  {player.ratings.pot}
-                </span><OvrDelta player={player} stat="pot" />
+                  {potText(state, player)}
+                </span>
+                {!potUncertain && <OvrDelta player={player} stat="pot" />}
+                {state.settings.realBudget && player.tid !== state.userTid && !state.settings.spectatorMode && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ display: 'block', marginTop: 4 }}
+                    disabled={Boolean(reportProblem(state, player))}
+                    title={reportProblem(state, player)}
+                    onClick={() => onScout(player.pid)}
+                  >
+                    Scout {formatMoney(REPORT_COST)}
+                  </button>
+                )}
               </div>
               <div style={{ textAlign: 'center' }}>
                 <div className="kpi-label">Peak</div>

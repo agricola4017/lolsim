@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { LeagueState } from '../types';
+import { potText } from '../engine/scouting';
 
 interface Props {
   state: LeagueState;
@@ -25,7 +26,7 @@ export const TradeOfferCards: React.FC<Props> = ({ state, onAccept, onDecline, o
             {p.ign}
           </button>{' '}
           <span className="preview-sub">
-            {p.role} · {p.ratings.ovr}/{p.ratings.pot} · age {p.age} · ${p.contract.amount}K
+            {p.role} · {p.ratings.ovr}/{potText(state, p)} · age {p.age} · ${p.contract.amount}K
           </span>
         </span>
       );

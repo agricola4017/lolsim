@@ -26,6 +26,7 @@ import {
   formatSigned,
   getRatingColor,
 } from '../utils/format';
+import { potMid, potText } from '../engine/scouting';
 
 export interface StandingsViewProps {
   state: LeagueState;
@@ -468,7 +469,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
         case 'ovr':
           return (a.player.ratings.ovr - b.player.ratings.ovr) * mult;
         case 'pot':
-          return (a.player.ratings.pot - b.player.ratings.pot) * mult;
+          return (potMid(state, a.player) - potMid(state, b.player)) * mult;
         case 'laning':
           return (a.player.ratings.laning - b.player.ratings.laning) * mult;
         case 'teamFighting':
@@ -1439,10 +1440,10 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                         </td>
                         <td className="num">
                           <span
-                            className={`ovr-pill${p.ratings.pot > 100 ? ' ovr-transcendent' : ''}`}
-                            style={getOvrPillStyle(p.ratings.pot)}
+                            className={`ovr-pill${potMid(state, p) > 100 ? ' ovr-transcendent' : ''}`}
+                            style={getOvrPillStyle(Math.round(potMid(state, p)))}
                           >
-                            {p.ratings.pot}
+                            {potText(state, p)}
                           </span>
                         </td>
                         <td className="num">{p.ratings.laning}</td>

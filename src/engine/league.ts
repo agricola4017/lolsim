@@ -56,6 +56,7 @@ import {
   STARTING_CASH,
 } from './budget';
 import { runAiBuyouts } from './buyouts';
+import { hireAiSpecialists, reportSpecialist } from './specialists';
 import { bonusTerms, likesBonus, payBonuses } from './contracts';
 import { buyAiPerks, judgePromises, paySeasonIncome, recordPromise } from './frontOffice';
 import { runTradeWindow, TRADE_DAYS } from './tradeOffers';
@@ -649,6 +650,7 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
   refreshProspects(initialState, initialState.season);
   // A new league starts past the preseason, so the first wages are paid here
   paySalaries(initialState);
+  hireAiSpecialists(initialState);
   buyAiPerks(initialState);
   addSeasonPreview(initialState);
   refreshFranchiseQuests(initialState);
@@ -1306,6 +1308,7 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
 
   state.events.push(...applyAwardEffects(state, seasonAwards));
   payBonuses(state, seasonAwards);
+  reportSpecialist(state);
 
   // Record Team Season History & Frozen Historical Roster Snapshots (for Best Teams of All Time & Dream Matchups!)
   const standings = getStandings(state);
@@ -1744,6 +1747,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     stockAiAcademies(next);
     aiCallUps(next);
     paySalaries(next);
+    hireAiSpecialists(next);
     // Analysts make their picks once rosters are set
     addSeasonPreview(next);
     offerProveWrong(next);

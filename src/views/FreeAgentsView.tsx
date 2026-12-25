@@ -15,6 +15,7 @@ import {
   SKILL_BADGE_INFO,
 } from '../types';
 import { formatMoney } from '../utils/format';
+import { potMid, potText } from '../engine/scouting';
 
 export interface FreeAgentsViewProps {
   state: LeagueState;
@@ -111,7 +112,7 @@ export function FreeAgentsView({
           diff = a.player.ratings.ovr - b.player.ratings.ovr;
           break;
         case 'pot':
-          diff = a.player.ratings.pot - b.player.ratings.pot;
+          diff = potMid(state, a.player) - potMid(state, b.player);
           break;
         case 'age':
           diff = a.player.age - b.player.age;
@@ -338,7 +339,7 @@ export function FreeAgentsView({
                             {p.ratings.ovr}
                           </span>
                         </td>
-                        <td className="num">{p.ratings.pot}</td>
+                        <td className="num">{potText(state, p)}</td>
                         <td className="num">{formatMoney(p.contract.amount)}</td>
                         <td
                           className="num"
@@ -572,7 +573,7 @@ export function FreeAgentsView({
                         </span>
                       </td>
                       <td className="num" style={{ fontWeight: 700 }}>
-                        {p.ratings.pot}
+                        {potText(state, p)}
                       </td>
                       <td className="num" style={{ color: 'var(--text-muted)' }}>
                         {value.toFixed(1)}
@@ -722,11 +723,11 @@ export function FreeAgentsView({
                         {p.ratings.ovr}
                       </span>
                       <span
-                        className={`ovr-pill ${p.ratings.pot > 100 ? 'ovr-transcendent' : ''}`}
-                        style={getOvrPillStyle(p.ratings.pot)}
+                        className={`ovr-pill ${potMid(state, p) > 100 ? 'ovr-transcendent' : ''}`}
+                        style={getOvrPillStyle(Math.round(potMid(state, p)))}
                         title="POT"
                       >
-                        {p.ratings.pot}
+                        {potText(state, p)}
                       </span>
                     </div>
                     <div
