@@ -43,6 +43,7 @@ import {
   TRADE_ACCEPT_RATIO,
 } from './aiStrategy';
 import { cloneState } from './cloneState';
+import { runTradeWindow, TRADE_DAYS } from './tradeOffers';
 import { contestRookie, isDraftOpen, runDraft, startDraft } from './draft';
 import { computeSeasonAwards, detectGameFeats, evaluateHallOfFame } from './awards';
 import { simulateGame } from './gameSim';
@@ -1369,6 +1370,9 @@ export function simNextDay(state: LeagueState): LeagueState {
     }
 
     if (targetDay === 11) reviewPlansMidseason(next);
+    // Offers last one match day
+    next.tradeOffers = [];
+    if (TRADE_DAYS.includes(targetDay)) runTradeWindow(next);
 
     // Refresh strategies & check star ambition / trade requests periodically during the regular season
     if (targetDay % 4 === 0 || targetDay === 14) {

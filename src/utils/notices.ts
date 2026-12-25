@@ -135,6 +135,18 @@ export function getSimNotices(prev: LeagueState, next: LeagueState, shownGid?: n
     });
   }
 
+  const offered = new Set((prev.tradeOffers ?? []).map((o) => o.id));
+  const offers = (next.tradeOffers ?? []).filter((o) => !offered.has(o.id));
+  if (offers.length > 0) {
+    const from = offers.map((o) => next.teams.find((t) => t.tid === o.fromTid)?.abbrev).join(' and ');
+    notices.push({
+      id: offers[0].id,
+      kind: 'trade',
+      title: offers.length === 1 ? 'Trade offer' : `${offers.length} trade offers`,
+      subtitle: `From ${from}. Answer on the dashboard before the next match day.`,
+    });
+  }
+
   const known = new Set(prev.events.map((e) => e.id));
   const feats = next.events.filter(
     (e) =>

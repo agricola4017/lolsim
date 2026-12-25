@@ -824,6 +824,15 @@ export interface DraftState {
   next: number; // index of the pick being made
 }
 
+export interface TradeOffer {
+  id: string;
+  fromTid: number;
+  gives: number[]; // their players
+  wants: number[]; // the user's players
+  season: number;
+  day: number;
+}
+
 export interface LeagueState {
   version: number;
   name: string;
@@ -860,6 +869,8 @@ export interface LeagueState {
   seasonSummaries?: SeasonSummary[];
   /** This offseason's rookie draft. */
   draft?: DraftState;
+  /** Trades other teams are proposing to the user. They lapse after a match day. */
+  tradeOffers?: TradeOffer[];
   worlds?: WorldsTournament;
   worldsHistory?: WorldsTournament[];
   internationalRivals?: InternationalTeam[];

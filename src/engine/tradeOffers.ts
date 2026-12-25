@@ -1,0 +1,108 @@
+import { LeagueState, Player, Team, TradeOffer } from '../types';
+import { calcTradeValue } from './aiStrategy';
+import { cloneState } from './cloneState';
+import { evaluateTrade, executeTrade } from './league';
+
+/** Match days when other teams come calling. */
+export const TRADE_DAYS = [11, 17];
+const MAX_OFFERS = 2;
+
+/** Whether swapping `out` for `into` moves a team toward its plan. */
+function suitsPlan(team: Team, into: Player, out: Player): boolean {
+  if (team.strategy === 'win_now') return into.ratings.ovr > out.ratings.ovr;
+  if (team.strategy === 'rebuild_5y') return into.age < out.age && into.ratings.pot > out.ratings.pot;
+  return into.age <= 24 && into.ratings.pot > out.ratings.pot;
+}
+
+/** Roughly fair to the other side, judged without any team's preferences. */
+const fairFor = (gets: Player, gives: Player) =>
+  calcTradeValue(gets, 'balanced') >= calcTradeValue(gives, 'balanced') * 0.8;
+
+/**
+ * A one-for-one swap in the same role that `team` wants and `otherTid` could reasonably take.
+ * Same-role swaps leave both lineups complete.
+ */
+function findSwap(state: LeagueState, team: Team, otherTid: number): [Player, Player] | undefined {
+  const mine = state.players.filter((p) => p.tid === team.tid);
+  const theirs = state.players.filter((p) => p.tid === otherTid);
+  const swaps: [Player, Player][] = [];
+  for (const get of theirs) {
+    for (const give of mine) {
+      if (give.role !== get.role || !suitsPlan(team, get, give) || !fairFor(give, get)) continue;
+      // The proposer must itself be content with the price, by the same rule it uses on offers
+      if (!evaluateTrade(state, otherTid, team.tid, [get.pid], [give.pid]).accepted) continue;
+      swaps.push([give, get]);
+    }
+  }
+  return swaps.sort((a, b) => b[1].ratings.ovr - a[1].ratings.ovr)[0];
+}
+
+const shuffled = <T>(list: T[]) => [...list].sort(() => Math.random() - 0.5);
+
+/** Put offers to the user and let two AI teams deal with each other. Changes the state given. */
+export function runTradeWindow(state: LeagueState): void {
+  const userActive = !state.settings.spectatorMode;
+  const ai = shuffled(state.teams.filter((t) => !userActive || t.tid !== state.userTid));
+
+  if (userActive) {
+    const offers: TradeOffer[] = [];
+    for (const team of ai) {
+      if (offers.length >= MAX_OFFERS) break;
+      const swap = findSwap(state, team, state.userTid);
+      if (!swap) continue;
+      const [give, get] = swap;
+      if (offers.some((o) => o.wants.includes(get.pid))) continue;
+      offers.push({
+        id: `offer-${state.season}-${state.day}-${team.tid}`,
+        fromTid: team.tid,
+        gives: [give.pid],
+        wants: [get.pid],
+        season: state.season,
+        day: state.day,
+      });
+    }
+    state.tradeOffers = offers;
+  }
+
+  // One deal a window between a rebuilding team and a contender
+  for (const seller of ai.filter((t) => t.strategy === 'rebuild_5y')) {
+    for (const buyer of ai.filter((t) => t.strategy === 'win_now')) {
+      const swap = findSwap(state, seller, buyer.tid);
+      if (!swap) continue;
+      const [give, get] = swap;
+      // Both front offices have to agree
+      if (!evaluateTrade(state, seller.tid, buyer.tid, [give.pid], [get.pid]).accepted) continue;
+      const done = executeTrade(state, seller.tid, buyer.tid, [give.pid], [get.pid]);
+      if (!done.ok) continue;
+      state.players = done.state.players;
+      state.teams = done.state.teams;
+      state.events = done.state.events;
+      state.rivalryTracker = done.state.rivalryTracker;
+      return;
+    }
+  }
+}
+
+/** Take an offer as made. The other side has already agreed to it. */
+export function acceptTradeOffer(
+  state: LeagueState,
+  offerId: string
+): { ok: boolean; error?: string; state: LeagueState } {
+  const offer = state.tradeOffers?.find((o) => o.id === offerId);
+  const missing = () => ({ ok: false, error: 'That offer has been withdrawn.', state });
+  if (!offer) return missing();
+  const owns = (tid: number, pids: number[]) =>
+    pids.every((pid) => state.players.some((p) => p.pid === pid && p.tid === tid));
+  if (!owns(state.userTid, offer.wants) || !owns(offer.fromTid, offer.gives)) return missing();
+
+  const done = executeTrade(state, state.userTid, offer.fromTid, offer.wants, offer.gives);
+  if (!done.ok) return done;
+  done.state.tradeOffers = (done.state.tradeOffers ?? []).filter((o) => o.id !== offerId);
+  return done;
+}
+
+export function declineTradeOffer(state: LeagueState, offerId: string): LeagueState {
+  const next = cloneState(state);
+  next.tradeOffers = (next.tradeOffers ?? []).filter((o) => o.id !== offerId);
+  return next;
+}

@@ -59,13 +59,13 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onSelectPlayer }) =
             <thead>
               <tr>
                 <th className="sticky-col">Rookie</th>
+                <th />
                 <th>Role</th>
                 <th className="num">Age</th>
                 <th className="num">OVR</th>
                 <th className="num">POT</th>
-                <th className="num">Your {''}starter</th>
+                <th className="num">Your starter</th>
                 <th className="num">May refuse</th>
-                <th />
               </tr>
             </thead>
             <tbody>
@@ -80,12 +80,6 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onSelectPlayer }) =
                         {p.ign}
                       </button>
                     </td>
-                    <td>{p.role}</td>
-                    <td className="num">{p.age}</td>
-                    <td className={`num ${getRatingColor(p.ratings.ovr)}`}>{p.ratings.ovr}</td>
-                    <td className={`num ${getRatingColor(p.ratings.pot)}`}>{p.ratings.pot}</td>
-                    <td className="num">{starter ? starter.ratings.ovr : '—'}</td>
-                    <td className="num">{Math.round(holdoutChance(state, state.userTid, p) * 100)}%</td>
                     <td>
                       {myTurn && (
                         <button type="button" className="btn btn-sm btn-primary" onClick={() => onDraft(p.pid)}>
@@ -93,6 +87,12 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onSelectPlayer }) =
                         </button>
                       )}
                     </td>
+                    <td>{p.role}</td>
+                    <td className="num">{p.age}</td>
+                    <td className={`num ${getRatingColor(p.ratings.ovr)}`}>{p.ratings.ovr}</td>
+                    <td className={`num ${getRatingColor(p.ratings.pot)}`}>{p.ratings.pot}</td>
+                    <td className="num">{starter ? starter.ratings.ovr : '—'}</td>
+                    <td className="num">{Math.round(holdoutChance(state, state.userTid, p) * 100)}%</td>
                   </tr>
                 );
               })}

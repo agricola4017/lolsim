@@ -29,6 +29,8 @@ export interface TradeViewProps {
   ) => { ok: boolean; error?: string };
   onSelectPlayer: (pid: number) => void;
   onComparePlayers: (pids: number[]) => void;
+  /** Team to open with, such as one whose offer is being countered. */
+  initialPartnerTid?: number;
 }
 
 const ROLE_BG: Record<Role, string> = {
@@ -207,6 +209,7 @@ export function TradeView({
   onExecuteTrade,
   onSelectPlayer,
   onComparePlayers,
+  initialPartnerTid,
 }: TradeViewProps) {
   const otherTeams = useMemo(
     () => state.teams.filter((t) => t.tid !== state.userTid),
@@ -214,7 +217,7 @@ export function TradeView({
   );
 
   const [selectedPartnerTid, setSelectedPartnerTid] = useState<number>(
-    () => otherTeams[0]?.tid ?? 0
+    () => initialPartnerTid ?? otherTeams[0]?.tid ?? 0
   );
   const [userGivesRaw, setUserGivesRaw] = useState<number[]>([]);
   const [partnerGivesRaw, setPartnerGivesRaw] = useState<number[]>([]);

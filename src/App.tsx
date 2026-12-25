@@ -104,6 +104,8 @@ import { PowerRankingsView } from './views/PowerRankingsView';
 import { SeasonStatsView } from './views/SeasonStatsView';
 import { DraftView } from './views/DraftView';
 import { draftPlayer, userPick } from './engine/draft';
+import { TradeOfferCards } from './components/TradeOfferCards';
+import { acceptTradeOffer, declineTradeOffer } from './engine/tradeOffers';
 import { PuzzlesView } from './views/PuzzlesView';
 
 type ViewId =
@@ -370,6 +372,8 @@ export default function App({ boot }: { boot: BootResult }) {
           : undefined;
     pushRoute({ view: v, tid });
   };
+
+  const [counterTid, setCounterTid] = useState<number>();
 
   const openPlayer = (pid: number) => {
     pushRoute({ view: 'player', pid });
@@ -1242,6 +1246,21 @@ export default function App({ boot }: { boot: BootResult }) {
               onSimNextDay={handleSimNextDay}
               onAdvancePhase={handleAdvancePhase}
               upgradeCards={
+                <>
+                <TradeOfferCards
+                  state={state}
+                  onSelectPlayer={openPlayer}
+                  onAccept={(id) => {
+                    const res = acceptTradeOffer(state, id);
+                    if (res.ok) setState(res.state);
+                    return { ok: res.ok, error: res.error };
+                  }}
+                  onDecline={(id) => setState((prev) => declineTradeOffer(prev, id))}
+                  onCounter={(tid) => {
+                    setCounterTid(tid);
+                    pushRoute({ view: 'trade' });
+                  }}
+                />
                 <LeagueUpgradeCards
                   state={state}
                   onAddClubs={(pids) => setState((prev) => addMissingClubs(prev, pids))}
@@ -1253,6 +1272,7 @@ export default function App({ boot }: { boot: BootResult }) {
                     }))
                   }
                 />
+                </>
               }
             />
           )}
@@ -1482,6 +1502,7 @@ export default function App({ boot }: { boot: BootResult }) {
           {view === 'trade' && (
             <TradeView
               state={state}
+              initialPartnerTid={counterTid}
               onExecuteTrade={(partnerTid, userGives, partnerGives) => {
                 const res = executeTrade(state, state.userTid, partnerTid, userGives, partnerGives);
                 if (res.ok) {
