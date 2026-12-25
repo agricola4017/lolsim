@@ -169,7 +169,7 @@ describe('Phase 2 Interactive Development & Archetype Engine', () => {
 
       expect(result.score).toBeGreaterThanOrEqual(75);
       expect(['S', 'A']).toContain(result.grade);
-      expect(result.gainLift).toBeGreaterThan(0.1);
+      expect(result.gainLift).toBeGreaterThan(0.04);
 
       // Veteran has 'SC', 'TP', 'TF'. Newbie has 'CK', 'Ln'. Transferable should include SC, TP, or TF.
       expect(result.transferableSkills.length).toBeGreaterThan(0);

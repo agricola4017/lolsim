@@ -29,6 +29,7 @@ import {
   ScrimFocus,
   SCRIM_FOCUS_LABELS,
   SKILL_BADGE_INFO,
+  MentorLesson,
 } from '../types';
 import {
   aggregateStats,
@@ -45,7 +46,7 @@ export interface RosterViewProps {
   onComparePlayer: (pid: number) => void;
   onSwapSlots: (tid: number, pidA: number, pidB: number) => void;
   onSetScrimFocus: (tid: number, focus: ScrimFocus) => void;
-  onSetMentorPair: (tid: number, mentorPid: number, menteePid: number) => void;
+  onSetMentorPair: (tid: number, mentorPid: number, menteePid: number, lesson?: MentorLesson) => void;
   onRemoveMentorPair: (tid: number, menteePid: number) => void;
   onReleasePlayer: (pid: number) => void;
   onResignPlayer: (pid: number) => void;

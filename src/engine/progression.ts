@@ -25,6 +25,8 @@ import {
   YearOddsInput,
 } from './archetypes';
 import { summarizeImpact } from './impact';
+import { applyLesson, LessonResult, rollLesson } from './mentoring';
+import { hasTrait } from './traits';
 import { getWorldsFinal } from './international';
 import {
   calcOvr,
@@ -121,6 +123,8 @@ function buildOddsInput(
 const REACHED_POT_RISE = 0.08;
 const ACADEMY_GAIN = 1.6;
 const EVENT_POT_RISE = 0.15;
+/** Chance a champion with Stage Fright loses it. */
+const STAGE_FRIGHT_CURE = 0.5;
 
 /** A player's odds for the coming offseason, from the season so far and the boosts they have now. */
 export function getNextOffseasonOdds(state: LeagueState, p: Player): YearOdds {
@@ -218,6 +222,7 @@ export function runOffseasonProgression(state: LeagueState): {
   const boostedSet = new Set<number>(state.boostedPids ?? []);
 
   const menteeToMentor = new Map<number, Player>();
+  const lessons = new Map<number, LessonResult>();
   const mentorPids = new Set<number>();
   for (const team of state.teams) {
     for (const pair of team.mentorPairs) {
@@ -225,6 +230,7 @@ export function runOffseasonProgression(state: LeagueState): {
       const mentee = playerMap.get(pair.menteePid);
       if (mentor && mentee && mentor.tid === team.tid && mentee.tid === team.tid) {
         menteeToMentor.set(mentee.pid, mentor);
+        lessons.set(mentee.pid, rollLesson(mentor, mentee, pair.lesson));
         mentorPids.add(mentor.pid);
       }
     }
@@ -267,17 +273,8 @@ export function runOffseasonProgression(state: LeagueState): {
     const oddsInput = buildOddsInput(state, p, p.age, team, mentor, mentoring);
     const { gp = 0, form = 0, mentorScore } = oddsInput;
     const mentorBoost = mentorScore !== undefined;
-    let transferredSkill: SkillBadge | undefined;
-    if (mentor) {
-      const compat = evaluateMentorCompatibility(mentor, p);
-      if (
-        compat.transferableSkills.length > 0 &&
-        Math.random() < 0.2 + (compat.score / 100) * 0.3
-      ) {
-        transferredSkill =
-          compat.transferableSkills[Math.floor(Math.random() * compat.transferableSkills.length)];
-      }
-    }
+    const lesson = lessons.get(p.pid);
+    const transferredSkill = lesson?.skill;
 
     let kind = perkKind(state, team, rollYearKind(getYearOdds(oddsInput)));
 
@@ -382,11 +379,12 @@ export function runOffseasonProgression(state: LeagueState): {
 
     p.ratings = nextRatings;
     p.ratingsHistory.push({ ...nextRatings });
-    p.skills = calcSkills(nextRatings, p.role);
+    p.skills = [...new Set([...calcSkills(nextRatings, p.role), ...(p.learnedSkills ?? [])])];
     if (nextRatings.ovr > p.peakOvr) {
       p.peakOvr = nextRatings.ovr;
     }
 
+    const lessonLines = lesson ? applyLesson(p, lesson) : [];
     const newSkill = p.skills.find((sk) => !oldSkills.has(sk));
     const evolvedArchetype = checkArchetypeEvolution(p);
     if (evolvedArchetype) {
@@ -444,7 +442,7 @@ export function runOffseasonProgression(state: LeagueState): {
       );
     }
     if (hasMomentumToken) notes.push('Token used');
-    if (mentorBoost && mentor) notes.push(`Mentored by ${mentor.ign}`);
+    if (mentorBoost && mentor) notes.push(`Mentored by ${mentor.ign}`, ...lessonLines);
     if (mentoring && kind !== 'regress') notes.push('Stayed sharp by mentoring');
     if (isFocus) notes.push('Focus Prospect');
     if (performanceCushion) notes.push('Good season held off decline');
@@ -491,19 +489,39 @@ export function runOffseasonProgression(state: LeagueState): {
       };
       p.storyline.push(ev);
       events.push(ev);
-    } else if (mentorBoost && mentor && newSkill) {
+    }
+    if (mentor && lessonLines.length > 0) {
       const ev: TimelineEvent = {
-        id: `mskill-${nextSeason}-${p.pid}-${newSkill}`,
+        id: `lesson-${nextSeason}-${p.pid}`,
         season: nextSeason,
         day: 0,
         type: 'mentor',
-        text: `Under ${mentor.ign}'s mentorship, ${p.ign} unlocked the ${newSkill} skill badge!`,
+        text: `${mentor.ign}'s season with ${p.ign}: ${lessonLines.join('. ')}.`,
         pids: [p.pid, mentor.pid],
         tids: p.tid >= 0 ? [p.tid] : undefined,
       };
       p.storyline.push(ev);
       if (p.tid === state.userTid) events.push(ev);
     }
+  }
+
+  // Winning a title can cure Stage Fright
+  const champion = state.awards.find((a) => a.season === state.season)?.championTid;
+  for (const p of state.players) {
+    if (p.tid !== champion || p.tid < 0 || p.rosterSlot >= 5 || !hasTrait(p, 'stage_fright')) continue;
+    if (Math.random() >= STAGE_FRIGHT_CURE) continue;
+    p.traits = p.traits!.filter((t) => t.id !== 'stage_fright');
+    const ev: TimelineEvent = {
+      id: `cure-${nextSeason}-${p.pid}`,
+      season: nextSeason,
+      day: 0,
+      type: 'breakout',
+      text: `With a title won, ${p.ign} no longer has Stage Fright.`,
+      pids: [p.pid],
+      tids: [p.tid],
+    };
+    p.storyline.push(ev);
+    events.push(ev);
   }
 
   // Consume spent momentum tokens after offseason runs

@@ -126,8 +126,9 @@ export interface MentorCompatibility {
   reasons: string[];
 }
 
+/** About a quarter of a development token. A mentor is mostly for the lesson. */
 function mentorGainLift(score: number): number {
-  return 0.05 + (score / 100) * 0.09;
+  return 0.02 + (score / 100) * 0.04;
 }
 
 /**

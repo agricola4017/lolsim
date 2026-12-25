@@ -271,6 +271,8 @@ export interface Player {
   /** Hidden until confirmed. */
   traits?: PlayerTrait[];
   /** An analyst's guess about a young player, not always right. */
+  /** Skill badges taught by a mentor, kept even when the ratings alone wouldn't give them. */
+  learnedSkills?: SkillBadge[];
   rumor?: TraitId;
   streak?: PlayerStreak;
   /** Impact in the last few matches, newest last. */
@@ -296,7 +298,11 @@ export const SCRIM_FOCUS_LABELS: Record<ScrimFocus, { name: string; desc: string
   champion_pool: { name: 'Champion Pool Deepening', desc: 'Boosts Adaptability, Consistency & Champion Mastery' },
 };
 
+export type MentorLesson = 'skill' | 'flaw' | 'strength';
+
 export interface MentorPair {
+  /** What the pair works on this season. Left out means the likeliest lesson. */
+  lesson?: MentorLesson;
   mentorPid: number;
   menteePid: number;
 }

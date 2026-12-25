@@ -152,7 +152,7 @@ function shiftRatings(p: Player, delta: number): void {
   }
   p.ratings.ovr = calcOvr(p.ratings, p.role);
   p.ratings.pot = Math.max(p.ratings.ovr, p.ratings.pot);
-  p.skills = calcSkills(p.ratings, p.role);
+  p.skills = [...new Set([...calcSkills(p.ratings, p.role), ...(p.learnedSkills ?? [])])];
   p.peakOvr = Math.max(p.peakOvr, p.ratings.ovr);
 }
 

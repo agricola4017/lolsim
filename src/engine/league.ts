@@ -27,6 +27,7 @@ import {
   Team,
   TeamIconId,
   TimelineEvent,
+  MentorLesson,
 } from '../types';
 import { MAX_FOCUS_PROSPECTS, MENTOR_AGE_GAP } from './archetypes';
 import {
@@ -1950,7 +1951,8 @@ export function setMentorPair(
   state: LeagueState,
   tid: number,
   mentorPid: number,
-  menteePid: number
+  menteePid: number,
+  lesson?: MentorLesson
 ): LeagueState {
   if (mentorPid === menteePid) return state;
   const next = cloneState(state);
@@ -1961,7 +1963,7 @@ export function setMentorPair(
   if (getMentorBlockReason(state, tid) || mentor.age - mentee.age < MENTOR_AGE_GAP) return state;
 
   // One pair per team, so a new choice replaces the old one
-  team.mentorPairs = [{ mentorPid, menteePid }];
+  team.mentorPairs = [{ mentorPid, menteePid, ...(lesson && { lesson }) }];
 
   if (!next.rivalryTracker) next.rivalryTracker = createEmptyRivalryTracker();
   if (!next.rivalryTracker.mentorHistory) next.rivalryTracker.mentorHistory = [];
@@ -2481,7 +2483,7 @@ export function godModeEditPlayer(
     p.ratings.pot = p.ratings.ovr;
   }
 
-  p.skills = calcSkills(p.ratings, p.role);
+  p.skills = [...new Set([...calcSkills(p.ratings, p.role), ...(p.learnedSkills ?? [])])];
   if (p.ratings.ovr > p.peakOvr) p.peakOvr = p.ratings.ovr;
   p.godModeEdited = true;
 
@@ -2589,7 +2591,7 @@ export function rebalanceExistingLeagueRatings(state: LeagueState): LeagueState 
     }
     p.ratings.ovr = calcOvr(p.ratings, p.role);
     p.ratings.pot = limitRating(Math.max(p.ratings.ovr, p.ratings.pot + delta), false);
-    p.skills = calcSkills(p.ratings, p.role);
+    p.skills = [...new Set([...calcSkills(p.ratings, p.role), ...(p.learnedSkills ?? [])])];
     if (p.ratingsHistory.length > 0) {
       p.ratingsHistory[p.ratingsHistory.length - 1] = { ...p.ratings };
     }

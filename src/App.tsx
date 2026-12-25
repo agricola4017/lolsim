@@ -1329,8 +1329,8 @@ export default function App({ boot }: { boot: BootResult }) {
               onComparePlayer={addComparePlayer}
               onSwapSlots={(tid, a, b) => setState((prev) => swapRosterSlots(prev, tid, a, b))}
               onSetScrimFocus={(tid, focus) => setState((prev) => setTeamScrimFocus(prev, tid, focus))}
-              onSetMentorPair={(tid, mentorPid, menteePid) =>
-                setState((prev) => setMentorPair(prev, tid, mentorPid, menteePid))
+              onSetMentorPair={(tid, mentorPid, menteePid, lesson) =>
+                setState((prev) => setMentorPair(prev, tid, mentorPid, menteePid, lesson))
               }
               onRemoveMentorPair={(tid, menteePid) =>
                 setState((prev) => removeMentorPair(prev, tid, menteePid))
@@ -1363,8 +1363,8 @@ export default function App({ boot }: { boot: BootResult }) {
               state={state}
               onSelectPlayer={openPlayer}
               onSetScrimFocus={(tid, focus) => setState((prev) => setTeamScrimFocus(prev, tid, focus))}
-              onSetMentorPair={(tid, mentorPid, menteePid) =>
-                setState((prev) => setMentorPair(prev, tid, mentorPid, menteePid))
+              onSetMentorPair={(tid, mentorPid, menteePid, lesson) =>
+                setState((prev) => setMentorPair(prev, tid, mentorPid, menteePid, lesson))
               }
               onRemoveMentorPair={(tid, menteePid) =>
                 setState((prev) => removeMentorPair(prev, tid, menteePid))

@@ -37,14 +37,16 @@ import {
   ScrimFocus,
   SCRIM_FOCUS_LABELS,
   SKILL_BADGE_INFO,
+  MentorLesson,
 } from '../types';
+import { chooseLesson, getLessonOptions, LESSON_NAMES } from '../engine/mentoring';
 import { formatSigned } from '../utils/format';
 
 export interface DevelopmentViewProps {
   state: LeagueState;
   onSelectPlayer: (pid: number) => void;
   onSetScrimFocus: (tid: number, focus: ScrimFocus) => void;
-  onSetMentorPair: (tid: number, mentorPid: number, menteePid: number) => void;
+  onSetMentorPair: (tid: number, mentorPid: number, menteePid: number, lesson?: MentorLesson) => void;
   onRemoveMentorPair: (tid: number, menteePid: number) => void;
   onToggleFocusProspect: (tid: number, pid: number) => void;
 }
@@ -521,6 +523,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
 
   const [mentorPid, setMentorPid] = useState<number>(0);
   const [menteePid, setMenteePid] = useState<number>(0);
+  const [wantedLesson, setWantedLesson] = useState<MentorLesson | undefined>(undefined);
 
   const menteesFor = (mentor: Player | undefined) =>
     mentor
@@ -573,14 +576,22 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
     return evaluateMentorCompatibility(selectedMentor, selectedMentee);
   }, [selectedMentor, selectedMentee]);
 
+  const lessonOptions =
+    selectedMentor && selectedMentee ? getLessonOptions(selectedMentor, selectedMentee) : [];
+  const lesson =
+    selectedMentor && selectedMentee
+      ? chooseLesson(selectedMentor, selectedMentee, wantedLesson)
+      : undefined;
+
   const activePairExists = useMemo(() => {
     if (!selectedMentor || !selectedMentee) return false;
     return team.mentorPairs.some(
       (pair) =>
         pair.mentorPid === selectedMentor.pid &&
-        pair.menteePid === selectedMentee.pid
+        pair.menteePid === selectedMentee.pid &&
+        chooseLesson(selectedMentor, selectedMentee, pair.lesson) === lesson
     );
-  }, [team.mentorPairs, selectedMentor, selectedMentee]);
+  }, [team.mentorPairs, selectedMentor, selectedMentee, lesson]);
 
   // Map active mentor relationships on this team for quick badges on player cards
   const menteeToMentor = useMemo(() => {
@@ -1192,7 +1203,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                           </div>
                         )}
 
-                        {/* Transferable Skill Badges */}
+                        {/* This season's lesson */}
                         <div>
                           <div
                             style={{
@@ -1203,32 +1214,32 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                               marginBottom: 4,
                             }}
                           >
-                            Transferable Skill Badges
+                            This season&apos;s lesson
                           </div>
-                          {liveCompatibility.transferableSkills.length > 0 ? (
-                            <div className="row-wrap" style={{ gap: 6 }}>
-                              {liveCompatibility.transferableSkills.map((sk) => (
-                                <span
-                                  key={sk}
-                                  className="badge"
-                                  title={SKILL_BADGE_INFO[sk].desc}
-                                  style={{
-                                    backgroundColor: 'rgba(245, 158, 11, 0.15)',
-                                    color: 'var(--accent-amber)',
-                                    border: '1px solid rgba(245, 158, 11, 0.4)',
-                                    gap: 4,
-                                  }}
-                                >
-                                  <Sparkles size={11} />
-                                  <strong>{sk}</strong> · {SKILL_BADGE_INFO[sk].name}
-                                </span>
-                              ))}
-                            </div>
-                          ) : (
-                            <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                              Mentee already possesses all of this mentor&apos;s skill badges, but still gets better odds.
-                            </span>
-                          )}
+                          <div className="stack" style={{ gap: 6 }}>
+                            {lessonOptions.map((option) => (
+                              <label
+                                key={option.lesson}
+                                className="row-wrap"
+                                style={{ gap: 8, fontSize: 12.5, opacity: option.available ? 1 : 0.55 }}
+                              >
+                                <input
+                                  type="radio"
+                                  name="mentor-lesson"
+                                  checked={lesson === option.lesson}
+                                  disabled={!option.available || !canEdit}
+                                  onChange={() => setWantedLesson(option.lesson)}
+                                />
+                                <strong>{option.name}</strong>
+                                {option.available && <span>{Math.round(option.chance * 100)}% chance</span>}
+                                <span style={{ color: 'var(--text-muted)' }}>{option.detail}</span>
+                              </label>
+                            ))}
+                          </div>
+                          <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 6 }}>
+                            When the season ends you also learn one of {selectedMentee.ign}&apos;s hidden
+                            traits, if any are left.
+                          </div>
                         </div>
                       </div>
                     )}
@@ -1249,7 +1260,8 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                           onSetMentorPair(
                             team.tid,
                             selectedMentor.pid,
-                            selectedMentee.pid
+                            selectedMentee.pid,
+                            lesson
                           );
                         }
                       }}
@@ -1368,21 +1380,10 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                                 <span>
                                   +{Math.round(compat.gainLift * 100)} points chance of a gain
                                 </span>
-                                {compat.transferableSkills.length > 0 && (
-                                  <span>
-                                    · Can teach:{' '}
-                                    {compat.transferableSkills.map((sk) => (
-                                      <span
-                                        key={sk}
-                                        className="skill-badge"
-                                        style={{ marginLeft: 3 }}
-                                        title={SKILL_BADGE_INFO[sk].name}
-                                      >
-                                        {sk}
-                                      </span>
-                                    ))}
-                                  </span>
-                                )}
+                                {(() => {
+                                  const chosen = chooseLesson(mentor, mentee, pair.lesson);
+                                  return chosen && <span>· Lesson: {LESSON_NAMES[chosen]}</span>;
+                                })()}
                               </div>
                             </div>
 
