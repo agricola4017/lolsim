@@ -280,6 +280,8 @@ export interface Player {
   /** Season an All-League player on a struggling team asked for help. */
   wantsHelpSeason?: number;
   /** Skill badges taught by a mentor, kept even when the ratings alone wouldn't give them. */
+  /** Last season in which a mentoring lesson worked. */
+  lessonSeason?: number;
   learnedSkills?: SkillBadge[];
   rumor?: TraitId;
   streak?: PlayerStreak;
@@ -543,6 +545,74 @@ export type SpecialistKind =
   | 'drill_sergeant'
   | 'mentor_coach'
   | 'closer';
+
+export type OwnerType = 'youth' | 'showman' | 'accountant' | 'win_now';
+export type PromiseKind = 'keep' | 'starts' | 'mentor' | 'resign' | 'style' | 'final';
+
+export interface OwnerGoal {
+  kind:
+    | 'playoffs'
+    | 'budget'
+    | 'keep_star'
+    | 'beat_rank'
+    | 'beat_rival'
+    | 'hype'
+    | 'rookie_impact'
+    | 'two_allstars'
+    | 'bot_lane';
+  pid?: number;
+  tid?: number;
+  value?: number;
+}
+
+export interface OwnerPromise {
+  kind: PromiseKind;
+  pid?: number;
+  style?: GamePlan;
+  broken?: boolean;
+  kept?: boolean;
+}
+
+export interface OwnerMeeting {
+  season: number;
+  type: OwnerType;
+  expectedRank: number;
+  imperative: OwnerGoal;
+  teamGoal: OwnerGoal;
+  playerGoal: OwnerGoal;
+  offers: OwnerPromise[];
+  promises: OwnerPromise[];
+  agreed?: boolean;
+  imperativeMet?: boolean;
+}
+
+export interface OwnerReport {
+  season: number;
+  tid: number;
+  results: number;
+  players: number;
+  goals: number;
+  promises: number;
+  score: number;
+  grade: 'A' | 'B' | 'C' | 'D' | 'F';
+  security: number;
+  imperativeMet: boolean;
+  teamMet: boolean;
+  playerMet: boolean;
+  fired?: boolean;
+}
+
+export interface OwnerState {
+  type: OwnerType;
+  security: number;
+  meeting?: OwnerMeeting;
+  reports: OwnerReport[];
+  /** Seasons of patience left, including the tougher last one. */
+  patience?: number;
+  askedPatience?: boolean;
+  /** Clubs on offer after a firing. */
+  jobOffers?: { tid: number; type: OwnerType }[];
+}
 
 export type SponsorId = 'safe' | 'goal_a' | 'goal_b';
 export type SponsorGoal = 'rookie' | 'rival' | 'allstar' | 'playoffs';
@@ -1002,6 +1072,7 @@ export interface LeagueState {
   budgetOffer?: boolean;
   /** Players the user has bought a scouting report on. */
   scouted?: number[];
+  owner?: OwnerState;
   /** Another club's bid for one of the user's players. */
   buyoutBid?: { pid: number; tid: number; fee: number };
   /** Season of the newest academy prospects. */

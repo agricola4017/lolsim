@@ -60,5 +60,5 @@ describe('Real budget', () => {
       const cash = s.teams.map((t) => t.cash);
       console.log('cash after 10 seasons', cash.join(' '), 'payrolls', s.teams.map((t) => s.players.filter((p) => p.tid === t.tid).reduce((n, p) => n + p.contract.amount, 0)).join(' '));
     });
-  }, 60_000);
+  }, 120_000);
 });

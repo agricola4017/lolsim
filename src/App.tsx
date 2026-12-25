@@ -106,6 +106,8 @@ import { draftPlayer, userPick } from './engine/draft';
 import { TradeOfferCards } from './components/TradeOfferCards';
 import { acceptTradeOffer, declineTradeOffer } from './engine/tradeOffers';
 import { buyReport } from './engine/scouting';
+import { OwnerCard } from './components/OwnerCard';
+import { acceptJob, askPatience, makePromises, promisesAtRisk } from './engine/owner';
 import { BuyoutCard } from './components/BuyoutCard';
 import { SpecialistCard } from './components/SpecialistCard';
 import { hireSpecialist } from './engine/specialists';
@@ -394,6 +396,12 @@ export default function App({ boot }: { boot: BootResult }) {
     return window.confirm(
       `${player.ign} wants a promise: ${PROMISE_TEXT[kind]}. Break it and you pay a quarter of their salary, and they may refuse to re-sign.\n\nSign them anyway?`
     );
+  };
+
+  /** Warn before a move that would break a promise to the owner. */
+  const keepsWord = (pids: number[]): boolean => {
+    const broken = promisesAtRisk(state, pids);
+    return broken.length === 0 || window.confirm(`This breaks your word to the owner: ${broken.join('; ')}.\n\nGo ahead?`);
   };
 
   const openPlayer = (pid: number) => {
@@ -1281,6 +1289,7 @@ export default function App({ boot }: { boot: BootResult }) {
                   state={state}
                   onSelectPlayer={openPlayer}
                   onAccept={(id) => {
+                    if (!keepsWord(state.tradeOffers?.find((o) => o.id === id)?.wants ?? [])) return { ok: false };
                     const res = acceptTradeOffer(state, id);
                     if (res.ok) setState(res.state);
                     return { ok: res.ok, error: res.error };
@@ -1309,8 +1318,20 @@ export default function App({ boot }: { boot: BootResult }) {
                 <BuyoutCard
                   state={state}
                   onBuy={(pid) => setState((prev) => buyOut(prev, prev.userTid, pid, tidyRoster))}
-                  onAnswerBid={(accept) => setState((prev) => answerBid(prev, accept, tidyRoster))}
+                  onAnswerBid={(accept) => {
+                    if (accept && state.buyoutBid && !keepsWord([state.buyoutBid.pid])) return;
+                    setState((prev) => answerBid(prev, accept, tidyRoster));
+                  }}
                   onSelectPlayer={openPlayer}
+                />
+                <OwnerCard
+                  state={state}
+                  onPromise={(picks) => setState((prev) => makePromises(prev, picks))}
+                  onPatience={() => setState((prev) => askPatience(prev))}
+                  onTakeJob={(tid) => {
+                    setState((prev) => acceptJob(prev, tid));
+                    setSelectedTid(tid);
+                  }}
                 />
                 <SpecialistCard
                   state={state}
@@ -1355,6 +1376,7 @@ export default function App({ boot }: { boot: BootResult }) {
                 setState((prev) => removeMentorPair(prev, tid, menteePid))
               }
               onReleasePlayer={(pid) =>
+                keepsWord([pid]) &&
                 setState((prev) => releasePlayer(prev, pid, prev.settings.enabled ? true : undefined))
               }
               onResignPlayer={(pid) => {
@@ -1579,6 +1601,7 @@ export default function App({ boot }: { boot: BootResult }) {
               state={state}
               initialPartnerTid={counterTid}
               onExecuteTrade={(partnerTid, userGives, partnerGives) => {
+                if (!keepsWord(userGives)) return { ok: false };
                 const res = executeTrade(state, state.userTid, partnerTid, userGives, partnerGives);
                 if (res.ok) {
                   setState(res.state);

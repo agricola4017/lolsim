@@ -222,6 +222,8 @@ export function runOffseasonProgression(state: LeagueState): {
       if (mentor && mentee && mentor.tid === team.tid && mentee.tid === team.tid) {
         menteeToMentor.set(mentee.pid, mentor);
         lessons.set(mentee.pid, rollLesson(mentor, mentee, pair.lesson, team.specialist?.kind === 'mentor_coach'));
+        const rolled = lessons.get(mentee.pid)!;
+        if (rolled.skill || rolled.fixed || rolled.gained) mentee.lessonSeason = state.season;
         mentorPids.add(mentor.pid);
       }
     }

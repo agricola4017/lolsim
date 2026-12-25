@@ -56,6 +56,7 @@ import {
   STARTING_CASH,
 } from './budget';
 import { runAiBuyouts } from './buyouts';
+import { checkStylePromise, openOwnerMeeting, settleBeforeFreeAgency, writeReport } from './owner';
 import { hireAiSpecialists, reportSpecialist } from './specialists';
 import { bonusTerms, likesBonus, payBonuses } from './contracts';
 import { buyAiPerks, judgePromises, paySeasonIncome, recordPromise } from './frontOffice';
@@ -651,6 +652,7 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
   // A new league starts past the preseason, so the first wages are paid here
   paySalaries(initialState);
   hireAiSpecialists(initialState);
+  openOwnerMeeting(initialState);
   buyAiPerks(initialState);
   addSeasonPreview(initialState);
   refreshFranchiseQuests(initialState);
@@ -1462,6 +1464,7 @@ export function simNextDay(state: LeagueState): LeagueState {
     // Offers last one match day
     next.tradeOffers = [];
     delete next.buyoutBid;
+    checkStylePromise(next);
     if (targetDay === 11) runAiBuyouts(next, tidyRoster);
     if (TRADE_DAYS.includes(targetDay)) runTradeWindow(next);
 
@@ -1768,6 +1771,7 @@ export function advancePhase(state: LeagueState): LeagueState {
   }
 
   if (next.phase === 'RESIGNING') {
+    settleBeforeFreeAgency(next);
     // AI teams auto-re-sign key expiring players (except restless stars requesting a trade!)
     const skipUser = !next.settings.spectatorMode;
     const { minContract, maxContract, salaryCap, capType } = next.settings;
@@ -1900,6 +1904,8 @@ export function advancePhase(state: LeagueState): LeagueState {
       tidyRoster(next, t.tid);
     }
 
+    writeReport(next);
+
     // Keep this season's stats before rosters and the calendar move on
     saveSeasonSummary(next);
     graduateAcademies(next);
@@ -1924,6 +1930,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     buyAiPerks(next);
 
     next.phase = 'PRESEASON';
+    openOwnerMeeting(next);
     next.events.push({
       id: `newseason-${next.season}`,
       season: next.season,
