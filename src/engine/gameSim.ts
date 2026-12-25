@@ -10,12 +10,14 @@ import {
   ROLES,
   Situation,
   Team,
+  TraitId,
 } from '../types';
 import { STREAK_SIZE } from './form';
 import { gameImpact } from './impact';
 import { RATING_PER_EDGE } from './meta';
 import { SIGNATURE_BOOST } from './signatures';
 import { TEAM_TRAIT_CAP, TRAIT_SIZE, TRAITS } from './traits';
+import { duoIn } from './duos';
 import { estimateLiveWinChance, LiveSnapshot } from './odds';
 import { effectiveRating, getRoleFitMultiplier, normRating } from './ratings';
 
@@ -79,6 +81,8 @@ interface SimTeamState {
   metaMod?: number;
   /** Situations this side has played through. */
   situations: Set<Situation>;
+  /** Set once the side's duo has hit its play: everyone plays better from then on. */
+  surge?: boolean;
 }
 
 /** What surrounds a match, which hidden traits react to. */
@@ -106,6 +110,14 @@ export interface MatchContext {
 const STRONGER_GAP = 3;
 const BIG_LEAD = 3000;
 
+/** Rating points from an heirloom, and from a retired number's gift or flaw. */
+const HEIRLOOM_SIZE = 2;
+const GHOST_SIZE = 3;
+/** Rating points each player gets once the duo's play lands. */
+const SURGE_SIZE = 1.5;
+/** Chance a duo tries its play in a big game. */
+export const DUO_PLAY_CHANCE = 0.4;
+
 /** Set every player's power for this minute from streaks and the traits now in play. */
 function applyForm(ts: SimTeamState, matchSituations: Set<Situation>, minute: number, goldLead: number, foes?: Set<number>) {
   if (goldLead <= -BIG_LEAD) ts.situations.add('behind');
@@ -113,10 +125,9 @@ function applyForm(ts: SimTeamState, matchSituations: Set<Situation>, minute: nu
   const bestOvr = Math.max(...ts.players.map((p) => p.player.ratings.ovr));
 
   const traitMods = ts.players.map((sp) => {
-    let mod = 0;
-    for (const { id } of sp.player.traits ?? []) {
-      const { situation, good } = TRAITS[id];
-      const active =
+    const inPlay = (id: TraitId) => {
+      const { situation } = TRAITS[id];
+      return (
         situation === 'always' ||
         (situation === 'behind' && goldLead <= -BIG_LEAD) ||
         (situation === 'ahead' && goldLead >= BIG_LEAD) ||
@@ -125,7 +136,17 @@ function applyForm(ts: SimTeamState, matchSituations: Set<Situation>, minute: nu
         (situation === 'former' && foes?.has(sp.player.pid)) ||
         // Locker Room Glue only shortens cold spells, so of the pair only Diva acts in a match
         (id === 'diva' && bestOvr >= sp.player.ratings.ovr + 4) ||
-        matchSituations.has(situation);
+        matchSituations.has(situation)
+      );
+    };
+    const { heirloom, ghost } = sp.player;
+    let mod = ts.surge ? SURGE_SIZE : 0;
+    if (heirloom && inPlay(heirloom.trait)) mod += HEIRLOOM_SIZE;
+    if (ghost && inPlay(ghost.gift)) mod += GHOST_SIZE;
+    if (ghost && inPlay(ghost.flaw)) mod -= GHOST_SIZE;
+    for (const { id } of sp.player.traits ?? []) {
+      const { situation, good } = TRAITS[id];
+      const active = inPlay(id);
       // A psychologist halves nerves, and with them the early edge of aggressive players
       const calmed =
         ts.team.specialist?.kind === 'psychologist' &&
@@ -595,6 +616,13 @@ export function simulateGame(params: {
   blue.situations.add('early');
   red.situations.add('early');
 
+  // In a big game, a duo may try the play only they can do
+  const duoPlays = [blue, red].flatMap((side, i) => {
+    const pair = duoIn(i === 0 ? blueStarters : redStarters);
+    if (!pair || !(playoffs || context.decider) || Math.random() >= DUO_PLAY_CHANCE) return [];
+    return [{ side, pair, at: 14 + Math.floor(Math.random() * 12) }];
+  });
+
   let minute = 0;
   const playByPlay: PlayByPlayEvent[] = [
     {
@@ -655,6 +683,16 @@ export function simulateGame(params: {
   // Simulate minute-by-minute (1..55 hard cap guarantees zero stall bugs)
   for (minute = 1; minute <= 55; minute++) {
     const deathDuration = minute < 15 ? 0.6 : minute < 25 ? 0.9 : 1.3;
+    for (const { side, pair, at } of duoPlays) {
+      if (side.surge || minute < at) continue;
+      // Both halves have to be alive to pull it off
+      const both = side.players.filter((sp) => pair.some((p) => p.pid === sp.player.pid));
+      if (both.some((sp) => sp.deadUntil > minute)) continue;
+      side.surge = true;
+      for (const sp of both) sp.gold += 300;
+      log('teamfight', side.team.tid, `${pair[0].ign} and ${pair[1].ign} hit the ${pair[0].duo!.play}! ${side.team.abbrev} surge.`);
+    }
+
     const blueLead = getTeamGold(blue) - getTeamGold(red);
     applyForm(blue, blueSituations, minute, blueLead, context.foes);
     applyForm(red, redSituations, minute, -blueLead, context.foes);

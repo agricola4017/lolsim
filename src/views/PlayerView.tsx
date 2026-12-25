@@ -50,6 +50,7 @@ import {
   getRoleColor,
 } from '../utils/format';
 import { potMid, potRange, potText, REPORT_COST, reportProblem } from '../engine/scouting';
+import { PlayerStory } from '../components/PlayerStory';
 
 export interface PlayerViewProps {
   state: LeagueState;
@@ -588,6 +589,7 @@ function PlayerProfile({
               </div>
 
               <div className="page-subtitle" style={{ marginTop: 4 }}>
+                {player.number !== undefined && player.tid >= 0 && <strong>#{player.number} · </strong>}
                 {player.firstName} &lsquo;{player.ign}&rsquo; {player.lastName}
                 {' · '}
                 {team ? (
@@ -765,6 +767,8 @@ function PlayerProfile({
           </div>
         </div>
       </div>
+
+      <PlayerStory state={state} player={player} onSelectPlayer={onSelectPlayer} />
 
       {/* Inline God Mode Editor */}
       {godModeEnabled && godEditOpen && (

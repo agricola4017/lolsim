@@ -118,6 +118,15 @@ import {
   limitRating,
   RATING_KEYS,
 } from './ratings';
+import { recordBonds, settleDuos } from './duos';
+import { remember, rememberDeparture, rememberMatch, rememberTitle, wontTakeCall } from './memories';
+import { openEvening } from './evenings';
+import { findHeirlooms, learnFromHeirlooms, settleHeirlooms } from './heirlooms';
+import { addChild, legacyClub, offerComeback } from './legacy';
+import { openLetters, writeLetters } from './letters';
+import { assignNumbers, dareGhosts, retireNumber } from './numbers';
+import { applyOrigin, grantWishes } from './origin';
+import { playOtherTimelines, startTimeline } from './timeline';
 
 export const DEFAULT_GOD_MODE_SETTINGS: GodModeSettings = {
   enabled: false,
@@ -705,6 +714,8 @@ function buildLeague(options?: NewLeagueOptions): LeagueState {
   refreshFranchiseQuests(initialState);
   refreshAllTeamStrategies(initialState);
   ensureInternationalRivals(initialState);
+  for (const t of initialState.teams) assignNumbers(initialState, t.tid);
+  writeLetters(initialState);
   return initialState;
 }
 
@@ -824,6 +835,8 @@ function recordGameStatsIntoState(state: LeagueState, game: GameRecord): void {
   }
 
   recordForm(state, game, playerMap, matchFoes(state, game.blue.tid, game.red.tid));
+  rememberMatch(state, game, playerMap);
+  recordBonds(state, game, playerMap);
 
   // Update Head-to-Head Rivalries, Deep Rivalry Heat & Dynamic Quests
   updateRivalriesAndQuestsAfterGame(state, game);
@@ -980,8 +993,11 @@ export function fitsCap(state: LeagueState, tid: number, amount: number): boolea
 
 export function tidyRoster(state: LeagueState, tid: number): void {
   if (tid < 0) return;
+  settleDuos(state);
+  settleHeirlooms(state);
   if (isUserManaged(state, tid)) repairRosterSlots(state.players, tid);
   else autoSortTeamRosterInPlace(state.players, tid);
+  assignNumbers(state, tid);
 }
 
 /** Drop mentor pairs and focus prospects who are no longer on the team. */
@@ -1377,6 +1393,9 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
   payBonuses(state, seasonAwards);
   reportSpecialist(state);
   honourChampion(state, championTid);
+  rememberTitle(state, championTid);
+  findHeirlooms(state, championTid);
+  playOtherTimelines(state);
   storyFinals(state, [championTid, runnerUpTid]);
 
   // Record Team Season History & Frozen Historical Roster Snapshots (for Best Teams of All Time & Dream Matchups!)
@@ -1533,6 +1552,7 @@ export function simNextDay(state: LeagueState): LeagueState {
     next.tradeOffers = [];
     delete next.buyoutBid;
     checkStylePromise(next);
+    openEvening(next);
     if (targetDay === 11) runAiBuyouts(next, tidyRoster);
     if (TRADE_DAYS.includes(targetDay)) runTradeWindow(next);
 
@@ -1803,6 +1823,24 @@ export function addRookieClass(state: LeagueState): void {
   });
 }
 
+/** A new prospect for a given role, with the rating and potential already rolled. */
+function makeRookie(state: LeagueState, role: Role, age: number, ovr: number, pot: number): Player {
+  return generatePlayer({
+    pid: state.nextPid,
+    season: state.season + 1,
+    role,
+    age,
+    targetOvr: ovr,
+    exactOvr: true,
+    targetPot: pot,
+    tid: -1,
+    rosterSlot: 5,
+    champions: state.champions,
+    settings: state.settings,
+    usedIgns: new Set(state.players.map((p) => p.ign.toLowerCase())),
+  });
+}
+
 /**
  * Advance cleanly through offseason phases -> next season!
  */
@@ -1825,6 +1863,10 @@ export function advancePhase(state: LeagueState): LeagueState {
     // Analysts make their picks once rosters are set
     addSeasonPreview(next);
     offerProveWrong(next);
+    delete next.comebackOffer;
+    for (const t of next.teams) assignNumbers(next, t.tid);
+    dareGhosts(next);
+    writeLetters(next);
     next.phase = 'REGULAR_SEASON';
     return next;
   }
@@ -1863,6 +1905,7 @@ export function advancePhase(state: LeagueState): LeagueState {
       if (p.contract.exp > next.season) continue;
 
       if (skipUser && p.tid === next.userTid) {
+        rememberDeparture(next, p, 'let_go');
         p.tid = -1;
         p.rosterSlot = 5;
         p.yearsWithTeam = 0;
@@ -1909,10 +1952,10 @@ export function advancePhase(state: LeagueState): LeagueState {
 
     const firstRookie = next.nextPid;
     addRookieClass(next);
-    startDraft(
-      next,
-      next.players.filter((p) => p.pid >= firstRookie).map((p) => p.pid)
-    );
+    const rookiePids = next.players.filter((p) => p.pid >= firstRookie).map((p) => p.pid);
+    applyOrigin(next, rookiePids, makeRookie);
+    addChild(next, rookiePids);
+    startDraft(next, rookiePids);
     refreshProspects(next, next.season + 1);
 
     next.phase = 'FREE_AGENCY';
@@ -1933,6 +1976,8 @@ export function advancePhase(state: LeagueState): LeagueState {
       [next.season + 1]: report,
     };
     next.events.push(...events);
+
+    learnFromHeirlooms(next);
 
     // Process Retirements & Hall of Fame
     for (const p of next.players) {
@@ -1968,6 +2013,8 @@ export function advancePhase(state: LeagueState): LeagueState {
         };
         p.storyline.push(ev);
         storyFarewell(next, p);
+        const club = legacyClub(p);
+        if (club !== undefined) retireNumber(next, p, club);
         if (p.hof || p.peakOvr >= 72 || prevTid === next.userTid) {
           next.events.push(ev);
         }
@@ -1980,6 +2027,10 @@ export function advancePhase(state: LeagueState): LeagueState {
       dropDepartedDevSlots(next, t.tid);
       tidyRoster(next, t.tid);
     }
+
+    openLetters(next);
+    grantWishes(next);
+    offerComeback(next, tidyRoster);
 
     writeReport(next);
     storyRetrospective(next);
@@ -2205,6 +2256,10 @@ export function signFreeAgent(
       state,
     };
   }
+  const grudge = tid === next.userTid ? wontTakeCall(player, tid) : undefined;
+  if (grudge) {
+    return { ok: false, error: `${player.ign} won’t take your call. “${grudge.text}”`, state };
+  }
   if (player.refusesTid === tid) {
     return { ok: false, error: `${player.ign} won’t sign with you again after the broken promise.`, state };
   }
@@ -2235,6 +2290,14 @@ export function signFreeAgent(
     exp: firstContractSeason(next) + years - 1,
     ...(terms && { bonus: terms.bonus }),
   };
+  if (isResign && tid === next.userTid) {
+    remember(next, player, {
+      id: `resign-${next.season}-${pid}`,
+      good: true,
+      weight: 1,
+      text: `You wanted me back and re-signed me (${next.season}).`,
+    });
+  }
   chargeIfSeasonPaid(next, team, amount);
 
   if (tid === next.userTid && !next.settings.spectatorMode) recordPromise(next, player, tid);
@@ -2271,6 +2334,7 @@ export function releasePlayer(
     team.cash = Math.max(0, team.cash - Math.round(player.contract.amount * 0.25));
   }
 
+  if (prevTid === next.userTid) rememberDeparture(next, player, 'released');
   player.tid = -1;
   player.rosterSlot = 5;
   player.yearsWithTeam = 0;
@@ -2398,6 +2462,13 @@ export function executeTrade(
   const movedA: string[] = [];
   const movedB: string[] = [];
 
+  for (const pid of [...aGivesPids, ...bGivesPids]) {
+    const p = next.players.find((x) => x.pid === pid);
+    if (p && p.tid === next.userTid) {
+      rememberDeparture(next, p, 'traded', p.tid === teamATid ? teamB.name : teamA.name);
+    }
+  }
+
   for (const pid of aGivesPids) {
     const p = next.players.find((x) => x.pid === pid && x.tid === teamATid);
     if (p) {
@@ -2451,6 +2522,8 @@ export function executeTrade(
     dropDepartedDevSlots(next, tid);
     tidyRoster(next, tid);
   }
+  if (teamATid === next.userTid) startTimeline(next, aGivesPids, bGivesPids);
+  else if (teamBTid === next.userTid) startTimeline(next, bGivesPids, aGivesPids);
 
   next.events.push({
     id: `trade-${next.season}-${next.day}-${Date.now()}`,

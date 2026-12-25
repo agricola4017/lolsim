@@ -4,6 +4,7 @@ import { fitsCap } from '../engine/league';
 import { LeagueState, ROLES } from '../types';
 import { getRatingColor } from '../utils/format';
 import { potMid, potText } from '../engine/scouting';
+import { isUnseenProspect } from '../engine/origin';
 
 interface Props {
   state: LeagueState;
@@ -27,8 +28,12 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onSelectPlayer }) =
   const capFull = !fitsCap(state, state.userTid, rookieSalary(state));
   const teamById = new Map(state.teams.map((t) => [t.tid, t]));
   const playerById = new Map(state.players.map((p) => [p.pid, p]));
+  // Your own prospect goes on top, with no ratings, so the order gives nothing away
   const rookies = availableRookies(state).sort(
-    (a, b) => potMid(state, b) - potMid(state, a) || b.ratings.ovr - a.ratings.ovr
+    (a, b) =>
+      Number(isUnseenProspect(state, b)) - Number(isUnseenProspect(state, a)) ||
+      potMid(state, b) - potMid(state, a) ||
+      b.ratings.ovr - a.ratings.ovr
   );
 
   return (
@@ -46,7 +51,7 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onSelectPlayer }) =
         </div>
         {myTurn && (
           <div className="row-wrap">
-            <button type="button" className="btn btn-primary" disabled={capFull} onClick={() => onDraft(rookies[0]?.pid)}>
+            <button type="button" className="btn btn-primary" disabled={capFull} onClick={() => onDraft((rookies.find((p) => !isUnseenProspect(state, p)) ?? rookies[0])?.pid)}>
               Draft best available
             </button>
             <button type="button" className="btn" onClick={() => onDraft()}>
@@ -82,6 +87,7 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onSelectPlayer }) =
                       <button type="button" className="player-link" onClick={() => onSelectPlayer(p.pid)}>
                         {p.ign}
                       </button>
+                      {isUnseenProspect(state, p) && <span className="preview-sub"> you raised them</span>}
                     </td>
                     <td>
                       {myTurn && (
@@ -92,8 +98,17 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onSelectPlayer }) =
                     </td>
                     <td>{p.role}</td>
                     <td className="num">{p.age}</td>
-                    <td className={`num ${getRatingColor(p.ratings.ovr)}`}>{p.ratings.ovr}</td>
-                    <td className={`num ${getRatingColor(Math.round(potMid(state, p)))}`}>{potText(state, p)}</td>
+                    {isUnseenProspect(state, p) ? (
+                      <>
+                        <td className="num">?</td>
+                        <td className="num">?</td>
+                      </>
+                    ) : (
+                      <>
+                        <td className={`num ${getRatingColor(p.ratings.ovr)}`}>{p.ratings.ovr}</td>
+                        <td className={`num ${getRatingColor(Math.round(potMid(state, p)))}`}>{potText(state, p)}</td>
+                      </>
+                    )}
                     <td className="num">{starter ? starter.ratings.ovr : '—'}</td>
                     <td className="num">{Math.round(holdoutChance(state, state.userTid, p) * 100)}%</td>
                   </tr>

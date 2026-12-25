@@ -291,10 +291,139 @@ export interface Player {
   learnedSkills?: SkillBadge[];
   rumor?: TraitId;
   streak?: PlayerStreak;
+  /** Things that happened between this player and the user, at most five. */
+  memories?: Memory[];
+  /** The last very bad match, until the player's next one. */
+  roughGame?: { season: number; line: string; seriesId?: string };
+  duo?: { pid: number; ign: string; play: string };
+  /** An object from the user's shelf that this player carries. */
+  heirloom?: { id: string; trait: TraitId };
+  letter?: PlayerLetter;
+  number?: number;
+  /** A retired legend's number, with what comes attached to it. */
+  ghost?: { number: number; ign: string; gift: TraitId; flaw: TraitId };
+  /** Set for a prospect the user raised in an Origin Run. */
+  origin?: PlayerOrigin;
+  parentPid?: number;
+  /** Season the player came out of retirement. A player comes back only once. */
+  comeback?: number;
+  /** Rating points from free evenings this season. */
+  evening?: { season: number; gains: number; skipped: number };
   /** Impact in the last few matches, newest last. */
   recentImpact?: number[];
   /** Impact by situation as [matches, total], which is how a sharp reader spots a trait. */
   splits?: Partial<Record<Situation, [number, number]>>;
+}
+
+export interface Memory {
+  id: string;
+  season: number;
+  day: number;
+  /** 1 to 3. A heavier memory pushes out a lighter one. */
+  weight: number;
+  good: boolean;
+  /** The club it is about. */
+  tid: number;
+  text: string;
+  /** Shared team events, such as a title, don't mark a grudge or a debt on their own. */
+  about?: number;
+}
+
+export type HopeKind = 'title' | 'title_friends' | 'allleague' | 'stay' | 'worlds' | 'starter';
+
+export interface PlayerLetter {
+  season: number;
+  tid: number;
+  hope: HopeKind;
+  text: string;
+}
+
+export interface OpenedLetter {
+  pid: number;
+  ign: string;
+  season: number;
+  written: number;
+  text: string;
+  happened: string;
+  granted: boolean;
+}
+
+export type OriginWish = 'beat_friend' | 'title' | 'all_league' | 'mvp' | 'worlds' | 'big_contract';
+
+export interface PlayerOrigin {
+  season: number;
+  hometown: string;
+  champion: string;
+  wish: OriginWish;
+  friendPid?: number;
+  granted?: number;
+  /** One line per card, in order. */
+  story: string[];
+}
+
+export interface Carrier {
+  pid: number;
+  ign: string;
+  from: number;
+  to?: number;
+  titles: number;
+}
+
+export interface Heirloom {
+  id: string;
+  name: string;
+  trait: TraitId;
+  season: number;
+  holder?: number;
+  carriers: Carrier[];
+}
+
+export interface EveningState {
+  season: number;
+  day: number;
+  pids: number[];
+  result?: string;
+}
+
+export interface RetiredNumber {
+  number: number;
+  pid: number;
+  ign: string;
+  season: number;
+  gift: TraitId;
+  flaw: TraitId;
+}
+
+/** A trade the game keeps playing out as if it had been turned down. */
+export interface Timeline {
+  id: string;
+  season: number;
+  tid: number;
+  /** The players who left and arrived. */
+  out: number[];
+  in: number[];
+  label: string;
+  reports: TimelineReport[];
+}
+
+export interface TimelineReport {
+  season: number;
+  actualWins: number;
+  otherWins: number;
+  games: number;
+  actualTitle: boolean;
+  otherTitle: boolean;
+  text: string;
+}
+
+export interface OriginRun {
+  season: number;
+  seed: number;
+  cards: string[];
+  picks: (0 | 1)[];
+  /** The rookie it produced, once the class has been made. */
+  pid?: number;
+  skipped?: boolean;
 }
 
 export type ScrimFocus =
@@ -404,6 +533,9 @@ export interface Team {
   titlesStudied?: number;
   specialist?: { season: number; kind: SpecialistKind; name: string };
   focusPids?: number[]; // at most 1 focus prospect
+  retiredNumbers?: RetiredNumber[];
+  /** Matches that pairs of teammates have been through together, by "lowPid-highPid". */
+  bonds?: Record<string, number>;
   strategy?: TeamStrategy;
   /** Season the current plan started. Teams keep a plan for its whole length. */
   planSince?: number;
@@ -1103,6 +1235,13 @@ export interface LeagueState {
   scouted?: number[];
   owner?: OwnerState;
   meta?: MetaState;
+  heirlooms?: Heirloom[];
+  openedLetters?: OpenedLetter[];
+  evening?: EveningState;
+  originRun?: OriginRun;
+  timelines?: Timeline[];
+  /** A retired player offering to come back to the user's club. */
+  comebackOffer?: { pid: number; season: number };
   world?: WorldKind;
   /** Story news already told. */
   storySeen?: string[];

@@ -3,6 +3,7 @@ import { calcStrategyAdjustedValue } from './aiStrategy';
 import { cloneState } from './cloneState';
 import { firstContractSeason, fitsCap, NEW_ARRIVAL_SLOT, tidyRoster } from './league';
 import { getTeamStarters } from './ratings';
+import { remember } from './memories';
 
 export const DRAFT_ROUNDS = 2;
 /** AI teams pass rather than carry more players than this. */
@@ -64,6 +65,14 @@ function joinTeam(state: LeagueState, player: Player, tid: number, amount: numbe
   };
   player.storyline.push(event);
   state.events.push(event);
+  if (tid === state.userTid) {
+    remember(state, player, {
+      id: `first-${state.season}-${player.pid}`,
+      good: true,
+      weight: 1,
+      text: `You gave me my first contract (${state.season}).`,
+    });
+  }
   tidyRoster(state, tid);
 }
 

@@ -30,6 +30,11 @@ export const MetaCard: React.FC<{ state: LeagueState }> = ({ state }) => {
           {meta.nerfed?.length ? `Weaker: ${meta.nerfed.join(', ')}.` : ''}
         </p>
       )}
+      {state.teams.some((t) => t.retiredNumbers?.length) && meta.buffed?.length && meta.nerfed?.length ? (
+        <p className="preview-sub">
+          <em>The old numbers said it: {meta.buffed[0]} rises, {meta.nerfed[0]} is forgotten.</em>
+        </p>
+      ) : null}
       {played && (
         <ul className="preview-list">
           {table.map((row) => {

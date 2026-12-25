@@ -2,6 +2,7 @@ import { CareerChapter, DynastyTier, LeagueState, Player, TimelineEvent } from '
 import { cloneState } from './cloneState';
 import { summarizeImpact } from './impact';
 import { calcContractDemand } from './ratings';
+import { remember } from './memories';
 
 /**
  * Titles earn a tier, your two best players pass through career chapters that each ask one question,
@@ -129,6 +130,14 @@ export function openChapter(state: LeagueState): void {
   }
 }
 
+/** How each answer is remembered. */
+const CHAPTER_MEMORY: Record<Exclude<CareerChapter, 'prospect'>, [string, string]> = {
+  breakout: ['You gave me a long deal when I broke out', 'You made me prove it on a cheap year'],
+  star: ['You paid me like a star', 'You wouldn’t give me the raise'],
+  icon: ['You offered me a loyalty deal', 'You let my deal play out'],
+  twilight: ['You gave me one more year', ''],
+};
+
 export function answerChapter(state: LeagueState, choice: 0 | 1): LeagueState {
   const next = cloneState(state);
   const question = next.chapterQuestion;
@@ -137,6 +146,14 @@ export function answerChapter(state: LeagueState, choice: 0 | 1): LeagueState {
   if (!p || !question || question.chapter === 'prospect') return next;
   const picked = CHAPTER_QUESTIONS[question.chapter].choices[choice];
   p.happiness = Math.max(0, Math.min(100, (p.happiness ?? 65) + picked.mood));
+  if (picked.mood !== 0) {
+    remember(next, p, {
+      id: `chapter-${next.season}-${p.pid}`,
+      good: picked.mood > 0,
+      weight: Math.abs(picked.mood) >= 12 ? 3 : Math.abs(picked.mood) >= 8 ? 2 : 1,
+      text: `${CHAPTER_MEMORY[question.chapter][choice]} (${next.season}).`,
+    });
+  }
   if (picked.years && picked.price) {
     const demand = calcContractDemand(p, next.settings.minContract, next.settings.maxContract);
     const amount = Math.round((demand.amount * picked.price) / 5) * 5;

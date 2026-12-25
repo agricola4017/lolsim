@@ -369,6 +369,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 >
                   {p.ign}
                 </button>
+                {p.number !== undefined && <span className="preview-sub">#{p.number}</span>}
                 {isMentor && (
                   <span
                     className="badge"
@@ -647,6 +648,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 >
                   {p.ign}
                 </button>
+                {p.number !== undefined && <span className="preview-sub">#{p.number}</span>}
                 {outOfRole && (
                   <span
                     className="badge"

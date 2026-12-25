@@ -5,6 +5,7 @@ import {
   TimelineEvent,
 } from '../types';
 import { calcPlayerValue, calcTeamOvr, effectiveRating, getTeamStarters } from './ratings';
+import { moodFromMemories } from './memories';
 
 /**
  * Dynamically classify a team's multi-year franchise strategy based on roster OVR,
@@ -378,6 +379,8 @@ export function evaluateStarAmbition(state: LeagueState): TimelineEvent[] {
 
     // A narrow award miss still stings the season after
     if (p.snubbedSeason !== undefined && state.season - p.snubbedSeason <= 1) happy -= 12;
+
+    happy += moodFromMemories(p);
 
     p.happiness = Math.max(5, Math.min(100, Math.round(happy)));
 

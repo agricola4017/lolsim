@@ -11,6 +11,7 @@ import { openMeta } from './meta';
 import { ensureTraits } from './traits';
 import { refreshProspects } from './academy';
 import { payQuestReward, PIECES_PER_TOKEN, refreshFranchiseQuests } from './quests';
+import { assignNumbers } from './numbers';
 
 const LEGACY_DEFAULT_TEAM_NAMES = new Set([
   'Apex Guardians',
@@ -218,6 +219,7 @@ export function hydrateLeague(parsed: LeagueState): LeagueState {
   // Leagues from before academies had prospects get their first group now
   if (migrated.prospectSeason === undefined) refreshProspects(migrated, migrated.season);
   for (const p of migrated.players) ensureTraits(p);
+  for (const t of migrated.teams) assignNumbers(migrated, t.tid);
 
   if (migrated.settings.realBudget === undefined && migrated.budgetOffer === undefined) {
     migrated.budgetOffer = true;

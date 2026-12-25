@@ -128,6 +128,7 @@ import { MatchPlanCard } from './components/MatchPlanCard';
 import { AcademyPanel } from './components/AcademyPanel';
 import { callUp, joinAcademy, releaseFromAcademy } from './engine/academy';
 import { PuzzlesView } from './views/PuzzlesView';
+import { StoryCards } from './components/StoryCards';
 
 type ViewId =
   | 'dashboard'
@@ -1336,6 +1337,7 @@ export default function App({ boot }: { boot: BootResult }) {
                   }}
                   onSelectPlayer={openPlayer}
                 />
+                <StoryCards state={state} onChange={(change) => setState((prev) => change(prev))} onSelectPlayer={openPlayer} />
                 <CareerCards
                   state={state}
                   onAnswer={(choice) => setState((prev) => answerChapter(prev, choice))}

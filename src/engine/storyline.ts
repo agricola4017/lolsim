@@ -3,6 +3,7 @@ import { committedSalaries, hasBudget } from './budget';
 import { cloneState } from './cloneState';
 import { ERAS, Legend, LEGENDS, legendAge, legendClub, legendOvr, STORY_END } from './legends';
 import { calcContractDemand, calcOvr, limitRating, RATING_KEYS } from './ratings';
+import { memoryPrice } from './memories';
 
 /**
  * Storyline mode. Legends follow written careers and lean toward written clubs; nothing about match
@@ -210,8 +211,10 @@ export function legendPremium(age: number): number {
 /** Today's asking price for the user's club, premium included. May pass the maximum contract. */
 export function askingPrice(state: LeagueState, p: Player): { amount: number; years: number } {
   const demand = calcContractDemand(p, state.settings.minContract, state.settings.maxContract);
-  if (!p.legend || state.settings.spectatorMode) return demand;
-  return { ...demand, amount: Math.round((demand.amount * (1 + legendPremium(p.age))) / 5) * 5 };
+  if (state.settings.spectatorMode) return demand;
+  // What they remember about the club moves the price, on top of any legend premium
+  const factor = (p.legend ? 1 + legendPremium(p.age) : 1) * memoryPrice(p, state.userTid);
+  return factor === 1 ? demand : { ...demand, amount: Math.round((demand.amount * factor) / 5) * 5 };
 }
 
 /** A legend the user trades or buys for gets a new deal with the premium. Mutates the player. */
