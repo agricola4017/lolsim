@@ -282,6 +282,8 @@ export interface Player {
   /** Skill badges taught by a mentor, kept even when the ratings alone wouldn't give them. */
   /** Last season in which a mentoring lesson worked. */
   lessonSeason?: number;
+  /** Id of the written career this player follows. */
+  legend?: string;
   chapter?: CareerChapter;
   /** Games and total Impact on each champion. */
   champLog?: Record<string, [number, number]>;
@@ -638,6 +640,8 @@ export type CallKind = 'deny' | 'comfort' | 'counter';
 
 export type DynastyTier = 'champion' | 'repeat' | 'dynasty' | 'reign';
 export type CareerChapter = 'prospect' | 'breakout' | 'star' | 'icon' | 'twilight';
+
+export type WorldKind = 'random' | 'storyline' | 'fixed';
 
 export type SponsorId = 'safe' | 'goal_a' | 'goal_b';
 export type SponsorGoal = 'rookie' | 'rival' | 'allstar' | 'playoffs';
@@ -1099,6 +1103,11 @@ export interface LeagueState {
   scouted?: number[];
   owner?: OwnerState;
   meta?: MetaState;
+  world?: WorldKind;
+  /** Story news already told. */
+  storySeen?: string[];
+  /** Keep the story at the user's club instead of moving it to a backup. */
+  playAsPowerhouse?: boolean;
   /** Permanent banners for dynasties and reigns. */
   dynasties?: { tid: number; season: number; tier: DynastyTier; name: string }[];
   /** A career question waiting on the user. */

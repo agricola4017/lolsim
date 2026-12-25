@@ -28,6 +28,7 @@ import {
   TeamIconId,
   TimelineEvent,
   MentorLesson,
+  WorldKind,
 } from '../types';
 import { MAX_FOCUS_PROSPECTS, MENTOR_AGE_GAP } from './archetypes';
 import {
@@ -57,6 +58,16 @@ import {
 } from './budget';
 import { runAiBuyouts } from './buyouts';
 import { honourChampion, openChapter } from './dynasty';
+import { withSeed } from '../utils/seededRandom';
+import {
+  askingPrice,
+  chargePremium,
+  legendDone,
+  storyFarewell,
+  storyFinals,
+  storyRetrospective,
+  storyTurn,
+} from './storyline';
 import { bestStyle, openMeta, patchMeta, teamEdge } from './meta';
 import { callEffects } from './elimination';
 import { fadeSignatures } from './signatures';
@@ -512,7 +523,35 @@ export function createTeamFromPreset(preset: (typeof TEAM_PRESETS)[number], tid:
   };
 }
 
-export function createNewLeague(options?: { name?: string; userTid?: number }): LeagueState {
+/** A blank player for a legend, who then takes the written name, role and ratings. */
+export function makeLegendPlayer(state: LeagueState, legend: { role: Role }, age: number, ovr: number): Player {
+  return generatePlayer({
+    pid: state.nextPid++,
+    season: state.season,
+    role: legend.role,
+    age,
+    targetOvr: ovr,
+    exactOvr: true,
+    tid: -1,
+    champions: state.champions,
+    settings: state.settings,
+    usedIgns: new Set(state.players.map((p) => p.ign.toLowerCase())),
+  });
+}
+
+export interface NewLeagueOptions {
+  name?: string;
+  userTid?: number;
+  world?: WorldKind;
+}
+
+export function createNewLeague(options?: NewLeagueOptions): LeagueState {
+  // A fixed history starts from the same players every time
+  if (options?.world === 'fixed') return withSeed(2026, () => buildLeague(options));
+  return buildLeague(options);
+}
+
+function buildLeague(options?: NewLeagueOptions): LeagueState {
   const season = 2026;
   const settings: GodModeSettings = { ...DEFAULT_GOD_MODE_SETTINGS, realBudget: true };
   const champions = DEFAULT_CHAMPIONS.map((c) => ({ ...c }));
@@ -653,6 +692,8 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
   };
 
   refreshProspects(initialState, initialState.season);
+  initialState.world = options?.world ?? 'random';
+  storyTurn(initialState, makeLegendPlayer, tidyRoster);
   // A new league starts past the preseason, so the first wages are paid here
   paySalaries(initialState);
   hireAiSpecialists(initialState);
@@ -1336,6 +1377,7 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
   payBonuses(state, seasonAwards);
   reportSpecialist(state);
   honourChampion(state, championTid);
+  storyFinals(state, [championTid, runnerUpTid]);
 
   // Record Team Season History & Frozen Historical Roster Snapshots (for Best Teams of All Time & Dream Matchups!)
   const standings = getStandings(state);
@@ -1895,8 +1937,11 @@ export function advancePhase(state: LeagueState): LeagueState {
     // Process Retirements & Hall of Fame
     for (const p of next.players) {
       if (p.tid === -2 || p.locked) continue;
-      const retireProb =
-        p.age >= 33
+      const retireProb = p.legend
+        ? legendDone(p, next.season)
+          ? 1
+          : 0
+        : p.age >= 33
           ? 0.75
           : p.age >= 30
             ? 0.35
@@ -1922,6 +1967,7 @@ export function advancePhase(state: LeagueState): LeagueState {
           tids: prevTid >= 0 ? [prevTid] : undefined,
         };
         p.storyline.push(ev);
+        storyFarewell(next, p);
         if (p.hof || p.peakOvr >= 72 || prevTid === next.userTid) {
           next.events.push(ev);
         }
@@ -1936,6 +1982,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     }
 
     writeReport(next);
+    storyRetrospective(next);
 
     // Keep this season's stats before rosters and the calendar move on
     saveSeasonSummary(next);
@@ -1961,6 +2008,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     buyAiPerks(next);
 
     next.phase = 'PRESEASON';
+    storyTurn(next, makeLegendPlayer, tidyRoster);
     openOwnerMeeting(next);
     openChapter(next);
     next.events.push({
@@ -2124,7 +2172,10 @@ export function signFreeAgent(
     return { ok: false, error: `${player.ign} is in the rookie draft. Finish the draft first.`, state };
   }
 
-  const demand = calcContractDemand(player, next.settings.minContract, next.settings.maxContract);
+  const demand =
+    tid === next.userTid
+      ? askingPrice(next, player)
+      : calcContractDemand(player, next.settings.minContract, next.settings.maxContract);
   const years = customYears ?? demand.years;
   const terms =
     withBonus && hasBudget(next)
@@ -2390,6 +2441,10 @@ export function executeTrade(
         tids: [teamBTid, teamATid],
       });
     }
+  }
+
+  for (const p of next.players) {
+    if (aGivesPids.includes(p.pid) || bGivesPids.includes(p.pid)) chargePremium(next, p);
   }
 
   for (const tid of [teamATid, teamBTid]) {

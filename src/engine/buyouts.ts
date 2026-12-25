@@ -1,6 +1,7 @@
 import { LeagueState, Player, Team, TimelineEvent } from '../types';
 import { hasBudget, spendable } from './budget';
 import { cloneState } from './cloneState';
+import { chargePremium } from './storyline';
 import { calcPlayerValue } from './ratings';
 
 /**
@@ -60,6 +61,7 @@ function complete(state: LeagueState, buyer: Team, player: Player, fee: number, 
   player.rosterSlot = 99;
   player.yearsWithTeam = 0;
   player.tradeRequested = false;
+  chargePremium(state, player);
   seller.mentorPairs = seller.mentorPairs.filter((m) => m.mentorPid !== player.pid && m.menteePid !== player.pid);
   seller.focusPids = (seller.focusPids ?? []).filter((id) => id !== player.pid);
   const tracker = state.rivalryTracker;

@@ -117,7 +117,10 @@ import { BuyoutCard } from './components/BuyoutCard';
 import { SpecialistCard } from './components/SpecialistCard';
 import { hireSpecialist } from './engine/specialists';
 import { answerBid, buyOut } from './engine/buyouts';
-import { tidyRoster } from './engine/league';
+import { makeLegendPlayer, tidyRoster } from './engine/league';
+import { addLegend, addPowerhouse, startStory } from './engine/storyline';
+import { StorylineTools } from './components/StorylineTools';
+import { WorldKind } from './types';
 import { answerBudgetOffer, chooseSponsor } from './engine/budget';
 import { buyPerk, getStarPromise, PROMISE_TEXT } from './engine/frontOffice';
 import { FrontOfficeCard } from './components/FrontOfficeCard';
@@ -700,8 +703,8 @@ export default function App({ boot }: { boot: BootResult }) {
     }
   };
 
-  const handleResetLeague = (newUserTid: number) => {
-    const fresh = createNewLeague({ userTid: newUserTid });
+  const handleResetLeague = (newUserTid: number, world: WorldKind) => {
+    const fresh = createNewLeague({ userTid: newUserTid, world });
     setState(fresh);
     setSelectedTid(newUserTid);
     setSelectedPid(fresh.players[0]?.pid ?? 1);
@@ -746,10 +749,10 @@ export default function App({ boot }: { boot: BootResult }) {
   const handleSwitchLeagueSlot = async (slotId: string): Promise<boolean> =>
     (await canLeaveLeague()) && (await openLeagueSlot(slotId));
 
-  const handleCreateLeagueSlot = async (name: string, userTid: number): Promise<boolean> => {
+  const handleCreateLeagueSlot = async (name: string, userTid: number, world: WorldKind): Promise<boolean> => {
     if (!(await canLeaveLeague())) return false;
     const newId = createNewSlotId();
-    const fresh = createNewLeague({ name: name.trim() || 'Premier Rift League', userTid });
+    const fresh = createNewLeague({ name: name.trim() || 'Premier Rift League', userTid, world });
     setActiveLeagueSlotId(newId);
     setActiveSlotId(newId);
     setState(fresh);
@@ -1655,6 +1658,19 @@ export default function App({ boot }: { boot: BootResult }) {
               onExportLeague={handleExportLeague}
               onImportLeague={handleImportLeague}
               onResetLeague={handleResetLeague}
+              storyTools={
+                <StorylineTools
+                  state={state}
+                  onStart={() => setState((prev) => startStory(prev, makeLegendPlayer, tidyRoster))}
+                  onAddLegend={(id, age, tid) =>
+                    setState((prev) => addLegend(prev, id, age, tid, makeLegendPlayer, tidyRoster))
+                  }
+                  onAddPowerhouse={(club, tid) =>
+                    setState((prev) => addPowerhouse(prev, club, tid, makeLegendPlayer, tidyRoster))
+                  }
+                  onPlayAs={(playAsPowerhouse) => setState((prev) => ({ ...prev, playAsPowerhouse }))}
+                />
+              }
               onRebalanceRatings={() => setState((prev) => rebalanceExistingLeagueRatings(prev))}
               onSendToFreeAgency={(pid) => setState((prev) => releasePlayer(prev, pid, true))}
               activeSlotId={activeSlotId}

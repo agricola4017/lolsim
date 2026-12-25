@@ -16,6 +16,7 @@ import {
 } from '../types';
 import { formatMoney } from '../utils/format';
 import { potMid, potText } from '../engine/scouting';
+import { askingPrice } from '../engine/storyline';
 
 export interface FreeAgentsViewProps {
   state: LeagueState;
@@ -92,7 +93,7 @@ export function FreeAgentsView({
     const list = state.players
       .filter((p) => p.tid === -1)
       .map((p) => {
-        const demand = calcContractDemand(p, minContract, maxContract);
+        const demand = askingPrice(state, p);
         const value = calcPlayerValue(p);
         const affordable = capType === 'none' || payroll + demand.amount <= salaryCap;
         return { player: p, demand, value, affordable };
@@ -307,7 +308,7 @@ export function FreeAgentsView({
                 </thead>
                 <tbody>
                   {expiringPlayers.map((p) => {
-                    const demand = calcContractDemand(p, minContract, maxContract);
+                    const demand = askingPrice(state, p);
                     const adjustedPayroll = payroll - p.contract.amount + demand.amount;
                     const overHardCap = capType === 'hard' && adjustedPayroll > salaryCap;
                     return (

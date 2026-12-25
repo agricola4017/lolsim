@@ -33,6 +33,7 @@ import {
   ROLES,
   TEAM_ICON_LABELS,
   TeamIconId,
+  WorldKind,
 } from '../types';
 import { formatMoney } from '../utils/format';
 
@@ -77,14 +78,16 @@ export interface GodModeViewProps {
   onSwitchTeam: (tid: number) => void;
   onExportLeague: () => void;
   onImportLeague: (json: string) => { ok: boolean; error?: string };
-  onResetLeague: (userTid: number) => void;
+  onResetLeague: (userTid: number, world: WorldKind) => void;
+  /** Controls for the storyline, shown with the league tools. */
+  storyTools?: React.ReactNode;
   onRebalanceRatings?: () => void;
   onSendToFreeAgency?: (pid: number) => void;
   activeSlotId?: string;
   leagueSlots?: { id: string; name: string; season: number; teamAbbrev: string; updatedAt: number }[];
   /** Resolves to false if the user stayed in the current league */
   onSwitchLeagueSlot?: (slotId: string) => Promise<boolean>;
-  onCreateLeagueSlot?: (name: string, userTid: number) => Promise<boolean>;
+  onCreateLeagueSlot?: (name: string, userTid: number, world: WorldKind) => Promise<boolean>;
   onCloneLeagueSlot?: () => void;
   onDeleteLeagueSlot?: (slotId: string) => void;
   onEditTeam?: (
@@ -202,6 +205,7 @@ export function GodModeView({
   onExportLeague,
   onImportLeague,
   onResetLeague,
+  storyTools,
   onRebalanceRatings,
   onSendToFreeAgency,
   activeSlotId,
@@ -260,6 +264,7 @@ export function GodModeView({
   const [confirmDeleteSlotId, setConfirmDeleteSlotId] = useState<string | null>(null);
   const [confirmImport, setConfirmImport] = useState(false);
   const [newSlotName, setNewSlotName] = useState('');
+  const [world, setWorld] = useState<WorldKind>('storyline');
   const [newSlotTid, setNewSlotTid] = useState<number>(state.userTid);
 
   // Section 4B: Franchise Editor state
@@ -563,7 +568,7 @@ export function GodModeView({
     e.preventDefault();
     if (!onCreateLeagueSlot) return;
     const trimmed = newSlotName.trim() || `LoLSim League ${effectiveSlots.length + 1}`;
-    if (!(await onCreateLeagueSlot(trimmed, newSlotTid))) return;
+    if (!(await onCreateLeagueSlot(trimmed, newSlotTid, world))) return;
     setNewSlotName('');
     setBanner({
       ok: true,
@@ -1780,7 +1785,7 @@ export function GodModeView({
                     <button
                       className="btn btn-danger"
                       onClick={() => {
-                        onResetLeague(resetTid);
+                        onResetLeague(resetTid, world);
                         setConfirmReset(false);
                         setBanner({ ok: true, text: 'Started a fresh league!' });
                       }}
@@ -2012,6 +2017,18 @@ export function GodModeView({
                 </option>
               ))}
             </select>
+            <select
+              className="select"
+              value={world}
+              onChange={(e) => setWorld(e.target.value as WorldKind)}
+              aria-label="World for new leagues"
+              title="Also used when you reset the league"
+              style={{ flex: '1 1 170px' }}
+            >
+              <option value="storyline">Storyline (recommended): written legends</option>
+              <option value="random">Random: everyone generated</option>
+              <option value="fixed">Fixed history: every career set</option>
+            </select>
             <button
               type="submit"
               className="btn btn-sm btn-success"
@@ -2022,6 +2039,8 @@ export function GodModeView({
             </button>
           </form>
         </div>
+
+        {storyTools}
 
         <div
           style={{

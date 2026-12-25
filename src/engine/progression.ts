@@ -25,6 +25,7 @@ import {
   YearOddsInput,
 } from './archetypes';
 import { seasonPerformance } from './impact';
+import { fixedOvr, progressLegend, setOvr } from './storyline';
 import { applyLesson, LessonResult, rollLesson } from './mentoring';
 import { hasTrait } from './traits';
 import { getWorldsFinal } from './international';
@@ -252,6 +253,20 @@ export function runOffseasonProgression(state: LeagueState): {
       p.yearsWithTeam += 1;
     } else {
       p.yearsWithTeam = 0;
+    }
+
+    if (p.legend) {
+      progressLegend(p, nextSeason);
+      continue;
+    }
+    if (state.world === 'fixed') {
+      const ratings = { ...p.ratings, season: nextSeason };
+      setOvr(ratings, p.role, fixedOvr(p, p.age));
+      ratings.pot = Math.max(ratings.ovr, ratings.pot);
+      p.ratings = ratings;
+      p.peakOvr = Math.max(p.peakOvr, ratings.ovr);
+      p.ratingsHistory.push(ratings);
+      continue;
     }
 
     if (p.locked) {
