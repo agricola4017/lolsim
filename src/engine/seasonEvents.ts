@@ -25,7 +25,7 @@ import { spoilers } from './events/spoilers';
 import { streakRuns } from './events/streakRuns';
 import { tiebreaker } from './events/tiebreaker';
 import { bookTravel, travelPlan } from './events/travelPlan';
-import { offerStar, worldsStar } from './events/worldsStar';
+import { offerStar, settleStar, worldsStar } from './events/worldsStar';
 
 /**
  * Season events: the scheduler, the limits, answers, match edges and the hooks league.ts calls.
@@ -297,7 +297,9 @@ export function eventsFreeAgencyOpen(state: LeagueState, tools: LeagueTools): vo
 
 /** Before the draft and the AI's signings. */
 export function eventsFreeAgencyClose(state: LeagueState, tools: LeagueTools): void {
-  lapse(context(state, tools));
+  const ctx = context(state, tools);
+  lapse(ctx);
+  settleStar(ctx);
 }
 
 export function eventsNewSeason(state: LeagueState): void {

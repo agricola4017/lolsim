@@ -46,8 +46,8 @@ export const TEXT = {
     claimed: (winner: string, loser: string, cash: number) => `${winner} ended ${loser}’s run and collected $${cash}K.`,
   },
   streakRuns: {
-    unbeaten: (names: string, day: number) => `${names}, the last unbeaten, lost on day ${day}.`,
-    winless: (names: string, day: number) => `${names}, the last without a win, got one on day ${day}.`,
+    unbeaten: (names: string) => `${names}, the last unbeaten, have lost.`,
+    winless: (names: string) => `${names}, the last without a win, have got one.`,
   },
   homecoming: {
     story: (ign: string, club: string, day: number) => `${ign} returns to face ${club} for the first time on day ${day}.`,

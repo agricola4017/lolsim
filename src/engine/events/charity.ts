@@ -3,7 +3,7 @@ import { Ctx, EventModule, starters } from './common';
 import { exhibition, mvpOf } from './exhibition';
 
 export const CHARITY_CASH = 75;
-const CHARITY_HYPE = 0.02;
+const CHARITY_HYPE = 0.01;
 const AI_CHANCE = 0.2;
 const AI_SHORT = 600;
 

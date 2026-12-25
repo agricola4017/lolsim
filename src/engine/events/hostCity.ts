@@ -1,7 +1,7 @@
 import { TEXT } from '../../data/seasonEventText';
 import { Ctx, EventModule } from './common';
 
-const HYPE = 0.03;
+const HYPE = 0.02;
 
 /** Announce the final's city once both finalists are known. */
 export function announceFinal(ctx: Ctx): void {

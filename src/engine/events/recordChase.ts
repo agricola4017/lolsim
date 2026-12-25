@@ -42,7 +42,7 @@ export const recordChase: EventModule = {
       const pace = k + (k / Math.max(1, gamesPlayed(ctx.state, p))) * gamesLeft(ctx.state, p.tid);
       if (k > record.kills) {
         once(ctx, 'record:kills', () => {
-          ctx.hype(p.tid, 0.02);
+          ctx.hype(p.tid, 0.01);
           ctx.story('recordChase', TEXT.recordChase.killsFell(p.ign, record.kills), p.tid);
         });
       } else if (k >= record.kills * NEAR && pace > record.kills) {
@@ -54,7 +54,7 @@ export const recordChase: EventModule = {
     for (const team of ctx.state.teams) {
       if (team.wins > record.wins) {
         once(ctx, 'record:wins', () => {
-          ctx.hype(team.tid, 0.02);
+          ctx.hype(team.tid, 0.01);
           ctx.story('recordChase', TEXT.recordChase.winsFell(team.name, record.wins), team.tid);
         });
       } else if (team.wins >= record.wins * NEAR && team.wins + gamesLeft(ctx.state, team.tid) > record.wins) {

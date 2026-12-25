@@ -63,7 +63,8 @@ describe('Playoff seeding', () => {
         }
       }
     };
-    // The top seed collapses, so seed 4 or 5 comes out of its half to meet seed 2
+    // The top seed collapses, so a lower seed comes out of its half to meet seed 2. It can be seed 3,
+    // since the top seed picks which quarterfinal winner it plays
     setSkill(first, 1);
     setSkill(second, 99);
     const final = () => state.playoffs.find((s) => s.round === 2)!;
@@ -75,7 +76,7 @@ describe('Playoff seeding', () => {
     }
     expect(final().highSeedTid).toBe(second);
     expect(final().highSeed).toBe(2);
-    expect(final().lowSeed).toBeGreaterThan(3);
+    expect(final().lowSeed).toBeGreaterThan(2);
     const opener = simPlayoffGame(state, final().id).game!;
     expect(opener.blue.tid).toBe(second);
   });

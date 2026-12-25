@@ -2,6 +2,7 @@ import { LeagueState } from '../../types';
 import { TEXT } from '../../data/seasonEventText';
 import { Ctx, starters, TableRow } from './common';
 import { exhibition } from './exhibition';
+import { teamEdge } from '../meta';
 import { PLAYOFF_PLACES } from './race';
 
 /**
@@ -14,12 +15,13 @@ export function tiebreaker(ctx: Ctx, edge: (tid: number, other: number) => numbe
   const [inside, outside] = [table[PLAYOFF_PLACES - 1], table[PLAYOFF_PLACES]];
   if (!inside || !outside || inside.wins !== outside.wins) return;
   for (const tid of [inside.tid, outside.tid]) if (starters(ctx.state, tid).length < 5) return;
+  const full = (tid: number, other: number) => teamEdge(ctx.state, tid).season + edge(tid, other);
   const game = exhibition(
     ctx.state,
     ctx.roll('tiebreaker'),
     { team: ctx.team(inside.tid), players: starters(ctx.state, inside.tid) },
     { team: ctx.team(outside.tid), players: starters(ctx.state, outside.tid) },
-    [edge(inside.tid, outside.tid), edge(outside.tid, inside.tid)]
+    [full(inside.tid, outside.tid), full(outside.tid, inside.tid)]
   );
   const loserTid = game.winnerTid === inside.tid ? outside.tid : inside.tid;
   const [w, l] = game.blue.won ? [game.blue.kills, game.red.kills] : [game.red.kills, game.blue.kills];

@@ -3,7 +3,7 @@ import { Ctx, EventModule, regularGames, starters } from './common';
 
 /** How good a former player has to be to count as a star. */
 const STAR = 60;
-const TRIBUTE_HYPE = 0.03;
+const TRIBUTE_HYPE = 0.02;
 
 function tribute(ctx: Ctx, host: number, visitor: number): void {
   ctx.hype(host, TRIBUTE_HYPE);

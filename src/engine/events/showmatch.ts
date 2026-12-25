@@ -27,8 +27,8 @@ function play(ctx: Ctx, userAllOut: boolean): void {
   for (const tid of named) {
     if (tid < 0) continue;
     if (!ctx.isAi(tid)) {
-      if (userAllOut) allOut(ctx, tid, 0.03);
-    } else if (ctx.team(tid).hype < 0.45) allOut(ctx, tid, 0.02);
+      if (userAllOut) allOut(ctx, tid, 0.02);
+    } else if (ctx.team(tid).hype < 0.45) allOut(ctx, tid, 0.01);
   }
   const base = ctx.state.teams[0];
   const shirt = (tid: number, name: string, abbrev: string): Team => ({ ...base, tid, name, abbrev, gamePlan: undefined });

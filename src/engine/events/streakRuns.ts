@@ -22,7 +22,7 @@ export const streakRuns: EventModule = {
       if (perfect.length > 0 || ended.length === 0) continue;
       ctx.se.done.push(kind);
       const names = ended.map((t) => t.name).join(' and ');
-      ctx.story('streakRuns', TEXT.streakRuns[kind](names, day), ...ended.map((t) => t.tid));
+      ctx.story('streakRuns', TEXT.streakRuns[kind](names), ...ended.map((t) => t.tid));
     }
   },
 };

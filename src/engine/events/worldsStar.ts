@@ -104,15 +104,18 @@ export function offerStar(ctx: Ctx): void {
   ctx.se.star = makeStar(ctx.state, ctx);
   const star = ctx.se.star;
   const userTid = ctx.state.userTid;
-  if (ctx.isAi(userTid) || !ctx.mayAsk('worldsStar')) {
-    sign(ctx, false);
-    return;
-  }
+  // Nobody to ask: the star still signs as free agency closes, like a bid would
+  if (ctx.isAi(userTid) || !ctx.mayAsk('worldsStar')) return;
   ctx.ask({
     event: 'worldsStar',
     ...TEXT.worldsStar.ask(star, bidFor(star.contract.amount)),
     fallback: 'pass',
   });
+}
+
+/** Sign the star if no answer already has. */
+export function settleStar(ctx: Ctx): void {
+  sign(ctx, false);
 }
 
 export const worldsStar: EventModule = {

@@ -1,7 +1,7 @@
 import { TEXT } from '../../data/seasonEventText';
 import { Ctx, EventModule } from './common';
 
-export const NEW_MONEY_CASH = 1000;
+export const NEW_MONEY_CASH = 800;
 const EVERY = 6;
 /** Seasons the new owner insists on winning now. */
 const YEARS = 3;
@@ -15,7 +15,7 @@ export function newOwner(ctx: Ctx): void {
     .sort((a, b) => a.hype - b.hype || a.tid - b.tid)[0];
   if (!team) return;
   team.cash += NEW_MONEY_CASH;
-  ctx.hype(team.tid, 0.08);
+  ctx.hype(team.tid, 0.05);
   ctx.se.newMoney = { tid: team.tid, until: ctx.state.season + YEARS };
   keepWinNow(ctx.state);
   ctx.story('newMoney', TEXT.newMoney.story(team.name, NEW_MONEY_CASH), team.tid);

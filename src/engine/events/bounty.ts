@@ -2,8 +2,8 @@ import { TEXT } from '../../data/seasonEventText';
 import { Ctx, EventModule, regularGames } from './common';
 
 export const BOUNTY_STREAK = 5;
-export const BOUNTY_CASH = 60;
-const BOUNTY_HYPE = 0.02;
+export const BOUNTY_CASH = 50;
+const BOUNTY_HYPE = 0.01;
 
 export function winStreak(ctx: Ctx, tid: number): number {
   const mine = regularGames(ctx.state).filter((g) => g.blue.tid === tid || g.red.tid === tid);

@@ -4,7 +4,7 @@ import { Ctx, EventModule, roster, starters } from './common';
 import { exhibition } from './exhibition';
 
 const PRIZE = 75;
-const HYPE = 0.02;
+const HYPE = 0.01;
 const KID_AGE = 21;
 const REVEAL_CHANCE = 0.5;
 

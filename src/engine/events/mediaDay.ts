@@ -1,7 +1,7 @@
 import { TEXT } from '../../data/seasonEventText';
 import { Ctx, EventModule } from './common';
 
-const HYPE = 0.02;
+const HYPE = 0.01;
 
 /** The team the club has most heat with, or failing that the strongest of the others. */
 export function topRival(ctx: Ctx, tid: number): number {

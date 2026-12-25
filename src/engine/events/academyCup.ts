@@ -19,7 +19,7 @@ function play(ctx: Ctx, pick?: number): void {
   });
   const best = entries.sort((a, b) => b.score - a.score)[0];
   if (!best) return;
-  ctx.hype(best.tid, 0.02);
+  ctx.hype(best.tid, 0.01);
   ctx.story('academyCup', TEXT.academyCup.won(ctx.team(best.tid).name, best.p.ign), best.tid);
 
   const mine = entries.find((e) => !ctx.isAi(e.tid));

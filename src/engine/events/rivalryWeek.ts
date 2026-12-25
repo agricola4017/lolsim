@@ -38,7 +38,6 @@ export const rivalryWeek: EventModule = {
       const winner = ctx.team(game.winnerTid);
       const loser = ctx.team(billed.tids.find((t) => t !== game.winnerTid)!);
       ctx.hype(winner.tid, 0.02);
-      ctx.hype(loser.tid, 0.01);
       const riv = ctx.state.rivalryTracker?.teamRivalries?.[`${billed.tids[0]}-${billed.tids[1]}`];
       if (riv) {
         riv.heat = Math.min(100, riv.heat + EXTRA_HEAT);

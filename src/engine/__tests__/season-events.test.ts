@@ -177,15 +177,17 @@ describe('Season events: scheduler and limits', () => {
     expect(s.seasonEvents).toBeDefined();
   });
 
-  it('runs many seasons without stalling, within the question budget, firing every event', () => {
+  it('runs many seasons without stalling, within the question budget, firing every event', async () => {
     const seen = new Set<EventId>();
     const perSeason = new Map<string, number>();
     for (const seed of [11, 12]) {
       let league0 = league(seed);
       league0.settings.realBudget = true;
       let last = '';
-      withSeed(seed, () => {
-        league0 = career(league0, 9, (s) => {
+      for (let year = 0; year < 9; year++) {
+        // Let the test worker answer the runner between seasons
+        await new Promise((done) => setTimeout(done));
+        league0 = withSeed(seed * 100 + year, () => career(league0, 1, (s) => {
           for (const x of s.seasonEvents?.stories ?? []) seen.add(x.event);
           if (s.seasonEvents?.rumours.length) seen.add('rumours');
           const q = openQuestion(s);
@@ -196,8 +198,8 @@ describe('Season events: scheduler and limits', () => {
           if (`${seed}:${key}` !== last) perSeason.set(tally, (perSeason.get(tally) ?? 0) + 1);
           last = `${seed}:${key}`;
           expect(s.seasonEvents!.asked).toBeLessThanOrEqual(OPTIONAL_QUESTIONS);
-        });
-      });
+        }));
+      }
     }
     // Media Day and the optional two, plus picking an opponent and the flight to Worlds
     expect(Math.max(...perSeason.values())).toBeLessThanOrEqual(OPTIONAL_QUESTIONS + 3);
@@ -213,7 +215,7 @@ describe('Season events: preseason', () => {
     const hype = teamOf(s, s.userTid).hype;
     const before = s.seasonEvents!.edges.length;
     const bold = answer(s, 'bold');
-    expect(teamOf(bold, s.userTid).hype).toBeCloseTo(Math.min(1, hype + 0.02));
+    expect(teamOf(bold, s.userTid).hype).toBeCloseTo(Math.min(1, hype + 0.01));
     const edge = bold.seasonEvents!.edges[before];
     expect(edge.vs).toBe(s.userTid);
     expect(eventEdge(bold, edge.tid, s.userTid)).toBeGreaterThan(0);
@@ -312,7 +314,7 @@ describe('Season events: early season', () => {
     const cash = teamOf(s, hunter).cash;
     playDay(s, 6, (b, r) => (r === hot ? b : b === hot ? r : b));
     afterMatchDay(s, 6, eventTools);
-    expect(teamOf(s, hunter).cash).toBe(cash + 60);
+    expect(teamOf(s, hunter).cash).toBe(cash + 50);
     expect(s.seasonEvents!.bounty).not.toContain(hot);
   });
 
@@ -724,7 +726,7 @@ describe('Season events: offseason', () => {
     const low = s.teams.filter((t) => t.tid !== s.userTid).sort((a, b) => a.hype - b.hype || a.tid - b.tid)[0];
     const cash = low.cash;
     eventsResigning(s, eventTools);
-    expect(teamOf(s, low.tid).cash).toBe(cash + 1000);
+    expect(teamOf(s, low.tid).cash).toBe(cash + 800);
     expect(teamOf(s, low.tid).strategy).toBe('win_now');
     let next = withSeed(2, () => advancePhase(advancePhase(s)));
     expect(next.season).toBe(s.season + 1);
@@ -776,6 +778,23 @@ describe('Season events: offseason', () => {
     for (const t of broke.teams) t.cash = 0;
     eventsFreeAgencyClose(broke, eventTools);
     expect(byPid(broke, star.pid).tid).toBe(-1);
+  });
+
+  it('Worlds star: with nobody to ask, signs only as free agency closes', () => {
+    const s = withSeed(32, () => advancePhase(resigning()));
+    s.settings.spectatorMode = true;
+    const se = only(s, 'worldsStar');
+    se.seed = 3 - (s.season % 3);
+    delete se.star;
+    for (const t of s.teams) t.cash = 50000;
+    s.settings.capType = 'none';
+    const count = s.players.length;
+    eventsFreeAgencyOpen(s, eventTools);
+    expect(s.players.length).toBe(count);
+    const pid = s.seasonEvents!.star!.pid;
+    eventsFreeAgencyClose(s, eventTools);
+    expect(byPid(s, pid)).toBeDefined();
+    expect(s.seasonEvents!.star).toBeUndefined();
   });
 
   it('Charity match: pick hype or cash, with nothing on the record', () => {
