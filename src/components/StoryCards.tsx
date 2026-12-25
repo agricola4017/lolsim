@@ -4,6 +4,7 @@ import { knock } from '../engine/evenings';
 import { giveHeirloom } from '../engine/heirlooms';
 import { fitsCap, tidyRoster } from '../engine/league';
 import { answerComeback, comebackTerms } from '../engine/legacy';
+import { confront, MYSTERIES, openCase } from '../engine/mystery';
 import { GHOST_AGE, openGhosts, wearRetired } from '../engine/numbers';
 import { chooseOrigin, originCard, originOpen, originResult, skipOrigin, startOrigin } from '../engine/origin';
 import { TRAITS } from '../engine/traits';
@@ -98,6 +99,45 @@ const EveningCard: React.FC<Props> = ({ state, onChange, onSelectPlayer }) => {
               </li>
             ))}
           </ul>
+        </>
+      )}
+    </div>
+  );
+};
+
+const MysteryCard: React.FC<Props> = ({ state, onChange, onSelectPlayer }) => {
+  const mystery = openCase(state);
+  if (!mystery) return null;
+  const info = MYSTERIES[mystery.kind];
+  return (
+    <div className="card">
+      <div className="card-title">{info.title}</div>
+      {mystery.result ? (
+        <p style={{ margin: 0, fontSize: 13 }}>{mystery.result}</p>
+      ) : (
+        <>
+          <p style={{ margin: '0 0 6px', fontSize: 13 }}>{info.opening}</p>
+          <ul style={{ margin: '0 0 10px', paddingLeft: 18, fontSize: 13 }}>
+            {mystery.clues.map((clue) => (
+              <li key={clue}>{clue}</li>
+            ))}
+          </ul>
+          <p className="preview-sub" style={{ margin: '0 0 4px' }}>
+            {info.question} You get one conversation, and a wrong guess is remembered.
+          </p>
+          <ul className="preview-list">
+            {mystery.suspects.map((pid) => (
+              <li key={pid}>
+                <Name state={state} pid={pid} onSelectPlayer={onSelectPlayer} />
+                <button type="button" className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={() => onChange((s) => confront(s, pid))}>
+                  Talk to them
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => onChange((s) => confront(s))}>
+            Let it be
+          </button>
         </>
       )}
     </div>
@@ -253,6 +293,7 @@ const NumbersCard: React.FC<Props> = ({ state, onChange }) => {
 export const StoryCards: React.FC<Props> = (props) => (
   <>
     <OriginRunCard {...props} />
+    <MysteryCard {...props} />
     <EveningCard {...props} />
     <ComebackCard {...props} />
     <OffseasonNews {...props} />

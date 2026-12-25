@@ -124,6 +124,7 @@ import { openEvening } from './evenings';
 import { findHeirlooms, learnFromHeirlooms, settleHeirlooms } from './heirlooms';
 import { addChild, legacyClub, offerComeback } from './legacy';
 import { openLetters, writeLetters } from './letters';
+import { openMystery } from './mystery';
 import { assignNumbers, dareGhosts, retireNumber } from './numbers';
 import { applyOrigin, grantWishes } from './origin';
 import { playOtherTimelines, startTimeline } from './timeline';
@@ -1553,6 +1554,7 @@ export function simNextDay(state: LeagueState): LeagueState {
     delete next.buyoutBid;
     checkStylePromise(next);
     openEvening(next);
+    openMystery(next);
     if (targetDay === 11) runAiBuyouts(next, tidyRoster);
     if (TRADE_DAYS.includes(targetDay)) runTradeWindow(next);
 

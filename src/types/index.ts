@@ -394,6 +394,19 @@ export interface RetiredNumber {
   flaw: TraitId;
 }
 
+export type MysteryKind = 'burnout' | 'leak' | 'rival';
+
+/** The season's locker room case. */
+export interface Mystery {
+  season: number;
+  kind: MysteryKind;
+  culprit: number;
+  suspects: number[];
+  clues: string[];
+  /** Set once the user has had the conversation, or passed on it. */
+  result?: string;
+}
+
 /** A trade the game keeps playing out as if it had been turned down. */
 export interface Timeline {
   id: string;
@@ -1238,6 +1251,7 @@ export interface LeagueState {
   heirlooms?: Heirloom[];
   openedLetters?: OpenedLetter[];
   evening?: EveningState;
+  mystery?: Mystery;
   originRun?: OriginRun;
   timelines?: Timeline[];
   /** A retired player offering to come back to the user's club. */

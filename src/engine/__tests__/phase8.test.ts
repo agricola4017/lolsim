@@ -13,6 +13,7 @@ import {
   executeTrade,
   releasePlayer,
   signFreeAgent,
+  simNextDay,
   simToPhaseEnd,
   tidyRoster,
 } from '../league';
@@ -20,6 +21,7 @@ import { addChild, answerComeback, comebackTerms, offerComeback } from '../legac
 import { openLetters } from '../letters';
 import { feeling, memoryPrice, MEMORY_LIMIT, remember, wontTakeCall } from '../memories';
 import { retireNumber, wearRetired } from '../numbers';
+import { confront, facts, openMystery } from '../mystery';
 import { chooseOrigin, originCard, originResult, startOrigin } from '../origin';
 import { playOtherTimelines } from '../timeline';
 import { ORIGIN_CARDS, WISH_CARDS } from '../../data/originDeck';
@@ -188,6 +190,59 @@ describe('Free evenings', () => {
     expect(next.evening!.result).toBeTruthy();
     expect(knock(next, pid)).toBe(next);
   });
+});
+
+describe('Locker room mystery', () => {
+  /** A league on a late enough match day to have a case. */
+  const withCase = (season: number) => {
+    const s = league();
+    s.phase = 'REGULAR_SEASON';
+    s.season = season;
+    s.day = 15;
+    openMystery(s);
+    return s;
+  };
+
+  it('gives three clues that fit exactly one suspect', () => {
+    for (let season = 2026; season < 2046; season++) {
+      const s = withCase(season);
+      const m = s.mystery!;
+      expect(m.clues).toHaveLength(3);
+      expect(m.suspects).toHaveLength(4);
+      expect(m.suspects).toContain(m.culprit);
+      expect(new Set(m.clues).size).toBe(3);
+      const stated = facts(s).filter((f) => m.clues.includes(`Whoever it is ${f.text}.`));
+      const fitting = m.suspects.filter((pid) => stated.every((f) => f.fits(byPid(s, pid))));
+      expect(fitting).toEqual([m.culprit]);
+    }
+  });
+
+  it('rewards the right conversation and remembers a wrong one', () => {
+    const s = withCase(2026);
+    const { culprit, suspects } = s.mystery!;
+    const right = confront(s, culprit);
+    expect(byPid(right, culprit).streak?.hot).toBe(true);
+    expect(feeling(byPid(right, culprit), s.userTid)).toBeGreaterThan(0);
+    const other = suspects.find((pid) => pid !== culprit)!;
+    const wrong = confront(s, other);
+    expect(feeling(byPid(wrong, other), s.userTid)).toBeLessThan(0);
+    expect(byPid(wrong, culprit).streak?.hot).toBe(false);
+    expect(confront(wrong, culprit)).toBe(wrong);
+    const passed = confront(s);
+    expect(passed.players).toEqual(s.players);
+  });
+
+  it('comes once a season during play', () => {
+    let s = league();
+    let cases = 0;
+    withSeed(2, () => {
+      for (let day = 0; day < 22; day++) {
+        s = simNextDay(s);
+        if (s.mystery && s.mystery.season === s.season) cases = 1;
+      }
+    });
+    expect(cases).toBe(1);
+  }, 60_000);
 });
 
 describe('Origin Run', () => {
