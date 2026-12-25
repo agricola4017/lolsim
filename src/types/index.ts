@@ -746,6 +746,67 @@ export interface SeasonPreview {
   record?: { right: number[]; total: number };
 }
 
+export interface SeasonPlayerLine {
+  pid: number;
+  ign: string;
+  role: Role;
+  team: string;
+  tid: number; // -1 for international teams
+  gp: number;
+  wins: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  dpm: number;
+  csm: number;
+  gd15: number;
+  mvp: number;
+  kp: number; // 0 to 1
+}
+
+export interface SeasonTeamLine {
+  tid: number;
+  name: string;
+  abbrev: string;
+  color: string;
+  wins: number;
+  losses: number;
+  blueWins: number;
+  blueGames: number;
+  redWins: number;
+  redGames: number;
+  gold15: number;
+  dragons: number;
+  heralds: number;
+  barons: number;
+  towers: number;
+  minutes: number;
+  finish: string;
+}
+
+export interface SeasonSummary {
+  season: number;
+  userTid: number;
+  champion?: string;
+  worldsChampion?: string;
+  worldsResult?: string;
+  userFinish?: { place: number; wins: number; losses: number; playoffs: string };
+  awards: { label: string; pid: number; ign: string; team: string }[];
+  picks?: { name: string; champion: string; championRight?: boolean; matchPct?: number }[];
+  teams: SeasonTeamLine[];
+  players: { regular: SeasonPlayerLine[]; playoffs: SeasonPlayerLine[]; worlds: SeasonPlayerLine[] };
+  records: {
+    label: string;
+    value: number;
+    pid: number;
+    ign: string;
+    team: string;
+    opponent: string;
+    gid: number;
+  }[];
+  upsets: { gid: number; chance: number; winner: string; loser: string; stage: string }[];
+}
+
 export interface LeagueState {
   version: number;
   name: string;
@@ -778,6 +839,8 @@ export interface LeagueState {
   loreProgress?: LoreProgress;
   prevPowerRanks?: Record<number, number>;
   seasonPreviews?: SeasonPreview[];
+  /** One per finished season, so past seasons stay readable. */
+  seasonSummaries?: SeasonSummary[];
   worlds?: WorldsTournament;
   worldsHistory?: WorldsTournament[];
   internationalRivals?: InternationalTeam[];

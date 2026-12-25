@@ -15,6 +15,7 @@ import {
   Menu,
   Moon,
   Newspaper,
+  Table2,
   Puzzle,
   Shield,
   Sun,
@@ -99,6 +100,7 @@ import { LoreAndDreamView } from './views/LoreAndDreamView';
 import { QuestsView } from './views/QuestsView';
 import { TeamHistoryView } from './views/TeamHistoryView';
 import { PowerRankingsView } from './views/PowerRankingsView';
+import { SeasonStatsView } from './views/SeasonStatsView';
 import { PuzzlesView } from './views/PuzzlesView';
 
 type ViewId =
@@ -110,6 +112,7 @@ type ViewId =
   | 'standings'
   | 'power_rankings'
   | 'season_preview'
+  | 'season_stats'
   | 'playoffs'
   | 'schedule'
   | 'game'
@@ -141,6 +144,7 @@ const VALID_VIEWS = new Set<ViewId>([
   'standings',
   'power_rankings',
   'season_preview',
+  'season_stats',
   'playoffs',
   'schedule',
   'game',
@@ -458,7 +462,7 @@ export default function App({ boot }: { boot: BootResult }) {
         if (expiring.length > 0 && !next.settings.spectatorMode) {
           setResignModalOpen(true);
         }
-        pushRoute({ view: 'awards' });
+        pushRoute({ view: 'season_stats' });
         return undefined;
       }
 
@@ -889,6 +893,7 @@ export default function App({ boot }: { boot: BootResult }) {
         { id: 'season_preview', label: 'Season Preview', icon: Newspaper },
         { id: 'playoffs', label: 'Playoffs & Worlds', icon: Crown },
         { id: 'schedule', label: 'Schedule & Games', icon: Calendar },
+        { id: 'season_stats', label: 'Season Stats', icon: Table2 },
         { id: 'awards', label: 'Awards & History', icon: Award },
         { id: 'lore', label: 'GOAT & Dream Matchups', icon: Swords },
         { id: 'puzzles', label: 'History Puzzles & Trivia', icon: Puzzle },
@@ -1293,6 +1298,15 @@ export default function App({ boot }: { boot: BootResult }) {
               onComparePlayer={addComparePlayer}
               onToggleWatch={handleToggleWatch}
               onQuickScoutPlayer={setQuickScoutPid}
+            />
+          )}
+
+          {view === 'season_stats' && (
+            <SeasonStatsView
+              state={state}
+              onSelectPlayer={openPlayer}
+              onSelectTeam={(tid) => navigate('roster', tid)}
+              onSelectGame={openGame}
             />
           )}
 

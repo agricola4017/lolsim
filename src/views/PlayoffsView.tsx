@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Award, Eye, FastForward, Globe, Play, Sparkles, Trophy } from 'lucide-react';
 import { getStandings, getWorldsPlaces } from '../engine/league';
-import { SeasonSummaryPanel } from '../components/SeasonSummaryPanel';
 import { SeriesGameChip } from '../components/SeriesGameChip';
 import { TeamLogo } from '../components/TeamLogo';
 import { GameRecord, LeagueState, PlayoffSeries, Team } from '../types';
@@ -124,11 +123,9 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
 }) => {
   const [snapshotStage, setSnapshotStage] = useState<SnapshotStage>('current');
   const [hoveredTid, setHoveredTid] = useState<number | null>(null);
-  const [showSummary, setShowSummary] = useState(false);
 
   useEffect(() => {
     setSnapshotStage('current');
-    setShowSummary(false);
   }, [selectedSeason]);
 
   const teamMap = useMemo(() => {
@@ -973,144 +970,17 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
                 <button
                   type="button"
                   className="btn btn-primary"
-                  onClick={() => setShowSummary((v) => !v)}
+                  onClick={() => {
+                    window.location.hash = '#/season-stats';
+                  }}
                 >
                   <Sparkles size={14} />
-                  {showSummary ? 'Hide Season Summary' : 'Season Summary'}
+                  Season Stats
                 </button>
               )}
             </div>
           </div>
 
-          {showSummary && seasonAwards && (
-            <div
-              style={{
-                marginTop: 14,
-                paddingTop: 12,
-                borderTop: '1px solid var(--border-strong)',
-              }}
-            >
-              <SeasonSummaryPanel
-                state={state}
-                season={selectedSeason}
-                onSelectPlayer={onSelectPlayer}
-                onSelectTeam={onSelectTeam}
-                onSelectGame={onSelectGame}
-              />
-              <div className="card-title" style={{ margin: '16px 0 8px' }}>Season Awards</div>
-              <div className="grid-4">
-                <div className="kpi-tile">
-                  <div className="kpi-label">Regular Season MVP</div>
-                  <div className="kpi-val" style={{ fontSize: 16 }}>
-                    {seasonAwards.mvp ? (
-                      <button
-                        type="button"
-                        className="player-link"
-                        onClick={() => onSelectPlayer(seasonAwards.mvp!.pid)}
-                      >
-                        {seasonAwards.mvp.ign}
-                      </button>
-                    ) : (
-                      '—'
-                    )}
-                  </div>
-                  <div className="kpi-sub">
-                    {seasonAwards.mvp
-                      ? `${teamMap.get(seasonAwards.mvp.tid)?.abbrev ?? ''} · ${seasonAwards.mvp.summary}`
-                      : ''}
-                  </div>
-                </div>
-
-                <div className="kpi-tile">
-                  <div className="kpi-label">Finals MVP</div>
-                  <div className="kpi-val" style={{ fontSize: 16 }}>
-                    {seasonAwards.finalsMvp ? (
-                      <button
-                        type="button"
-                        className="player-link"
-                        onClick={() => onSelectPlayer(seasonAwards.finalsMvp!.pid)}
-                      >
-                        {seasonAwards.finalsMvp.ign}
-                      </button>
-                    ) : (
-                      '—'
-                    )}
-                  </div>
-                  <div className="kpi-sub">
-                    {seasonAwards.finalsMvp
-                      ? `${teamMap.get(seasonAwards.finalsMvp.tid)?.abbrev ?? ''} · ${seasonAwards.finalsMvp.summary}`
-                      : ''}
-                  </div>
-                </div>
-
-                <div className="kpi-tile">
-                  <div className="kpi-label">Rookie of the Year</div>
-                  <div className="kpi-val" style={{ fontSize: 16 }}>
-                    {seasonAwards.roy ? (
-                      <button
-                        type="button"
-                        className="player-link"
-                        onClick={() => onSelectPlayer(seasonAwards.roy!.pid)}
-                      >
-                        {seasonAwards.roy.ign}
-                      </button>
-                    ) : (
-                      '—'
-                    )}
-                  </div>
-                  <div className="kpi-sub">
-                    {seasonAwards.roy
-                      ? `${teamMap.get(seasonAwards.roy.tid)?.abbrev ?? ''} · ${seasonAwards.roy.summary}`
-                      : ''}
-                  </div>
-                </div>
-
-                <div className="kpi-tile">
-                  <div className="kpi-label">Most Improved</div>
-                  <div className="kpi-val" style={{ fontSize: 16 }}>
-                    {seasonAwards.mip ? (
-                      <button
-                        type="button"
-                        className="player-link"
-                        onClick={() => onSelectPlayer(seasonAwards.mip!.pid)}
-                      >
-                        {seasonAwards.mip.ign}
-                      </button>
-                    ) : (
-                      '—'
-                    )}
-                  </div>
-                  <div className="kpi-sub">
-                    {seasonAwards.mip
-                      ? `${teamMap.get(seasonAwards.mip.tid)?.abbrev ?? ''} · ${seasonAwards.mip.summary}`
-                      : ''}
-                  </div>
-                </div>
-              </div>
-
-              {seasonAwards.allLeagueFirst.length > 0 && (
-                <div style={{ marginTop: 10, fontSize: 12.5 }}>
-                  <strong>1st Team All-League:</strong>{' '}
-                  {seasonAwards.allLeagueFirst.map((r, i) => (
-                    <React.Fragment key={r.pid}>
-                      {i > 0 && ' · '}
-                      <span>{r.role} </span>
-                      <button
-                        type="button"
-                        className="player-link"
-                        onClick={() => onSelectPlayer(r.pid)}
-                      >
-                        {r.ign}
-                      </button>{' '}
-                      <span style={{ color: 'var(--text-muted)' }}>
-                        ({teamMap.get(r.tid)?.abbrev ?? ''})
-                      </span>
-                    </React.Fragment>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
         </div>
       )}
 

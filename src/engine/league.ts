@@ -64,6 +64,7 @@ import {
   updateDeepRivalriesAfterSeries,
 } from './rivalries';
 import { computePowerRankings } from './powerRankings';
+import { saveSeasonSummary } from './seasonSummary';
 import { addSeasonPreview, getAnalystOdds, gradeSeasonPreview, openAnalystDesk } from './analysts';
 import {
   ARCHETYPE_BIASES,
@@ -1770,6 +1771,9 @@ export function advancePhase(state: LeagueState): LeagueState {
       dropDepartedDevSlots(next, t.tid);
       tidyRoster(next, t.tid);
     }
+
+    // Keep this season's stats before rosters and the calendar move on
+    saveSeasonSummary(next);
 
     // International rivals age, turn over and keep pace with the league's best teams
     evolveInternationalRivals(next);
