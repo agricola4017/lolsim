@@ -43,6 +43,7 @@ import {
   TRADE_ACCEPT_RATIO,
 } from './aiStrategy';
 import { cloneState } from './cloneState';
+import { buyAiPerks, judgePromises, paySeasonIncome, recordPromise } from './frontOffice';
 import { runTradeWindow, TRADE_DAYS } from './tradeOffers';
 import { contestRookie, isDraftOpen, runDraft, startDraft } from './draft';
 import { computeSeasonAwards, detectGameFeats, evaluateHallOfFame } from './awards';
@@ -627,6 +628,7 @@ export function createNewLeague(options?: { name?: string; userTid?: number }): 
     historicalSnapshots: [],
   };
 
+  buyAiPerks(initialState);
   addSeasonPreview(initialState);
   refreshFranchiseQuests(initialState);
   refreshAllTeamStrategies(initialState);
@@ -1306,6 +1308,9 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
     type: 'playoffs',
     text: `WORLDS ${state.season} BEGINS! Top 3 PRL teams battle LCK, LPL, LEC, and PCS champions in an 8-team double-elimination bracket!`,
   });
+
+  judgePromises(state);
+  paySeasonIncome(state);
 }
 
 /**
@@ -1702,6 +1707,12 @@ export function advancePhase(state: LeagueState): LeagueState {
       }
 
       const demand = calcContractDemand(p, minContract, maxContract);
+      if (p.refusesTid === p.tid) {
+        p.tid = -1;
+        p.rosterSlot = 5;
+        p.yearsWithTeam = 0;
+        continue;
+      }
       const payroll = committed.get(p.tid) ?? 0;
       const affordable = capType !== 'hard' || payroll + demand.amount <= salaryCap;
       const keep = wantsToKeep(p, next.teams.find((t) => t.tid === p.tid)?.strategy);
@@ -1809,6 +1820,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     refreshAllTeamStrategies(next);
     // Refresh franchise quests (check Youth Breakthrough completion & spawn new seasonal quests)
     refreshFranchiseQuests(next);
+    buyAiPerks(next);
 
     next.phase = 'PRESEASON';
     next.events.push({
@@ -1984,6 +1996,9 @@ export function signFreeAgent(
   }
 
   const isResign = player.tid === tid;
+  if (player.refusesTid === tid) {
+    return { ok: false, error: `${player.ign} won’t sign with you again after the broken promise.`, state };
+  }
   if (
     !isResign &&
     tid === next.userTid &&
@@ -2010,6 +2025,8 @@ export function signFreeAgent(
     amount,
     exp: firstContractSeason(next) + years - 1,
   };
+
+  if (tid === next.userTid && !next.settings.spectatorMode) recordPromise(next, player, tid);
 
   const ev: TimelineEvent = {
     id: `fa-${next.season}-${next.day}-${pid}-${Date.now()}`,

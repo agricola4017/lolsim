@@ -1,3 +1,4 @@
+import { perkKind, perkOdds } from './frontOffice';
 import {
   ARCHETYPE_LABELS,
   LeagueState,
@@ -136,7 +137,7 @@ export function getNextOffseasonOdds(state: LeagueState, p: Player): YearOdds {
   const input = buildOddsInput(state, p, p.age + 1, team, mentor, mentoring);
   // Before the first game, assume an average year instead of an idle one
   if (state.phase === 'PRESEASON' || !state.schedule.some((g) => g.played)) input.gp = undefined;
-  const odds = getYearOdds(input);
+  const odds = perkOdds(state, team, getYearOdds(input));
   // Someone at their POT can only gain if the POT itself rises
   if (p.ratings.pot - p.ratings.ovr <= 1) {
     const potRises =
@@ -315,7 +316,7 @@ export function runOffseasonProgression(state: LeagueState): {
       }
     }
 
-    let kind = rollYearKind(getYearOdds(oddsInput));
+    let kind = perkKind(state, team, rollYearKind(getYearOdds(oddsInput)));
 
 
     const potEvent = findPotEvent(state, p, kind);

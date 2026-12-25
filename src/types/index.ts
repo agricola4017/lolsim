@@ -230,6 +230,8 @@ export interface Player {
   godModeEdited?: boolean;
   happiness?: number; // 0..100
   tradeRequested?: boolean;
+  /** Team the player won't sign with again after it broke a promise. */
+  refusesTid?: number;
 }
 
 export type ScrimFocus =
@@ -324,6 +326,10 @@ export interface Team {
   strategy?: TeamStrategy;
   /** Season the current plan started. Teams keep a plan for its whole length. */
   planSince?: number;
+  /** Front office purchases, which last one season. */
+  perks?: { season: number; ids: PerkId[] };
+  /** How to play matches. Unset leaves it to the coaches, who pick the roster's strongest suit. */
+  gamePlan?: GamePlan;
   history: TeamSeasonHistory[];
 }
 
@@ -833,6 +839,17 @@ export interface TradeOffer {
   day: number;
 }
 
+export type PerkId = 'bootcamp' | 'psychologist' | 'fan_event';
+export type GamePlan = 'lane' | 'fight' | 'objectives';
+
+export interface StarPromise {
+  pid: number;
+  tid: number;
+  kind: 'starter' | 'playoffs';
+  season: number; // the season it is judged in
+  salary: number;
+}
+
 export interface LeagueState {
   version: number;
   name: string;
@@ -871,6 +888,7 @@ export interface LeagueState {
   draft?: DraftState;
   /** Trades other teams are proposing to the user. They lapse after a match day. */
   tradeOffers?: TradeOffer[];
+  promises?: StarPromise[];
   worlds?: WorldsTournament;
   worldsHistory?: WorldsTournament[];
   internationalRivals?: InternationalTeam[];

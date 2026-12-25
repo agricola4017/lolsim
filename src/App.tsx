@@ -106,6 +106,9 @@ import { DraftView } from './views/DraftView';
 import { draftPlayer, userPick } from './engine/draft';
 import { TradeOfferCards } from './components/TradeOfferCards';
 import { acceptTradeOffer, declineTradeOffer } from './engine/tradeOffers';
+import { buyPerk, getStarPromise, PROMISE_TEXT } from './engine/frontOffice';
+import { FrontOfficeCard } from './components/FrontOfficeCard';
+import { MatchPlanCard } from './components/MatchPlanCard';
 import { PuzzlesView } from './views/PuzzlesView';
 
 type ViewId =
@@ -374,6 +377,16 @@ export default function App({ boot }: { boot: BootResult }) {
   };
 
   const [counterTid, setCounterTid] = useState<number>();
+
+  /** Stars want something for signing. Ask before agreeing on the user's behalf. */
+  const acceptsPromise = (pid: number): boolean => {
+    const player = state.players.find((p) => p.pid === pid);
+    const kind = player && getStarPromise(state, player);
+    if (!player || !kind || state.settings.spectatorMode) return true;
+    return window.confirm(
+      `${player.ign} wants a promise: ${PROMISE_TEXT[kind]}. Break it and you pay a quarter of their salary, and they may refuse to re-sign.\n\nSign them anyway?`
+    );
+  };
 
   const openPlayer = (pid: number) => {
     pushRoute({ view: 'player', pid });
@@ -1261,6 +1274,19 @@ export default function App({ boot }: { boot: BootResult }) {
                     pushRoute({ view: 'trade' });
                   }}
                 />
+                <MatchPlanCard
+                  state={state}
+                  onChoose={(plan) =>
+                    setState((prev) => ({
+                      ...prev,
+                      teams: prev.teams.map((t) => (t.tid === prev.userTid ? { ...t, gamePlan: plan } : t)),
+                    }))
+                  }
+                />
+                <FrontOfficeCard
+                  state={state}
+                  onBuy={(id) => setState((prev) => buyPerk(prev, prev.userTid, id))}
+                />
                 <LeagueUpgradeCards
                   state={state}
                   onAddClubs={(pids) => setState((prev) => addMissingClubs(prev, pids))}
@@ -1296,6 +1322,7 @@ export default function App({ boot }: { boot: BootResult }) {
                 setState((prev) => releasePlayer(prev, pid, prev.settings.enabled ? true : undefined))
               }
               onResignPlayer={(pid) => {
+                if (!acceptsPromise(pid)) return;
                 const res = signFreeAgent(state, state.userTid, pid);
                 if (res.ok) setState(res.state);
               }}
@@ -1476,6 +1503,7 @@ export default function App({ boot }: { boot: BootResult }) {
               state={state}
               onSignPlayer={(pid, amount, years) => {
                 const target = state.players.find((p) => p.pid === pid);
+                if (!acceptsPromise(pid)) return { ok: false };
                 const res = signFreeAgent(state, state.userTid, pid, amount, years);
                 if (res.ok) {
                   setState(res.state);
@@ -1585,7 +1613,8 @@ export default function App({ boot }: { boot: BootResult }) {
         payroll={getTeamPayroll(state, state.userTid)}
         salaryCap={state.settings.salaryCap}
         onResignPlayer={(pid) => {
-          const res = signFreeAgent(state, state.userTid, pid);
+          if (!acceptsPromise(pid)) return;
+                const res = signFreeAgent(state, state.userTid, pid);
           if (res.ok) {
             setState(res.state);
             const signed = res.state.players.find((p) => p.pid === pid);

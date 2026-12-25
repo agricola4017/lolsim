@@ -53,7 +53,7 @@ function softCap(val: number, knee: number, scale: number, hardMax: number): num
 /**
  * Merge all PlayerStatsLine entries for a given season and playoff flag into one aggregate line.
  */
-function aggregateSeasonStats(
+export function aggregateSeasonStats(
   stats: PlayerStatsLine[],
   season: number,
   playoffs: boolean,

@@ -1,4 +1,5 @@
 import {
+  GamePlan,
   Champion,
   GamePlayerBox,
   GameRecord,
@@ -196,6 +197,32 @@ function rollDamageForm(role: Role): number {
   return Math.random() < 0.0018 ? form * (1.6 + Math.random() * 1.0) : form;
 }
 
+/** Each plan is a little better at one thing and a little worse at another. */
+const PLAN_EFFECTS: Record<GamePlan, { laningPower: number; fightPower: number; macroPower: number }> = {
+  lane: { laningPower: 1.03, fightPower: 0.985, macroPower: 1 },
+  fight: { laningPower: 1, fightPower: 1.03, macroPower: 0.985 },
+  objectives: { laningPower: 0.985, fightPower: 1, macroPower: 1.03 },
+};
+
+function applyGamePlan(chosen: GamePlan | undefined, players: SimPlayerState[]): void {
+  const total = (key: 'laningPower' | 'fightPower' | 'macroPower') =>
+    players.reduce((sum, p) => sum + p[key], 0);
+  // Left to themselves, coaches play to the roster's strongest suit
+  const best = (
+    [
+      ['lane', total('laningPower')],
+      ['fight', total('fightPower')],
+      ['objectives', total('macroPower')],
+    ] as [GamePlan, number][]
+  ).sort((a, b) => b[1] - a[1])[0][0];
+  const effect = PLAN_EFFECTS[chosen ?? best];
+  for (const p of players) {
+    p.laningPower *= effect.laningPower;
+    p.fightPower *= effect.fightPower;
+    p.macroPower *= effect.macroPower;
+  }
+}
+
 function createTeamState(
   team: Team,
   starters: Player[],
@@ -305,6 +332,8 @@ function createTeamState(
       deadUntil: 0,
     };
   });
+
+  applyGamePlan(team.gamePlan, simPlayers);
 
   return {
     team,
