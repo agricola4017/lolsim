@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GameRecord } from '../../types';
 import { getLiveGame } from '../../utils/liveGame';
-import { eventDelays } from '../../utils/livePace';
+import { eventDelays, eventSeconds } from '../../utils/livePace';
 import { findGame, getMatchTeams, getSeriesScore } from '../../utils/matchLookup';
 import { withSeed } from '../../utils/seededRandom';
 import { simulateGame } from '../gameSim';
@@ -140,14 +140,16 @@ describe('Watching a match', () => {
     }
   });
 
-  it('takes about four minutes, with at least 2.5 seconds per play', () => {
+  it('takes about a minute and a half, with at least a second per play', () => {
     for (const g of games.slice(0, 40)) {
       const delays = eventDelays(g.playByPlay, 1);
       const minutes = delays.reduce((sum, d) => sum + d, 0) / 60_000;
       expect(delays).toHaveLength(g.playByPlay.length - 1);
-      expect(Math.min(...delays)).toBeGreaterThanOrEqual(2500);
-      expect(minutes).toBeGreaterThan(3.9);
-      expect(minutes).toBeLessThan(5);
+      expect(Math.min(...delays)).toBeGreaterThanOrEqual(1000);
+      expect(minutes).toBeGreaterThan(1.4);
+      expect(minutes).toBeLessThan(2.2);
+      const seconds = eventSeconds(g.playByPlay);
+      expect(seconds).toEqual([...seconds].sort((a, b) => a - b));
       expect(eventDelays(g.playByPlay, 4)[0]).toBeCloseTo(delays[0] / 4);
     }
   });

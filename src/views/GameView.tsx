@@ -20,7 +20,8 @@ import {
 import { GamePlayerBox, GameTeamBox, LeagueState, PlayByPlayEvent, Role } from '../types';
 import { formatDuration, formatKda, formatPct, formatSigned } from '../utils/format';
 import { getLiveGame } from '../utils/liveGame';
-import { eventDelays, LIVE_SPEEDS, LiveSpeed, loadLiveSpeed, saveLiveSpeed } from '../utils/livePace';
+import { LiveClock } from '../components/LiveClock';
+import { eventDelays, eventSeconds, LIVE_SPEEDS, LiveSpeed, loadLiveSpeed, saveLiveSpeed } from '../utils/livePace';
 import { findGame, getMatchTeams, isWorldsGame, MatchTeam } from '../utils/matchLookup';
 
 export interface GameViewProps {
@@ -120,6 +121,8 @@ export const GameView: React.FC<GameViewProps> = ({
 
   const delays = useMemo(() => (game ? eventDelays(game.playByPlay, speed) : []), [game, speed]);
 
+  const seconds = useMemo(() => (game ? eventSeconds(game.playByPlay) : []), [game]);
+
   // Step through play-by-play events in live mode
   useEffect(() => {
     if (!liveMode || !isPlaying) return;
@@ -207,6 +210,16 @@ export const GameView: React.FC<GameViewProps> = ({
     ) : (
       <span style={{ fontWeight: 600 }}>{p.ign}</span>
     );
+
+  const clock = (
+    <LiveClock
+      key={game.gid}
+      from={seconds[lastSeenEvent] ?? 0}
+      to={seconds[lastSeenEvent + 1] ?? seconds[lastSeenEvent] ?? 0}
+      ms={delays[lastSeenEvent] ?? 0}
+      running={isPlaying && !liveFinished}
+    />
+  );
 
   const startReplay = () => {
     logPinned.current = true;
@@ -303,7 +316,7 @@ export const GameView: React.FC<GameViewProps> = ({
           </div>
           <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>
             {formatGoldShort(displayBlue.gold)}g vs {formatGoldShort(displayRed.gold)}g ·{' '}
-            {liveFinished ? formatDuration(game.durationMin) : `${live.minute}:00 LIVE`}{liveFinished && <GameTags game={game} />}
+            {liveFinished ? formatDuration(game.durationMin) : <>{clock} LIVE</>}{liveFinished && <GameTags game={game} />}
           </span>
         </div>
 
@@ -708,7 +721,7 @@ export const GameView: React.FC<GameViewProps> = ({
               <span style={{ color: 'var(--accent-red)' }}>{displayRed.kills}</span>
             </div>
             <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-muted)' }}>
-              In Progress · {live.minute}:00
+              In Progress · {clock}
             </div>
             <div
               style={{
@@ -886,7 +899,7 @@ export const GameView: React.FC<GameViewProps> = ({
                 {liveFinished ? 'FINAL' : 'LIVE SIM'}
               </span>
               <span style={{ fontSize: 13, fontWeight: 700 }}>
-                Minute {live.minute}:00
+                Game time {clock}
               </span>
             </div>
 

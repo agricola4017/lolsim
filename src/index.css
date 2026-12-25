@@ -1812,3 +1812,7 @@ button.notice-body:hover {
   background: var(--accent-amber);
   color: #fff;
 }
+
+.live-clock {
+  font-variant-numeric: tabular-nums;
+}
