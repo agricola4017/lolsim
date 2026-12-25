@@ -39,5 +39,14 @@ This builds the production Vite bundle, syncs assets & icons into `android/`, co
 ### 2. Automated Cloud APK Builds (GitHub Actions)
 Every push to `main` (or manual **Run workflow** dispatch) triggers `.github/workflows/build-android-apk.yml`, uploading `LoLSim-Android-Debug-APK` as a downloadable artifact in GitHub Actions.
 
+### Signing
+Android only installs an update signed with the same key as the installed app, and uninstalling deletes the save. Cloud builds use the same `debug.keystore` as local builds, stored as the `ANDROID_KEYSTORE_B64` repository secret:
+
+```powershell
+wsl bash -c "base64 -w0 /mnt/c/Users/$env:USERNAME/.android/debug.keystore | gh secret set ANDROID_KEYSTORE_B64 -R agricola4017/lolsim"
+```
+
+Keep a backup of `~/.android/debug.keystore`, and never commit it.
+
 ### 3. Transferring Your PC League Save to Your Phone
 Open **God Mode & Config → Export JSON** on PC, send the `.json` file to your phone, and tap **Import League** inside the Android app!

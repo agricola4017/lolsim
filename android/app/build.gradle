@@ -21,6 +21,15 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // CI points LOLSIM_KEYSTORE at the key that signed the installed app, so its APKs update it.
+    // It is a debug keystore, so Android's default password and alias apply.
+    signingConfigs {
+        debug {
+            if (System.getenv('LOLSIM_KEYSTORE')) {
+                storeFile file(System.getenv('LOLSIM_KEYSTORE'))
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
