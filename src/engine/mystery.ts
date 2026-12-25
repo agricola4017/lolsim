@@ -36,7 +36,7 @@ export const MYSTERIES: Record<MysteryKind, { title: string; opening: string; qu
 };
 
 interface Fact {
-  /** Reads after “Whoever it is ”. */
+  /** Reads after “The one you want ”. */
   text: string;
   fits: (p: Player) => boolean;
 }
@@ -111,7 +111,7 @@ function cluesFor(all: Fact[], culprit: Player, others: Player[]): string[] | un
     pool = pool.filter((f) => f !== next);
   }
   if (left.length > 0 || chosen.length < CLUES) return undefined;
-  return shuffle(chosen).map((f) => `Whoever it is ${f.text}.`);
+  return shuffle(chosen).map((f) => `The one you want ${f.text}.`);
 }
 
 /** Call after a match day. Mutates the state. */

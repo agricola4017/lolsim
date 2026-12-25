@@ -211,7 +211,7 @@ describe('Locker room mystery', () => {
       expect(m.suspects).toHaveLength(4);
       expect(m.suspects).toContain(m.culprit);
       expect(new Set(m.clues).size).toBe(3);
-      const stated = facts(s).filter((f) => m.clues.includes(`Whoever it is ${f.text}.`));
+      const stated = facts(s).filter((f) => m.clues.includes(`The one you want ${f.text}.`));
       const fitting = m.suspects.filter((pid) => stated.every((f) => f.fits(byPid(s, pid))));
       expect(fitting).toEqual([m.culprit]);
     }
