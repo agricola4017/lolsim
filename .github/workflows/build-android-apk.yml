@@ -35,11 +35,35 @@ jobs:
       - name: Build Web Bundle & Sync Capacitor Android
         run: npm run cap:sync
 
+      # Android only installs an update signed with the same key as the installed app.
+      # A runner would otherwise make up a new key on every build.
+      - name: Restore signing key
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_B64" ]; then
+            echo "::error::The ANDROID_KEYSTORE_B64 repository secret is not set. See README, 'Signing'."
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/lolsim.keystore"
+          echo "LOLSIM_KEYSTORE=$RUNNER_TEMP/lolsim.keystore" >> "$GITHUB_ENV"
+
       - name: Build Installable Debug APK
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
+
+      # The certificate fingerprint is public: every APK carries it.
+      - name: Check the APK signature
+        env:
+          EXPECTED_SHA256: 625aaf4ffa90dd3b86281c03bd33ffddff1975675379f2b859c4c15001d040fe
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          if ! "$APKSIGNER" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | grep -q "SHA-256 digest: $EXPECTED_SHA256"; then
+            echo "::error::This APK is signed with the wrong key and would not install over the existing app."
+            exit 1
+          fi
 
       - name: Upload LoLSim Android APK Artifact
         uses: actions/upload-artifact@v4
