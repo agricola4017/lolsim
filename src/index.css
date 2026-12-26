@@ -1886,8 +1886,17 @@ button.notice-body:hover {
 
 /* Home: the season */
 .home-slot:empty { display: none; }
-.home-status { display: flex; align-items: center; gap: 8px; }
-.home-slot, #home-now { scroll-margin-top: calc(var(--topbar-total-h) + 8px); }
+.home-grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1000px) { .home-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
+.fold { padding: 10px 14px; }
+.fold > summary { cursor: pointer; font-size: 13px; }
+.fold:not([open]) > summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fold[open] > summary { margin-bottom: 8px; }
+.home-lines { padding: 6px 14px; }
+.home-lines .home-row:last-child { border-bottom: 0; }
+.home-lines .home-mark { text-transform: none; font-size: 12px; }
+.home-news { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.home-slot, .home-question, #home-now { scroll-margin-top: calc(var(--topbar-total-h) + 8px); }
 .home-strip { min-height: 40px; }
 .home-segments { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; margin-bottom: 3px; }
 .home-segments span { border-top: 4px solid var(--border-strong); padding-top: 2px; font-size: 10px; text-align: center; color: var(--text-muted); overflow: hidden; white-space: nowrap; }

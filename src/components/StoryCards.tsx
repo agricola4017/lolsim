@@ -5,11 +5,12 @@ import { giveHeirloom } from '../engine/heirlooms';
 import { fitsCap, tidyRoster } from '../engine/league';
 import { answerComeback, comebackTerms } from '../engine/legacy';
 import { confront, MYSTERIES, openCase } from '../engine/mystery';
-import { GHOST_AGE, openGhosts, wearRetired } from '../engine/numbers';
+import { canDare, daringAge, openGhosts, wearRetired } from '../engine/numbers';
 import { chooseOrigin, originCard, originOpen, originResult, skipOrigin, startOrigin } from '../engine/origin';
 import { TRAITS } from '../engine/traits';
 import { LeagueState, ROLE_LABELS } from '../types';
 import { formatMoney } from '../utils/format';
+import { Fold } from './Fold';
 
 interface Props {
   state: LeagueState;
@@ -27,7 +28,7 @@ const Name: React.FC<{ state: LeagueState; pid: number; onSelectPlayer: (pid: nu
   </button>
 );
 
-const OriginRunCard: React.FC<Props> = ({ state, onChange }) => {
+export const OriginRunCard: React.FC<Props> = ({ state, onChange }) => {
   const run = state.originRun?.season === state.season ? state.originRun : undefined;
   if (state.phase !== 'RESIGNING' || run?.skipped) return null;
   const card = originCard(state);
@@ -144,7 +145,7 @@ export const MysteryCard: React.FC<Props> = ({ state, onChange, onSelectPlayer }
   );
 };
 
-const ComebackCard: React.FC<Props> = ({ state, onChange, onSelectPlayer }) => {
+export const ComebackCard: React.FC<Props> = ({ state, onChange, onSelectPlayer }) => {
   const terms = comebackTerms(state);
   if (!terms) return null;
   const fits = fitsCap(state, state.userTid, terms.amount);
@@ -174,8 +175,8 @@ const ComebackCard: React.FC<Props> = ({ state, onChange, onSelectPlayer }) => {
   );
 };
 
-/** Letters opened and other timelines, both shown through the offseason. */
-const OffseasonNews: React.FC<Props> = ({ state, onSelectPlayer }) => {
+/** Letters opened and other timelines, each folded to a line and kept through the offseason. */
+export const OffseasonNews: React.FC<Omit<Props, 'onChange'>> = ({ state, onSelectPlayer }) => {
   if (state.phase === 'REGULAR_SEASON') return null;
   // In the preseason the season that just ended is the one before
   const ended = state.phase === 'PRESEASON' ? state.season - 1 : state.season;
@@ -184,8 +185,7 @@ const OffseasonNews: React.FC<Props> = ({ state, onSelectPlayer }) => {
   return (
     <>
       {letters.length > 0 && (
-        <div className="card">
-          <div className="card-title">Letters, opened</div>
+        <Fold title="Letters, opened" note={letters.map((l) => state.players.find((p) => p.pid === l.pid)?.ign).join(', ')}>
           {letters.map((l) => (
             <div key={l.pid} style={{ marginBottom: 8, fontSize: 13 }}>
               <Name state={state} pid={l.pid} onSelectPlayer={onSelectPlayer} />
@@ -194,22 +194,21 @@ const OffseasonNews: React.FC<Props> = ({ state, onSelectPlayer }) => {
               <p className="preview-sub" style={{ margin: 0 }}>{l.happened}</p>
             </div>
           ))}
-        </div>
+        </Fold>
       )}
       {timelines.length > 0 && (
-        <div className="card">
-          <div className="card-title">The other timeline</div>
+        <Fold title="The other timeline" note={timelines[0].text}>
           {timelines.map((t) => (
             <p key={t.id} style={{ margin: '0 0 6px', fontSize: 13 }}>{t.text}</p>
           ))}
           <p className="preview-sub">An estimate from the two lineups’ strength against the same opponents.</p>
-        </div>
+        </Fold>
       )}
     </>
   );
 };
 
-const ShelfCard: React.FC<Props> = ({ state, onChange }) => {
+export const ShelfCard: React.FC<Props> = ({ state, onChange }) => {
   const shelf = state.heirlooms ?? [];
   const roster = state.players.filter((p) => p.tid === state.userTid).sort((a, b) => a.rosterSlot - b.rosterSlot);
   if (shelf.length === 0 || state.settings.spectatorMode) return null;
@@ -251,10 +250,10 @@ const ShelfCard: React.FC<Props> = ({ state, onChange }) => {
 };
 
 /** Retired numbers that a young player could dare to wear. */
-const NumbersCard: React.FC<Props> = ({ state, onChange }) => {
+export const NumbersCard: React.FC<Props> = ({ state, onChange }) => {
+  if (!canDare(state)) return null;
   const open = openGhosts(state, state.userTid);
-  const young = state.players.filter((p) => p.tid === state.userTid && p.age <= GHOST_AGE && !p.ghost);
-  if (open.length === 0 || young.length === 0 || state.phase !== 'PRESEASON' || state.settings.spectatorMode) return null;
+  const young = daringAge(state);
   return (
     <div className="card">
       <div className="card-title">Retired numbers</div>
@@ -289,16 +288,3 @@ const NumbersCard: React.FC<Props> = ({ state, onChange }) => {
     </div>
   );
 };
-
-/** `hide` leaves out cards Home is showing elsewhere. */
-export const StoryCards: React.FC<Props & { hide?: ('evening' | 'mystery')[] }> = ({ hide = [], ...props }) => (
-  <>
-    <OriginRunCard {...props} />
-    {!hide.includes('mystery') && <MysteryCard {...props} />}
-    {!hide.includes('evening') && <EveningCard {...props} />}
-    <ComebackCard {...props} />
-    <OffseasonNews {...props} />
-    <NumbersCard {...props} />
-    <ShelfCard {...props} />
-  </>
-);

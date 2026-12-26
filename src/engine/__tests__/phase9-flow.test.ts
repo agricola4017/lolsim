@@ -6,7 +6,8 @@ import { userSeries } from '../elimination';
 import { getWorldsFinal, simRemainingWorlds } from '../international';
 import { advancePhase, createNewLeague, simNextDay, simToPhaseEnd } from '../league';
 import { acceptJob, writeReport } from '../owner';
-import { pendingQuestions } from '../pendingQuestions';
+import { recapNews } from '../../components/home/Recap';
+import { homeQuestions, pendingQuestions } from '../pendingQuestions';
 import { canSkipToFinal, simToFinal, simToMyMatch, waitingForMatch } from '../skips';
 import { getSeasonGuide, getStage, landsOnHome, Stage, STAGES, userStillIn } from '../stages';
 import { hydrateLeague } from '../storage';
@@ -229,6 +230,26 @@ describe('Questions waiting', () => {
     const next = withSeed(2, () => simNextDay(s));
     expect(next.games.length).toBeGreaterThan(0);
     expect(pendingQuestions(next).map((q) => q.id)).not.toContain('promises');
+  });
+
+  it('asks invitations on Home after what is waiting, without counting them', () => {
+    const s = league(2);
+    const waiting = pendingQuestions(s).length;
+    const p = s.players.find((x) => x.tid === s.userTid)!;
+    s.chapterQuestion = { pid: p.pid, chapter: 'prime' } as never;
+    expect(pendingQuestions(s)).toHaveLength(waiting);
+    expect(homeQuestions(s).at(-1)).toEqual({ id: 'chapter', label: `A new chapter for ${p.ign}` });
+    // Not once the player has left
+    p.tid = -1;
+    expect(homeQuestions(s)).toHaveLength(waiting);
+  });
+
+  it('puts your club first in the news', () => {
+    const s = league(2);
+    const story = (id: string, tids: number[]) => ({ id, season: s.season, day: 1, type: 'league', text: id, tids }) as never;
+    const other = s.userTid === 0 ? 1 : 0;
+    s.events = [story('ours', [s.userTid]), story('theirs', [other]), story('newest', [other])];
+    expect(recapNews(s).map((e) => e.id)).toEqual(['ours', 'newest', 'theirs']);
   });
 
   it('asks nothing of a spectator', () => {

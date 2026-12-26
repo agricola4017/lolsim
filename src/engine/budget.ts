@@ -230,3 +230,7 @@ export function answerBudgetOffer(state: LeagueState, accept: boolean): LeagueSt
   }
   return next;
 }
+
+/** Whether an older league is being offered the real budget now. */
+export const offersBudget = (state: LeagueState): boolean =>
+  Boolean(state.budgetOffer) && ['PRESEASON', 'RESIGNING', 'FREE_AGENCY'].includes(state.phase);

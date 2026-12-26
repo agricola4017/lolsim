@@ -13,10 +13,9 @@ export const OpeningHero: React.FC<HeroProps> = (props) => {
   const title = preview?.teams.find((t) => t.tid === state.userTid)?.title;
   const favourite = preview && state.teams.find((t) => t.tid === preview.teams[0]?.tid);
   const mvp = preview?.mvpFavourites[0];
-  // A new league has no preseason, so what is still open shows here
-  const open = state.awards.length === 0 && !getTeamStarters(state.players, state.userTid).some((p) => p.stats.some((s) => s.season < state.season))
-    ? setupRows(state, onNavigate).filter((r) => r.status !== 'done')
-    : [];
+  // A new league has no preseason, so what is optional shows here too
+  const newLeague = state.awards.length === 0 && !getTeamStarters(state.players, state.userTid).some((p) => p.stats.some((s) => s.season < state.season));
+  const open = setupRows(state, onNavigate).filter((r) => r.status === 'matters' || (newLeague && r.status === 'optional'));
 
   return (
     <Hero title={`Season ${state.season} opening day`}>

@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   BarChart3,
   Bookmark,
+  Building2,
   Calendar,
   ChevronLeft,
   ChevronRight,
@@ -115,7 +116,7 @@ import { KitchenTable } from './components/round2/KitchenTable';
 import { MineMarker } from './components/MineMarker';
 import { MuseumView } from './views/MuseumView';
 import { tableNeeded } from './engine/round2/features';
-import { CareerCards } from './components/CareerCards';
+import { Banners, ChapterCard, Retirements } from './components/CareerCards';
 import { answerChapter } from './engine/dynasty';
 import { MetaCard } from './components/MetaCard';
 import { OwnerCard } from './components/OwnerCard';
@@ -130,16 +131,28 @@ import { StorylineTools } from './components/StorylineTools';
 import { WorldKind } from './types';
 import { answerBudgetOffer, chooseSponsor } from './engine/budget';
 import { buyPerk, getStarPromise, PROMISE_TEXT } from './engine/frontOffice';
-import { FrontOfficeCard } from './components/FrontOfficeCard';
+import { PerksCard, SponsorCard } from './components/FrontOfficeCard';
 import { GamePlanRow } from './components/MatchPlanCard';
 import { AcademyPanel } from './components/AcademyPanel';
 import { callUp, joinAcademy, releaseFromAcademy } from './engine/academy';
 import { PuzzlesView } from './views/PuzzlesView';
-import { EveningCard, MysteryCard, StoryCards } from './components/StoryCards';
+import {
+  ComebackCard,
+  EveningCard,
+  MysteryCard,
+  NumbersCard,
+  OffseasonNews,
+  OriginRunCard,
+  ShelfCard,
+} from './components/StoryCards';
+import { openCase } from './engine/mystery';
+import { originResult } from './engine/origin';
+import { ClubView } from './views/ClubView';
 import { SeasonEventsCard, SeasonQuestionCard } from './components/SeasonEventsCard';
 
 type ViewId =
   | 'dashboard'
+  | 'club'
   | 'roster'
   | 'development'
   | 'team_history'
@@ -176,6 +189,7 @@ interface ParsedRoute {
 
 const VALID_VIEWS = new Set<ViewId>([
   'dashboard',
+  'club',
   'roster',
   'development',
   'team_history',
@@ -896,6 +910,31 @@ export default function App({ boot }: { boot: BootResult }) {
   const main = mainAction(playActions);
   const pending = pendingQuestions(state);
 
+  // Cards that more than one page shows
+  const change = (make: (prev: LeagueState) => LeagueState) => setState((prev) => make(prev));
+  const story = { state, onChange: change, onSelectPlayer: openPlayer };
+  const ownerCard = (
+    <OwnerCard
+      state={state}
+      onPromise={(picks) => setState((prev) => makePromises(prev, picks))}
+      onPatience={() => setState((prev) => askPatience(prev))}
+    />
+  );
+  const sponsorCard = (
+    <SponsorCard state={state} onSponsor={(id) => setState((prev) => chooseSponsor(prev, prev.userTid, id))} />
+  );
+  const buyoutCard = (
+    <BuyoutCard
+      state={state}
+      onBuy={(pid) => setState((prev) => buyOut(prev, prev.userTid, pid, tidyRoster))}
+      onAnswerBid={(accept) => {
+        if (accept && state.buyoutBid && !keepsWord([state.buyoutBid.pid])) return;
+        setState((prev) => answerBid(prev, accept, tidyRoster));
+      }}
+      onSelectPlayer={openPlayer}
+    />
+  );
+
   const scrollTicker = (dir: -1 | 1) => {
     if (tickerRef.current) {
       tickerRef.current.scrollBy({ left: dir * 320, behavior: 'smooth' });
@@ -909,7 +948,7 @@ export default function App({ boot }: { boot: BootResult }) {
     {
       section: 'League',
       items: [
-        { id: 'dashboard', label: 'Dashboard', icon: Home },
+        { id: 'dashboard', label: 'Home', icon: Home },
         { id: 'schedule', label: 'Schedule & Games', icon: Calendar },
         { id: 'playoffs', label: 'Playoffs & Worlds', icon: Crown },
         { id: 'draft', label: 'Rookie Draft', icon: ListOrdered },
@@ -927,6 +966,7 @@ export default function App({ boot }: { boot: BootResult }) {
       section: 'Team & Roster',
       items: [
         { id: 'roster', label: 'Roster', icon: Users },
+        { id: 'club', label: 'Club', icon: Building2 },
         { id: 'development', label: 'Development & Scrims', icon: TrendingUp },
         { id: 'quests', label: 'Rivalries & Quests', icon: Flame },
         { id: 'free_agents', label: 'Free Agents', icon: UserPlus },
@@ -1265,7 +1305,6 @@ export default function App({ boot }: { boot: BootResult }) {
               state={state}
               play={main}
               badge={pending.length}
-              pending={pending}
               onSelectPlayer={openPlayer}
               onSelectGame={(gid) => openGame(gid, false)}
               onNavigate={navigate}
@@ -1293,89 +1332,92 @@ export default function App({ boot }: { boot: BootResult }) {
                   }
                 />
               }
-              cards={{
+              playbook={<PlaybookCard state={state} onChange={change} />}
+              questions={{
+                bid: state.buyoutBid && buyoutCard,
                 trade: (
                   <TradeOfferCards
-                  state={state}
-                  onSelectPlayer={openPlayer}
-                  onAccept={(id) => {
-                    if (!keepsWord(state.tradeOffers?.find((o) => o.id === id)?.wants ?? [])) return { ok: false };
-                    const res = acceptTradeOffer(state, id);
-                    if (res.ok) setState(res.state);
-                    return { ok: res.ok, error: res.error };
-                  }}
-                  onDecline={(id) => setState((prev) => declineTradeOffer(prev, id))}
-                  onCounter={(tid) => {
-                    setCounterTid(tid);
-                    pushRoute({ view: 'trade' });
-                  }}
-                />
-                ),
-                seasonQuestion: <SeasonQuestionCard state={state} onChange={(change) => setState((prev) => change(prev))} />,
-                playbook: <PlaybookCard state={state} onChange={(change) => setState((prev) => change(prev))} />,
-                buyout: (
-                  <BuyoutCard
-                  state={state}
-                  onBuy={(pid) => setState((prev) => buyOut(prev, prev.userTid, pid, tidyRoster))}
-                  onAnswerBid={(accept) => {
-                    if (accept && state.buyoutBid && !keepsWord([state.buyoutBid.pid])) return;
-                    setState((prev) => answerBid(prev, accept, tidyRoster));
-                  }}
-                  onSelectPlayer={openPlayer}
-                />
-                ),
-                evening: <EveningCard state={state} onChange={(change) => setState((prev) => change(prev))} onSelectPlayer={openPlayer} />,
-                mystery: <MysteryCard state={state} onChange={(change) => setState((prev) => change(prev))} onSelectPlayer={openPlayer} />,
-                stories: (
-                  <StoryCards
-                    hide={['evening', 'mystery']}
                     state={state}
-                    onChange={(change) => setState((prev) => change(prev))}
+                    onSelectPlayer={openPlayer}
+                    onAccept={(id) => {
+                      if (!keepsWord(state.tradeOffers?.find((o) => o.id === id)?.wants ?? [])) return { ok: false };
+                      const res = acceptTradeOffer(state, id);
+                      if (res.ok) setState(res.state);
+                      return { ok: res.ok, error: res.error };
+                    }}
+                    onDecline={(id) => setState((prev) => declineTradeOffer(prev, id))}
+                    onCounter={(tid) => {
+                      setCounterTid(tid);
+                      pushRoute({ view: 'trade' });
+                    }}
+                  />
+                ),
+                question: <SeasonQuestionCard state={state} onChange={change} />,
+                promises: ownerCard,
+                sponsor: sponsorCard,
+                evening: <EveningCard {...story} />,
+                mystery: <MysteryCard {...story} />,
+                chapter: (
+                  <ChapterCard
+                    state={state}
+                    onAnswer={(choice) => setState((prev) => answerChapter(prev, choice))}
                     onSelectPlayer={openPlayer}
                   />
                 ),
-                career: (
-                  <CareerCards
-                  state={state}
-                  onAnswer={(choice) => setState((prev) => answerChapter(prev, choice))}
-                  onSelectPlayer={openPlayer}
-                />
-                ),
-                round2: <Round2Cards state={state} onChange={(change) => setState((prev) => change(prev))} onSelectPlayer={openPlayer} />,
-                seasonEvents: <SeasonEventsCard state={state} />,
-                meta: <MetaCard state={state} />,
-                owner: (
-                  <OwnerCard
-                    state={state}
-                    onPromise={(picks) => setState((prev) => makePromises(prev, picks))}
-                    onPatience={() => setState((prev) => askPatience(prev))}
-                  />
-                ),
-                specialist: (
-                  <SpecialistCard state={state} onHire={(id) => setState((prev) => hireSpecialist(prev, prev.userTid, id))} />
-                ),
-                office: (
-                  <FrontOfficeCard
-                    state={state}
-                    onBuy={(id) => setState((prev) => buyPerk(prev, prev.userTid, id))}
-                    onSponsor={(id) => setState((prev) => chooseSponsor(prev, prev.userTid, id))}
-                  />
-                ),
-                upgrades: (
+                comeback: <ComebackCard {...story} />,
+                origin: <OriginRunCard {...story} />,
+                night: <Round2Cards {...story} only={['night']} />,
+                nickname: <Round2Cards {...story} only={['nickname']} />,
+                prophecy: <Round2Cards {...story} only={['prophecy']} />,
+                scrim: <Round2Cards {...story} only={['scrim']} />,
+                trip: <Round2Cards {...story} only={['trip']} />,
+                upgrade: (
                   <LeagueUpgradeCards
-                  state={state}
-                  onAddClubs={(pids) => setState((prev) => addMissingClubs(prev, pids))}
-                  onDeclineClubs={() => setState(declineClubs)}
-                  onBudget={(accept) => setState((prev) => answerBudgetOffer(prev, accept))}
-                  onRebalance={(accept) =>
-                    setState((prev) => ({
-                      ...(accept ? rebalanceExistingLeagueRatings(prev) : prev),
-                      rebalanceOffer: false,
-                    }))
-                  }
-                />
+                    state={state}
+                    onAddClubs={(pids) => setState((prev) => addMissingClubs(prev, pids))}
+                    onDeclineClubs={() => setState(declineClubs)}
+                    onBudget={(accept) => setState((prev) => answerBudgetOffer(prev, accept))}
+                    onRebalance={(accept) =>
+                      setState((prev) => ({
+                        ...(accept ? rebalanceExistingLeagueRatings(prev) : prev),
+                        rebalanceOffer: false,
+                      }))
+                    }
+                  />
                 ),
               }}
+              lately={
+                <>
+                  <OffseasonNews state={state} onSelectPlayer={openPlayer} />
+                  <Retirements state={state} onSelectPlayer={openPlayer} />
+                  <SeasonEventsCard state={state} />
+                </>
+              }
+            />
+          )}
+
+          {view === 'club' && (
+            <ClubView
+              state={state}
+              onNavigate={navigate}
+              banners={<Banners state={state} />}
+              owner={ownerCard}
+              sponsor={sponsorCard}
+              perks={<PerksCard state={state} onBuy={(id) => setState((prev) => buyPerk(prev, prev.userTid, id))} />}
+              specialist={
+                <SpecialistCard state={state} onHire={(id) => setState((prev) => hireSpecialist(prev, prev.userTid, id))} />
+              }
+              meta={<MetaCard state={state} />}
+              shelf={<ShelfCard {...story} />}
+              numbers={<NumbersCard {...story} />}
+              stories={
+                <>
+                  {state.evening?.result && <EveningCard {...story} />}
+                  {openCase(state)?.result && <MysteryCard {...story} />}
+                  {originResult(state) && <OriginRunCard {...story} />}
+                  <Round2Cards {...story} only={['ghosts', 'scrim', 'trip', 'prophecy', 'bet']} />
+                </>
+              }
             />
           )}
 
@@ -1622,6 +1664,7 @@ export default function App({ boot }: { boot: BootResult }) {
             />
           )}
 
+          {view === 'trade' && buyoutCard}
           {view === 'trade' && (
             <TradeView
               state={state}
