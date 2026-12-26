@@ -8,9 +8,9 @@ import { Champion, GamePlan, LeagueState, MetaState, Player, Team, TimelineEvent
 export const STYLES: GamePlan[] = ['lane', 'fight', 'objectives'];
 export const STYLE_NAMES: Record<GamePlan, string> = { lane: 'Lane', fight: 'Teamfight', objectives: 'Objectives' };
 
-const STYLE_POINTS = 3;
+const STYLE_POINTS = 2;
 const FIT_POINTS = 0.6;
-const MAX_EXPERIENCE = 3;
+const MAX_EXPERIENCE = 2;
 const MAX_STUDIED = 3;
 /** Rating points for each player that move a game's win chance by about one point. */
 export const RATING_PER_EDGE = 0.22;
@@ -55,9 +55,10 @@ export interface Edge {
   playoffs: number;
 }
 
-export function teamEdge(state: LeagueState, tid: number): Edge {
+/** What a club's style is worth, or another plan it brings to one match. */
+export function teamEdge(state: LeagueState, tid: number, plan?: GamePlan): Edge {
   const team = state.teams.find((t) => t.tid === tid)!;
-  const style = styleOf(team);
+  const style = plan ?? styleOf(team);
   const meta = state.meta;
   if (!meta) return { style, meta: 0, fit: 0, experience: 0, studied: 0, season: 0, playoffs: 0 };
   const swing = style === meta.strong ? STYLE_POINTS : style === meta.weak ? -STYLE_POINTS : 0;
@@ -201,6 +202,8 @@ export function patchMeta(state: LeagueState): void {
   const championTid = state.awards.find((a) => a.season === state.season)?.championTid;
   for (const team of state.teams) {
     const style = styleOf(team);
+    // Match plans are called afresh each season
+    delete team.gamePlan;
     const kept = team.styleRecord?.style === style;
     if (team.styleRecord && !kept) team.titlesStudied = (team.titlesStudied ?? 0) / 2;
     team.styleRecord = { style, seasons: kept ? team.styleRecord!.seasons + 1 : 1 };

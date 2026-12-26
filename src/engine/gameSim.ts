@@ -79,6 +79,8 @@ interface SimTeamState {
   strength: number; // average lane, fight and macro power before the game starts
   /** Rating points each player gets from the meta. */
   metaMod?: number;
+  /** Rating points the side gains in fights and sieges, not in anyone's own farm or damage, to close the gap in OVR. */
+  gapMod?: number;
   /** This season's hire. Last season's no longer helps. */
   /** Situations this side has played through. */
   situations: Set<Situation>;
@@ -114,6 +116,8 @@ export interface MatchContext {
 /** A team counts as stronger when its starters average this much more OVR. */
 const STRONGER_GAP = 3;
 const BIG_LEAD = 3000;
+/** Share of the gap in strength that preparation, form and luck make up for. OVR stays the biggest factor. */
+const GAP_CLOSED = 0.22;
 
 /** Rating points from an heirloom, and from a retired number's gift or flaw. */
 const HEIRLOOM_SIZE = 2;
@@ -505,7 +509,7 @@ function teamStagePower(ts: SimTeamState, minute: number, mode: 'lane' | 'fight'
           : sp.macroPower;
     // Gold advantage gives smooth combat multiplier (clamped so never runaway)
     const goldFactor = clamp(sp.gold / Math.max(800, 500 + minute * 370), 0.8, 1.27);
-    sum += (base * 0.85 + champStage * 0.15) * goldFactor;
+    sum += ((base + (ts.gapMod ?? 0)) * 0.85 + champStage * 0.15) * goldFactor;
   }
   if (aliveCount === 0) return 5;
   const buffMult =
@@ -532,7 +536,7 @@ function liveSnapshot(blue: SimTeamState, red: SimTeamState, minute: number): Li
     (ts.baronUntil > minute ? 1 : 0) + (ts.elderUntil > minute ? 1 : 0);
   return {
     minute,
-    strengthDiff: blue.strength - red.strength,
+    strengthDiff: (blue.strength - red.strength) * (1 - GAP_CLOSED),
     goldDiff: getTeamGold(blue) - getTeamGold(red),
     towerDiff: blue.towers - red.towers,
     dragonDiff: blue.dragons - red.dragons,
@@ -591,12 +595,15 @@ export function simulateGame(params: {
   const blue = createTeamState(blueTeam, blueStarters, draft.bluePicks, draft.blueBans, context.plans?.[0]);
   const red = createTeamState(redTeam, redStarters, draft.redPicks, draft.redBans, context.plans?.[1]);
 
+  const average = (list: Player[]) => list.reduce((sum, p) => sum + effectiveRating(p.ratings.ovr), 0) / list.length;
+  const closed = ((average(blueStarters) - average(redStarters)) * GAP_CLOSED) / 2;
   blue.metaMod = (context.edge?.[0] ?? 0) * RATING_PER_EDGE;
+  blue.gapMod = -closed;
   red.metaMod = (context.edge?.[1] ?? 0) * RATING_PER_EDGE;
+  red.gapMod = closed;
 
   const matchSituations = (own: Player[], opponents: Player[]) => {
     const set = new Set<Situation>();
-    const average = (list: Player[]) => list.reduce((sum, p) => sum + p.ratings.ovr, 0) / list.length;
     if (playoffs) set.add('playoffs');
     if (context.decider) set.add('decider');
     if ((context.seriesGame ?? 0) >= 3) set.add('late_series');

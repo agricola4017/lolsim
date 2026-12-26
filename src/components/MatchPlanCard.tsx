@@ -1,7 +1,8 @@
 import React from 'react';
 import { evaluateMatchStakes } from '../engine/rivalries';
 import { getTeamStarters } from '../engine/ratings';
-import { bigStageLine, teamEdge } from '../engine/meta';
+import { COUNTER_EDGE, habitOf, planOdds } from '../engine/matchPlans';
+import { bigStageLine, STYLE_NAMES, styleOf, STYLES, teamEdge } from '../engine/meta';
 import { freshness, matchesInSeries } from '../engine/benchCalls';
 import { GamePlan, LeagueState } from '../types';
 
@@ -14,10 +15,10 @@ interface Props {
 /** A compact row for Home's main card: the choice, without the surrounding card. */
 
 const PLANS: [GamePlan | undefined, string, string][] = [
-  [undefined, 'Coach’s call', 'Plays to your strongest suit.'],
-  ['lane', 'Lane', 'Stronger laning, weaker teamfights.'],
-  ['fight', 'Teamfights', 'Stronger fights, weaker map play.'],
-  ['objectives', 'Objectives', 'Stronger map play, weaker laning.'],
+  [undefined, 'Coach’s call', 'Plays your own style, and gives rivals nothing to read.'],
+  ['lane', 'Lane', 'Beats Objectives, loses to Teamfights.'],
+  ['fight', 'Teamfights', 'Beats Lane, loses to Objectives.'],
+  ['objectives', 'Objectives', 'Beats Teamfights, loses to Lane.'],
 ];
 
 /** The next match, what is riding on it, and how to play it. */
@@ -82,8 +83,16 @@ export const GamePlanRow: React.FC<Props> = ({ state, onChoose, onSetManualBench
     ) : null;
   }
 
+  const odds = rival && planOdds(state, rival, team);
+  const habit = habitOf(state, team);
   return (
     <div className="home-plan">
+      {odds && (
+        <div style={{ fontSize: 13, marginBottom: 4 }}>
+          {rival.abbrev} may play {STYLES.map((s) => `${STYLE_NAMES[s]} ${Math.round(odds[s] * 100)}%`).join(', ')}.
+          {habit && habit.times > 1 && ` They have seen your ${STYLE_NAMES[habit.plan]} plan ${habit.times} matches running.`}
+        </div>
+      )}
       <div className="row-wrap" style={{ gap: 4 }} role="group" aria-label={`Game plan vs ${rival?.abbrev}`}>
         {PLANS.map(([id, label]) => (
           <button
@@ -98,7 +107,7 @@ export const GamePlanRow: React.FC<Props> = ({ state, onChoose, onSetManualBench
         ))}
       </div>
       <div className="preview-sub">
-        {chosen[2]}
+        {chosen[2]} {chosen[0] ? `Beating their plan adds ${COUNTER_EDGE} points of win chance.` : `Your style is ${STYLE_NAMES[styleOf(team)]}.`}
         {note && ` ${note}.`}
       </div>
     </div>

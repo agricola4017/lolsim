@@ -3,8 +3,7 @@ import { evaluateMentorCompatibility } from '../engine/archetypes';
 import { chooseLesson, getLessonOptions } from '../engine/mentoring';
 import { staffDifference } from '../engine/progression';
 import {
-  BOLD_EDGE,
-  boldChance,
+  boldStakes,
   canPlanSeason,
   choicesOf,
   coachesPair,
@@ -17,15 +16,18 @@ import {
   mentees,
   mentorsFor,
   NOW_EDGE,
+  planChance,
   SAFE_EDGE,
   seriesPlanOf,
+  TOKEN_MAX_AGE,
   tokenPids,
   tokenTargets,
 } from '../engine/decisions';
+import { coachLine } from '../engine/round2/playbook';
 import { scoutingLines, userSeries, usualStyle } from '../engine/elimination';
 import { STYLE_NAMES } from '../engine/meta';
 import { potText } from '../engine/scouting';
-import { LeagueState, MentorLesson, Player, StaffFocus } from '../types';
+import { LeagueState, MentorLesson, Player, SeriesPlan, StaffFocus } from '../types';
 
 /** The season's big choices. Each option says what it gives and what it costs. */
 
@@ -135,11 +137,11 @@ const TokenPicker: React.FC<{ state: LeagueState; onToken: (pid: number) => void
     <div style={{ marginTop: 12 }}>
       <strong style={{ fontSize: 13 }}>Growth tokens: {held}</strong>
       <p className="preview-sub" style={{ margin: '2px 0 4px' }}>
-        Use one and that player is sure to grow this offseason.{held === 0 && ' Your harder quests pay them.'}
+        One player of {TOKEN_MAX_AGE} or under is sure to have a breakout this offseason: usually 5 or more OVR, even if they have reached their POT.{held === 0 && ' Your harder quests pay them.'}
       </p>
       {used.map((p) => (
         <div key={p.pid} className="row-wrap" style={{ fontSize: 13, marginBottom: 4 }}>
-          <span>{p.ign} is sure to grow.</span>
+          <span>{p.ign} will have a breakout.</span>
           <button type="button" className="btn btn-sm" onClick={() => onToken(p.pid)}>
             Take back
           </button>
@@ -158,6 +160,9 @@ const TokenPicker: React.FC<{ state: LeagueState; onToken: (pid: number) => void
     </div>
   );
 };
+
+/** What Win now is worth over a regular season of 22 matches. */
+const EXTRA_WINS = Math.round((NOW_EDGE * 22) / 100);
 
 /** Win now, or bring on up to three players. With either comes a mentor pair, and any growth tokens. */
 export const StaffCard: React.FC<{
@@ -212,7 +217,7 @@ export const StaffCard: React.FC<{
       <div className="card-title">What should your staff work on?</div>
       <Option
         name="Win now"
-        gives={`About ${NOW_EDGE} points more win chance in every match this season.`}
+        gives={`About ${NOW_EDGE} points more win chance in every match this season. That is ${EXTRA_WINS} more wins, and it counts in the playoffs and Worlds too.`}
         costs="Your staff don’t help anyone grow."
         picked={chosen?.staff === 'now'}
         onPick={() => {
@@ -317,25 +322,31 @@ export const MidseasonCard: React.FC<{ state: LeagueState; onAnswer: (answer: 'b
 };
 
 /** Play the next series safe, or bet on how they open. */
-export const SeriesPlanCard: React.FC<{ state: LeagueState; onPlan: (plan: 'safe' | 'bold') => void }> = ({ state, onPlan }) => {
+export const SeriesPlanCard: React.FC<{ state: LeagueState; onPlan: (plan: SeriesPlan) => void }> = ({ state, onPlan }) => {
   const series = userSeries(state);
   if (!series) return null;
-  const chance = Math.round(boldChance(state, series) * 100);
   const chosen = state.decisions?.season === state.season && state.decisions.series.some((s) => s.id === series.id);
   const plan = seriesPlanOf(state, series.id);
   const usual = STYLE_NAMES[usualStyle(series.them)];
+  const calls = (['bold', 'surprise'] as const).map((id) => {
+    const chance = planChance(state, series, id);
+    return { id, chance: Math.round(chance * 100), ...boldStakes(chance) };
+  });
+  const names = { bold: `Bold: they open with ${usual}`, surprise: 'Bold: they open with something new' };
+  const called = calls.find((c) => c.id === plan);
+  const right = state.decisions?.series.find((s) => s.id === series.id)?.right;
   if (series.started) {
     return (
       <div className="card">
         <div className="card-title">Your plan against {series.them.abbrev}</div>
         <p style={{ margin: 0, fontSize: 13 }}>
-          {plan === 'bold'
-            ? `Bold: you prepared for ${usual}. ${
-                state.decisions?.series.find((s) => s.id === series.id)?.right
-                  ? `They opened with it, so you have ${BOLD_EDGE} points of win chance in every game.`
-                  : `They opened with something else, so it costs you ${BOLD_EDGE} points in every game.`
-              }`
-            : `Safe: ${SAFE_EDGE} points of win chance in every game.`}
+          {plan === 'safe'
+            ? `Safe: ${SAFE_EDGE} points of win chance in every game.`
+            : `${names[plan]}. ${
+                right
+                  ? `You were right, so you have ${called!.gain} points of win chance in every game.`
+                  : `You were wrong, so it costs you ${called!.cost} points in every game.`
+              }`}
         </p>
       </div>
     );
@@ -350,6 +361,7 @@ export const SeriesPlanCard: React.FC<{ state: LeagueState; onPlan: (plan: 'safe
           {line}
         </p>
       ))}
+      <p style={{ margin: '0 0 4px', fontSize: 12.5 }}>{coachLine(state, series)}</p>
       <Option
         name="Safe"
         gives={`Prepare for everything: about ${SAFE_EDGE} points more win chance in every game.`}
@@ -357,13 +369,16 @@ export const SeriesPlanCard: React.FC<{ state: LeagueState; onPlan: (plan: 'safe
         picked={plan === 'safe'}
         onPick={() => onPlan('safe')}
       />
-      <Option
-        name={`Bold: prepare for ${usual}`}
-        gives={`${chance}% chance they open with it. Then you have ${BOLD_EDGE} points more in every game.`}
-        costs={`${100 - chance}% chance they don’t. Then you have ${BOLD_EDGE} points less in every game.`}
-        picked={plan === 'bold'}
-        onPick={() => onPlan('bold')}
-      />
+      {calls.map((c) => (
+        <Option
+          key={c.id}
+          name={names[c.id]}
+          gives={`Right: ${c.gain} points more in every game. They do it ${c.chance}% of the time.`}
+          costs={`Wrong: ${c.cost} points less in every game.`}
+          picked={plan === c.id}
+          onPick={() => onPlan(c.id)}
+        />
+      ))}
       <p className="preview-sub" style={{ margin: '8px 0 0' }}>
         {chosen ? 'You can change this until the first game.' : 'You play it safe unless you choose.'}
       </p>

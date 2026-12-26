@@ -66,7 +66,10 @@ describe('Playbook', () => {
     expect(nextPlay(saved, userSeries(saved)!)).toBeUndefined();
     expect(playEffects(saved, series.id, series.us.tid, 1)!.edge).toEqual([0, 0]);
 
-    const armed = armPlay(s, handOf(s, series)[0]);
+    // A basic play always helps. An earned one only does against its own style
+    const basic = owned.find((c) => !c.beats)!;
+    const held = handOf(s, series).includes(basic.id) ? s : togglePlay(togglePlay(s, handOf(s, series)[0]), basic.id);
+    const armed = armPlay(held, basic.id);
     const effects = playEffects(armed, series.id, series.us.tid, 1)!;
     expect(effects.edge[0]).toBeGreaterThan(0);
     expect(effects.edge[1]).toBe(0);

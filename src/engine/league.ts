@@ -9,6 +9,7 @@ import {
 import { generateAvatarSpec } from '../components/PlayerAvatar';
 import {
   Champion,
+  GamePlan,
   GamePlayerBox,
   GameRecord,
   GodModeSettings,
@@ -77,6 +78,7 @@ import {
   storyRetrospective,
   storyTurn,
 } from './storyline';
+import { clearMatchPlan, counterEdge, notePlan, planFor } from './matchPlans';
 import { bestStyle, openMeta, patchMeta, teamEdge } from './meta';
 import { calledPlay, playEffects, spendPlay } from './round2/playbook';
 import { whyLines } from './why';
@@ -1404,20 +1406,22 @@ export function getWorldsPlaces(state: LeagueState, playoffs = state.playoffs): 
   };
 }
 
-function metaContext(state: LeagueState, blueTid: number, redTid: number, playoffs: boolean, seriesId?: string) {
+function metaContext(state: LeagueState, blueTid: number, redTid: number, playoffs: boolean, seriesId?: string, plans?: [GamePlan, GamePlan]) {
   const edge = (tid: number) =>
-    teamEdge(state, tid)[playoffs ? 'playoffs' : 'season'] +
+    teamEdge(state, tid, plans?.[tid === blueTid ? 0 : 1])[playoffs ? 'playoffs' : 'season'] +
     eventEdge(state, tid, tid === blueTid ? redTid : blueTid, seriesId);
   const meta = state.meta;
   const extra = extraEdge(state, blueTid, redTid);
+  const counter = plans ? [counterEdge(plans[0], plans[1]), counterEdge(plans[1], plans[0])] : [0, 0];
   return {
-    edge: [edge(blueTid) + extra[0], edge(redTid) + extra[1]] as [number, number],
+    ...(plans && { plans }),
+    edge: [edge(blueTid) + extra[0] + counter[0], edge(redTid) + extra[1] + counter[1]] as [number, number],
     styleShift: Boolean(meta?.previousStrong && meta.previousStrong !== meta.strong),
   };
 }
 
 /** Say what shaped a match of the user's. Call before the match changes streaks or spends a play. */
-function explain(state: LeagueState, game: GameRecord, blueFive: Player[], redFive: Player[]): void {
+function explain(state: LeagueState, game: GameRecord, blueFive: Player[], redFive: Player[], plans?: [GamePlan, GamePlan]): void {
   if (state.settings.spectatorMode || ![game.blue.tid, game.red.tid].includes(state.userTid)) return;
   const weBlue = game.blue.tid === state.userTid;
   const foeTid = weBlue ? game.red.tid : game.blue.tid;
@@ -1428,6 +1432,7 @@ function explain(state: LeagueState, game: GameRecord, blueFive: Player[], redFi
     theirs: weBlue ? redFive : blueFive,
     playoffs: game.playoffs,
     seriesId: game.seriesId,
+    plans: plans && (weBlue ? plans : [plans[1], plans[0]]),
     play: game.seriesId ? calledPlay(state, game.seriesId, game.blue.tid, game.gameNumber ?? 1) : undefined,
   });
 }
@@ -1615,6 +1620,7 @@ export function simNextDay(state: LeagueState): LeagueState {
       next.playoffs = buildPlayoffBracket(next);
       next.regularAwards = computeRegularAwards(next);
       next.phase = 'PLAYOFFS';
+      clearMatchPlan(next);
       next.events.push({
         id: `po-start-${next.season}`,
         season: next.season,
@@ -1647,6 +1653,7 @@ export function simNextDay(state: LeagueState): LeagueState {
       const blueStarters = eventLineup(next, sg.blueTid, ensureTeamStarters(next, sg.blueTid));
       const redStarters = eventLineup(next, sg.redTid, ensureTeamStarters(next, sg.redTid));
 
+      const plans: [GamePlan, GamePlan] = [planFor(next, blueTeam, redTeam, targetDay), planFor(next, redTeam, blueTeam, targetDay)];
       const game = simulateGame({
         gid: next.nextGid++,
         season: next.season,
@@ -1660,12 +1667,13 @@ export function simNextDay(state: LeagueState): LeagueState {
         context: {
           progress: targetDay / next.schedule[next.schedule.length - 1].day,
           foes: matchFoes(next, sg.blueTid, sg.redTid),
-          ...metaContext(next, sg.blueTid, sg.redTid, false),
+          ...metaContext(next, sg.blueTid, sg.redTid, false, undefined, plans),
         },
       });
       game.analystOdds = getAnalystOdds(desk, sg.blueTid, sg.redTid);
 
-      explain(next, game, blueStarters, redStarters);
+      explain(next, game, blueStarters, redStarters, plans);
+      for (const team of [blueTeam, redTeam]) notePlan(next, team);
 
       sg.played = true;
       sg.gid = game.gid;
@@ -1711,6 +1719,7 @@ export function simNextDay(state: LeagueState): LeagueState {
       next.playoffs = buildPlayoffBracket(next);
       next.regularAwards = computeRegularAwards(next);
       next.phase = 'PLAYOFFS';
+      clearMatchPlan(next);
       next.events.push({
         id: `po-start-${next.season}`,
         season: next.season,

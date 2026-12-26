@@ -1,7 +1,21 @@
 import React from 'react';
-import { offStyleChance, scoutingLines, userSeries, usualStyle } from '../../engine/elimination';
-import { STYLE_NAMES } from '../../engine/meta';
-import { armPlay, currentBook, handOf, KNOCKOUT_HAND, knockoutRound, nextPlay, ownedPlays, togglePlay } from '../../engine/round2/playbook';
+import { scoutingLines, userSeries } from '../../engine/elimination';
+import {
+  armPlay,
+  BASIC_POINTS,
+  coachLine,
+  currentBook,
+  handOf,
+  KEEP_AFTER_LOSS,
+  KEEP_AFTER_WIN,
+  KNOCKOUT_HAND,
+  knockoutRound,
+  NAMED_OTHER,
+  NAMED_RIGHT,
+  nextPlay,
+  ownedPlays,
+  togglePlay,
+} from '../../engine/round2/playbook';
 import { LeagueState } from '../../types';
 
 /** Bring five plays to the whole Worlds knockout, and before each game spend one or save them. */
@@ -38,8 +52,9 @@ export const PlaybookCard: React.FC<{
         </p>
       ))}
       <p className="preview-sub" style={{ margin: '0 0 6px' }}>
-        They open with {STYLE_NAMES[usualStyle(series.them)]} {Math.round((1 - offStyleChance(state, series.them)) * 100)}% of the
-        time. After a win they keep their style 85% of the time, after a loss 40%.
+        {!series.started && `${coachLine(state, series)} `}
+        After a win they keep their style {Math.round(KEEP_AFTER_WIN * 100)}% of the time, after a loss {Math.round(KEEP_AFTER_LOSS * 100)}%. An
+        earned play adds {NAMED_RIGHT} points against its style and costs {-NAMED_OTHER} against another. A basic one always adds {BASIC_POINTS}.
       </p>
 
       {hand.length > 0 && (
@@ -73,7 +88,7 @@ export const PlaybookCard: React.FC<{
       )}
 
       <p className="preview-sub" style={{ margin: '6px 0 0' }}>
-        Leave it alone and your coach spends two in the quarterfinal, one in the semifinal and two in the final.
+        Leave it alone and your coach spends up to two in the quarterfinal, one in the semifinal and two in the final.
       </p>
       <details style={{ marginTop: 8 }}>
         <summary style={{ cursor: 'pointer', fontSize: 13 }}>

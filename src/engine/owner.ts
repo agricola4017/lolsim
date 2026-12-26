@@ -9,7 +9,7 @@ import {
 } from '../types';
 import { hasBudget, spendable } from './budget';
 import { cloneState } from './cloneState';
-import { BUILD_MAX_AGE, canPlanSeason, decisionsOf } from './decisions';
+import { BUILD_EDGE, BUILD_MAX_AGE, BUILD_SHIFT, canPlanSeason, decisionsOf } from './decisions';
 import { openChapter } from './dynasty';
 import { createEmptyRivalryTracker, refreshFranchiseQuests } from './quests';
 import { STAR_OVR } from './frontOffice';
@@ -121,8 +121,8 @@ export const canChooseAim = (state: LeagueState): boolean =>
 export const AIMS: Record<SeasonAim, { name: string; gives: string; costs: string }> = {
   build: {
     name: 'Build',
-    gives: 'Players aged 22 and under are more likely to grow (+8 points). You are judged on their growth, not on results.',
-    costs: 'No extra money.',
+    gives: `Players aged ${BUILD_MAX_AGE} and under are more likely to grow (+${Math.round(BUILD_SHIFT * 100)} points). You are judged on their growth, not on results.`,
+    costs: `No extra money, and results come second: about ${-BUILD_EDGE} points less win chance in every match.`,
   },
   compete: {
     name: 'Compete',

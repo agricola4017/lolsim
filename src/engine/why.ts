@@ -1,7 +1,9 @@
 import { GamePlan, LeagueState, Player, WhyLine } from '../types';
 import { choiceEdge } from './decisions';
 import { STREAK_SIZE } from './form';
+import { BEATS, counterEdge } from './matchPlans';
 import { Edge, RATING_PER_EDGE, STYLE_NAMES, playerStyle, teamEdge } from './meta';
+import { OVR_SCALE } from './odds';
 import type { PlayEffects } from './round2/playbook';
 import { lessonEdge } from './round2/upgrades';
 
@@ -34,14 +36,16 @@ export interface MatchSides {
   theirs: Player[];
   playoffs: boolean;
   seriesId?: string;
+  /** What each side brought to a regular-season match, the user's first. */
+  plans?: [GamePlan, GamePlan];
   /** What the user's play did to this game, with the name of the play that was spent. */
   play?: PlayEffects & { name?: string };
   /** A visiting club's style and edge, which the league's own table doesn't hold. */
   visitor?: { style: GamePlan; edge: number };
 }
 
-/** Win chance points an OVR gap is worth. Fitted to 9,000 simulated games with no other edge. */
-const GAP_STEEPNESS = 0.22;
+/** Win chance points an OVR gap is worth. */
+const GAP_STEEPNESS = 1 / OVR_SCALE;
 const gapPoints = (gap: number) => 100 / (1 + Math.exp(-GAP_STEEPNESS * gap)) - 50;
 
 const average = (list: Player[]) => list.reduce((sum, p) => sum + p.ratings.ovr, 0) / Math.max(1, list.length);
@@ -72,14 +76,21 @@ export function whyLines(state: LeagueState, sides: MatchSides): WhyLine[] {
     );
   }
 
-  const mine = teamEdge(state, state.userTid);
+  const [plan, theirPlan] = sides.plans ?? [];
+  if (plan && theirPlan) {
+    const beat = counterEdge(plan, theirPlan) - counterEdge(theirPlan, plan);
+    const [winner, loser] = BEATS[plan] === theirPlan ? [plan, theirPlan] : [theirPlan, plan];
+    add(`${beat > 0 ? 'Your' : `${foe}’s`} ${STYLE_NAMES[winner]} plan beat ${beat > 0 ? 'their' : 'your'} ${STYLE_NAMES[loser]}`, beat);
+  }
+
+  const mine = teamEdge(state, state.userTid, plan);
   add(styleLine(state, mine, ours, 'you'), mine.meta + mine.fit);
   add(`You have ${mine.experience} ${mine.experience === 1 ? 'season' : 'seasons'} of practice at ${STYLE_NAMES[mine.style]}`, mine.experience);
   if (playoffs) add('Rivals have studied how champions like you play', mine.studied);
   if (sides.visitor) {
     add(`${foe} came well prepared to play ${STYLE_NAMES[sides.visitor.style]}`, -sides.visitor.edge);
   } else {
-    const other = teamEdge(state, sides.foeTid);
+    const other = teamEdge(state, sides.foeTid, theirPlan);
     add(styleLine(state, other, theirs, foe), -(other.meta + other.fit));
     add(`${foe} have ${other.experience} ${other.experience === 1 ? 'season' : 'seasons'} of practice at ${STYLE_NAMES[other.style]}`, -other.experience);
     if (playoffs) add(`You have studied how ${foe} play`, -other.studied);
@@ -89,6 +100,7 @@ export function whyLines(state: LeagueState, sides: MatchSides): WhyLine[] {
   const now = ourChoices.now - theirChoices.now;
   const foeStaff = sides.visitor ? `${foe} spent months preparing for Worlds` : `${foe}’s staff are working to win now`;
   add(now > 0 ? 'Your staff are working to win now' : foeStaff, now);
+  add('You are building this season, so results come second', ourChoices.aim);
   const hold = ourChoices.hold - theirChoices.hold;
   add(hold > 0 ? 'You kept your squad together' : `${foe} kept their squad together`, hold);
   add(`You have learned from losing to ${foe}`, lessonEdge(state, sides.foeTid));

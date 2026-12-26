@@ -126,10 +126,12 @@ function buildOddsInput(
 /** Yearly chance that POT rises for a player who has reached it, or who had a named event. */
 const REACHED_POT_RISE = 0.08;
 const EVENT_POT_RISE = 0.15;
+/** A growth token lifts a player by at least this much, raising their POT if it has to. */
+const TOKEN_ROOM = 5;
 const GROWTH_THANKS: Record<GrowthChoice, string> = {
   build: 'Grew because it was a Build season',
   grow: 'Grew because the staff worked on them',
-  token: 'Grew because of a growth token',
+  token: 'A growth token gave them a breakout year',
 };
 
 /** Chance a champion with Stage Fright loses it. */
@@ -146,8 +148,8 @@ export function getNextOffseasonOdds(state: LeagueState, p: Player, lifts = grow
   if (state.phase === 'PRESEASON' || !state.schedule.some((g) => g.played)) input.gp = undefined;
   const lift = lifts.reduce((sum, l) => sum + l.shift, 0);
   const odds = { ...liftOdds(getYearOdds(input), lift) };
-  // Someone at their POT can only gain if the POT itself rises
-  if (p.ratings.pot - p.ratings.ovr <= 1) {
+  // Someone at their POT can only gain if the POT itself rises, which a growth token sees to
+  if (lift < 1 && p.ratings.pot - p.ratings.ovr <= 1) {
     const potRises =
       input.age <= 30 ? Math.min(1, REACHED_POT_RISE * state.settings.breakthroughRate) : 0;
     odds.gain = Math.min(odds.gain, potRises * (1 - odds.lose));
@@ -321,6 +323,8 @@ export function runOffseasonProgression(state: LeagueState): {
       );
       if (reachedPot && kind === 'stall') kind = 'growth';
     }
+
+    if (lifts.some((l) => l.choice === 'token')) newPot = Math.max(newPot, limitRating(oldOvr + TOKEN_ROOM, allowUncapped));
 
     let change = rollYearChange(kind);
     if (change >= 2) change = Math.max(2, change * gainSizeFactor(oldPot));

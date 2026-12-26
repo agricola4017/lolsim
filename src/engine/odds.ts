@@ -2,8 +2,9 @@
  * Chance that a team wins one game, from its average starter OVR minus the opponent's. The scale is
  * fitted to simulated matches, so refit it if the match engine changes.
  */
+export const OVR_SCALE = 6;
 export function estimateWinChance(ovrDiff: number): number {
-  return 1 / (1 + Math.exp(-ovrDiff / 4.6));
+  return 1 / (1 + Math.exp(-ovrDiff / OVR_SCALE));
 }
 
 /** What a spectator can see at one moment of a match, always blue minus red. */

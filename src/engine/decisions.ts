@@ -12,10 +12,15 @@ import { EliminationSeries, offStyleChance, usualStyle } from './elimination';
  * Edge is in win chance points: one is worth about 1.1 points of win chance in a match.
  */
 
-export const NOW_EDGE = 4;
+export const NOW_EDGE = 5;
+/** A Build season puts results second. */
+export const BUILD_EDGE = -2;
 export const HOLD_EDGE = 3;
 export const SAFE_EDGE = 3;
-export const BOLD_EDGE = 12;
+/** What a bold call wins when the two outcomes are equally likely. A less likely one pays more. */
+const BOLD_GAIN = 12;
+/** What a bold call gives up on average when you know nothing about their coach. */
+const BOLD_PREMIUM = 2;
 /** Visiting clubs at Worlds arrive as ready as a club that prepared for it. */
 export const VISITOR_PREP = 4;
 export const GROW_PICKS = 3;
@@ -23,8 +28,10 @@ export const GROW_PICKS = 3;
 export const GROW_SHIFT = 0.35;
 /** A trip to Seoul adds this for the same players. */
 const SEOUL_SHIFT = 0.05;
-export const BUILD_SHIFT = 0.08;
+export const BUILD_SHIFT = 0.15;
 export const BUILD_MAX_AGE = 22;
+/** The oldest player a growth token works on. */
+export const TOKEN_MAX_AGE = 27;
 /** Matches after this day are played with the bonus for a squad that stayed together. */
 export const HOLD_FROM_DAY = 11;
 /** The oldest player a mentor can teach. */
@@ -183,10 +190,13 @@ export function settleSeasonPlans(state: LeagueState): void {
 
 /* ---------- Growth tokens ---------- */
 
-/** Players a token can be used on: anyone with room to grow who doesn't have one yet. */
+/** Players a token can be used on. It raises their potential if it has to, so they don't need room. */
 export function tokenTargets(state: LeagueState): Player[] {
   const used = tokenPids(state);
-  return growable(state, state.userTid).filter((p) => !used.includes(p.pid));
+  return state.players
+    .filter((p) => clubOf(p) === state.userTid && (p.tid >= 0 || p.tid === ACADEMY_TID))
+    .filter((p) => p.age <= TOKEN_MAX_AGE && !used.includes(p.pid))
+    .sort((a, b) => b.ratings.pot - a.ratings.pot || b.ratings.ovr - a.ratings.ovr);
 }
 
 export const tokenPids = (state: LeagueState): number[] =>
@@ -209,7 +219,7 @@ export function toggleToken(state: LeagueState, pid: number): LeagueState {
 
 export interface GrowthLift {
   choice: GrowthChoice;
-  /** 1 means they are sure to grow. */
+  /** 1 means they are sure of a breakout year. */
   shift: number;
 }
 
@@ -233,11 +243,7 @@ export function growthLifts(state: LeagueState, p: Player): GrowthLift[] {
 /** Move a player's odds toward growth. Half as much comes off the chance of a decline. */
 export function liftOdds(odds: YearOdds, shift: number): YearOdds {
   if (!shift) return odds;
-  // A sure thing saves a flat or bad year. It makes a leap no likelier than it was
-  if (shift >= 1) {
-    const rest = liftOdds(odds, shift - 1);
-    return { gain: 1, lose: 0, leapShare: rest.gain * rest.leapShare };
-  }
+  if (shift >= 1) return { gain: 1, lose: 0, leapShare: 1 };
   const gain = Math.min(0.9, odds.gain + shift);
   return { ...odds, gain, lose: Math.min(1 - gain, Math.max(0.03, odds.lose - shift * 0.5)) };
 }
@@ -302,13 +308,14 @@ export function answerMidseason(state: LeagueState, answer: 'buy' | 'sell' | 'ho
 /* ---------- Match edge ---------- */
 
 /** What a club's own choices are worth in a match today. */
-export function choiceEdge(state: LeagueState, tid: number): { now: number; hold: number } {
+export function choiceEdge(state: LeagueState, tid: number): { now: number; hold: number; aim: number } {
   const team = state.teams.find((t) => t.tid === tid);
-  if (!team) return { now: VISITOR_PREP, hold: 0 };
+  if (!team) return { now: VISITOR_PREP, hold: 0, aim: 0 };
   const late = state.phase !== 'REGULAR_SEASON' || state.day > HOLD_FROM_DAY;
   return {
     now: choicesOf(state, team)?.staff === 'now' ? NOW_EDGE : 0,
     hold: late && squadHeld(state, team) ? HOLD_EDGE : 0,
+    aim: isUserClub(state, tid) && state.owner?.meeting?.season === state.season && state.owner.meeting.aim === 'build' ? BUILD_EDGE : 0,
   };
 }
 
@@ -331,15 +338,33 @@ export function planSeries(state: LeagueState, series: EliminationSeries, plan: 
   return next;
 }
 
+/**
+ * What a bold call wins if it is right and costs if it is wrong. On the odds alone every bold call is
+ * worth a little less than playing safe, so it takes a good read of their coach, or a need for luck.
+ */
+export function boldStakes(chance: number): { gain: number; cost: number } {
+  const gain = Math.round(BOLD_GAIN + (0.5 - chance) * 20);
+  return { gain, cost: Math.max(1, Math.round((chance * gain - SAFE_EDGE + BOLD_PREMIUM) / (1 - chance))) };
+}
+
+/** Chance on the odds alone that a call turns out right. */
+export const planChance = (state: LeagueState, series: EliminationSeries, plan: SeriesPlan): number =>
+  plan === 'surprise' ? 1 - boldChance(state, series) : boldChance(state, series);
+
+/** Whether a call was right, given how they opened. Playing safe is never wrong. */
+export const planRight = (plan: SeriesPlan, usual: boolean): boolean => plan === 'safe' || (plan === 'bold') === usual;
+
 /** What the plan is worth now that they have opened in a style. */
-export function seriesPlanEdge(plan: SeriesPlan, readRight: boolean): number {
-  return plan === 'safe' ? SAFE_EDGE : readRight ? BOLD_EDGE : -BOLD_EDGE;
+export function seriesPlanEdge(state: LeagueState, series: EliminationSeries, plan: SeriesPlan, right: boolean): number {
+  if (plan === 'safe') return SAFE_EDGE;
+  const { gain, cost } = boldStakes(planChance(state, series, plan));
+  return right ? gain : -cost;
 }
 
 /** Keep how the bet turned out for the season review. Mutates the state. */
 export function noteSeriesPlan(state: LeagueState, series: EliminationSeries, opened: string): void {
   const call = decisionsOf(state).series.find((s) => s.id === series.id);
-  if (call && call.right === undefined) call.right = opened === usualStyle(series.them);
+  if (call && call.right === undefined) call.right = planRight(call.plan, opened === usualStyle(series.them));
 }
 
 /* ---------- Cornerstone ---------- */
@@ -403,7 +428,7 @@ export function writeSeasonReview(state: LeagueState): void {
     const who = grown('token');
     lines.push({
       choice: 'Growth token',
-      text: who ? `${who} grew because of it.` : 'It made no difference: they would have grown anyway.',
+      text: who ? `${who} grew because of it.` : 'It made no difference this time.',
       good: Boolean(who),
     });
   }
@@ -415,7 +440,7 @@ export function writeSeasonReview(state: LeagueState): void {
         : { choice: 'Changed the squad', text: `You gave up ${wins(HOLD_EDGE, late)} that a settled squad brings.` }
     );
   }
-  for (const s of made.series.filter((x) => x.plan === 'bold' && x.right !== undefined)) {
+  for (const s of made.series.filter((x) => x.plan !== 'safe' && x.right !== undefined)) {
     const won = seriesResult(state, s.id);
     lines.push({
       choice: 'Bold',

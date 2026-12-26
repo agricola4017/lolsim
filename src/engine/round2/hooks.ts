@@ -103,8 +103,8 @@ export function onNewSeason(state: LeagueState): void {
 /** What clubs' own choices, and the user's lessons from losing, add to each side's edge in a match. */
 export function extraEdge(state: LeagueState, blueTid: number, redTid: number): [number, number] {
   const side = (tid: number, other: number) => {
-    const { now, hold } = choiceEdge(state, tid);
-    return now + hold + (tid === state.userTid && userActive(state) ? lessonEdge(state, other) : 0);
+    const { now, hold, aim } = choiceEdge(state, tid);
+    return now + hold + aim + (tid === state.userTid && userActive(state) ? lessonEdge(state, other) : 0);
   };
   return [side(blueTid, redTid), side(redTid, blueTid)];
 }

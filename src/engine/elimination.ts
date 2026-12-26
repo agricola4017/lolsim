@@ -70,10 +70,12 @@ export function usualStyle(side: Side): GamePlan {
 
 const hash = (text: string) => [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 100003, 7);
 
-/** How often this opponent turns up with something else: 20 to 50%, fixed for the season. */
-export function offStyleChance(state: LeagueState, them: Side): number {
-  return 0.2 + (hash(`${state.season}-${them.abbrev}`) % 4) * 0.1;
-}
+/** How often a club sticks to its usual style: 50 to 70%, fixed for the season. */
+export const chanceOfUsual = (state: LeagueState, abbrev: string): number =>
+  (50 + (hash(`${state.season}-${abbrev}`) % 5) * 5) / 100;
+
+/** How often this opponent turns up with something else. */
+export const offStyleChance = (state: LeagueState, them: Side): number => 1 - chanceOfUsual(state, them.abbrev);
 
 const best = (players: Player[]) => [...players].sort((a, b) => b.ratings.ovr - a.ratings.ovr);
 
@@ -92,7 +94,7 @@ export function scoutingLines(state: LeagueState, series: EliminationSeries): st
   const usual = usualStyle(series.them);
   const names = { lane: 'Lane', fight: 'Teamfight', objectives: 'Objectives' };
   const lines = [
-    `${series.them.abbrev} play ${names[usual]} in ${Math.round((1 - offStyleChance(state, series.them)) * 100)}% of series.`,
+    `${series.them.abbrev} play ${names[usual]} in ${Math.round(chanceOfUsual(state, series.them.abbrev) * 100)}% of series.`,
   ];
   const target = starPick(state, series.them);
   if (target) {

@@ -5,7 +5,7 @@ import { YearOdds } from '../archetypes';
 import { CORNERSTONE_LOCK, CORNERSTONE_YEARS, cornerstonePrice, cornerstoneProblem, signCornerstone } from '../cornerstone';
 import {
   answerMidseason,
-  BOLD_EDGE,
+  boldStakes,
   boldChance,
   choiceEdge,
   chooseMentor,
@@ -25,7 +25,6 @@ import {
   planSeries,
   rollWithLifts,
   SAFE_EDGE,
-  seriesPlanEdge,
   seriesPlanOf,
   squadHeld,
   tokenTargets,
@@ -171,12 +170,10 @@ describe('Growth tokens', () => {
     });
   });
 
-  it('never make a big leap less likely', () => {
+  it('make a breakout certain', () => {
     const odds: YearOdds = { gain: 0.4, lose: 0.2, leapShare: 0.25 };
-    const grow = liftOdds(odds, 0.35);
-    const both = liftOdds(odds, 1.35);
-    expect(both.gain).toBe(1);
-    expect(both.gain * both.leapShare).toBeCloseTo(grow.gain * grow.leapShare);
+    expect(liftOdds(odds, 1)).toEqual({ gain: 1, lose: 0, leapShare: 1 });
+    expect(liftOdds(odds, 1.35)).toEqual({ gain: 1, lose: 0, leapShare: 1 });
   });
 });
 
@@ -236,10 +233,16 @@ describe('Buy, sell or hold', () => {
 });
 
 describe('Safe or bold', () => {
-  it('is even when a rival is as likely as not to surprise you, and defaults to safe', () => {
-    expect(seriesPlanEdge('safe', false)).toBe(SAFE_EDGE);
-    expect(seriesPlanEdge('bold', true)).toBe(BOLD_EDGE);
-    expect(seriesPlanEdge('bold', false)).toBe(-BOLD_EDGE);
+  it('is worth a little less than playing safe on the odds alone', () => {
+    for (const chance of [0.3, 0.4, 0.5, 0.6, 0.7]) {
+      const { gain, cost } = boldStakes(chance);
+      const worth = chance * gain - (1 - chance) * cost;
+      expect(worth).toBeLessThan(SAFE_EDGE);
+      expect(worth).toBeGreaterThan(SAFE_EDGE - 3);
+    }
+  });
+
+  it('defaults to safe', () => {
     withSeed(6, () => {
       const s = playTo(createNewLeague(), 'PLAYOFFS');
       s.userTid = s.playoffs.find((x) => x.highSeedTid >= 0 && x.lowSeedTid >= 0)!.highSeedTid;

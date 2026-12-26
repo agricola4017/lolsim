@@ -462,7 +462,8 @@ export type MentorLesson = 'skill' | 'flaw' | 'strength';
 
 /** The staff's work for a season: every match now, or a few players' growth. */
 export type StaffFocus = 'now' | 'grow';
-export type SeriesPlan = 'safe' | 'bold';
+/** Bold expects a club's usual style, and surprise expects anything else. */
+export type SeriesPlan = 'safe' | 'bold' | 'surprise';
 /** A choice that can be thanked for a player's growth. */
 export type GrowthChoice = 'build' | 'grow' | 'token';
 
@@ -609,6 +610,8 @@ export interface Team {
   planSince?: number;
   /** How to play matches. Unset leaves it to the coaches, who pick the roster's strongest suit. */
   gamePlan?: GamePlan;
+  /** The plan the user has called lately and how many matches running, which rivals notice. */
+  planLog?: { season: number; plan: GamePlan; times: number };
   /** True when the user picks substitutes themselves during a series. */
   manualBench?: boolean;
   history: TeamSeasonHistory[];

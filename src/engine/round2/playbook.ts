@@ -1,11 +1,11 @@
 import { GamePlan, LeagueState, Player } from '../../types';
 import { cloneState } from '../cloneState';
-import { noteSeriesPlan, SAFE_EDGE, seriesPlanEdge, seriesPlanOf } from '../decisions';
+import { noteSeriesPlan, planRight, SAFE_EDGE, seriesPlanEdge, seriesPlanOf } from '../decisions';
 import { duoIn } from '../duos';
 import { EliminationSeries, offStyleChance, starPick, userSeries, usualStyle } from '../elimination';
 import { playerStyle, STYLE_NAMES, STYLES } from '../meta';
 import { isSwiss, SWISS_ROUNDS } from '../worldsFormat';
-import { hashText, r2 } from './state';
+import { hashText, r2, rollText } from './state';
 import { PlayCard } from './types';
 
 /**
@@ -18,11 +18,12 @@ export const KNOCKOUT_HAND = 5;
 /** Plays the coach is willing to have spent by the end of each knockout round. */
 const COACH_PACE = [2, 3, KNOCKOUT_HAND];
 export const NAMED_RIGHT = 10;
-export const NAMED_OTHER = 2;
+/** An earned play against the wrong style is worse than none. */
+export const NAMED_OTHER = -4;
 export const BASIC_POINTS = 3;
 /** How often they keep their style after winning a game, and after losing one. */
-const KEEP_AFTER_WIN = 0.85;
-const KEEP_AFTER_LOSS = 0.4;
+export const KEEP_AFTER_WIN = 0.7;
+export const KEEP_AFTER_LOSS = 0.4;
 /** The value of the armed play when the user is saving them all. */
 const SAVE = 'save';
 
@@ -97,14 +98,14 @@ export function gameStyle(state: LeagueState, series: EliminationSeries, gameNum
   const usual = usualStyle(series.them);
   const games = state.phase === 'WORLDS' ? state.worlds?.games ?? [] : state.games;
   const gids = seriesGids(state, series.id);
-  const roll = (n: number) => hashText(`${state.season}-${series.id}-${series.them.abbrev}-${n}`);
-  const other = (from: GamePlan, n: number) => STYLES.filter((s) => s !== from)[(roll(n) >>> 9) % 2];
-  let style = (roll(1) % 100) / 100 < offStyleChance(state, series.them) ? other(usual, 1) : usual;
+  const roll = (n: number | string) => rollText(`${state.season}-${series.id}-${series.them.abbrev}-${n}`);
+  const other = (from: GamePlan, n: number) => STYLES.filter((s) => s !== from)[roll(`other-${n}`) < 0.5 ? 0 : 1];
+  let style = roll(1) < offStyleChance(state, series.them) ? other(usual, 1) : usual;
   for (let n = 2; n <= gameNumber; n++) {
     const game = games.find((g) => g.gid === gids[n - 2]);
     const won = game !== undefined && game.winnerTid !== undefined && !weWon(game, series);
     const keep = won ? KEEP_AFTER_WIN : KEEP_AFTER_LOSS;
-    if ((roll(n) % 100) / 100 >= keep) style = other(style, n);
+    if (roll(n) >= keep) style = other(style, n);
   }
   return style;
 }
@@ -120,12 +121,15 @@ export function currentBook(state: LeagueState, seriesId: string) {
   return book && book.season === state.season && book.seriesId === bookKey(state, seriesId) ? book : undefined;
 }
 
-/** The plays in hand. Until the user chooses, the first ones owned. */
+/** The plays in hand. Until the user chooses, two earned ones and the basics. */
 export function handOf(state: LeagueState, series: EliminationSeries): string[] {
   const book = currentBook(state, series.id);
   // Once the knockout is under way the hand stays as it was dealt
   if (book) return book.hand;
-  return ownedPlays(state, series).slice(0, KNOCKOUT_HAND).map((c) => c.id);
+  const owned = ownedPlays(state, series);
+  const earnedOnes = owned.filter((c) => c.beats);
+  const mix = [...earnedOnes.slice(0, 2), ...owned.filter((c) => !c.beats), ...earnedOnes.slice(2)];
+  return mix.slice(0, KNOCKOUT_HAND).map((c) => c.id);
 }
 
 /**
@@ -141,8 +145,43 @@ export function nextPlay(state: LeagueState, series: EliminationSeries): PlayCar
   const owned = ownedPlays(state, series).filter((c) => !spent.includes(c.id));
   if (book?.armed) return owned.find((c) => c.id === book.armed);
   if (spent.length >= COACH_PACE[round]) return undefined;
-  const id = handOf(state, series).find((x) => owned.some((c) => c.id === x));
-  return owned.find((c) => c.id === id);
+  const hand = handOf(state, series).flatMap((id) => owned.find((c) => c.id === id) ?? []);
+  // The coach spends an earned play only on a style they are likely to bring, and otherwise a basic one
+  const expected = likelyStyle(state, series);
+  return hand.find((c) => c.beats === expected) ?? hand.find((c) => !c.beats);
+}
+
+/** The style they most likely bring to the next game, or undefined after a loss, when it could be any. */
+function likelyStyle(state: LeagueState, series: EliminationSeries): GamePlan | undefined {
+  const gids = seriesGids(state, series.id);
+  if (gids.length === 0) return usualStyle(series.them);
+  const last = state.worlds?.games.find((g) => g.gid === gids[gids.length - 1]);
+  return last && !weWon(last, series) ? gameStyle(state, series, gids.length) : undefined;
+}
+
+/** What their coach says, put in words with the record behind it. */
+export function coachLine(state: LeagueState, series: EliminationSeries): string {
+  const { usual, trueBefore, of } = coachHint(state, series);
+  const style = STYLE_NAMES[usualStyle(series.them)];
+  return `Their coach says: “${usual ? `We’ll open with ${style}, like always.` : `Don’t expect ${style} from us.`}” They told the truth before ${trueBefore} of their last ${of} series.`;
+}
+
+/** Series of a coach's word that the user can look back on. */
+const TRACK_RECORD = 4;
+/** How often the three kinds of coach tell the truth about how they will open. */
+const HONESTY = [0.8, 0.55, 0.25];
+
+/**
+ * What their coach says before the series, and how often that coach has told the truth before. Some
+ * are straight and some bluff, so the word is only worth as much as the record.
+ */
+export function coachHint(state: LeagueState, series: EliminationSeries): { usual: boolean; trueBefore: number; of: number } {
+  const who = `${state.season}-${series.them.abbrev}`;
+  const honesty = HONESTY[Math.floor(rollText(`${who}-honest`) * HONESTY.length)];
+  const honest = (key: string) => rollText(`${who}-${key}`) < honesty;
+  const opensUsual = gameStyle(state, series, 1) === usualStyle(series.them);
+  const trueBefore = Array.from({ length: TRACK_RECORD }, (_, i) => honest(`past-${i}`)).filter(Boolean).length;
+  return { usual: honest(`word-${series.id}`) ? opensUsual : !opensUsual, trueBefore, of: TRACK_RECORD };
 }
 
 function openBook(state: LeagueState, series: EliminationSeries) {
@@ -203,15 +242,15 @@ export function playEffects(state: LeagueState, seriesId: string, blueTid: numbe
   if (knockoutRound(state, seriesId) === undefined) {
     // Rivals always prepare the safe way
     const plan = seriesPlanOf(state, seriesId);
-    const right = gameStyle(state, series, 1) === usualStyle(series.them);
-    const ours = seriesPlanEdge(plan, right);
+    const right = planRight(plan, gameStyle(state, series, 1) === usualStyle(series.them));
+    const ours = seriesPlanEdge(state, series, plan, right);
     return {
       edge: weBlue ? [ours, SAFE_EDGE] : [SAFE_EDGE, ours],
       plans: weBlue ? [undefined, theirs] : [theirs, undefined],
       banned: [],
       kept: [],
       noDuo: [false, false],
-      ...(plan === 'bold' && { bold: { right, points: ours - SAFE_EDGE } }),
+      ...(plan !== 'safe' && { bold: { right, points: ours - SAFE_EDGE } }),
     };
   }
   const lands = card?.beats === theirs;
