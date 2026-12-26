@@ -3,10 +3,8 @@ import {
   canPromise,
   describeGoal,
   describePromise,
-  goalMet,
   MAX_PROMISES,
   OWNER_NAMES,
-  promiseKept,
   PROMISE_TERMS,
 } from '../engine/owner';
 import { LeagueState } from '../types';
@@ -18,7 +16,7 @@ interface Props {
   onPatience: () => void;
 }
 
-/** The owner's demands, the promises on offer, how they stand, and the last report card. */
+/** What the owner wants and the promises on offer before the season, then the last report card. */
 export const OwnerCard: React.FC<Props> = ({ state, onPromise, onPatience }) => {
   const [picks, setPicks] = useState<number[]>([]);
   const owner = state.owner;
@@ -33,7 +31,6 @@ export const OwnerCard: React.FC<Props> = ({ state, onPromise, onPatience }) => 
   const open = canPromise(state);
   const toggle = (i: number) =>
     setPicks((p) => (p.includes(i) ? p.filter((x) => x !== i) : p.length < MAX_PROMISES ? [...p, i] : p));
-  const status = (met: boolean | undefined) => (met === undefined ? 'Open' : met ? 'On track' : 'Behind');
 
   return (
     <div className="card">
@@ -41,7 +38,7 @@ export const OwnerCard: React.FC<Props> = ({ state, onPromise, onPatience }) => 
         <span>{OWNER_NAMES[owner.type]}</span>
         <span className="preview-sub">Job security {owner.security}/100</span>
       </div>
-      {current && (
+      {current && open && (
         <ul className="preview-list">
           {(
             [
@@ -53,11 +50,6 @@ export const OwnerCard: React.FC<Props> = ({ state, onPromise, onPatience }) => 
             <li key={label}>
               <strong style={{ minWidth: 90 }}>{label}</strong>
               <span>{describeGoal(state, goal)}</span>
-              {!open && state.day > 0 && (
-                <span className="preview-sub" style={{ marginLeft: 'auto' }}>
-                  {status(goalMet(state, current, goal))}
-                </span>
-              )}
             </li>
           ))}
         </ul>
@@ -100,19 +92,6 @@ export const OwnerCard: React.FC<Props> = ({ state, onPromise, onPatience }) => 
         <p className="preview-sub">
           {owner.patience > 1 ? 'The owner is being patient.' : 'Patience is over: a tougher target this year.'}
         </p>
-      )}
-      {current && current.promises.length > 0 && (
-        <ul className="preview-list">
-          {current.promises.map((p, i) => (
-            <li key={i}>
-              <strong style={{ minWidth: 90 }}>Promise</strong>
-              <span>{describePromise(state, p)}</span>
-              <span className="preview-sub" style={{ marginLeft: 'auto' }}>
-                {status(promiseKept(state, p))}
-              </span>
-            </li>
-          ))}
-        </ul>
       )}
       {report && (
         <p className="preview-sub" style={{ marginTop: 8 }}>

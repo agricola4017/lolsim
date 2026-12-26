@@ -499,7 +499,14 @@ export type TeamIconId =
   | 'knight'
   | 'lotus'
   | 'ronin'
-  | 'riptide';
+  | 'riptide'
+  | 'sentinel'
+  | 'ember'
+  | 'titan'
+  | 'phantom'
+  | 'pagoda'
+  | 'mariner'
+  | 'hussar';
 
 export const TEAM_ICON_LABELS: Record<TeamIconId, string> = {
   storm: 'Storm Lightning',
@@ -519,6 +526,13 @@ export const TEAM_ICON_LABELS: Record<TeamIconId, string> = {
   lotus: 'Blooming Lotus',
   ronin: 'Crossed Katana',
   riptide: 'Riptide Waves',
+  sentinel: 'Sentinel Shield',
+  ember: 'Rising Embers',
+  titan: 'Titan Pillars',
+  phantom: 'Phantom Mask',
+  pagoda: 'Imperial Pagoda',
+  mariner: 'Ship’s Anchor',
+  hussar: 'Hussar Wings',
 };
 
 export interface Team {

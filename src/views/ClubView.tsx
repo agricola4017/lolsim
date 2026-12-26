@@ -8,6 +8,7 @@ export interface ClubViewProps {
   state: LeagueState;
   onNavigate: (view: string, teamId?: number) => void;
   banners: React.ReactNode;
+  goals: React.ReactNode;
   owner: React.ReactNode;
   sponsor: React.ReactNode;
   perks: React.ReactNode;
@@ -64,6 +65,7 @@ export const ClubView: React.FC<ClubViewProps> = ({ state, onNavigate, ...cards 
       {cards.banners}
       <div className="grid-2" style={{ alignItems: 'start' }}>
         <div className="stack">
+          {slot('goals', cards.goals)}
           {slot('owner', cards.owner)}
           {slot('sponsor', cards.sponsor)}
           {slot('perks', cards.perks)}

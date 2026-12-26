@@ -1979,3 +1979,33 @@ button.home-row { cursor: pointer; }
 .worlds-stage li.mine { font-weight: 800; color: #ffd35a; }
 .worlds-stage-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .worlds-stage-mark { width: 14px; text-align: center; }
+
+.show-more { width: 100%; min-height: 44px; }
+.player-line { border-bottom: 1px solid var(--border); }
+.player-line > summary { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 4px 8px; cursor: pointer; list-style: none; }
+.player-line > summary::-webkit-details-marker { display: none; }
+.player-line > summary .badge { flex-shrink: 0; min-width: 34px; justify-content: center; }
+.player-line[open] > summary { background: var(--bg-surface-alt); }
+.player-line.mine > summary { background: var(--row-user); }
+.player-line-text { flex: 1; min-width: 0; line-height: 1.25; }
+.player-line-text .preview-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player-line-right { flex-shrink: 0; text-align: right; font-size: 13px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.player-line-right .preview-sub { display: block; }
+.player-line-body { padding: 8px 8px 12px; }
+.player-mark { margin-left: 6px; font-size: 11px; font-weight: 700; }
+.player-mark.amber { color: var(--accent-amber); }
+.player-mark.red { color: var(--accent-red); }
+.player-mark.blue { color: var(--accent-blue); }
+.player-mark.green { color: var(--accent-green); }
+.term { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+.tap-tip { position: fixed; z-index: 1200; padding: 8px 10px; border-radius: var(--radius); background: #101828; color: #fff; font-size: 13px; line-height: 1.35; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); }
+.player-lines { gap: 0; padding: 0; overflow: hidden; }
+.player-lines .player-line:last-child { border-bottom: 0; }
+.filters > summary { list-style: none; display: inline-flex; cursor: pointer; }
+.filters > summary::-webkit-details-marker { display: none; }
+.btn[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }
+@media (max-width: 768px) {
+  .grid-3.tight { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .grid-3.tight .kpi-tile { padding: 8px; }
+  .grid-3.tight .kpi-val { flex-wrap: wrap; font-size: 16px; }
+}

@@ -17,8 +17,10 @@ import {
   TrendingUp,
   UserPlus,
   Users,
+  Zap,
 } from 'lucide-react';
-import { PlayerAvatar } from '../components/PlayerAvatar';
+import { PlayerLine, playerMarks, PlayerNotes } from '../components/PlayerLine';
+import { useShowMore } from '../components/ShowMore';
 import {
   ARCHETYPE_PROFILES,
   evaluateMentorCompatibility,
@@ -27,6 +29,7 @@ import {
   projectPlayerTrajectory,
 } from '../engine/archetypes';
 import { getMentorBlockReason } from '../engine/league';
+import { getTokens } from '../engine/quests';
 import { getNextOffseasonOdds } from '../engine/progression';
 import {
   ARCHETYPE_LABELS,
@@ -50,6 +53,7 @@ export interface DevelopmentViewProps {
   onSetMentorPair: (tid: number, mentorPid: number, menteePid: number, lesson?: MentorLesson) => void;
   onRemoveMentorPair: (tid: number, menteePid: number) => void;
   onToggleFocusProspect: (tid: number, pid: number) => void;
+  onSpendToken: (pid: number) => void;
 }
 
 type DevTab = 'scrims' | 'log';
@@ -464,6 +468,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
   onSetMentorPair,
   onRemoveMentorPair,
   onToggleFocusProspect,
+  onSpendToken,
 }) => {
   const [activeTab, setActiveTab] = useState<DevTab>('scrims');
   const [selectedTid, setSelectedTid] = useState<number>(state.userTid);
@@ -619,6 +624,9 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
   const focusPids = team.focusPids ?? [];
   const focusCount = focusPids.length;
 
+  const tokens = getTokens(state);
+  const boosted = state.boostedPids ?? [];
+
   // =========================================================================
   // TAB 2: OFFSEASON PROGRESSION LOG STATE & LOGIC
   // =========================================================================
@@ -668,7 +676,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
     availableLogSeasons,
   ]);
 
-  const [logFilter, setLogFilter] = useState<LogFilter>('all');
+  const [logFilter, setLogFilter] = useState<LogFilter>('my_team');
   const [logSearch, setLogSearch] = useState('');
   const [sortKey, setSortKey] = useState<LogSortKey>('ovrDelta');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
@@ -767,6 +775,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
       return sortDir === 'asc' ? cmp : -cmp;
     });
   }, [seasonEntries, logFilter, state.userTid, logSearch, teamMap, sortKey, sortDir]);
+  const log = useShowMore(filteredSortedLog, 25);
 
   const logStatsSummary = useMemo(() => {
     if (seasonEntries.length === 0) {
@@ -1417,10 +1426,10 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
             >
               <div>
                 <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>
-                  Roster Growth &amp; 5-Year Trajectory Cards ({roster.length})
+                  Who will grow ({roster.length})
                 </h2>
                 <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
-                  Pick one Focus Prospect for better odds this offseason. The odds shown count playing time, form, mentoring, focus and tokens so far.
+                  The chance to gain counts playing time, form, mentoring, focus and tokens so far. Tap a player to improve it.
                 </p>
               </div>
               <span
@@ -1447,7 +1456,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
               </span>
             </div>
 
-            <div className="grid-2">
+            <div className="card player-lines">
               {roster.map((p) => {
                 const devStatus = getPlayerDevStatus(p, state.season, team);
                 const profile = ARCHETYPE_PROFILES[p.archetype];
@@ -1457,109 +1466,43 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                 const odds = getNextOffseasonOdds(state, p);
 
                 return (
-                  <div
+                  <PlayerLine
                     key={p.pid}
-                    className="card"
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 10,
-                      borderColor: isFocus
-                        ? 'rgba(245, 158, 11, 0.55)'
-                        : undefined,
-                    }}
+                    player={p}
+                    marks={playerMarks(state, p)}
+                    sub={`Age ${p.age} · ${p.rosterSlot < 5 ? 'Starter' : 'Bench'} · ${p.ratings.ovr}, could reach ${potText(state, p)}`}
+                    right={
+                      <>
+                        <strong style={{ color: 'var(--accent-green)' }}>{Math.round(odds.gain * 100)}%</strong>
+                        <span className="preview-sub">to gain</span>
+                      </>
+                    }
                   >
-                    {/* Top Row: Avatar, Identity, OVR/POT, Focus Button */}
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'flex-start',
-                        justifyContent: 'space-between',
-                        gap: 10,
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                        <PlayerAvatar
-                          avatar={p.avatar}
-                          primaryColor={team.color}
-                          secondaryColor={team.secondaryColor}
-                          size={44}
-                        />
-                        <div style={{ minWidth: 0 }}>
-                          <div className="row-wrap" style={{ gap: 6 }}>
-                            <span
-                              className="badge role-badge"
-                              style={{ backgroundColor: ROLE_COLORS[p.role] }}
-                            >
-                              {p.role}
-                            </span>
-                            <button
-                              type="button"
-                              className="player-link"
-                              style={{ fontSize: 14.5 }}
-                              data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}
-                            >
-                              {p.ign}
-                            </button>
-                            <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>
-                              Age {p.age}
-                            </span>
-                          </div>
-
-                          <div className="row-wrap" style={{ gap: 6, marginTop: 4 }}>
-                            <span
-                              className={`ovr-pill ${p.ratings.ovr > 100 ? 'ovr-transcendent' : ''}`}
-                              style={getOvrPillStyle(p.ratings.ovr)}
-                              title="Current Overall"
-                            >
-                              OVR {p.ratings.ovr}
-                            </span>
-                            <span
-                              className={`ovr-pill ${potMid(state, p) > 100 ? 'ovr-transcendent' : ''}`}
-                              style={getOvrPillStyle(Math.round(potMid(state, p)))}
-                              title="Potential Ceiling"
-                            >
-                              POT {potText(state, p)}
-                            </span>
-                            <span
-                              className="badge"
-                              style={{
-                                backgroundColor: 'var(--bg-surface-alt)',
-                                border: '1px solid var(--border)',
-                                color: 'var(--text-muted)',
-                              }}
-                            >
-                              {p.rosterSlot < 5 ? 'Starter' : 'Bench'}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
+                    <PlayerNotes state={state} player={p} />
+                    <div className="stack" style={{ gap: 10 }}>
+                    <div className="row-wrap" style={{ gap: 6 }}>
                       <button
                         type="button"
                         className="btn btn-sm"
                         disabled={!canEdit}
                         onClick={() => onToggleFocusProspect(team.tid, p.pid)}
-                        title={
-                          isFocus
-                            ? 'Remove Focus Prospect tag'
-                            : 'Make this player your one Focus Prospect'
-                        }
-                        style={
-                          isFocus
-                            ? {
-                                backgroundColor: 'rgba(245, 158, 11, 0.18)',
-                                color: 'var(--accent-amber)',
-                                borderColor: 'rgba(245, 158, 11, 0.55)',
-                              }
-                            : undefined
-                        }
                       >
-                        <Star
-                          size={13}
-                          fill={isFocus ? 'currentColor' : 'none'}
-                        />
-                        {isFocus ? 'Focus Prospect' : 'Focus'}
+                        <Star size={13} fill={isFocus ? 'currentColor' : 'none'} />
+                        {isFocus ? 'Stop training focus' : 'Focus training'}
+                      </button>
+                      {isUserTeam && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={tokens === 0 || boosted.includes(p.pid)}
+                          onClick={() => onSpendToken(p.pid)}
+                        >
+                          <Zap size={13} />
+                          {boosted.includes(p.pid) ? 'Token used' : `Use a growth token (${tokens})`}
+                        </button>
+                      )}
+                      <button type="button" className="btn btn-sm" onClick={() => onSelectPlayer(p.pid)}>
+                        Full page
                       </button>
                     </div>
 
@@ -1651,7 +1594,8 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                       hasMentor={Boolean(mentoredBy)}
                       isFocus={isFocus}
                     />
-                  </div>
+                    </div>
+                  </PlayerLine>
                 );
               })}
             </div>
@@ -1906,7 +1850,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                         </td>
                       </tr>
                     ) : (
-                      filteredSortedLog.map((entry) => {
+                      log.shown.map((entry) => {
                         const tm = teamMap.get(entry.tid);
                         const ovrDelta = entry.newOvr - entry.oldOvr;
                         const potDelta = entry.newPot - entry.oldPot;
@@ -2199,6 +2143,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                   </tbody>
                 </table>
               </div>
+              {log.more}
             </>
           )}
         </div>

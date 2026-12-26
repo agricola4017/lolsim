@@ -1,9 +1,10 @@
 import React from 'react';
 import { hasBudget, spendable, sponsorOffers } from '../../engine/budget';
 import { buyoutWindowOpen } from '../../engine/buyouts';
+import { clubGoals, goalsLine } from '../../engine/goals';
+import { QUALIFIER_PLACES } from '../../engine/qualifier';
 import { getStandings } from '../../engine/league';
 import { STYLE_NAMES } from '../../engine/meta';
-import { canPromise, describeGoal, goalMet, promiseKept } from '../../engine/owner';
 import { weather } from '../../engine/round2/extras';
 import { LeagueState } from '../../types';
 import { formatMoney, ordinal } from '../../utils/format';
@@ -17,34 +18,35 @@ interface Line {
   open: () => void;
 }
 
+const PLAYOFF_TEAMS = 6;
+
+/** Where you stand against the playoff line, from the middle of the season on. */
+function playoffRace(state: LeagueState): string | undefined {
+  const last = Math.max(0, ...state.schedule.map((g) => g.day));
+  if (state.phase !== 'REGULAR_SEASON' || state.day < last / 2) return undefined;
+  const standings = getStandings(state);
+  const rank = standings.findIndex((t) => t.tid === state.userTid) + 1;
+  const me = standings[rank - 1];
+  const inside = rank <= PLAYOFF_TEAMS;
+  const rival = standings[inside ? PLAYOFF_TEAMS : PLAYOFF_TEAMS - 1];
+  if (!me || !rival) return undefined;
+  const left = state.schedule.filter((g) => !g.played && (g.blueTid === me.tid || g.redTid === me.tid)).length;
+  const gap = inside ? me.wins - rival.wins : rival.wins - me.wins;
+  const wins = gap === 0 ? 'level on wins with' : `${gap} ${gap === 1 ? 'win' : 'wins'} ${inside ? 'ahead of' : 'behind'}`;
+  return `${inside ? 'In' : 'Out of'} the top ${PLAYOFF_TEAMS}, ${wins} ${rival.abbrev} in ${ordinal(inside ? PLAYOFF_TEAMS + 1 : PLAYOFF_TEAMS)}. ${left} to play.${!inside && rank <= QUALIFIER_PLACES ? ' You still make the Worlds qualifier.' : ''}`;
+}
+
 /** How the club is doing: one line each, opening the page with the rest. */
 export function statusLines(state: LeagueState, onNavigate: HeroProps['onNavigate']): Line[] {
   if (state.settings.spectatorMode || state.owner?.jobOffers) return [];
   const team = teamOf(state, state.userTid);
   const lines: Line[] = [];
 
-  const meeting = state.owner?.meeting;
-  if (meeting?.season === state.season) {
-    const must = goalMet(state, meeting, meeting.imperative);
-    const others = [
-      goalMet(state, meeting, meeting.teamGoal),
-      goalMet(state, meeting, meeting.playerGoal),
-      ...meeting.promises.map((p) => promiseKept(state, p)),
-    ];
-    lines.push({
-      label: 'Owner',
-      text:
-        canPromise(state) || state.day === 0
-          ? `A must: ${describeGoal(state, meeting.imperative)}`
-          : `Must ${must === undefined ? 'open' : must ? 'on track' : 'behind'} · other goals ${others.filter(Boolean).length} of ${others.length}`,
-      open: () => openClub(onNavigate, 'club-owner'),
-    });
-  }
+  const goals = clubGoals(state);
+  if (goals.length > 0) lines.push({ label: 'Goals', text: goalsLine(goals), open: () => openClub(onNavigate, 'club-goals') });
 
-  const quest = (state.quests ?? [])
-    .filter((q) => !q.completed && q.goal > 0)
-    .sort((a, b) => b.progress / b.goal - a.progress / a.goal)[0];
-  if (quest) lines.push({ label: 'Quest', text: `${quest.title}, ${quest.progress}/${quest.goal}`, open: () => onNavigate('quests') });
+  const race = playoffRace(state);
+  if (race) lines.push({ label: 'Race', text: race, open: () => onNavigate('standings') });
 
   const sky = weather(state);
   if (sky) {

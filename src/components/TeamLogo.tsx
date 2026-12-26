@@ -291,6 +291,72 @@ export const TeamLogo: React.FC<TeamLogoProps> = ({
           strokeLinecap="round"
         />
       )}
+
+      {resolved === 'sentinel' && (
+        // Daejeon Sentinels — Shield with an Open Eye
+        <path
+          d="M14 7.4 L19.4 9.4 V13.6 C19.4 17 17.2 19.4 14 20.8 C10.8 19.4 8.6 17 8.6 13.6 V9.4 Z M10.4 13.4 Q14 17.4 17.6 13.4 Q14 9.6 10.4 13.4 Z M14 12.1 A1.4 1.4 0 1 0 14 14.9 A1.4 1.4 0 1 0 14 12.1 Z"
+          fill={secondaryColor}
+          fillRule="evenodd"
+        />
+      )}
+
+      {resolved === 'ember' && (
+        // Daegu Embers — Three Rising Sparks
+        <path
+          d="M14 7.2 L16.4 12.6 L14 18 L11.6 12.6 Z M9.4 13.4 L10.9 16.8 L9.4 20.2 L7.9 16.8 Z M18.6 13.4 L20.1 16.8 L18.6 20.2 L17.1 16.8 Z"
+          fill={secondaryColor}
+        />
+      )}
+
+      {resolved === 'titan' && (
+        // Chengdu Titans — Pillared Hall
+        <path
+          d="M7.8 11.4 L14 7.6 L20.2 11.4 V12.6 H7.8 Z M9 13.6 H11.2 V18 H9 Z M12.9 13.6 H15.1 V18 H12.9 Z M16.8 13.6 H19 V18 H16.8 Z M7.8 18.8 H20.2 V20.4 H7.8 Z"
+          fill={secondaryColor}
+        />
+      )}
+
+      {resolved === 'phantom' && (
+        // Hangzhou Phantoms — Theatre Mask
+        <path
+          d="M8.4 9 Q14 6.8 19.6 9 C20 14.6 17.8 18.6 14 20.8 C10.2 18.6 8 14.6 8.4 9 Z M9.9 12 L12.9 13.2 L10.7 14.4 Z M18.1 12 L15.1 13.2 L17.3 14.4 Z"
+          fill={secondaryColor}
+          fillRule="evenodd"
+        />
+      )}
+
+      {resolved === 'pagoda' && (
+        // Xi’an Emperors — Three-Tiered Pagoda
+        <path
+          d="M14 6.8 L17.4 10.4 H10.6 Z M12.2 10.4 H15.8 V11.6 L18.8 14.4 H9.2 L12.2 11.6 Z M11.4 14.4 H16.6 V15.6 L20.2 18.4 H7.8 L11.4 15.6 Z M10.6 18.4 H17.4 V20.6 H10.6 Z"
+          fill={secondaryColor}
+        />
+      )}
+
+      {resolved === 'mariner' && (
+        // Lisbon Mariners — Anchor
+        <path
+          d="M14 10.6 V20 M11.2 12.6 H16.8 M8.4 15.4 C8.8 18.4 11 20 14 20 C17 20 19.2 18.4 19.6 15.4 M14 10.6 A1.7 1.7 0 1 1 14 7.2 A1.7 1.7 0 1 1 14 10.6"
+          fill="none"
+          stroke={secondaryColor}
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+
+      {resolved === 'hussar' && (
+        // Warsaw Hussars — Twin Feathered Wings
+        <path
+          d="M12.6 20.2 C12.8 14.6 11.4 10.4 8.4 7.8 M12.2 12.8 L8.2 11.6 M12.6 16 L8.6 15.2 M15.4 20.2 C15.2 14.6 16.6 10.4 19.6 7.8 M15.8 12.8 L19.8 11.6 M15.4 16 L19.4 15.2"
+          fill="none"
+          stroke={secondaryColor}
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
     </svg>
   );
 };

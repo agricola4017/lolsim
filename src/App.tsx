@@ -3,7 +3,6 @@ import {
   Award,
   ArrowLeftRight,
   BarChart3,
-  Bookmark,
   Building2,
   Calendar,
   ChevronLeft,
@@ -54,9 +53,9 @@ import {
   updateGodModeSettings,
 } from './engine/league';
 import { simRemainingWorlds, simWorldsGame, simWorldsRound, simWorldsSeries } from './engine/international';
-import { recordPuzzleReward } from './engine/puzzles';
+import { recordPuzzleReward, seasonsUntilPuzzles } from './engine/puzzles';
 import { addMissingClubs, declineClubs } from './engine/expansion';
-import { spendDevMomentumToken } from './engine/quests';
+import { getTokens, spendDevMomentumToken } from './engine/quests';
 import {
   BootResult,
   createNewSlotId,
@@ -108,7 +107,7 @@ import { TeamHistoryView } from './views/TeamHistoryView';
 import { PowerRankingsView } from './views/PowerRankingsView';
 import { SeasonStatsView } from './views/SeasonStatsView';
 import { DraftView } from './views/DraftView';
-import { draftPlayer } from './engine/draft';
+import { draftPlayer, isDraftOpen } from './engine/draft';
 import { TradeOfferCards } from './components/TradeOfferCards';
 import { acceptTradeOffer, declineTradeOffer } from './engine/tradeOffers';
 import { buyReport } from './engine/scouting';
@@ -126,18 +125,20 @@ import { acceptJob, askPatience, makePromises, promisesAtRisk } from './engine/o
 import { BuyoutCard } from './components/BuyoutCard';
 import { SpecialistCard } from './components/SpecialistCard';
 import { hireSpecialist } from './engine/specialists';
-import { answerBid, buyOut } from './engine/buyouts';
+import { answerBid, buyOut, buyoutProblem } from './engine/buyouts';
 import { makeLegendPlayer, tidyRoster } from './engine/league';
 import { addLegend, addPowerhouse, startStory } from './engine/storyline';
 import { StorylineTools } from './components/StorylineTools';
-import { WorldKind } from './types';
+import { ROLES, WorldKind } from './types';
 import { coachesPicks, setWorldsStyle, signForWorlds, toggleCamp, userPlace, windowOpen } from './engine/worldsPrep';
 import { answerBudgetOffer, chooseSponsor } from './engine/budget';
 import { buyPerk, getStarPromise, PROMISE_TEXT } from './engine/frontOffice';
 import { PerksCard, SponsorCard } from './components/FrontOfficeCard';
 import { GamePlanRow } from './components/MatchPlanCard';
 import { AcademyPanel } from './components/AcademyPanel';
-import { callUp, joinAcademy, releaseFromAcademy } from './engine/academy';
+import { ACADEMY_TID, academyProblem, callUp, callUpProblem, joinAcademy, releaseFromAcademy } from './engine/academy';
+import { TapTips } from './components/TapTips';
+import { PlayerAction } from './components/PlayerActions';
 import { PuzzlesView } from './views/PuzzlesView';
 import {
   ComebackCard,
@@ -150,6 +151,7 @@ import {
 } from './components/StoryCards';
 import { openCase } from './engine/mystery';
 import { originResult } from './engine/origin';
+import { GoalsCard } from './components/GoalsCard';
 import { ClubView } from './views/ClubView';
 import { SeasonEventsCard, SeasonQuestionCard } from './components/SeasonEventsCard';
 
@@ -942,6 +944,68 @@ export default function App({ boot }: { boot: BootResult }) {
   const main = mainAction(playActions);
   const pending = pendingQuestions(state);
 
+  /** What can be done with a player, by whose player they are. */
+  const playerActions = (pid: number): PlayerAction[] => {
+    const p = state.players.find((x) => x.pid === pid);
+    if (!p || state.settings.spectatorMode || state.owner?.jobOffers) return [];
+    const tid = state.userTid;
+    const go = (view: ViewId) => () => {
+      setQuickScoutPid(null);
+      pushRoute({ view });
+    };
+    if (p.tid === tid) {
+      const starter = state.players.find((x) => x.tid === tid && x.rosterSlot === ROLES.indexOf(p.role));
+      const focused = userTeam.focusPids?.includes(pid);
+      const boosted = state.boostedPids?.includes(pid);
+      const list: PlayerAction[] = [];
+      if (state.phase === 'RESIGNING' && p.contract.exp <= state.season) {
+        list.push({ label: 'Re-sign', primary: true, run: () => resignPlayer(pid) });
+      }
+      if (p.rosterSlot >= 5 && starter) {
+        list.push({ label: `Start over ${starter.ign}`, run: () => setState((prev) => swapRosterSlots(prev, tid, pid, starter.pid)) });
+      }
+      list.push({ label: focused ? 'Stop training focus' : 'Focus training', run: () => setState((prev) => toggleFocusProspect(prev, tid, pid)) });
+      list.push({ label: 'Mentoring', run: go('development') });
+      if (getTokens(state) >= 1 || boosted) {
+        list.push({
+          label: boosted ? 'Token used' : 'Use a growth token',
+          problem: boosted ? 'Already boosted for next season' : undefined,
+          run: () => setState((prev) => spendDevMomentumToken(prev, pid)),
+        });
+      }
+      list.push({
+        label: 'Release',
+        confirm: `Release ${p.ign}?`,
+        run: () => keepsWord([pid]) && setState((prev) => releasePlayer(prev, pid, prev.settings.enabled ? true : undefined)),
+      });
+      return list;
+    }
+    if (p.tid >= 0) {
+      return [
+        {
+          label: 'Trade for',
+          primary: true,
+          run: () => {
+            setCounterTid(p.tid);
+            go('trade')();
+          },
+        },
+        ...(buyoutProblem(state, tid, pid) ? [] : [{ label: 'Buy out', run: go('trade') }]),
+      ];
+    }
+    if (p.tid === -1) return [{ label: 'Sign as a free agent', primary: true, run: go('free_agents') }];
+    if (p.tid === ACADEMY_TID && p.academyTid === tid) {
+      return [{ label: 'Call up', primary: true, problem: callUpProblem(state, p), run: () => setState((prev) => callUp(prev, pid)) }];
+    }
+    if (p.tid === ACADEMY_TID && p.academyTid === undefined) {
+      return [
+        { label: 'Add to academy', primary: true, problem: academyProblem(state, tid, p), run: () => setState((prev) => joinAcademy(prev, tid, pid)) },
+        { label: 'Draft board', run: go('draft') },
+      ];
+    }
+    return [];
+  };
+
   // Cards that more than one page shows
   const change = (make: (prev: LeagueState) => LeagueState) => setState((prev) => make(prev));
   const story = { state, onChange: change, onSelectPlayer: openPlayer };
@@ -973,17 +1037,31 @@ export default function App({ boot }: { boot: BootResult }) {
     }
   };
 
+  const draftOn = state.phase === 'FREE_AGENCY' && isDraftOpen(state);
+  /** The bottom bar's one changing button: the page this part of the season is about. */
+  const nowTab: { id: ViewId; label: string; icon: typeof Home } =
+    ['PLAYOFFS', 'WORLDS_PREP', 'WORLDS_QUALIFIER', 'WORLDS'].includes(state.phase)
+      ? {
+          id: 'playoffs',
+          label: state.phase === 'WORLDS' ? 'Worlds' : state.phase === 'WORLDS_QUALIFIER' ? 'Qualifier' : 'Playoffs',
+          icon: Crown,
+        }
+      : state.phase === 'REGULAR_SEASON'
+        ? { id: 'trade', label: 'Trade', icon: ArrowLeftRight }
+        : draftOn
+          ? { id: 'draft', label: 'Draft', icon: ListOrdered }
+          : { id: 'free_agents', label: 'Sign', icon: UserPlus };
+
   const navItems: {
     section: string;
     items: { id: ViewId; label: string; icon: typeof Home; god?: boolean; badge?: number }[];
   }[] = [
     {
-      section: 'League',
+      section: 'Play',
       items: [
-        { id: 'dashboard', label: 'Home', icon: Home },
+        { id: 'dashboard', label: 'Home', icon: Home, badge: pending.length },
         { id: 'schedule', label: 'Schedule & Games', icon: Calendar },
         { id: 'playoffs', label: 'Playoffs & Worlds', icon: Crown },
-        { id: 'draft', label: 'Rookie Draft', icon: ListOrdered },
       ],
     },
     {
@@ -995,21 +1073,21 @@ export default function App({ boot }: { boot: BootResult }) {
       ],
     },
     {
-      section: 'Team & Roster',
+      section: 'Team',
       items: [
-        { id: 'roster', label: 'Roster', icon: Users },
-        { id: 'club', label: 'Club', icon: Building2 },
+        { id: 'roster', label: 'Roster & Academy', icon: Users },
         { id: 'development', label: 'Development & Scrims', icon: TrendingUp },
-        { id: 'quests', label: 'Rivalries & Quests', icon: Flame },
-        { id: 'free_agents', label: 'Free Agents', icon: UserPlus },
-        { id: 'trade', label: 'Trade Machine', icon: ArrowLeftRight },
+        { id: 'club', label: 'Club', icon: Building2 },
+        { id: 'quests', label: 'Quests & Rivalries', icon: Flame },
       ],
     },
     {
-      section: 'Scouting',
+      section: 'Market',
       items: [
-        { id: 'compare', label: 'Compare Players', icon: GitCompare },
-        { id: 'watch_list', label: 'Flagged / Watch List', icon: Bookmark },
+        { id: 'free_agents', label: 'Free Agents', icon: UserPlus },
+        { id: 'trade', label: 'Trade Machine', icon: ArrowLeftRight },
+        { id: 'compare', label: 'Scouting', icon: GitCompare },
+        ...(draftOn ? [{ id: 'draft' as const, label: 'Rookie Draft', icon: ListOrdered }] : []),
       ],
     },
     {
@@ -1018,7 +1096,9 @@ export default function App({ boot }: { boot: BootResult }) {
         { id: 'awards', label: 'Awards & History', icon: Award },
         { id: 'team_history', label: 'Team Legends & History', icon: History },
         { id: 'lore', label: 'GOAT & Dream Matchups', icon: Swords },
-        { id: 'puzzles', label: 'History Puzzles & Trivia', icon: Puzzle },
+        ...(seasonsUntilPuzzles(state) <= 0
+          ? [{ id: 'puzzles' as const, label: 'History Puzzles & Trivia', icon: Puzzle }]
+          : []),
       ],
     },
     {
@@ -1447,6 +1527,7 @@ export default function App({ boot }: { boot: BootResult }) {
               state={state}
               onNavigate={navigate}
               banners={<Banners state={state} />}
+              goals={<GoalsCard state={state} onOpenQuests={() => navigate('quests')} />}
               owner={ownerCard}
               sponsor={sponsorCard}
               perks={<PerksCard state={state} onBuy={(id) => setState((prev) => buyPerk(prev, prev.userTid, id))} />}
@@ -1506,6 +1587,7 @@ export default function App({ boot }: { boot: BootResult }) {
           {view === 'development' && (
             <DevelopmentView
               state={state}
+              onSpendToken={(pid) => setState((prev) => spendDevMomentumToken(prev, pid))}
               onSelectPlayer={openPlayer}
               onSetScrimFocus={(tid, focus) => setState((prev) => setTeamScrimFocus(prev, tid, focus))}
               onSetMentorPair={(tid, mentorPid, menteePid, lesson) =>
@@ -1580,12 +1662,30 @@ export default function App({ boot }: { boot: BootResult }) {
           {view === 'quests' && (
             <QuestsView
               state={state}
-
-              onSpendToken={(pid) => setState((prev) => spendDevMomentumToken(prev, pid))}
+              onOpenDevelopment={() => navigate('development')}
               onSelectPlayer={openPlayer}
               onSelectTeam={(tid) => navigate('roster', tid)}
               onSelectGame={(gid) => openGame(gid, false)}
             />
+          )}
+
+          {(view === 'compare' || view === 'watch_list') && (
+            <div className="tabs">
+              <button
+                type="button"
+                className={`tab-btn ${view === 'compare' ? 'active' : ''}`}
+                onClick={() => navigate('compare')}
+              >
+                Compare
+              </button>
+              <button
+                type="button"
+                className={`tab-btn ${view === 'watch_list' ? 'active' : ''}`}
+                onClick={() => navigate('watch_list')}
+              >
+                Watch List
+              </button>
+            </div>
           )}
 
           {(view === 'team_history' || view === 'watch_list') && (
@@ -1658,6 +1758,7 @@ export default function App({ boot }: { boot: BootResult }) {
                 setState((prev) => godModeEditPlayer(prev, pid, patch))
               }
               onGodModeSendToFA={(pid) => setState((prev) => releasePlayer(prev, pid, true))}
+              actions={playerActions(selectedPid)}
             />
           )}
 
@@ -1832,9 +1933,11 @@ export default function App({ boot }: { boot: BootResult }) {
         onOpenProfile={openPlayer}
         onCompare={addComparePlayer}
         onToggleWatch={handleToggleWatch}
+        actions={quickScoutPid === null ? [] : playerActions(quickScoutPid)}
       />
 
       {/* Mobile Bottom App Tab Bar */}
+      <TapTips />
       <nav className="mobile-bottom-nav" aria-label="Mobile Navigation">
         <button
           type="button"
@@ -1855,19 +1958,19 @@ export default function App({ boot }: { boot: BootResult }) {
         </button>
         <button
           type="button"
-          className={`mobile-bottom-btn ${view === 'playoffs' ? 'active' : ''}`}
-          onClick={() => navigate('playoffs')}
-        >
-          <Crown size={18} />
-          <span>{['WORLDS', 'WORLDS_QUALIFIER'].includes(state.phase) ? 'Worlds' : 'Playoffs'}</span>
-        </button>
-        <button
-          type="button"
           className={`mobile-bottom-btn ${view === 'standings' ? 'active' : ''}`}
           onClick={() => navigate('standings')}
         >
           <Trophy size={18} />
-          <span>Stats</span>
+          <span>Standings</span>
+        </button>
+        <button
+          type="button"
+          className={`mobile-bottom-btn ${view === nowTab.id ? 'active' : ''}`}
+          onClick={() => navigate(nowTab.id)}
+        >
+          <nowTab.icon size={18} />
+          <span>{nowTab.label}</span>
         </button>
         <button
           type="button"

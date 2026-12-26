@@ -108,7 +108,7 @@ const LEVEL_YEARS = 5;
  * Rating points added to every visitor. At 1.5 a league with nobody in charge wins about half of its
  * Worlds. Raise it to make Worlds harder.
  */
-const VISITOR_LIFT = 1.5;
+const VISITOR_LIFT = 2;
 
 const eraYears = (phase: RivalPhase) => {
   const [low, high] = ERA_YEARS[phase];

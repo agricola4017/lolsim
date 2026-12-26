@@ -28,13 +28,13 @@ export const INTERNATIONAL_PRESETS: RivalPreset[] = [
   club('intl-lpl-1', 'LPL', 'CN', 'Shanghai', 'Redstars', 'SHA', '#991b1b', '#fde047', 'redstar', 1.5),
   club('intl-lec-1', 'LEC', 'EU', 'Berlin', 'Knights', 'BER', '#1d4ed8', '#e2e8f0', 'knight', 0),
   club('intl-pcs-1', 'PCS', 'TW', 'Taipei', 'Lotus', 'TPE', '#0e7490', '#f9a8d4', 'lotus', -1.5),
-  club('intl-lck-3', 'LCK', 'KR', 'Daejeon', 'Sentinels', 'DJN', '#4d7c0f', '#ecfccb', 'warden', 0),
-  club('intl-lck-4', 'LCK', 'KR', 'Daegu', 'Embers', 'DGU', '#be123c', '#fed7aa', 'forge', -0.5),
-  club('intl-lpl-2', 'LPL', 'CN', 'Chengdu', 'Titans', 'CDU', '#b45309', '#fef3c7', 'dragon', 0.5),
-  club('intl-lpl-3', 'LPL', 'CN', 'Hangzhou', 'Phantoms', 'HGZ', '#6d28d9', '#ddd6fe', 'mirage', 0),
-  club('intl-lpl-4', 'LPL', 'CN', 'Xi’an', 'Emperors', 'XIA', '#475569', '#fcd34d', 'crown', -0.5),
-  club('intl-lec-2', 'LEC', 'EU', 'Lisbon', 'Mariners', 'LIS', '#047857', '#a7f3d0', 'kraken', -0.5),
-  club('intl-lec-3', 'LEC', 'EU', 'Warsaw', 'Hussars', 'WAW', '#334155', '#fca5a5', 'syndicate', -1),
+  club('intl-lck-3', 'LCK', 'KR', 'Daejeon', 'Sentinels', 'DJN', '#4d7c0f', '#ecfccb', 'sentinel', 0),
+  club('intl-lck-4', 'LCK', 'KR', 'Daegu', 'Embers', 'DGU', '#be123c', '#fed7aa', 'ember', -0.5),
+  club('intl-lpl-2', 'LPL', 'CN', 'Chengdu', 'Titans', 'CDU', '#b45309', '#fef3c7', 'titan', 0.5),
+  club('intl-lpl-3', 'LPL', 'CN', 'Hangzhou', 'Phantoms', 'HGZ', '#6d28d9', '#ddd6fe', 'phantom', 0),
+  club('intl-lpl-4', 'LPL', 'CN', 'Xi’an', 'Emperors', 'XIA', '#475569', '#fcd34d', 'pagoda', -0.5),
+  club('intl-lec-2', 'LEC', 'EU', 'Lisbon', 'Mariners', 'LIS', '#047857', '#a7f3d0', 'mariner', -0.5),
+  club('intl-lec-3', 'LEC', 'EU', 'Warsaw', 'Hussars', 'WAW', '#334155', '#fca5a5', 'hussar', -1),
 ];
 
 /** One of these comes through the last qualifier each year. */

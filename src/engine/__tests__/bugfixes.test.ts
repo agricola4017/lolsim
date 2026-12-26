@@ -62,8 +62,8 @@ describe('Worlds', () => {
     }
     const rivals = state.internationalRivals!;
     const after = rivals.flatMap((r) => r.starters);
-    expect(after).toHaveLength(25);
-    expect(new Set(after.map((p) => p.pid)).size).toBe(25);
+    expect(after).toHaveLength(60);
+    expect(new Set(after.map((p) => p.pid)).size).toBe(60);
     expect(after.some((p) => !before.includes(p.pid))).toBe(true);
     expect(Math.max(...after.map((p) => p.age))).toBeLessThan(30);
 

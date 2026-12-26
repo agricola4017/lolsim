@@ -521,7 +521,7 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
         <div>
           <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <History size={22} color="var(--accent-blue)" />
-            {activeTab === 'watch' ? 'Scout Watch List & Franchise History' : `${team.name} — History`}
+            {activeTab === 'watch' ? 'Watch List' : `${team.name} — History`}
           </h1>
           <p className="page-subtitle">
             {activeTab === 'watch'
@@ -552,8 +552,8 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
         )}
       </div>
 
-      {/* Tabs */}
-      <div className="tabs">
+      {/* Tabs. The watch list is a Scouting page of its own. */}
+      {activeTab !== 'watch' && <div className="tabs">
         <button
           type="button"
           className={`tab-btn ${activeTab === 'players' ? 'active' : ''}`}
@@ -570,14 +570,6 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
           <Calendar size={14} style={{ verticalAlign: 'middle', marginRight: 5 }} />
           Season History ({seasonRows.length})
         </button>
-        <button
-          type="button"
-          className={`tab-btn ${activeTab === 'watch' ? 'active' : ''}`}
-          onClick={() => setActiveTab('watch')}
-        >
-          <Star size={14} style={{ verticalAlign: 'middle', marginRight: 5 }} />
-          Flagged / Watch List ({watchedPlayers.length})
-        </button>
         {museum && team.tid === state.userTid && (
           <button
             type="button"
@@ -588,7 +580,7 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
             Museum
           </button>
         )}
-      </div>
+      </div>}
 
       {activeTab === 'museum' && team.tid === state.userTid && museum}
 

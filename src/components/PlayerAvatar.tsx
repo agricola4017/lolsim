@@ -252,7 +252,7 @@ export function PlayerAvatar({
       width={size}
       height={size}
       className={`rounded-xl overflow-hidden shrink-0 shadow-sm border border-slate-700/40 bg-slate-900 ${className}`}
-      style={{ backgroundColor: primaryColor ? `${primaryColor}22` : '#0f172a' }}
+      style={{ flexShrink: 0, backgroundColor: primaryColor ? `${primaryColor}22` : '#0f172a' }}
     >
       {/* Background fill & pattern */}
       <rect width="80" height="80" fill={primaryColor ? `${primaryColor}33` : '#1e293b'} />

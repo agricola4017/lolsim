@@ -7,6 +7,7 @@ import { getWorldsFinal, simRemainingWorlds } from '../international';
 import { advancePhase, createNewLeague, simNextDay, simToPhaseEnd } from '../league';
 import { acceptJob, writeReport } from '../owner';
 import { recapNews } from '../../components/home/Recap';
+import { clubGoals, goalsLine } from '../goals';
 import { homeQuestions, pendingQuestions } from '../pendingQuestions';
 import { canSkipToFinal, simToFinal, simToMyMatch, waitingForMatch } from '../skips';
 import { getSeasonGuide, getStage, landsOnHome, Stage, STAGES, userStillIn } from '../stages';
@@ -238,5 +239,22 @@ describe('Questions waiting', () => {
     const s = league(2);
     s.settings.spectatorMode = true;
     expect(pendingQuestions(s)).toEqual([]);
+  });
+});
+
+describe('Goals', () => {
+  it('lists the must first, then goals, promises, sponsor and quests, and sums them up in a line', () => {
+    const s = league(2);
+    const meeting = s.owner!.meeting!;
+    meeting.promises = [{ ...meeting.offers[0] }];
+    s.settings.realBudget = true;
+    s.teams[s.userTid].sponsor = { season: s.season, id: 'goal_a' };
+    const goals = clubGoals(s);
+    expect(goals.slice(0, 5).map((g) => g.from)).toEqual(['A must', 'Owner', 'Owner', 'Promise', 'Sponsor']);
+    expect(goals.slice(5).every((g) => g.from === 'Quest')).toBe(true);
+    // Nothing is on track by luck before a match
+    expect(goals.slice(0, 3).every((g) => g.met === undefined)).toBe(true);
+    s.teams[s.userTid].wins = 9;
+    expect(goalsLine(clubGoals(s))).toMatch(/^The must is (on track|behind)/);
   });
 });
