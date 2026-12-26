@@ -6,7 +6,7 @@ import { LeagueState } from '../types';
  * are most of a league's size, and copying them for every game made long simulations slow.
  */
 export function cloneState(state: LeagueState): LeagueState {
-  const { games, worlds, worldsHistory, historicalSnapshots, progressionHistory, ...rest } = state;
+  const { games, worlds, worldsHistory, worldsReports, historicalSnapshots, progressionHistory, ...rest } = state;
   const next = structuredClone(rest) as LeagueState;
   next.games = [...games];
   if ('worlds' in state) {
@@ -18,6 +18,7 @@ export function cloneState(state: LeagueState): LeagueState {
     }
   }
   if (worldsHistory) next.worldsHistory = [...worldsHistory];
+  if (worldsReports) next.worldsReports = [...worldsReports];
   if (historicalSnapshots) next.historicalSnapshots = [...historicalSnapshots];
   if (progressionHistory) next.progressionHistory = { ...progressionHistory };
   return next;

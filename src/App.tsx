@@ -3,6 +3,8 @@ import {
   Award,
   ArrowLeftRight,
   BarChart3,
+  BookOpen,
+  Globe,
   Building2,
   Calendar,
   ChevronLeft,
@@ -102,6 +104,8 @@ import { QuestsView } from './views/QuestsView';
 import { TeamHistoryView } from './views/TeamHistoryView';
 import { PowerRankingsView } from './views/PowerRankingsView';
 import { SeasonStatsView } from './views/SeasonStatsView';
+import { SeasonReportView } from './views/SeasonReportView';
+import { WorldsReportView } from './views/WorldsReportView';
 import { DraftView } from './views/DraftView';
 import { draftPlayer, isDraftOpen } from './engine/draft';
 import { TradeOfferCards } from './components/TradeOfferCards';
@@ -175,6 +179,8 @@ type ViewId =
   | 'power_rankings'
   | 'season_preview'
   | 'season_stats'
+  | 'season_report'
+  | 'worlds_report'
   | 'draft'
   | 'playoffs'
   | 'schedule'
@@ -212,6 +218,8 @@ const VALID_VIEWS = new Set<ViewId>([
   'power_rankings',
   'season_preview',
   'season_stats',
+  'season_report',
+  'worlds_report',
   'draft',
   'playoffs',
   'schedule',
@@ -1091,6 +1099,8 @@ export default function App({ boot }: { boot: BootResult }) {
         { id: 'standings', label: 'Standings & Stats', icon: Trophy },
         { id: 'power_rankings', label: 'Power Rankings', icon: BarChart3 },
         { id: 'season_stats', label: 'Season Stats', icon: Table2 },
+        { id: 'season_report', label: 'Season Review', icon: BookOpen },
+        { id: 'worlds_report', label: 'Worlds Review', icon: Globe },
       ],
     },
     {
@@ -1649,6 +1659,24 @@ export default function App({ boot }: { boot: BootResult }) {
             />
           )}
 
+          {view === 'season_report' && (
+            <SeasonReportView
+              state={state}
+              onSelectPlayer={openPlayer}
+              onSelectGame={openGame}
+              onNavigate={navigate}
+            />
+          )}
+
+          {view === 'worlds_report' && (
+            <WorldsReportView
+              state={state}
+              onSelectPlayer={openPlayer}
+              onSelectGame={openGame}
+              onNavigate={navigate}
+            />
+          )}
+
           {(view === 'power_rankings' || view === 'season_preview') && (
             <PowerRankingsView
               key={view}
@@ -1736,6 +1764,7 @@ export default function App({ boot }: { boot: BootResult }) {
               onSelectGame={(gid) => openGame(gid, false)}
               onSelectPlayer={openPlayer}
               onSelectTeam={(tid) => navigate('roster', tid)}
+              onReadReview={() => navigate('worlds_report')}
             />
             </>
           )}

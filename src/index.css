@@ -2087,3 +2087,48 @@ button.home-row { cursor: pointer; }
   align-items: center;
   font-size: 13px;
 }
+
+/* Head to head */
+.h2h-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: 8px; margin-bottom: 8px; }
+.h2h-head-side, .h2h-player { display: flex; flex-direction: column; gap: 2px; min-width: 0; align-items: flex-start; }
+.h2h-head-side.right, .h2h-player.right { align-items: flex-end; text-align: right; }
+.h2h-score { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; align-self: center; }
+.h2h-name { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-weight: 700; overflow-wrap: anywhere; }
+.h2h-player.right .h2h-name, .h2h-player.right .h2h-badges { justify-content: flex-end; }
+.h2h-kda { font-size: 17px; font-variant-numeric: tabular-nums; }
+.h2h-badges { display: flex; flex-wrap: wrap; gap: 3px; }
+.h2h-badge { font-size: 10px; font-weight: 700; border: 1px solid var(--border); border-radius: 999px; padding: 0 5px; }
+.h2h-lane { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; max-width: 90px; }
+.h2h-rows { display: flex; flex-direction: column; gap: 5px; }
+.h2h-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 0 8px; align-items: baseline; font-size: 13px; }
+.h2h-val { font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.h2h-val.right { text-align: right; }
+.h2h-val.best { color: var(--text-main); font-weight: 800; }
+.h2h-label { font-size: 11.5px; color: var(--text-muted); text-align: center; }
+.h2h-bar { grid-column: 1 / -1; display: flex; gap: 2px; height: 3px; }
+.h2h-bar > span { border-radius: 2px; }
+.h2h-lanes { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+
+/* Season and Worlds reviews */
+.report-section { display: flex; flex-direction: column; gap: 10px; scroll-margin-top: calc(var(--topbar-total-h) + 8px); }
+.report-section h2 { margin: 6px 0 0; font-size: 17px; border-bottom: 2px solid var(--accent-blue); padding-bottom: 3px; }
+.report p { margin: 2px 0; font-size: 13px; }
+.report p.preview-sub { font-size: 12px; }
+.report .report-story p { font-size: 14px; line-height: 1.5; margin: 4px 0; }
+.report-jumps { display: flex; flex-wrap: wrap; gap: 6px; }
+.report-tiles { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.report-series summary { cursor: pointer; display: flex; gap: 8px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.report-game { border-top: 1px solid var(--border); padding-top: 4px; margin-top: 4px; }
+.report-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.report-links .btn { flex: 1 1 140px; min-height: 40px; justify-content: center; }
+
+/* What kind of game it was */
+.verdict { display: inline-flex; flex-direction: column; margin-top: 10px; padding: 6px 14px; border: 2px solid currentColor; border-radius: var(--radius); font-size: 12px; }
+.verdict strong { font-size: 18px; text-transform: uppercase; letter-spacing: 0.04em; }
+.verdict span { color: var(--text-muted); }
+.verdict-purple { color: #a78bfa; }
+.verdict-red { color: var(--accent-red); }
+.verdict-amber { color: var(--accent-amber); }
+.verdict-blue { color: var(--accent-blue); }
+.verdict-green { color: var(--accent-green); }
+.verdict-muted { color: var(--text-muted); }

@@ -1,5 +1,5 @@
 import { GameHighlights } from '../components/GameHighlights';
-import { getGameBadges } from '../engine/playerGameBadges';
+import { HeadToHead } from '../components/HeadToHead';
 import { MatchTimeline } from '../components/MatchTimeline';
 import { ResultBanner } from '../components/ResultBanner';
 import { WinChanceChart } from '../components/WinChanceChart';
@@ -244,23 +244,6 @@ export const GameView: React.FC<GameViewProps> = ({
     setSpeed(next);
     saveLiveSpeed(next);
   };
-
-  const gameBadgeMap = getGameBadges(game);
-  const renderBadgeChips = (p: GamePlayerBox) => (
-    <>
-      {p.firstBlood && (
-        <span title="Drew first blood" aria-label="First blood" style={{ fontSize: 11, cursor: 'help' }}>
-          🩸
-        </span>
-      )}
-      {gameBadgeMap.get(p.pid)?.badges.map((b) => (
-        <span key={b.id} title={`${b.label}: ${b.desc}`} style={{ fontSize: 11, cursor: 'help', border: '1px solid var(--border)', borderRadius: 999, padding: '0 5px', background: 'var(--bg-surface-alt)', whiteSpace: 'nowrap' }}>
-          {b.icon}
-          <span style={{ fontSize: 9.5, marginLeft: 2, fontWeight: 700 }}>{b.label}</span>
-        </span>
-      ))}
-    </>
-  );
 
   const renderSideBySideScoreboard = () => {
     const kdaText = (p: GamePlayerBox, now: [number, number, number] | undefined) => {
@@ -540,135 +523,6 @@ export const GameView: React.FC<GameViewProps> = ({
       </div>
     </div>
   );
-
-  const renderBoxScoreTable = (teamBox: GameTeamBox, team: MatchTeam | undefined, sideLabel: string) => {
-    const isBlue = sideLabel === 'BLUE';
-    const sideColor = isBlue ? 'var(--accent-blue)' : 'var(--accent-red)';
-    const isUser = teamBox.tid === state.userTid;
-
-    return (
-      <div className="card">
-        <div className="card-title">
-          <div className="row-wrap" style={{ gap: 8 }}>
-            <span
-              className="badge"
-              style={{ background: sideColor, color: '#fff', fontSize: 10.5 }}
-            >
-              {sideLabel}
-            </span>
-            {team && <span className="team-dot" style={{ background: team.color }} />}
-            <span>{team?.name ?? `Team ${teamBox.tid}`}</span>
-            {teamBox.won && (
-              <span
-                className="badge"
-                style={{ background: 'var(--row-success)', color: 'var(--accent-green)' }}
-              >
-                WIN
-              </span>
-            )}
-          </div>
-          <span style={{ fontSize: 12.5, color: 'var(--text-muted)', fontWeight: 600 }}>
-            {teamBox.kills} / {teamBox.deaths} / {teamBox.assists} · {formatGoldShort(teamBox.gold)}g
-          </span>
-        </div>
-
-        <div className="table-wrap">
-          <table className="z-table">
-            <thead>
-              <tr>
-                <th className="sticky-col">Player</th>
-                <th>Role</th>
-                <th>Champ</th>
-                <th className="num">K/D/A</th>
-                <th className="num">KDA</th>
-                <th className="num">CS</th>
-                <th className="num">CSD@15</th>
-                <th className="num">GD@15</th>
-                <th className="num">Damage</th>
-                <th className="num">DPM</th>
-                <th className="num">DMG%</th>
-                <th className="num">KP%</th>
-                <th className="num">Vision</th>
-                <th className="num">MVP</th>
-              </tr>
-            </thead>
-            <tbody>
-              {teamBox.players.map((pb: GamePlayerBox) => {
-                const isMvp = pb.pid === game.mvpPid;
-                return (
-                  <tr key={pb.pid} className={isUser ? 'row-user' : ''}>
-                    <td className="sticky-col">
-                      <div className="row-wrap" style={{ gap: 5, flexWrap: 'nowrap' }}>
-                        {renderPlayerName(pb)}
-                        {renderBadgeChips(pb)}
-                        {isMvp && (
-                          <span title="Game MVP" style={{ display: 'inline-flex', color: '#eab308' }}>
-                            <Star size={13} fill="#eab308" />
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td>
-                      <span
-                        className="badge role-badge"
-                        style={{ background: ROLE_BG[pb.role] }}
-                      >
-                        {pb.role}
-                      </span>
-                    </td>
-                    <td style={{ fontWeight: 600 }}>{pb.champName}</td>
-                    <td className="num">
-                      {pb.kills}/{pb.deaths}/{pb.assists}
-                    </td>
-                    <td className="num" style={{ fontWeight: 700 }}>
-                      {formatKda(pb.kills, pb.deaths, pb.assists)}
-                    </td>
-                    <td className="num">{pb.cs}</td>
-                    <td
-                      className="num"
-                      style={{
-                        color:
-                          pb.csDiff15 > 0
-                            ? 'var(--accent-green)'
-                            : pb.csDiff15 < 0
-                              ? 'var(--accent-red)'
-                              : undefined,
-                        fontWeight: 600,
-                      }}
-                    >
-                      {formatSigned(pb.csDiff15)}
-                    </td>
-                    <td
-                      className="num"
-                      style={{
-                        color:
-                          pb.goldDiff15 > 0
-                            ? 'var(--accent-green)'
-                            : pb.goldDiff15 < 0
-                              ? 'var(--accent-red)'
-                              : undefined,
-                        fontWeight: 600,
-                      }}
-                    >
-                      {formatSigned(pb.goldDiff15)}
-                    </td>
-                    <td className="num">{pb.damage.toLocaleString()}</td>
-                    <td className="num">{pb.dpm}</td>
-                    <td className="num">{formatPct(pb.damageShare)}</td>
-                    <td className="num">{formatPct(pb.kp)}</td>
-                    <td className="num">{pb.visionScore}</td>
-                    <td className="num" style={{ fontWeight: 700 }}>
-                      {pb.mvpScore.toFixed(1)}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    );
-  };
 
   /** Score, gold and objectives so far, while a match is being watched. */
   const renderScoreHeader = () => (
@@ -956,7 +810,7 @@ export const GameView: React.FC<GameViewProps> = ({
         <>
           <ResultBanner state={state} game={game} onSelectPlayer={onSelectPlayer} />
           <div className="tabs">
-            {([['summary', 'Summary'], ['box', 'Box Score'], ['log', 'Play-by-Play']] as const).map(
+            {([['summary', 'Summary'], ['box', 'Head to head'], ['log', 'Play-by-Play']] as const).map(
               ([id, label]) => (
                 <button
                   key={id}
@@ -991,10 +845,8 @@ export const GameView: React.FC<GameViewProps> = ({
 
       {liveFinished && tab === 'box' && (
         <div className="stack">
-          {renderSideBySideScoreboard()}
+          <HeadToHead game={game} blue={blueTeam} red={redTeam} userTid={state.userTid} renderName={renderPlayerName} />
           <GameHighlights game={game} abbrevOf={(tid) => (tid === game.blue.tid ? blueTeam : redTeam)?.abbrev ?? ''} renderName={renderPlayerName} />
-          {renderBoxScoreTable(game.blue, blueTeam, 'BLUE')}
-          {renderBoxScoreTable(game.red, redTeam, 'RED')}
           {renderDraft()}
         </div>
       )}

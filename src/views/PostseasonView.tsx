@@ -28,6 +28,7 @@ export interface PostseasonViewProps {
   onSelectGame: (gid: number) => void;
   onSelectPlayer: (pid: number) => void;
   onSelectTeam: (tid: number) => void;
+  onReadReview: () => void;
 }
 
 type PostseasonTab = 'bracket' | 'rivals' | 'history';
@@ -51,6 +52,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
   onSelectGame,
   onSelectPlayer,
   onSelectTeam,
+  onReadReview,
 }) => {
   const [tab, setTab] = useState<PostseasonTab>('bracket');
   const [season, setSeason] = useState(state.season);
@@ -235,6 +237,11 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
       {tab === 'bracket' && worlds && (
         <>
           {worlds.completed && <WorldsChampionBanner worlds={worlds} onSelectGame={onSelectGame} />}
+          {worlds.completed && (
+            <button type="button" className="btn btn-primary" onClick={onReadReview}>
+              Read the full Worlds review
+            </button>
+          )}
           <WorldsStage worlds={worlds} userTid={state.userTid} spectating={state.settings.spectatorMode} />
           {isCurrent && <SeriesCallsCard state={state} />}
           <div className="card">

@@ -4,15 +4,29 @@ import { useNarrow } from '../utils/useNarrow';
 
 type EvType = 'kill' | 'teamfight' | 'tower' | 'dragon' | 'herald' | 'baron' | 'inhibitor';
 
-const FILTERS: { id: EvType; label: string; shape: string }[] = [
-  { id: 'kill', label: 'Kills', shape: '●' },
-  { id: 'teamfight', label: 'Teamfights', shape: '◆' },
-  { id: 'tower', label: 'Towers', shape: '▲' },
-  { id: 'dragon', label: 'Dragons', shape: '■' },
-  { id: 'herald', label: 'Herald', shape: '★' },
-  { id: 'baron', label: 'Baron', shape: '⬢' },
-  { id: 'inhibitor', label: 'Inhibitors', shape: '✚' },
+const FILTERS: { id: EvType; label: string }[] = [
+  { id: 'kill', label: 'Kills' },
+  { id: 'teamfight', label: 'Teamfights' },
+  { id: 'tower', label: 'Towers' },
+  { id: 'dragon', label: 'Dragons' },
+  { id: 'herald', label: 'Herald' },
+  { id: 'baron', label: 'Baron' },
+  { id: 'inhibitor', label: 'Inhibitors' },
 ];
+
+/**
+ * Each event has its own outline, so they can be told apart on a phone without colour: a dot, a
+ * cross, a turret, a flame, an eye, a crown and a ring. Drawn around 0,0.
+ */
+const GLYPHS: Record<EvType, string> = {
+  kill: 'M-3.5 0a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0z',
+  teamfight: 'M-7-4.5L-4.5-7L0-2.5L4.5-7L7-4.5L2.5 0L7 4.5L4.5 7L0 2.5L-4.5 7L-7 4.5L-2.5 0z',
+  tower: 'M-5 8V-8h2.5v3h1.5v-3h2v3h1.5v-3H5V8z',
+  dragon: 'M0-9C1-4 7-2 7 3a7 6 0 0 1-14 0c0-3 2-4 3-6c1 2 1 3 2 3C-1-3-1-6 0-9z',
+  herald: 'M-9 0Q0-10 9 0Q0 10-9 0zM-2.8 0a2.8 2.8 0 1 0 5.6 0a2.8 2.8 0 1 0 -5.6 0z',
+  baron: 'M-10 7V-6L-5-1L0-9L5-1L10-6V7z',
+  inhibitor: 'M-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0zM-3.5 0a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0z',
+};
 
 const BLUE = '#3b82f6';
 const RED = '#ef4444';
@@ -63,40 +77,38 @@ export const MatchTimeline: React.FC<{
     const evs = game.playByPlay
       .map((e, i) => ({ e, i, t: normType(e.type) }))
       .filter((x): x is { e: PlayByPlayEvent; i: number; t: EvType } => x.t !== null && x.e.tid >= 0 && x.i <= lastEvent);
-    // stack events that land on nearly the same x so none overlap
-    const slots = new Map<string, number>();
+    // An event goes on the first row where it has room, so no two shapes cover each other
+    const rows: Record<'blue' | 'red', number[]> = { blue: [], red: [] };
+    const gap = narrow ? 18 : 19;
     return evs.map(({ e, i, t }) => {
-      const side = e.tid === game.blue.tid ? 'blue' : 'red';
-      const bucket = `${side}-${Math.round(e.minute * (narrow ? 0.8 : 1.6))}`;
-      const n = slots.get(bucket) ?? 0;
-      slots.set(bucket, n + 1);
-      return { e, i, t, side, stack: n };
+      const side: 'blue' | 'red' = e.tid === game.blue.tid ? 'blue' : 'red';
+      const x = toX(e.minute);
+      const free = rows[side].findIndex((last) => x - last >= gap);
+      const stack = free < 0 ? rows[side].length : free;
+      rows[side][stack] = x;
+      return { e, i, t, side, stack };
     });
-  }, [game, lastEvent, narrow]);
+  }, [game, lastEvent, narrow, maxMin]);
 
   const shown = placed.filter((p) => active[p.t]);
   const counts = (side: 'blue' | 'red', t: EvType) => placed.filter((p) => p.side === side && p.t === t).length;
 
-  const marker = (t: EvType, x: number, y: number, color: string, key: string, title: string) => {
-    const common = { fill: color, stroke: 'var(--bg-surface)', strokeWidth: 1, onMouseEnter: () => setHover(title), onMouseLeave: () => setHover(null) };
-    const tip = <title>{title}</title>;
-    switch (t) {
-      case 'kill':
-        return <circle key={key} cx={x} cy={y} r={4.2} {...common}>{tip}</circle>;
-      case 'teamfight':
-        return <rect key={key} x={x - 5} y={y - 5} width={10} height={10} transform={`rotate(45 ${x} ${y})`} {...common}>{tip}</rect>;
-      case 'tower':
-        return <polygon key={key} points={`${x},${y - 6} ${x + 5.5},${y + 4} ${x - 5.5},${y + 4}`} {...common}>{tip}</polygon>;
-      case 'dragon':
-        return <rect key={key} x={x - 5} y={y - 5} width={10} height={10} {...common}>{tip}</rect>;
-      case 'herald':
-        return <polygon key={key} points={`${x},${y - 7} ${x + 2},${y - 2} ${x + 7},${y - 2} ${x + 3},${y + 1.5} ${x + 4.5},${y + 6.5} ${x},${y + 3.5} ${x - 4.5},${y + 6.5} ${x - 3},${y + 1.5} ${x - 7},${y - 2} ${x - 2},${y - 2}`} {...common}>{tip}</polygon>;
-      case 'baron':
-        return <polygon key={key} points={`${x - 4},${y - 7} ${x + 4},${y - 7} ${x + 8},${y} ${x + 4},${y + 7} ${x - 4},${y + 7} ${x - 8},${y}`} {...common}>{tip}</polygon>;
-      case 'inhibitor':
-        return <path key={key} d={`M${x - 2.5},${y - 7} h5 v4.5 h4.5 v5 h-4.5 v4.5 h-5 v-4.5 h-4.5 v-5 h4.5 z`} {...common}>{tip}</path>;
-    }
-  };
+  const marker = (t: EvType, x: number, y: number, color: string, key: string, title: string) => (
+    <path
+      key={key}
+      d={GLYPHS[t]}
+      transform={`translate(${x} ${y})`}
+      fill={color}
+      fillRule="evenodd"
+      stroke="var(--bg-surface)"
+      strokeWidth={1}
+      onMouseEnter={() => setHover(title)}
+      onMouseLeave={() => setHover(null)}
+      onClick={() => setHover(title)}
+    >
+      <title>{title}</title>
+    </path>
+  );
 
   const selected = selectedEvent === null ? undefined : game.playByPlay[selectedEvent];
   const goldPts = goldLine.map((p) => `${toX(p.min).toFixed(1)},${goldY(p.diff).toFixed(1)}`).join(' ');
@@ -126,7 +138,10 @@ export const MatchTimeline: React.FC<{
               style={{ borderRadius: 999, fontSize: 11.5 }}
               title={`Toggle ${f.label}`}
             >
-              {f.shape} {f.label} <span style={{ opacity: 0.85 }}>(<span style={{ color: active[f.id] ? '#bfdbfe' : BLUE }}>{b}</span>–<span style={{ color: active[f.id] ? '#fecaca' : RED }}>{r}</span>)</span>
+              <svg width="13" height="13" viewBox="-10 -10 20 20" aria-hidden="true" style={{ verticalAlign: -2, marginRight: 4 }}>
+                <path d={GLYPHS[f.id]} fill="currentColor" fillRule="evenodd" />
+              </svg>
+              {f.label} <span style={{ opacity: 0.85 }}>(<span style={{ color: active[f.id] ? '#bfdbfe' : BLUE }}>{b}</span>–<span style={{ color: active[f.id] ? '#fecaca' : RED }}>{r}</span>)</span>
             </button>
           );
         })}
@@ -149,7 +164,7 @@ export const MatchTimeline: React.FC<{
 
         {shown.map(({ e, i, t, side, stack }) => {
           const x = toX(e.minute);
-          const off = 16 + stack * 13;
+          const off = 16 + stack * 16;
           const y = side === 'blue' ? midY - Math.min(off, half - 8) - 14 : midY + Math.min(off, half - 8) + 14;
           const col = side === 'blue' ? BLUE : RED;
           const mark = marker(t, x, y, col, `${i}`, `${e.minute}m · ${e.text}`);

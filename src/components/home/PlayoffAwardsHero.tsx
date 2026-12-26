@@ -5,7 +5,7 @@ import { ChampionBanner } from './Champions';
 import { Hero, HeroProps, LastMatch, Logo, PlayNow, PlayerName, teamOf } from './shared';
 
 /** The league has a champion, and the roster window has not opened. */
-export const PlayoffAwardsHero: React.FC<HeroProps> = ({ state, play, badge, onSelectPlayer, onSelectGame }) => {
+export const PlayoffAwardsHero: React.FC<HeroProps> = ({ state, play, badge, onSelectPlayer, onSelectGame, onNavigate }) => {
   const awards = state.awards.find((a) => a.season === state.season);
   const champion = state.teams.find((t) => t.tid === awards?.championTid);
   const watching = state.settings.spectatorMode;
@@ -72,6 +72,9 @@ export const PlayoffAwardsHero: React.FC<HeroProps> = ({ state, play, badge, onS
         )
       )}
       {mvps}
+      <button type="button" className="btn btn-primary home-play" onClick={() => onNavigate('season_report')}>
+        Read the full season review
+      </button>
       {!watching && (
         <p>
           {result && ran[result]} You finished {ordinal(place)}: <strong>{qualifierPath(place)}</strong>.{' '}

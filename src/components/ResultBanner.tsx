@@ -4,6 +4,7 @@ import { GameRecord, LeagueState } from '../types';
 import { formatDuration, ordinal } from '../utils/format';
 import { getMatchTeams, getSeriesScore } from '../utils/matchLookup';
 import { TeamLogo } from './TeamLogo';
+import { getGameVerdict } from '../engine/gameTags';
 
 /** Short reasons for a result, most telling first. */
 function explainResult(game: GameRecord, winner: string): string[] {
@@ -12,7 +13,7 @@ function explainResult(game: GameRecord, winner: string): string[] {
   const behind = game.blue.won ? -early : early;
   const lead = won.gold - lost.gold;
   const reasons: string[] = [];
-  if (behind >= 1500) {
+  if (behind >= 1500 && getGameVerdict(game).id !== 'comeback') {
     reasons.push(`${winner} came back from ${(behind / 1000).toFixed(1)}k gold down`);
   }
   reasons.push(
@@ -42,6 +43,7 @@ export const ResultBanner: React.FC<{
     headline = mine.won ? 'Victory' : 'Defeat';
   }
   const series = getSeriesScore(state, game);
+  const verdict = getGameVerdict(game);
   const mvp = [...game.blue.players, ...game.red.players].find((p) => p.pid === game.mvpPid);
   const mvpInLeague = state.players.some((p) => p.pid === game.mvpPid);
 
@@ -109,6 +111,10 @@ export const ResultBanner: React.FC<{
             · Series {series[0]}–{series[1]}
           </strong>
         )}
+      </div>
+      <div className={`verdict verdict-${verdict.tone}`}>
+        <strong>{verdict.label}</strong>
+        <span>{verdict.desc}</span>
       </div>
       <div className="row-wrap" style={{ gap: 6, justifyContent: 'center', marginTop: 10 }}>
         {explainResult(game, winner?.abbrev ?? 'The winner').map((r) => (
