@@ -19,7 +19,7 @@ export interface RoleNorms {
   gold: Norm; // gold lead at 15 over the lane opponent
   cs: Norm; // CS lead at 15
   dpm: Norm;
-  takes: Norm; // kills and 0.7 assists per minute
+  takes: Norm; // kills, steals, and 0.7 for each assist or save, per minute
   deaths: Norm; // per minute
   vision: Norm; // vision score per minute
 }
@@ -27,24 +27,24 @@ export interface RoleNorms {
 /** Measured over simulated seasons. Run scripts in the tests to re-measure after changing the sim. */
 export const IMPACT_NORMS: Record<Role, { win: RoleNorms; loss: RoleNorms }> = {
   TOP: {
-    win: { gold: [418, 784], cs: [7.14, 22.5], dpm: [505, 133], takes: [0.253, 0.104], deaths: [0.0611, 0.0434], vision: [0.594, 0.0459] },
-    loss: { gold: [-418, 784], cs: [-7.14, 22.5], dpm: [429, 124], takes: [0.125, 0.0777], deaths: [0.105, 0.0516], vision: [0.577, 0.0443] },
+    win: { gold: [380, 800], cs: [7.12, 22.2], dpm: [525, 157], takes: [0.276, 0.123], deaths: [0.0625, 0.0461], vision: [0.596, 0.0726] },
+    loss: { gold: [-380, 800], cs: [-7.12, 22.2], dpm: [430, 134], takes: [0.13, 0.0892], deaths: [0.119, 0.0593], vision: [0.579, 0.0698] },
   },
   JGL: {
-    win: { gold: [386, 747], cs: [4.87, 19.3], dpm: [452, 132], takes: [0.273, 0.106], deaths: [0.0624, 0.0441], vision: [0.923, 0.0543] },
-    loss: { gold: [-386, 747], cs: [-4.87, 19.3], dpm: [383, 120], takes: [0.136, 0.0808], deaths: [0.105, 0.0503], vision: [0.903, 0.0502] },
+    win: { gold: [389, 805], cs: [5.36, 19.2], dpm: [476, 154], takes: [0.298, 0.126], deaths: [0.0545, 0.0419], vision: [0.917, 0.107] },
+    loss: { gold: [-389, 805], cs: [-5.36, 19.2], dpm: [388, 130], takes: [0.145, 0.0904], deaths: [0.108, 0.0544], vision: [0.894, 0.106] },
   },
   MID: {
-    win: { gold: [397, 802], cs: [5.56, 21.9], dpm: [579, 124], takes: [0.288, 0.109], deaths: [0.0666, 0.0443], vision: [0.642, 0.0397] },
-    loss: { gold: [-397, 802], cs: [-5.56, 21.9], dpm: [490, 111], takes: [0.148, 0.086], deaths: [0.109, 0.0521], vision: [0.625, 0.0446] },
+    win: { gold: [359, 821], cs: [6.13, 23.8], dpm: [589, 158], takes: [0.294, 0.129], deaths: [0.0631, 0.0458], vision: [0.635, 0.0763] },
+    loss: { gold: [-359, 821], cs: [-6.13, 23.8], dpm: [484, 134], takes: [0.14, 0.0941], deaths: [0.122, 0.0624], vision: [0.622, 0.0739] },
   },
   ADC: {
-    win: { gold: [452, 842], cs: [8.41, 23.9], dpm: [591, 128], takes: [0.284, 0.108], deaths: [0.068, 0.0462], vision: [0.537, 0.0356] },
-    loss: { gold: [-452, 842], cs: [-8.41, 23.9], dpm: [497, 113], takes: [0.146, 0.0871], deaths: [0.114, 0.0525], vision: [0.519, 0.0355] },
+    win: { gold: [389, 817], cs: [7.42, 23.7], dpm: [601, 155], takes: [0.296, 0.128], deaths: [0.0625, 0.0453], vision: [0.532, 0.0633] },
+    loss: { gold: [-389, 817], cs: [-7.42, 23.7], dpm: [493, 131], takes: [0.14, 0.0926], deaths: [0.12, 0.0597], vision: [0.519, 0.0623] },
   },
   SUP: {
-    win: { gold: [277, 552], cs: [0.631, 3.8], dpm: [137, 46.4], takes: [0.251, 0.098], deaths: [0.0629, 0.0432], vision: [2.16, 0.106] },
-    loss: { gold: [-277, 552], cs: [-0.631, 3.8], dpm: [112, 37.5], takes: [0.121, 0.0758], deaths: [0.108, 0.0503], vision: [2.11, 0.115] },
+    win: { gold: [244, 528], cs: [0.874, 3.61], dpm: [140, 52.7], takes: [0.275, 0.113], deaths: [0.0598, 0.0431], vision: [2.16, 0.239] },
+    loss: { gold: [-244, 528], cs: [-0.874, 3.61], dpm: [110, 42.9], takes: [0.142, 0.0869], deaths: [0.115, 0.0581], vision: [2.12, 0.24] },
   },
 };
 
@@ -58,7 +58,7 @@ const WEIGHTS: Record<Role, [number, number, number]> = {
 };
 
 /** Points of Impact for one spread above average, set so about two players a season reach 130. */
-export const IMPACT_SCALE = 50;
+export const IMPACT_SCALE = 41;
 const VISION_SPREAD = 2.5;
 
 const z = (value: number, [mean, spread]: Norm) =>
@@ -66,18 +66,19 @@ const z = (value: number, [mean, spread]: Norm) =>
 
 export type ImpactInput = Pick<
   GamePlayerBox,
-  'role' | 'goldDiff15' | 'csDiff15' | 'dpm' | 'kills' | 'assists' | 'deaths' | 'visionScore'
+  'role' | 'saves' | 'steals' | 'goldDiff15' | 'csDiff15' | 'dpm' | 'kills' | 'assists' | 'deaths' | 'visionScore'
 >;
 
 export function gameImpact(box: ImpactInput, won: boolean, durationMin: number): GameImpact {
   const norms = IMPACT_NORMS[box.role][won ? 'win' : 'loss'];
   const minutes = Math.max(1, durationMin);
   const laning = (z(box.goldDiff15, norms.gold) + z(box.csDiff15, norms.cs)) / 2;
+  const takes = box.kills + (box.steals ?? 0) + 0.7 * (box.assists + (box.saves ?? 0));
   const fighting =
     0.45 * z(box.dpm, norms.dpm) +
-    0.3 * z((box.kills + 0.7 * box.assists) / minutes, norms.takes) -
+    0.3 * z(takes / minutes, norms.takes) -
     0.25 * z(box.deaths / minutes, norms.deaths);
-  // Vision barely varies from match to match, so its raw spread would count ratings almost directly
+  // Vision varies less from match to match than the rest, so its raw spread would count ratings too directly
   const vision = z(box.visionScore / minutes, [norms.vision[0], norms.vision[1] * VISION_SPREAD]);
   const [wl, wf, wv] = WEIGHTS[box.role];
   const score = (v: number) => Math.round((100 + IMPACT_SCALE * v) * 10) / 10;

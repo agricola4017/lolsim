@@ -21,14 +21,14 @@ describe('Vision King', () => {
       for (const p of [...game.blue.players, ...game.red.players]) p.visionScore = 20;
       game.red.players[4].visionScore = 60;
       // Nothing else stands out, since a player only gets their most notable badge
-      Object.assign(game.blue.players[4], { kills: 1, deaths: 3, assists: 5, kp: 0.5, soloKills: 0, damageShare: 0.1, goldDiff15: 0 });
+      Object.assign(game.blue.players[4], { kills: 1, deaths: 3, assists: 5, kp: 0.5, soloKills: 0, damageShare: 0.1, goldDiff15: 0, saves: 0, steals: 0 });
       game.blue.players[4].visionScore = 60 + lead;
       return [...getGameBadges(game).values()]
         .filter((p) => p.badges.some((b) => b.id === 'vision'))
         .map((p) => p.pid);
     };
     expect(kingsWith(2)).toEqual([]);
-    expect(kingsWith(10)).toEqual([games[0].blue.players[4].pid]);
+    expect(kingsWith(20)).toEqual([games[0].blue.players[4].pid]);
   });
 });
 

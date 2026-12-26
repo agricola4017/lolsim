@@ -195,6 +195,12 @@ export interface PlayerStatsLine {
   visionImpactSum?: number;
   /** Matches at 90 Impact or better. */
   goodGames?: number;
+  /** Matches with the defensive stats below, and their minutes. Missing in seasons played before they existed. */
+  defenseGp?: number;
+  defenseMinutes?: number;
+  damageTaken?: number;
+  saves?: number;
+  steals?: number;
 }
 
 export interface PlayerAwardEntry {
@@ -659,6 +665,9 @@ export interface PlayByPlayEvent {
   kills?: number[][];
 }
 
+/** How a kill came about. */
+export type KillKind = 'solo' | 'gank' | 'dive' | 'pick' | 'teamfight';
+
 export interface GamePlayerBox {
   pid: number;
   ign: string;
@@ -684,6 +693,14 @@ export interface GamePlayerBox {
   firstBlood: boolean;
   soloKills: number;
   mvpScore: number;
+  /** Damage from enemy players. This and the three below are missing in matches saved before they existed. */
+  damageTaken?: number;
+  /** Teammates pulled out of a fight they would have died in. */
+  saves?: number;
+  /** Dragons and Barons taken from the side that was about to get them. */
+  steals?: number;
+  /** Kills by how they came about. */
+  killKinds?: Partial<Record<KillKind, number>>;
   /** 100 is average for the role and result. Missing in matches saved before it existed. */
   impact?: number;
   laningImpact?: number;

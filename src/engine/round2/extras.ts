@@ -29,8 +29,8 @@ function earned(state: LeagueState, p: Player): { nick: string; why: string } | 
   const gp = line.reduce((n, s) => n + s.gp, 0);
   if (gp >= 15) {
     const per = (key: 'deaths' | 'firstBloods' | 'soloKills' | 'wardsPlaced') => line.reduce((n, s) => n + s[key], 0) / gp;
-    if (per('deaths') < 1.8) return { nick: 'Untouchable', why: 'barely died all season' };
-    if (per('firstBloods') >= 0.3) return { nick: 'First Blood', why: 'kept drawing it' };
+    if (per('deaths') < 1.6) return { nick: 'Untouchable', why: 'barely died all season' };
+    if (per('firstBloods') >= 0.35) return { nick: 'First Blood', why: 'kept drawing it' };
     if (per('soloKills') >= 1) return { nick: 'No Help', why: 'kept winning alone' };
     if (p.role === 'SUP' && per('wardsPlaced') >= 40) return { nick: 'Lighthouse', why: 'lit up the whole map' };
   }

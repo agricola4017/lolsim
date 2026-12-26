@@ -33,17 +33,17 @@ function round2(v: number): number {
 // Set against simulated regular seasons so an average starter's VORP is similar in every role
 const ROLE_EXPECTED_DPM: Record<Role, number> = {
   TOP: 490,
-  JGL: 460,
+  JGL: 475,
   MID: 610,
-  ADC: 640,
+  ADC: 620,
   SUP: 136,
 };
 
 const ROLE_EXPECTED_KP: Record<Role, number> = {
   TOP: 0.56,
-  JGL: 0.62,
+  JGL: 0.64,
   MID: 0.62,
-  ADC: 0.62,
+  ADC: 0.6,
   SUP: 0.62,
 };
 

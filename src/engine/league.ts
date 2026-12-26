@@ -982,6 +982,13 @@ function accumulateBox(
   line.barons += teamBox.barons / 5;
   line.mvpScoreSum += pb.mvpScore;
   line.champsPlayed[pb.champName] = (line.champsPlayed[pb.champName] ?? 0) + 1;
+  if (pb.damageTaken !== undefined) {
+    line.defenseGp = (line.defenseGp ?? 0) + 1;
+    line.defenseMinutes = (line.defenseMinutes ?? 0) + durationMin;
+    line.damageTaken = (line.damageTaken ?? 0) + pb.damageTaken;
+    line.saves = (line.saves ?? 0) + (pb.saves ?? 0);
+    line.steals = (line.steals ?? 0) + (pb.steals ?? 0);
+  }
   if (pb.impact === undefined) return;
   line.impactGp = (line.impactGp ?? 0) + 1;
   line.impactSum = (line.impactSum ?? 0) + pb.impact;

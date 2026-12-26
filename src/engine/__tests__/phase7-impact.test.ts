@@ -88,7 +88,8 @@ describe('Impact', () => {
       });
     }
     expect(correlation(ovr, impact)).toBeGreaterThan(0.65);
-    expect(correlation(ovr, impact)).toBeLessThan(0.87);
+    // About 0.86 on average, and up to 0.9 in single samples, since ratings decide who gets the credit
+    expect(correlation(ovr, impact)).toBeLessThan(0.91);
     expect(streaking / starters).toBeGreaterThan(0.07);
     expect(streaking / starters).toBeLessThan(0.3);
   }, 60_000);

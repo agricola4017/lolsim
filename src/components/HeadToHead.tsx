@@ -1,7 +1,7 @@
 import React from 'react';
 import { Star } from 'lucide-react';
 import { getGameBadges } from '../engine/playerGameBadges';
-import { GamePlayerBox, GameRecord, GameTeamBox, ROLES } from '../types';
+import { GamePlayerBox, GameRecord, GameTeamBox, KillKind, ROLES } from '../types';
 import { formatKda, formatPct, formatSigned } from '../utils/format';
 import { MatchTeam } from '../utils/matchLookup';
 import { TeamLogo } from './TeamLogo';
@@ -16,9 +16,29 @@ interface Row<T> {
   show?: (side: T) => string;
   /** Fewer is better, as with deaths. */
   low?: boolean;
+  /** Neither more nor less is better, as with damage taken. */
+  neutral?: boolean;
+  /** Leaves the row out when it says no for both sides. */
+  when?: (side: T) => boolean;
 }
 
 const sum = (box: GameTeamBox, of: (p: GamePlayerBox) => number) => box.players.reduce((n, p) => n + of(p), 0);
+
+const KILL_KINDS: { kind: KillKind; label: string; word: string }[] = [
+  { kind: 'solo', label: 'Solo kills', word: 'solo' },
+  { kind: 'gank', label: 'Ganks', word: 'gank' },
+  { kind: 'dive', label: 'Tower dives', word: 'dive' },
+  { kind: 'pick', label: 'Picks', word: 'pick' },
+  { kind: 'teamfight', label: 'Teamfights', word: 'teamfight' },
+];
+
+/** How each side's kills came about. Matches saved before this was recorded have none. */
+const KILL_ROWS = KILL_KINDS.map(
+  ({ kind, label }): Row<GameTeamBox> => ({ label, of: (t) => sum(t, (p) => p.killKinds?.[kind] ?? 0) })
+);
+
+const killsByKind = (p: GamePlayerBox) =>
+  KILL_KINDS.flatMap(({ kind, word }) => (p.killKinds?.[kind] ? [`${p.killKinds[kind]} ${word}`] : [])).join(' · ');
 
 const TEAM_ROWS: Row<GameTeamBox>[] = [
   { label: 'Kills', of: (t) => t.kills },
@@ -37,6 +57,8 @@ const TEAM_ROWS: Row<GameTeamBox>[] = [
   { label: 'Heralds', of: (t) => t.heralds },
   { label: 'Barons', of: (t) => t.barons },
   { label: 'Inhibitors', of: (t) => t.inhibitors },
+  { label: 'Objectives stolen', of: (t) => sum(t, (p) => p.steals ?? 0), when: (t) => t.players.some((p) => p.steals) },
+  { label: 'Teammates saved', of: (t) => sum(t, (p) => p.saves ?? 0), when: (t) => t.players.some((p) => p.saves !== undefined) },
   { label: 'Vision score', of: (t) => sum(t, (p) => p.visionScore) },
   { label: 'Wards cleared', of: (t) => sum(t, (p) => p.wardsCleared) },
 ];
@@ -54,6 +76,15 @@ const PLAYER_ROWS: Row<GamePlayerBox>[] = [
   { label: 'Damage', of: (p) => p.damage, show: (p) => thousands(p.damage) },
   { label: 'DPM', of: (p) => p.dpm, show: (p) => String(Math.round(p.dpm)) },
   { label: 'Damage share', of: (p) => p.damageShare, show: (p) => formatPct(p.damageShare) },
+  {
+    label: 'Damage taken',
+    of: (p) => p.damageTaken ?? 0,
+    show: (p) => thousands(p.damageTaken ?? 0),
+    neutral: true,
+    when: (p) => p.damageTaken !== undefined,
+  },
+  { label: 'Teammates saved', of: (p) => p.saves ?? 0, when: (p) => p.saves !== undefined },
+  { label: 'Objectives stolen', of: (p) => p.steals ?? 0, when: (p) => Boolean(p.steals) },
   { label: 'Kill participation', of: (p) => p.kp, show: (p) => formatPct(p.kp) },
   { label: 'Solo kills', of: (p) => p.soloKills },
   { label: 'Vision score', of: (p) => p.visionScore },
@@ -69,11 +100,11 @@ interface Side {
 function Rows<T>({ rows, left, right, colors }: { rows: Row<T>[]; left: T; right: T; colors: [string, string] }) {
   return (
     <div className="h2h-rows">
-      {rows.map((row) => {
+      {rows.filter((row) => !row.when || row.when(left) || row.when(right)).map((row) => {
         const a = row.of(left);
         const b = row.of(right);
-        const aWins = row.low ? a < b : a > b;
-        const bWins = row.low ? b < a : b > a;
+        const aWins = !row.neutral && (row.low ? a < b : a > b);
+        const bWins = !row.neutral && (row.low ? b < a : b > a);
         // Lengths compare the two sides; a stat that can be negative is measured from the lower one
         const floor = Math.min(0, a, b);
         const total = a - floor + (b - floor);
@@ -145,6 +176,11 @@ export const HeadToHead: React.FC<{
       <strong className="h2h-kda">
         {p.kills}/{p.deaths}/{p.assists}
       </strong>
+      {p.kills > 0 && p.killKinds && (
+        <span className="preview-sub" title="How the kills came about">
+          {killsByKind(p)}
+        </span>
+      )}
       <span className="h2h-badges">
         {badges.get(p.pid)?.badges.map((b) => (
           <span key={b.id} title={`${b.label}: ${b.desc}`} className="h2h-badge">
@@ -167,6 +203,12 @@ export const HeadToHead: React.FC<{
           {teamHead(right, 'right')}
         </div>
         <Rows rows={TEAM_ROWS} left={left.box} right={right.box} colors={colors} />
+        {left.box.players.some((p) => p.killKinds) && (
+          <>
+            <div className="card-title" style={{ marginTop: 14 }}>How the kills came about</div>
+            <Rows rows={KILL_ROWS} left={left.box} right={right.box} colors={colors} />
+          </>
+        )}
       </div>
 
       <div className="h2h-lanes">

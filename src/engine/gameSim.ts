@@ -4,6 +4,7 @@ import {
   GamePlayerBox,
   GameRecord,
   GameTeamBox,
+  KillKind,
   PlayByPlayEvent,
   Player,
   Role,
@@ -20,6 +21,21 @@ import { TEAM_TRAIT_CAP, TRAIT_SIZE, TRAITS } from './traits';
 import { duoIn } from './duos';
 import { averageBonus, veteranBonus } from './veterancy';
 import { estimateLiveWinChance, LiveSnapshot } from './odds';
+import {
+  CARRY_ROLES,
+  creditFor,
+  ESCAPE_POWER,
+  FINISH_POWER,
+  findSaver,
+  findStealer,
+  frontLineWeight,
+  pickAssisters,
+  planSkirmish,
+  Play,
+  skillEdge,
+  TRADE_CHANCE,
+  weightedPick,
+} from './plays';
 import { effectiveRating, getRoleFitMultiplier, normRating } from './ratings';
 
 interface SimPlayerState {
@@ -38,6 +54,8 @@ interface SimPlayerState {
   carryWeight: number; // how often they get the kill
   damageWeight: number; // how much damage they deal
   survivalWeight: number;
+  tankWeight: number; // how much of the enemy's damage they soak up
+  visionForm: number; // how much they warded this game, usually near 1
   // live game accumulators
   kills: number;
   deaths: number;
@@ -51,7 +69,10 @@ interface SimPlayerState {
   wardsPlaced: number;
   wardsCleared: number;
   firstBlood: boolean;
-  soloKills: number;
+  killKinds: Partial<Record<KillKind, number>>;
+  damageTaken: number;
+  saves: number;
+  steals: number;
   deadUntil: number;
   /** Power before streaks and traits. */
   base: { laning: number; fight: number; macro: number; farm: number; survival: number };
@@ -117,7 +138,7 @@ export interface MatchContext {
 const STRONGER_GAP = 3;
 const BIG_LEAD = 3000;
 /** Share of the gap in strength that preparation, form and luck make up for. OVR stays the biggest factor. */
-const GAP_CLOSED = 0.22;
+const GAP_CLOSED = 0.28;
 
 /** Rating points from an heirloom, and from a retired number's gift or flaw. */
 const HEIRLOOM_SIZE = 2;
@@ -185,36 +206,6 @@ function logistic(diff: number, scale = 25): number {
   const x = clamp(diff / scale, -6, 6);
   const p = 1 / (1 + Math.exp(-x));
   return clamp(p, 0.04, 0.96);
-}
-
-function weightedPick<T>(items: T[], weights: number[]): T {
-  let total = 0;
-  const safe = weights.map((w) => {
-    const sw = Number.isFinite(w) && w > 0 ? w : 0.01;
-    total += sw;
-    return sw;
-  });
-  let r = Math.random() * total;
-  for (let i = 0; i < items.length; i++) {
-    r -= safe[i];
-    if (r <= 0) return items[i];
-  }
-  return items[items.length - 1];
-}
-
-// Junglers and supports roam with the play, so they join more kills than solo laners
-const ASSIST_WEIGHT: Record<Role, number> = { TOP: 0.85, JGL: 1.25, MID: 1, ADC: 0.95, SUP: 1.6 };
-
-/** Pick up to `count` different players to share an assist. */
-function pickAssisters<T extends { role: Role }>(pool: T[], count: number): T[] {
-  const left = [...pool];
-  const picked: T[] = [];
-  while (picked.length < count && left.length > 0) {
-    const next = weightedPick(left, left.map((p) => ASSIST_WEIGHT[p.role]));
-    picked.push(next);
-    left.splice(left.indexOf(next), 1);
-  }
-  return picked;
 }
 
 function buildDraft(
@@ -299,17 +290,18 @@ function buildDraft(
 const ROLE_DAMAGE: Record<Role, number> = { TOP: 1.15, JGL: 1.03, MID: 1.26, ADC: 1.31, SUP: 0.33 };
 // How much a role's damage varies between games. Tops and junglers range from tanks to carries.
 const ROLE_DAMAGE_SPREAD: Record<Role, number> = {
-  TOP: 0.215,
-  JGL: 0.255,
-  MID: 0.15,
-  ADC: 0.145,
+  TOP: 0.195,
+  JGL: 0.23,
+  MID: 0.13,
+  ADC: 0.125,
   SUP: 0.25,
 };
 
+const gaussian = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+
 /** One player's damage form for a game: usually near 1, and very rarely a monster game. */
 function rollDamageForm(role: Role): number {
-  const normal = Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
-  const form = Math.exp(normal * ROLE_DAMAGE_SPREAD[role]);
+  const form = Math.exp(gaussian() * ROLE_DAMAGE_SPREAD[role]);
   return Math.random() < 0.0018 ? form * (1.6 + Math.random() * 1.0) : form;
 }
 
@@ -390,28 +382,23 @@ function createTeamState(
         effectiveRating(r.adaptability) * 0.2) *
       fit;
 
-    const roleCarryBase: Record<Role, number> = {
-      TOP: 1.0,
-      JGL: 0.95,
-      MID: 1.25,
-      ADC: 1.3,
-      SUP: 0.32,
-    };
-
     const carryWeight =
-      roleCarryBase[role] *
+      CARRY_ROLES[role] *
       (0.65 + (champ.damage / 100) * 0.5) *
-      (0.75 + normRating(r.skillShots) * 0.25);
+      skillEdge({ player: p, fit }, 'finish', FINISH_POWER);
 
     const damageWeight =
       ROLE_DAMAGE[role] *
       (0.72 + (champ.damage / 100) * 0.4) *
-      (0.8 + normRating(r.skillShots) * 0.12 + normRating(r.teamFighting) * 0.12) *
+      0.93 *
+      skillEdge({ player: p, fit }, 'damage', 0.5) *
       rollDamageForm(role);
 
     const survivalWeight =
+      // Junglers start most fights, so they are caught more often than their champion suggests
+      (role === 'JGL' ? 0.88 : 1) *
       (0.65 + (champ.toughness / 100) * 0.45 + (champ.mobility / 100) * 0.25) *
-      (0.7 + normRating(r.positioning) * 0.3);
+      skillEdge({ player: p, fit }, 'escape', ESCAPE_POWER);
 
     return {
       player: p,
@@ -428,6 +415,8 @@ function createTeamState(
       carryWeight,
       damageWeight,
       survivalWeight,
+      tankWeight: frontLineWeight({ player: p, role, slot, champ, fit }),
+      visionForm: Math.exp(gaussian() * 0.1),
       kills: 0,
       deaths: 0,
       assists: 0,
@@ -440,7 +429,10 @@ function createTeamState(
       wardsPlaced: 0,
       wardsCleared: 0,
       firstBlood: false,
-      soloKills: 0,
+      killKinds: {},
+      damageTaken: 0,
+      saves: 0,
+      steals: 0,
       deadUntil: 0,
       base: { laning: 0, fight: 0, macro: 0, farm: 0, survival: 0 },
       mod: 0,
@@ -536,6 +528,15 @@ function liveSnapshot(blue: SimTeamState, red: SimTeamState, minute: number): Li
     aliveDiff: alive(blue) - alive(red),
     baseDiff: blue.inhibitorsDestroyed - red.inhibitorsDestroyed,
   };
+}
+
+/** Deal damage to the other side. Some lands on one target, the rest on whoever is in front. */
+function dealDamage(attacker: SimPlayerState, amount: number, foes: SimPlayerState[], target?: SimPlayerState): void {
+  attacker.damage += amount;
+  const aimed = target ? amount * 0.45 : 0;
+  if (target) target.damageTaken += aimed;
+  const front = foes.reduce((sum, p) => sum + p.tankWeight, 0);
+  for (const p of foes) p.damageTaken += ((amount - aimed) * p.tankWeight) / front;
 }
 
 /**
@@ -739,25 +740,27 @@ export function simulateGame(params: {
       // Lane trading and poke damage. Most players end a game between 300 and 800 DPM.
       const stageScale = minute < 15 ? 145 : minute < 26 ? 255 : 345;
       if (bAlive) {
-        bp.damage +=
+        const dealt =
           stageScale *
           bp.damageWeight *
           (1 + bp.mod / 50) *
           (0.76 + normRating(bp.laningPower) * 0.24) *
           (0.78 + Math.random() * 0.44);
+        dealDamage(bp, dealt, red.players, rAlive ? rp : undefined);
       }
       if (rAlive) {
-        rp.damage +=
+        const dealt =
           stageScale *
           rp.damageWeight *
           (1 + rp.mod / 50) *
           (0.76 + normRating(rp.laningPower) * 0.24) *
           (0.78 + Math.random() * 0.44);
+        dealDamage(rp, dealt, blue.players, bAlive ? bp : undefined);
       }
 
       // Vision
-      const bWard = ROLE_WARD_RATE[role] * (0.7 + normRating(bp.visionPower) * 0.45);
-      const rWard = ROLE_WARD_RATE[role] * (0.7 + normRating(rp.visionPower) * 0.45);
+      const bWard = ROLE_WARD_RATE[role] * (0.7 + normRating(bp.visionPower) * 0.45) * bp.visionForm;
+      const rWard = ROLE_WARD_RATE[role] * (0.7 + normRating(rp.visionPower) * 0.45) * rp.visionForm;
       bp.wardsPlaced += bWard * (0.7 + Math.random() * 0.6);
       rp.wardsPlaced += rWard * (0.7 + Math.random() * 0.6);
       bp.wardsCleared += bWard * 0.32 * (0.5 + Math.random());
@@ -791,116 +794,120 @@ export function simulateGame(params: {
       const loseAlive = loseSide.players.filter((p) => p.deadUntil <= minute);
 
       if (winAlive.length > 0 && loseAlive.length > 0) {
-        const numKills = isTeamfight
-          ? Math.min(loseAlive.length, 2 + Math.floor(Math.random() * 3))
-          : 1;
-        const tradeBack =
-          isTeamfight && winAlive.length > 1 && Math.random() < 0.55
-            ? Math.min(winAlive.length - 1, 1 + Math.floor(Math.random() * 2))
-            : !isTeamfight && Math.random() < 0.16 && winAlive.length > 1
-              ? 1
-              : 0;
+        const play: Play<SimPlayerState> = isTeamfight
+          ? { kind: 'teamfight', attackers: winAlive, targets: loseAlive }
+          : planSkirmish(winAlive, loseAlive, minute, (p) => 1 / Math.max(0.1, p.survivalWeight));
+        const { kind, attackers } = play;
+        // Some who are caught get saved, so there are more tries than kills
+        const tries = isTeamfight ? Math.min(loseAlive.length, 3 + Math.floor(Math.random() * 3)) : 1;
+        const wantsTrade = winAlive.length > 1 && Math.random() < TRADE_CHANCE[kind];
+        const tradeBack = !wantsTrade ? 0 : isTeamfight ? Math.min(winAlive.length - 1, 1 + Math.floor(Math.random() * 2)) : 1;
 
-        let leadKiller: SimPlayerState | null = null;
-        let firstVictim: SimPlayerState | null = null;
-
-        for (let k = 0; k < numKills; k++) {
-          const victimsLeft = loseSide.players.filter((p) => p.deadUntil <= minute);
-          if (victimsLeft.length === 0) break;
-          const killer = weightedPick(
-            winAlive,
-            winAlive.map((p) => p.carryWeight * (0.7 + normRating(p.fightPower) * 0.5))
-          );
-          const victim = weightedPick(
-            victimsLeft,
-            victimsLeft.map((p) => 1 / Math.max(0.25, p.survivalWeight))
-          );
-          if (!leadKiller) leadKiller = killer;
-          if (!firstVictim) firstVictim = victim;
-
+        /** One player kills another: the score, the gold and the damage. */
+        const score = (
+          killer: SimPlayerState,
+          victim: SimPlayerState,
+          helpers: SimPlayerState[],
+          own: SimTeamState,
+          other: SimTeamState
+        ) => {
+          const first = !firstBloodTaken;
           killer.kills += 1;
+          killer.killKinds[kind] = (killer.killKinds[kind] ?? 0) + 1;
           victim.deaths += 1;
           victim.deadUntil = minute + deathDuration;
-
-          const isFirstBlood = !firstBloodTaken;
-          if (isFirstBlood) {
+          if (first) {
             firstBloodTaken = true;
             killer.firstBlood = true;
-            killer.gold += 400;
-          } else {
-            killer.gold += killGold(killer, victim, getTeamGold(winSide), getTeamGold(loseSide));
           }
-
-          // Assists vs Solo Kill
-          const isSolo = !isTeamfight && minute < 16 && Math.random() < 0.38;
-          let helpers: SimPlayerState[] = [];
-          if (isSolo) {
-            killer.soloKills += 1;
-          } else {
-            const assistPool = winAlive.filter((p) => p.player.pid !== killer.player.pid);
-            const assistCount = isTeamfight
-              ? Math.min(assistPool.length, 2 + Math.floor(Math.random() * 3))
-              : Math.min(assistPool.length, 1 + Math.floor(Math.random() * 2));
-            helpers = pickAssisters(assistPool, assistCount);
-            for (const helper of helpers) {
-              helper.assists += 1;
-              helper.gold += 150 / Math.max(1, assistCount);
-            }
+          killer.gold += first ? 400 : killGold(killer, victim, getTeamGold(own), getTeamGold(other));
+          for (const helper of helpers) {
+            helper.assists += 1;
+            helper.gold += 150 / helpers.length;
           }
-
           noteKill(killer, victim, ...helpers);
+          return first;
+        };
 
-          // Burst fight damage
+        let leadKiller: SimPlayerState | null = null;
+        let killed = 0;
+        const safe = new Set<SimPlayerState>();
+
+        for (let k = 0; k < tries; k++) {
+          const catchable = play.targets.filter((p) => p.deadUntil <= minute && !safe.has(p));
+          if (catchable.length === 0) break;
+          const victim = weightedPick(catchable, catchable.map((p) => 1 / Math.max(0.1, p.survivalWeight)));
           const burst = (330 + minute * 30) * (0.82 + Math.random() * 0.36);
-          killer.damage += burst;
-          for (const ally of winAlive) {
-            if (ally.player.pid !== killer.player.pid) {
-              ally.damage += burst * 0.3 * ally.damageWeight;
-            }
+          const friends = kind === 'solo' ? [] : loseAlive.filter((p) => p !== victim && p.deadUntil <= minute);
+          const saver = findSaver(friends);
+          if (saver) {
+            saver.saves += 1;
+            safe.add(victim);
+            for (const p of attackers) dealDamage(p, burst * 0.3 * p.damageWeight, loseAlive, victim);
+            continue;
           }
-          for (const foe of loseAlive) {
-            foe.damage += burst * 0.26 * foe.damageWeight;
-          }
-
-          if (isFirstBlood) {
-            log('first_blood', winSide.team.tid, `FIRST BLOOD! ${killer.player.ign} (${killer.champ.name}) takes down ${victim.player.ign} (${victim.champ.name})${isSolo ? ' in a solo kill!' : '!'}`);
-          } else if (!isTeamfight && (isSolo || Math.random() < 0.35)) {
-            log('kill', winSide.team.tid, isSolo
-                ? `Solo kill! ${killer.player.ign} (${killer.champ.name}) outplays ${victim.player.ign} (${victim.champ.name})!`
-                : `${winSide.team.abbrev} picks off ${victim.player.ign} — kill goes to ${killer.player.ign} (${killer.champ.name}).`);
-          }
-        }
-
-        // Trade-back kills for losing side
-        for (let t = 0; t < tradeBack; t++) {
-          const targets = winSide.players.filter((p) => p.deadUntil <= minute);
-          if (targets.length === 0) break;
           const killer = weightedPick(
-            loseAlive,
-            loseAlive.map((p) => p.carryWeight)
+            attackers,
+            attackers.map((p) => p.carryWeight * (0.7 + normRating(p.fightPower) * 0.5))
           );
-          const victim = weightedPick(
-            targets,
-            targets.map((p) => 1 / Math.max(0.25, p.survivalWeight))
+          const pool = attackers.filter((p) => p !== killer);
+          const helpers = pickAssisters(
+            pool,
+            isTeamfight ? 2 + Math.floor(Math.random() * 3) : kind === 'gank' ? pool.length : 1 + Math.floor(Math.random() * 2)
           );
-          killer.kills += 1;
-          killer.gold += killGold(killer, victim, getTeamGold(loseSide), getTeamGold(winSide));
-          victim.deaths += 1;
-          victim.deadUntil = minute + deathDuration;
-          const [allyAssist] = pickAssisters(
-            loseAlive.filter((p) => p.player.pid !== killer.player.pid),
-            1
-          );
-          if (allyAssist) {
-            allyAssist.assists += 1;
-            allyAssist.gold += 150;
+          const isFirstBlood = score(killer, victim, helpers, winSide, loseSide);
+          killed += 1;
+          leadKiller ??= killer;
+
+          dealDamage(killer, burst, loseAlive, victim);
+          for (const ally of attackers) {
+            if (ally !== killer) dealDamage(ally, burst * 0.3 * ally.damageWeight, loseAlive, victim);
           }
-          noteKill(killer, victim, ...(allyAssist ? [allyAssist] : []));
+          for (const foe of kind === 'solo' ? [victim] : loseAlive) {
+            dealDamage(foe, burst * 0.26 * foe.damageWeight, attackers);
+          }
+
+          const who = `${killer.player.ign} (${killer.champ.name})`;
+          const whom = `${victim.player.ign} (${victim.champ.name})`;
+          if (isFirstBlood) {
+            const how: Record<KillKind, string> = {
+              solo: ' in a solo kill!',
+              gank: ' in a gank!',
+              dive: ' under their own tower!',
+              pick: '!',
+              teamfight: '!',
+            };
+            log('first_blood', winSide.team.tid, `FIRST BLOOD! ${who} takes down ${whom}${how[kind]}`);
+          } else if (kind === 'solo') {
+            log('kill', winSide.team.tid, `Solo kill! ${who} outplays ${whom}!`);
+          } else if (!isTeamfight && Math.random() < 0.35) {
+            const caller = attackers.find((p) => p.role === 'JGL');
+            log(
+              'kill',
+              winSide.team.tid,
+              kind === 'gank' && caller
+                ? `${caller.player.ign} ganks ${victim.player.ign}. The kill goes to ${who}.`
+                : kind === 'dive'
+                  ? `${winSide.team.abbrev} dive ${victim.player.ign} under the tower. The kill goes to ${who}.`
+                  : `${winSide.team.abbrev} pick off ${victim.player.ign}. The kill goes to ${who}.`
+            );
+          }
         }
 
-        if (isTeamfight && leadKiller && numKills >= 2) {
+        // The losing side's own kills
+        const fighting = kind === 'solo' || kind === 'gank' ? play.targets : loseAlive;
+        for (let t = 0; t < tradeBack && killed > 0; t++) {
+          const targets = attackers.filter((p) => p.deadUntil <= minute);
+          if (targets.length === 0) break;
+          const killer = weightedPick(fighting, fighting.map((p) => p.carryWeight));
+          const victim = weightedPick(targets, targets.map((p) => 1 / Math.max(0.1, p.survivalWeight)));
+          const helpers = pickAssisters(fighting.filter((p) => p !== killer), 1);
+          score(killer, victim, helpers, loseSide, winSide);
+        }
+
+        if (isTeamfight && leadKiller && killed >= 2) {
           const isAce = loseSide.players.every((p) => p.deadUntil > minute);
-          log('teamfight', winSide.team.tid, `${isAce ? 'ACE! ' : ''}${winSide.team.abbrev} wins a decisive 5v5 teamfight (${numKills}-${tradeBack}), led by ${leadKiller.player.ign} (${leadKiller.champ.name})!`);
+          log('teamfight', winSide.team.tid, `${isAce ? 'ACE! ' : ''}${winSide.team.abbrev} wins a decisive 5v5 teamfight (${killed}-${tradeBack}), led by ${leadKiller.player.ign} (${leadKiller.champ.name})!`);
         }
       }
     }
@@ -909,6 +916,16 @@ export function simulateGame(params: {
     const blueMacro = teamStagePower(blue, minute, 'macro');
     const redMacro = teamStagePower(red, minute, 'macro');
     const blueObjProb = logistic(blueMacro - redMacro, 17);
+
+    /** Which side gets a dragon or Baron, and who stole it if it was going the other way. */
+    const contest = () => {
+      const [side, other] = Math.random() < blueObjProb ? [blue, red] : [red, blue];
+      const alive = (ts: SimTeamState) => ts.players.filter((p) => p.deadUntil <= minute);
+      const thief = findStealer(alive(other), alive(side));
+      if (!thief) return { side, stolen: '' };
+      thief.steals += 1;
+      return { side: other, stolen: ` ${thief.player.ign} (${thief.champ.name}) steals it from ${side.team.abbrev}!` };
+    };
 
     // Rift Herald (10..19 min, max 2)
     if (minute >= nextHeraldMin && minute <= 19 && heraldsSpawned < 2 && Math.random() < 0.45) {
@@ -923,27 +940,27 @@ export function simulateGame(params: {
     // Dragon (5+ min, 5-min respawn)
     if (minute >= nextDragonMin && Math.random() < 0.5) {
       nextDragonMin = minute + 5;
-      const side = Math.random() < blueObjProb ? blue : red;
+      const { side, stolen } = contest();
       side.dragons += 1;
       for (const p of side.players) p.gold += 25;
       const isSoul = side.dragons === 4;
       const isElder = side.dragons >= 5;
       if (isElder) side.elderUntil = minute + 3;
-      log('dragon', side.team.tid, isElder
+      log('dragon', side.team.tid, (isElder
           ? `${side.team.abbrev} claims ELDER DRAGON! Massive execute buff active.`
           : isSoul
             ? `${side.team.abbrev} locks in DRAGON SOUL (Dragon #4)!`
-            : `${side.team.abbrev} secures Dragon #${side.dragons}.`);
+            : `${side.team.abbrev} secures Dragon #${side.dragons}.`) + stolen);
     }
 
     // Baron Nashor (20+ min, 6-min respawn)
     if (minute >= nextBaronMin && Math.random() < (minute >= 28 ? 0.34 : 0.22)) {
       nextBaronMin = minute + 6;
-      const side = Math.random() < blueObjProb ? blue : red;
+      const { side, stolen } = contest();
       side.barons += 1;
       side.baronUntil = minute + 3;
       for (const p of side.players) p.gold += 300;
-      log('baron', side.team.tid, `${side.team.abbrev} slays BARON NASHOR! Power play siege begins.`);
+      log('baron', side.team.tid, `${side.team.abbrev} slays BARON NASHOR! Power play siege begins.${stolen}`);
     }
 
     // 4. Structure Progression (Outer -> Inner -> Inhib Tower -> Inhibitor -> Nexus Towers -> Nexus)
@@ -1068,16 +1085,19 @@ export function simulateGame(params: {
             10
         ) / 10;
 
+      const credit = creditFor(sp, side.players);
       const rated = gameImpact(
         {
           role: sp.role,
           goldDiff15,
           csDiff15,
           dpm,
-          kills: sp.kills,
+          kills: sp.kills * credit.kills,
           assists: sp.assists,
-          deaths: sp.deaths,
+          deaths: sp.deaths * credit.deaths,
           visionScore: Math.round(sp.visionScore),
+          saves: sp.saves,
+          steals: sp.steals,
         },
         won,
         finalMin
@@ -1110,7 +1130,11 @@ export function simulateGame(params: {
         wardsPlaced: Math.round(sp.wardsPlaced),
         wardsCleared: Math.round(sp.wardsCleared),
         firstBlood: sp.firstBlood,
-        soloKills: sp.soloKills,
+        soloKills: sp.killKinds.solo ?? 0,
+        damageTaken: Math.round(sp.damageTaken),
+        saves: sp.saves,
+        steals: sp.steals,
+        killKinds: sp.killKinds,
         mvpScore,
       };
     });

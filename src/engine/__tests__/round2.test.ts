@@ -48,7 +48,9 @@ function inKnockout(seed = 3): LeagueState {
     for (let i = 0; i < 200; i++) {
       const ready = s.worlds!.series.find((x) => knockoutRound(s, x.id) !== undefined && !x.winnerId && x.blueId && x.redId && !x.gids.length);
       const tid = ready && (tidOf(ready.blueId) ?? tidOf(ready.redId));
-      if (tid !== undefined) return { ...s, userTid: tid };
+      const moved = tid === undefined ? undefined : { ...s, userTid: tid };
+      // Which clubs are left depends on the matches, and the user has to have a series of their own
+      if (moved && userSeries(moved)) return moved;
       s = simNextDay(s);
     }
     throw new Error('No league club reached the knockout');

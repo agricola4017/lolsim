@@ -93,6 +93,11 @@ export function aggregateSeasonStats(
     fightingSum: 0,
     visionImpactSum: 0,
     goodGames: 0,
+    defenseGp: 0,
+    defenseMinutes: 0,
+    damageTaken: 0,
+    saves: 0,
+    steals: 0,
   };
 
   for (const s of matching) {
@@ -127,6 +132,11 @@ export function aggregateSeasonStats(
     agg.fightingSum! += safeNum(s.fightingSum ?? 0);
     agg.visionImpactSum! += safeNum(s.visionImpactSum ?? 0);
     agg.goodGames! += safeNum(s.goodGames ?? 0);
+    agg.defenseGp! += safeNum(s.defenseGp ?? 0);
+    agg.defenseMinutes! += safeNum(s.defenseMinutes ?? 0);
+    agg.damageTaken! += safeNum(s.damageTaken ?? 0);
+    agg.saves! += safeNum(s.saves ?? 0);
+    agg.steals! += safeNum(s.steals ?? 0);
     for (const [cid, count] of Object.entries(s.champsPlayed ?? {})) {
       agg.champsPlayed[cid] = (agg.champsPlayed[cid] ?? 0) + safeNum(count);
     }
@@ -900,7 +910,7 @@ export function detectGameFeats(game: GameRecord, state: LeagueState): TimelineE
       const csd15 = safeNum(p.csDiff15);
       const soloKills = Math.max(0, safeNum(p.soloKills));
 
-      if (kills >= 12 && deaths <= 1) {
+      if (kills >= 13 && deaths <= 1) {
         feats.push({
           id: `feat-${game.gid}-${p.pid}-carry`,
           season: game.season,
@@ -913,7 +923,7 @@ export function detectGameFeats(game: GameRecord, state: LeagueState): TimelineE
         });
       }
 
-      if (dpm >= 880 && durationMin >= 20) {
+      if (dpm >= 970 && durationMin >= 20) {
         const dmgSharePct = Math.round(clamp(safeNum(p.damageShare), 0, 1) * 100);
         feats.push({
           id: `feat-${game.gid}-${p.pid}-dpm`,

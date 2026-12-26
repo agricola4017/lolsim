@@ -103,6 +103,25 @@ function getOvrPillStyle(val: number): React.CSSProperties {
 }
 
 /** Looks the player up first, so the page below never renders (or skips hooks) without one. */
+/** Damage taken, saves and steals, over the matches that recorded them. */
+function defenseCells(lines: PlayerStatsLine[]): React.ReactNode {
+  const total = (of: (l: PlayerStatsLine) => number | undefined) => lines.reduce((sum, l) => sum + (of(l) ?? 0), 0);
+  const gp = total((l) => l.defenseGp);
+  const cells =
+    gp > 0
+      ? [
+          Math.round(total((l) => l.damageTaken) / Math.max(1, total((l) => l.defenseMinutes))),
+          (total((l) => l.saves) / gp).toFixed(1),
+          total((l) => l.steals),
+        ]
+      : ['—', '—', '—'];
+  return cells.map((cell, i) => (
+    <td key={i} className="num">
+      {cell}
+    </td>
+  ));
+}
+
 export function PlayerView(props: PlayerViewProps) {
   const { state, pid, openEditor = false } = props;
   const [editorOpen, setEditorOpen] = useState(openEditor);
@@ -1537,6 +1556,9 @@ function PlayerProfile({
                       <th className="num">CSD@15</th>
                       <th className="num">KP%</th>
                       <th className="num">Vision</th>
+                      <th className="num" title="Damage taken from enemy players per minute">Taken/m</th>
+                      <th className="num" title="Teammates saved per match">Saves</th>
+                      <th className="num" title="Dragons and Barons stolen">Steals</th>
                       <th>Most Played Champs</th>
                     </tr>
                   </thead>
@@ -1613,6 +1635,7 @@ function PlayerProfile({
                           </td>
                           <td className="num">{formatPct(kp)}</td>
                           <td className="num">{vis}</td>
+                          {defenseCells([l])}
                           <td>{formatTopChamps(l.champsPlayed)}</td>
                         </tr>
                       );
@@ -1665,6 +1688,7 @@ function PlayerProfile({
                         <td className="num">
                           {(careerTotals.visionScore / careerTotals.gp).toFixed(1)}
                         </td>
+                        {defenseCells(filteredStats)}
                         <td>—</td>
                       </tr>
                     )}
