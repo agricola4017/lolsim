@@ -68,7 +68,7 @@ export function goalsLine(goals: Goal[]): string {
   const [must, ...others] = goals;
   if (!must) return '';
   const count = (n: number, what: string) => (n > 0 ? `, ${n} ${what}` : '');
-  const lead = must.from !== 'A must' ? must.text : must.met === undefined ? must.text : `The must is ${must.met ? 'on track' : 'behind'}`;
+  const lead = must.from !== 'A must' ? must.text : must.met === undefined ? must.text : `The owner’s main goal is ${must.met ? 'on track' : 'behind'}`;
   const rest = must.from === 'A must' ? others : goals.slice(1);
   return `${lead}${count(rest.filter((g) => g.met).length, 'on track')}${count(rest.filter((g) => g.met === false).length, 'behind')}${count(rest.filter((g) => g.met === undefined).length, 'open')}`;
 }

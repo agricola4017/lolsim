@@ -66,7 +66,7 @@ export const PlaybookCard: React.FC<{
       <p className="preview-sub" style={{ margin: '6px 0 0' }}>
         Leave it alone and your plays go in from left to right.
       </p>
-      <details open={!book?.chosen && series.us.starters.length > 0 && !series.started} style={{ marginTop: 8 }}>
+      <details style={{ marginTop: 8 }}>
         <summary style={{ cursor: 'pointer', fontSize: 13 }}>
           Your hand: {hand.length} of {HAND_SIZE}
           {locked ? ' (fixed)' : ''}

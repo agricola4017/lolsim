@@ -164,6 +164,13 @@ describe('Skipping ahead', () => {
       expect(finalOf(s).lowSeedTid).toBeGreaterThanOrEqual(0);
       expect(finalOf(s).gids).toHaveLength(0);
       expect(canSkipToFinal(s)).toBe(false);
+      s = playUntil(s, (x) => x.phase === 'WORLDS_QUALIFIER');
+      // A club with no part in the qualifier can go straight to the draw
+      const out = { ...s, userTid: s.teams.find((t) => !s.qualifier!.places.includes(t.tid))!.tid };
+      expect(canSkipToFinal(out)).toBe(true);
+      const draw = simToFinal(out);
+      expect(draw.phase).toBe('WORLDS');
+      expect(draw.worlds!.games).toHaveLength(0);
       s = playUntil(s, (x) => x.phase === 'WORLDS');
       s = simToFinal(s);
       expect(s.phase).toBe('WORLDS');
@@ -258,6 +265,6 @@ describe('Goals', () => {
     // Nothing is on track by luck before a match
     expect(goals.slice(0, 3).every((g) => g.met === undefined)).toBe(true);
     s.teams[s.userTid].wins = 9;
-    expect(goalsLine(clubGoals(s))).toMatch(/^The must is (on track|behind)/);
+    expect(goalsLine(clubGoals(s))).toMatch(/^The owner’s main goal is (on track|behind)/);
   });
 });

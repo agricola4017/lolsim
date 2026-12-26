@@ -62,7 +62,7 @@ export const SeriesHero: React.FC<HeroProps & {
 
   if (!userStillIn(state)) {
     return (
-      <Hero title={`${where} go on without you`} sub={exitLine(state)}>
+      <Hero title={worlds ? 'Worlds goes on without you' : 'The playoffs go on without you'} sub={exitLine(state)}>
         {!worlds && !state.settings.spectatorMode && <p>{outlook(state)}</p>}
         <PlayNow play={play} badge={badge} dayLabel="Play one day" />
         <div className="row-wrap">
