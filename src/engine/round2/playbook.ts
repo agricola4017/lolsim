@@ -180,6 +180,12 @@ export function playEffects(state: LeagueState, seriesId: string, blueTid: numbe
   };
 }
 
+/** The effects of the next game with the name of the play behind them. */
+export function calledPlay(state: LeagueState, seriesId: string, blueTid: number, gameNumber: number): (PlayEffects & { name?: string }) | undefined {
+  const effects = playEffects(state, seriesId, blueTid, gameNumber);
+  return effects && { ...effects, name: nextPlay(state, userSeries(state)!)?.name };
+}
+
 /** After a game of the series, the play that went into it is gone. Call before the game is counted. */
 export function spendPlay(state: LeagueState, seriesId: string): void {
   const series = userSeries(state);

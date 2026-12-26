@@ -69,7 +69,8 @@ import {
   storyTurn,
 } from './storyline';
 import { bestStyle, openMeta, patchMeta, teamEdge } from './meta';
-import { playEffects, spendPlay } from './round2/playbook';
+import { calledPlay, playEffects, spendPlay } from './round2/playbook';
+import { whyLines } from './why';
 import { extraEdge, onConclude, onNewSeason, onRetire, onRookies, onSeriesDone, onWorlds } from './round2/hooks';
 import { gmComesCalling, gmRefuses, namePatch, noteTrade } from './round2/upgrades';
 import { fadeSignatures } from './signatures';
@@ -1296,14 +1297,16 @@ export function simPlayoffGame(
 
   next.day += 1;
   const analystOdds = getAnalystOdds(openAnalystDesk(next), blueTid, redTid);
+  const blueFive = seriesLineup(next, blueTid, series, blueStarters);
+  const redFive = seriesLineup(next, redTid, series, redStarters);
   const game = simulateGame({
     gid: next.nextGid++,
     season: next.season,
     day: next.day,
     blueTeam,
     redTeam,
-    blueStarters: seriesLineup(next, blueTid, series, blueStarters),
-    redStarters: seriesLineup(next, redTid, series, redStarters),
+    blueStarters: blueFive,
+    redStarters: redFive,
     champions: next.champions,
     playoffs: true,
     seriesId: series.id,
@@ -1319,6 +1322,7 @@ export function simPlayoffGame(
   });
 
   game.analystOdds = analystOdds;
+  explain(next, game, blueFive, redFive);
   next.games.push(game);
   recordGameStatsIntoState(next, game);
   series.gids.push(game.gid);
@@ -1373,6 +1377,22 @@ function metaContext(state: LeagueState, blueTid: number, redTid: number, playof
     edge: [edge(blueTid) + extra[0], edge(redTid) + extra[1]] as [number, number],
     styleShift: Boolean(meta?.previousStrong && meta.previousStrong !== meta.strong),
   };
+}
+
+/** Say what shaped a match of the user's. Call before the match changes streaks or spends a play. */
+function explain(state: LeagueState, game: GameRecord, blueFive: Player[], redFive: Player[]): void {
+  if (state.settings.spectatorMode || ![game.blue.tid, game.red.tid].includes(state.userTid)) return;
+  const weBlue = game.blue.tid === state.userTid;
+  const foeTid = weBlue ? game.red.tid : game.blue.tid;
+  game.why = whyLines(state, {
+    foeTid,
+    foe: state.teams.find((t) => t.tid === foeTid)!.abbrev,
+    ours: weBlue ? blueFive : redFive,
+    theirs: weBlue ? redFive : blueFive,
+    playoffs: game.playoffs,
+    seriesId: game.seriesId,
+    play: game.seriesId ? calledPlay(state, game.seriesId, game.blue.tid, game.gameNumber ?? 1) : undefined,
+  });
 }
 
 /** A playoff match's meta edge, with whatever the user's series call adds. */
@@ -1561,6 +1581,9 @@ export function simNextDay(state: LeagueState): LeagueState {
     // Fixed before the first match of the day, so results can't change them
     const desk = openAnalystDesk(next);
 
+    const place = () => getStandings(next).findIndex((t) => t.tid === next.userTid) + 1;
+    const placeBefore = place();
+
     for (const sg of todaysGames) {
       const blueTeam = next.teams.find((t) => t.tid === sg.blueTid)!;
       const redTeam = next.teams.find((t) => t.tid === sg.redTid)!;
@@ -1585,11 +1608,17 @@ export function simNextDay(state: LeagueState): LeagueState {
       });
       game.analystOdds = getAnalystOdds(desk, sg.blueTid, sg.redTid);
 
+      explain(next, game, blueStarters, redStarters);
+
       sg.played = true;
       sg.gid = game.gid;
       next.games.push(game);
       recordGameStatsIntoState(next, game);
     }
+
+    const mine = next.games.find((g) => g.why && g.season === next.season && g.day === targetDay);
+    // The table means nothing until a few matches are in
+    if (mine && targetDay > 3) mine.moved = [placeBefore, place()];
 
     if (targetDay === 11) {
       next.events.push(...holdMidseason(next));

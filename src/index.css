@@ -1951,3 +1951,7 @@ button.home-row { cursor: pointer; }
   .lolsim-confetti-wrap { display: none; }
   .home-flash > * { animation: none; }
 }
+
+.why { display: grid; gap: 4px; max-width: 520px; margin: 12px auto 0; font-size: 13px; text-align: left; }
+.why-line { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 3px 0; border-bottom: 1px solid var(--border); }
+.why-line:last-child { border-bottom: 0; }

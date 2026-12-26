@@ -1,0 +1,123 @@
+import { GamePlan, LeagueState, Player, WhyLine } from '../types';
+import { STREAK_SIZE } from './form';
+import { Edge, RATING_PER_EDGE, STYLE_NAMES, playerStyle, teamEdge } from './meta';
+import type { PlayEffects } from './round2/playbook';
+import { lessonEdge } from './round2/upgrades';
+
+/**
+ * Why a match of the user's leaned the way it did, from the same numbers the match was played with.
+ * Points are win chance points before the start, above zero when they helped the user.
+ */
+
+const LINES = 3;
+/** Smaller effects than this are not worth a line. */
+const WORTH_SAYING = 0.8;
+/** Average OVR between the two fives that is worth a line. */
+const GAP = 2;
+
+/** What each season event did, told from the side it happened to: yours, then theirs. */
+const EVENT_LINES: Record<string, [string, string]> = {
+  fluWeek: ['$ played through illness', '$ played through illness'],
+  showmatch: ['Going all out in the showmatch tired your star', 'Going all out in the showmatch tired their star'],
+  sponsorShoot: ['The sponsor shoot cost you practice', 'A sponsor shoot cost them practice'],
+  travelPlan: ['You flew in early and were rested', 'They flew in early and were rested'],
+  homecoming: ['The home crowd’s tribute lifted your returning star', 'Your tribute lifted their returning star'],
+  mediaDay: ['They talked big at Media Day, and your players remembered', 'You talked big at Media Day, and it fired them up'],
+  pickOpponent: ['They picked you as the easier opponent, and your players took it badly', 'You picked them as the easier opponent, and it fired them up'],
+};
+
+export interface MatchSides {
+  foeTid: number;
+  foe: string;
+  ours: Player[];
+  theirs: Player[];
+  playoffs: boolean;
+  seriesId?: string;
+  /** What the user's play did to this game, with the name of the play that was spent. */
+  play?: PlayEffects & { name?: string };
+  /** A visiting club's style and edge, which the league's own table doesn't hold. */
+  visitor?: { style: GamePlan; edge: number };
+}
+
+/** Win chance points an OVR gap is worth. Fitted to 9,000 simulated games with no other edge. */
+const GAP_STEEPNESS = 0.22;
+const gapPoints = (gap: number) => 100 / (1 + Math.exp(-GAP_STEEPNESS * gap)) - 50;
+
+const average = (list: Player[]) => list.reduce((sum, p) => sum + p.ratings.ovr, 0) / Math.max(1, list.length);
+
+function styleLine(state: LeagueState, edge: Edge, five: Player[], who: string): string {
+  const style = STYLE_NAMES[edge.style];
+  const fits = five.filter((p) => playerStyle(p) === edge.style).length;
+  const suit = `${fits || 'none'} of ${who === 'you' ? 'your' : 'their'} starters ${fits === 1 ? 'suits' : 'suit'} it`;
+  if (edge.style === state.meta?.strong) return `${who === 'you' ? 'You' : who} play ${style}, which is strong this season, and ${suit}`;
+  if (edge.style === state.meta?.weak) return `${who === 'you' ? 'You' : who} play ${style}, which is weak this season, and ${suit}`;
+  return `${who === 'you' ? 'You' : who} play ${style}, and ${suit}`;
+}
+
+export function whyLines(state: LeagueState, sides: MatchSides): WhyLine[] {
+  const { foe, ours, theirs, playoffs } = sides;
+  const lines: WhyLine[] = [];
+  const add = (text: string, points: number) => {
+    if (Math.abs(points) >= WORTH_SAYING) lines.push({ text, points: Math.round(points * 10) / 10 });
+  };
+
+  const gap = average(ours) - average(theirs);
+  if (Math.abs(gap) >= GAP) {
+    add(
+      gap > 0
+        ? `You had the stronger five, ${Math.round(average(ours))} OVR to ${Math.round(average(theirs))}`
+        : `${foe} had the stronger five, ${Math.round(average(theirs))} OVR to ${Math.round(average(ours))}`,
+      gapPoints(gap)
+    );
+  }
+
+  const mine = teamEdge(state, state.userTid);
+  add(styleLine(state, mine, ours, 'you'), mine.meta + mine.fit);
+  add(`You have ${mine.experience} ${mine.experience === 1 ? 'season' : 'seasons'} of practice at ${STYLE_NAMES[mine.style]}`, mine.experience);
+  if (playoffs) add('Rivals have studied how champions like you play', mine.studied);
+  if (sides.visitor) {
+    add(`${foe} came well prepared to play ${STYLE_NAMES[sides.visitor.style]}`, -sides.visitor.edge);
+  } else {
+    const other = teamEdge(state, sides.foeTid);
+    add(styleLine(state, other, theirs, foe), -(other.meta + other.fit));
+    add(`${foe} have ${other.experience} ${other.experience === 1 ? 'season' : 'seasons'} of practice at ${STYLE_NAMES[other.style]}`, -other.experience);
+    if (playoffs) add(`You have studied how ${foe} play`, -other.studied);
+  }
+  add(`You have learned from losing to ${foe}`, lessonEdge(state, sides.foeTid));
+
+  const events = state.seasonEvents?.season === state.season ? state.seasonEvents.edges : [];
+  for (const e of events) {
+    const own = e.tid === state.userTid;
+    const against = own ? sides.foeTid : state.userTid;
+    if ((!own && e.tid !== sides.foeTid) || e.worlds) continue;
+    if (e.series ? e.series !== sides.seriesId : e.vs !== undefined && e.vs !== against) continue;
+    const player = [...ours, ...theirs].find((p) => p.pid === e.pid);
+    if (e.pid !== undefined && !player) continue;
+    const text = EVENT_LINES[e.event]?.[own ? 0 : 1];
+    if (text) add(text.replace('$', player?.ign ?? ''), own ? e.value : -e.value);
+  }
+
+  if (sides.play?.name) {
+    const points = Math.max(...sides.play.edge);
+    const theirStyle = sides.play.plans.find(Boolean);
+    add(
+      sides.play.playLine || !theirStyle
+        ? `Your play, ${sides.play.name}, was made for this`
+        : `You called ${sides.play.name}, but ${foe} played ${STYLE_NAMES[theirStyle]}`,
+      points
+    );
+  }
+
+  // One player of five on a streak moves the side's average by a fifth of it
+  const streak = STREAK_SIZE / 5 / RATING_PER_EDGE;
+  for (const hot of [true, false]) {
+    for (const own of [true, false]) {
+      const names = (own ? ours : theirs).filter((p) => p.streak?.hot === hot).map((p) => p.ign);
+      if (names.length === 0) continue;
+      const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+      add(`${list}${own ? '' : ` (${foe})`} ${names.length > 1 ? 'were' : 'was'} on a ${hot ? 'hot' : 'cold'} streak`, streak * names.length * (hot === own ? 1 : -1));
+    }
+  }
+
+  return lines.sort((a, b) => Math.abs(b.points) - Math.abs(a.points)).slice(0, LINES);
+}

@@ -13,7 +13,8 @@ import {
 import { cloneState } from './cloneState';
 import { styleOf, teamEdge, visitorEdge } from './meta';
 import { extraEdge } from './round2/hooks';
-import { playEffects, spendPlay } from './round2/playbook';
+import { calledPlay, playEffects, spendPlay } from './round2/playbook';
+import { whyLines } from './why';
 import { simulateGame } from './gameSim';
 import { ensureTeamStarters, eventTools, generatePlayer } from './league';
 import { worldsEdge } from './seasonEvents';
@@ -443,6 +444,7 @@ export function simWorldsGame(
 
   next.day += 1;
   const [blueSide, redSide] = worldsEdges(next, [blueP, redP]);
+  const hired = (club: InternationalTeam) => next.teams.find((t) => t.tid === club.tid)?.specialist;
   const lessons = extraEdge(next, blueTid, redTid);
   const play = playEffects(next, ser.id, blueTid, gameNum);
   const travel = worldsEdge(next, ser.id, [blueP.tid, redP.tid], eventTools);
@@ -450,8 +452,8 @@ export function simWorldsGame(
     gid: next.nextGid++,
     season: next.season,
     day: next.day,
-    blueTeam: { ...toTempTeam(blueP, blueTid), style: blueSide.style },
-    redTeam: { ...toTempTeam(redP, redTid), style: redSide.style },
+    blueTeam: { ...toTempTeam(blueP, blueTid), style: blueSide.style, specialist: hired(blueP) },
+    redTeam: { ...toTempTeam(redP, redTid), style: redSide.style, specialist: hired(redP) },
     blueStarters: blueP.starters.slice(0, 5),
     redStarters: redP.starters.slice(0, 5),
     champions: next.champions,
@@ -470,6 +472,20 @@ export function simWorldsGame(
       ],
     },
   });
+  const own = [blueP, redP].findIndex((p) => p.tid === next.userTid);
+  if (own >= 0 && !next.settings.spectatorMode) {
+    const [us, foe] = own === 0 ? [blueP, redP] : [redP, blueP];
+    game.why = whyLines(next, {
+      foeTid: own === 0 ? redTid : blueTid,
+      foe: foe.abbrev,
+      ours: us.starters.slice(0, 5),
+      theirs: foe.starters.slice(0, 5),
+      playoffs: true,
+      seriesId: ser.id,
+      play: calledPlay(next, ser.id, blueTid, gameNum),
+      visitor: foe.tid === undefined ? (own === 0 ? redSide : blueSide) : undefined,
+    });
+  }
   spendPlay(next, ser.id);
 
   worlds.games.push(game);

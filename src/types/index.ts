@@ -665,6 +665,16 @@ export interface GameRecord {
   goldTimeline: { min: number; diff: number; win?: number }[]; // win = blue's chance, 0 to 100
   /** Each analyst's percentage for blue, fixed before the match. Missing at Worlds and in older saves. */
   analystOdds?: number[];
+  /** What shaped a match of the user's before it began, largest first. */
+  why?: WhyLine[];
+  /** The user's place in the table before and after the match day. */
+  moved?: [number, number];
+}
+
+export interface WhyLine {
+  text: string;
+  /** Win chance points, above zero when it helped the user. */
+  points: number;
 }
 
 export interface ScheduleGame {

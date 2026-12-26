@@ -1,7 +1,7 @@
 import React from 'react';
 import { Star } from 'lucide-react';
 import { GameRecord, LeagueState } from '../types';
-import { formatDuration } from '../utils/format';
+import { formatDuration, ordinal } from '../utils/format';
 import { getMatchTeams, getSeriesScore } from '../utils/matchLookup';
 import { TeamLogo } from './TeamLogo';
 
@@ -117,6 +117,31 @@ export const ResultBanner: React.FC<{
           </span>
         ))}
       </div>
+      {(game.why?.length || (game.moved && game.moved[0] !== game.moved[1])) && (
+        <div className="why">
+          {game.moved && game.moved[0] !== game.moved[1] && (
+            <p style={{ margin: 0 }}>
+              You moved from {ordinal(game.moved[0])} to <strong>{ordinal(game.moved[1])}</strong>.
+            </p>
+          )}
+          {game.why && game.why.length > 0 && (
+            <>
+              <p className="preview-sub" style={{ margin: 0 }}>
+                What shaped it, in points of win chance before the start
+              </p>
+              {game.why.map((line) => (
+                <p key={line.text} className="why-line">
+                  <span>{line.text}</span>
+                  <strong style={{ color: line.points > 0 ? 'var(--accent-green)' : 'var(--accent-red)' }}>
+                    {line.points > 0 ? '+' : '−'}
+                    {Math.abs(line.points).toFixed(1)}
+                  </strong>
+                </p>
+              ))}
+            </>
+          )}
+        </div>
+      )}
       {mvp && (
         <div style={{ fontSize: 13, marginTop: 10 }}>
           <Star size={13} fill="#eab308" color="#eab308" style={{ verticalAlign: -2 }} /> Player of
