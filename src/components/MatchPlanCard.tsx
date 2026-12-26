@@ -1,6 +1,7 @@
 import React from 'react';
 import { evaluateMatchStakes } from '../engine/rivalries';
 import { getTeamStarters } from '../engine/ratings';
+import { bigStageLine, teamEdge } from '../engine/meta';
 import { freshness, matchesInSeries } from '../engine/benchCalls';
 import { GamePlan, LeagueState } from '../types';
 
@@ -23,6 +24,17 @@ const PLANS: [GamePlan | undefined, string, string][] = [
 export const GamePlanRow: React.FC<Props> = ({ state, onChoose, onSetManualBench }) => {
   const team = state.teams.find((t) => t.tid === state.userTid);
   if (!team || state.settings.spectatorMode) return null;
+
+  if (state.phase === 'WORLDS') {
+    return (
+      <div className="home-plan">
+        <div className="preview-sub">
+          You bring your {bigStageLine(teamEdge(state, team.tid))}. Lineup changes count from the next game, for players who were
+          here when Worlds began.
+        </div>
+      </div>
+    );
+  }
 
   const mine = (a: number, b: number) => a === state.userTid || b === state.userTid;
   const game = state.schedule.find((g) => !g.played && mine(g.blueTid, g.redTid));

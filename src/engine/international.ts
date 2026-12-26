@@ -11,12 +11,15 @@ import {
   WorldsTournament,
 } from '../types';
 import { cloneState } from './cloneState';
+import { styleOf, teamEdge, visitorEdge } from './meta';
+import { extraEdge } from './round2/hooks';
 import { playEffects, spendPlay } from './round2/playbook';
 import { simulateGame } from './gameSim';
 import { ensureTeamStarters, eventTools, generatePlayer } from './league';
 import { worldsEdge } from './seasonEvents';
 import { calcOvr, calcSkills, calcTeamOvr, getTeamStarters, limitRating, RATING_KEYS } from './ratings';
 import { addWorldsBlurbs } from './worldsBlurbs';
+import { payWorlds } from './worldsFinish';
 
 export const INTERNATIONAL_PRESETS: {
   id: string;
@@ -365,6 +368,46 @@ function toTempTeam(p: InternationalTeam, syntheticTid: number): Team {
 }
 
 /**
+ * The five a club fields now. League clubs play their current lineup, but only with players who were
+ * on the roster when Worlds began, so nobody can be signed for the final.
+ */
+function worldsFive(state: LeagueState, club: InternationalTeam): Player[] {
+  const entered = club.rosterPids;
+  if (club.tid === undefined || !entered) return club.starters;
+  const squad = state.players.filter((p) => p.tid === club.tid && entered.includes(p.pid));
+  const five = ROLES.map((_, slot) => squad.find((p) => p.rosterSlot === slot));
+  const used = new Set(five.flatMap((p) => (p ? [p.pid] : [])));
+  return ROLES.map((role, slot) => {
+    let pick = five[slot];
+    if (!pick) {
+      const free = squad.filter((p) => !used.has(p.pid)).sort((a, b) => b.ratings.ovr - a.ratings.ovr);
+      // With no one left at the club, whoever last played the role sees the event out
+      pick =
+        free.find((p) => p.role === role) ??
+        free[0] ??
+        [club.starters[slot], ...club.starters].find((p) => !used.has(p.pid))!;
+      used.add(pick.pid);
+    }
+    return structuredClone(pick);
+  });
+}
+
+/** Each club's style and edge. Visitors are as well prepared as the average league club that qualified. */
+function worldsEdges(state: LeagueState, clubs: [InternationalTeam, InternationalTeam]) {
+  const league = state.worlds!.participants.filter((p) => p.tid !== undefined && p.tid !== state.userTid);
+  const prepared =
+    league.reduce((sum, p) => {
+      const e = teamEdge(state, p.tid!);
+      return sum + e.experience + e.studied;
+    }, 0) / Math.max(1, league.length);
+  return clubs.map((club) =>
+    club.tid === undefined
+      ? visitorEdge(state, club.starters, prepared)
+      : { style: styleOf(state.teams.find((t) => t.tid === club.tid)!), edge: teamEdge(state, club.tid).playoffs }
+  );
+}
+
+/**
  * Simulate a single Worlds game inside a specific Worlds series!
  */
 export function simWorldsGame(
@@ -395,15 +438,20 @@ export function simWorldsGame(
   const redTid = redP.tid ?? 6000;
   const gameNum = ser.blueWins + ser.redWins + 1;
 
+  blueP.starters = worldsFive(next, blueP);
+  redP.starters = worldsFive(next, redP);
+
   next.day += 1;
+  const [blueSide, redSide] = worldsEdges(next, [blueP, redP]);
+  const lessons = extraEdge(next, blueTid, redTid);
   const play = playEffects(next, ser.id, blueTid, gameNum);
   const travel = worldsEdge(next, ser.id, [blueP.tid, redP.tid], eventTools);
   const game = simulateGame({
     gid: next.nextGid++,
     season: next.season,
     day: next.day,
-    blueTeam: toTempTeam(blueP, blueTid),
-    redTeam: toTempTeam(redP, redTid),
+    blueTeam: { ...toTempTeam(blueP, blueTid), style: blueSide.style },
+    redTeam: { ...toTempTeam(redP, redTid), style: redSide.style },
     blueStarters: blueP.starters.slice(0, 5),
     redStarters: redP.starters.slice(0, 5),
     champions: next.champions,
@@ -414,8 +462,12 @@ export function simWorldsGame(
     context: {
       seriesGame: gameNum,
       decider: ser.blueWins === ser.redWins && ser.blueWins === Math.ceil(ser.bestOf / 2) - 1,
+      styleShift: Boolean(next.meta?.previousStrong && next.meta.previousStrong !== next.meta.strong),
       ...play,
-      edge: [(play?.edge[0] ?? 0) + travel[0], (play?.edge[1] ?? 0) + travel[1]],
+      edge: [
+        blueSide.edge + lessons[0] + (play?.edge[0] ?? 0) + travel[0],
+        redSide.edge + lessons[1] + (play?.edge[1] ?? 0) + travel[1],
+      ],
     },
   });
   spendPlay(next, ser.id);
@@ -517,6 +569,7 @@ export function simWorldsGame(
         tids: winP.tid !== undefined ? [winP.tid] : undefined,
       });
 
+      payWorlds(next, worlds);
       next.worldsHistory = trimOldWorlds([...(next.worldsHistory ?? []), structuredClone(worlds)]);
       next.phase = 'RESIGNING';
     }

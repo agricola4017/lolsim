@@ -1,4 +1,6 @@
 import React from 'react';
+import { worldsReward } from '../../engine/worldsFinish';
+import { formatMoney } from '../../utils/format';
 import { ChampionBanner } from './Champions';
 import { Hero, HeroProps, LastMatch, Logo, PlayNow, PlayerName, teamOf } from './shared';
 
@@ -85,7 +87,7 @@ export const PlayoffAwardsHero: React.FC<HeroProps> = ({ state, play, badge, onS
         </p>
       )}
       {worlds && (
-        <p className="preview-sub">The field: {worlds.participants.map((p) => p.abbrev).join(', ')}</p>
+        <p className="preview-sub">The field: {worlds.participants.map((p) => p.abbrev).join(', ')}. The winner takes {formatMoney(worldsReward(state, 1).prize)}.</p>
       )}
       <PlayNow play={play} badge={badge} dayLabel="Start Worlds" />
     </Hero>

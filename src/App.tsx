@@ -80,6 +80,8 @@ import { Notices } from './components/Notices';
 import { SaveStatus } from './components/SaveStatus';
 import { PlayAction, PlayButton, usePlayDefault } from './components/PlayButton';
 import { StageLine } from './components/home/StageStrip';
+import { WorldsTrophy } from './components/WorldsTrophy';
+import { wonWorlds } from './engine/worldsFinish';
 import { pendingQuestions } from './engine/pendingQuestions';
 import { canSkipToFinal, simToFinal, simToMyMatch, waitingForMatch } from './engine/skips';
 import { landsOnHome } from './engine/stages';
@@ -288,6 +290,7 @@ export default function App({ boot }: { boot: BootResult }) {
     next: LeagueState;
   } | null>(null);
   const [mainAction, chooseMainAction] = usePlayDefault();
+  const [trophyOpen, setTrophyOpen] = useState(false);
   const [quickScoutPid, setQuickScoutPid] = useState<number | null>(null);
   const [tickerCollapsed, setTickerCollapsed] = useState<boolean>(
     () => localStorage.getItem('lolsim_ticker_collapsed') === '1'
@@ -460,6 +463,7 @@ export default function App({ boot }: { boot: BootResult }) {
       if (stay) return undefined;
       if (landsOnHome(prev, next)) {
         pushRoute({ view: 'dashboard' });
+        if (next.phase === 'RESIGNING' && wonWorlds(next)) setTrophyOpen(true);
         return undefined;
       }
       const userGame = openUserGame
@@ -1272,6 +1276,7 @@ export default function App({ boot }: { boot: BootResult }) {
               onSkipToFinal={() => finishSim(simToFinal(state))}
               onToMyMatch={() => finishSim(simToMyMatch(state))}
               onResign={resignPlayer}
+              onShowTrophy={() => setTrophyOpen(true)}
               onTakeJob={(tid) => {
                 setState((prev) => acceptJob(prev, tid));
                 setSelectedTid(tid);
@@ -1733,6 +1738,7 @@ export default function App({ boot }: { boot: BootResult }) {
         onDismiss={dismissNotice}
         onOpenGame={(gid) => openGame(gid, false)}
       />
+      {trophyOpen && <WorldsTrophy state={state} onClose={() => setTrophyOpen(false)} />}
       {/* BBGM-style Quick-Peek Player Scout Modal */}
       <QuickPlayerModal
         state={state}

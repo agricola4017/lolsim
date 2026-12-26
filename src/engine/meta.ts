@@ -76,7 +76,22 @@ export function teamEdge(state: LeagueState, tid: number): Edge {
   return { style, meta: swing, fit, experience, studied, season, playoffs: Math.round((season + studied) * 10) / 10 };
 }
 
+/**
+ * What a visiting club brings to Worlds: its players' natural style in this meta, how well they suit
+ * it, and as much practice as `prepared` says.
+ */
+export function visitorEdge(state: LeagueState, starters: Player[], prepared: number): { style: GamePlan; edge: number } {
+  const count = (style: GamePlan) => starters.filter((p) => playerStyle(p) === style).length;
+  const style = [...STYLES].sort((a, b) => count(b) - count(a))[0];
+  if (!state.meta) return { style, edge: 0 };
+  const swing = style === state.meta.strong ? STYLE_POINTS : style === state.meta.weak ? -STYLE_POINTS : 0;
+  return { style, edge: swing + Math.min(5, count(style)) * FIT_POINTS + prepared };
+}
+
 const signed = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(1)}`;
+
+/** The edge that counts in the playoffs and at Worlds, in words. */
+export const bigStageLine = (edge: Edge) => `${STYLE_NAMES[edge.style]} style, ${signed(edge.playoffs)} win chance points a game`;
 
 export function edgeLine(edge: Edge): string {
   return `${STYLE_NAMES[edge.style]}: ${signed(edge.season)} this season, ${signed(edge.playoffs)} in playoffs`;
