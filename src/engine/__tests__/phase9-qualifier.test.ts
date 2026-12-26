@@ -72,7 +72,7 @@ describe('Roster window', () => {
   it('refuses a signing the club can’t pay for', () => {
     const s = structuredClone(open(8));
     s.teams.find((t) => t.tid === s.userTid)!.cash = 0;
-    expect(signingProblem(s, s.userTid, windowTargets(s)[0].player)).toMatch(/Not enough cash/);
+    expect(signingProblem(s, s.userTid, windowTargets(s)[0].player)).toMatch(/can’t cover/);
   });
 
   it('sends lower clubs first', () => {

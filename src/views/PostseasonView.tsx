@@ -9,7 +9,7 @@ import { WorldsRivals } from '../components/WorldsRivals';
 import { WorldsStage } from '../components/WorldsStage';
 import { WorldsTeamCards } from '../components/WorldsTeamCards';
 import { ensureInternationalRivals } from '../engine/international';
-import { isSwiss } from '../engine/worldsFormat';
+import { currentRound, isSwiss, SWISS_ROUNDS } from '../engine/worldsFormat';
 import { InternationalTeam, LeagueState } from '../types';
 import { QualifierLadder } from '../components/home/QualifierLadder';
 import { PlayoffsView } from './PlayoffsView';
@@ -94,7 +94,9 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
 
   const subtitle = worldsLive
     ? isSwiss(worlds!)
-      ? 'Win three Swiss series to reach the last eight. Lose three and you go home.'
+      ? currentRound(worlds!) >= SWISS_ROUNDS
+        ? 'Eight clubs left, best of five. One lost series and you go home.'
+        : 'Win three Swiss series to reach the last eight. Lose three and you go home.'
       : 'Every team plays on until its second loss.'
     : worlds?.completed
       ? `${worlds.championName} won Worlds.`

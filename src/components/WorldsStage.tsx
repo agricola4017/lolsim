@@ -53,7 +53,7 @@ export const WorldsStage: React.FC<{ worlds: WorldsTournament; userTid: number; 
         <span>{worlds.completed ? 'Swiss records below' : inKnockout ? `${left} clubs left` : `Round ${round + 1} of ${SWISS_ROUNDS} · ${left} clubs left`}</span>
       </header>
       {!spectating && <p>{yours}</p>}
-      <ol>{rows.map((r) => line(r, r.club))}</ol>
+      <ol>{(inKnockout && !worlds.completed ? rows.filter((r) => r.wins >= SWISS_TARGET) : rows).map((r) => line(r, r.club))}</ol>
       <footer>✓ through to the last eight · ✕ out</footer>
     </section>
   );

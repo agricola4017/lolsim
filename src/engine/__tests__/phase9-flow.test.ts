@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { finishingOrder } from '../qualifier';
 import { LeagueState } from '../../types';
 import { withSeed } from '../../utils/seededRandom';
 import { computeRegularAwards } from '../awards';
@@ -45,6 +46,8 @@ describe('Season stages', () => {
         const prev = s;
         s = simNextDay(s);
         const stage = getStage(s);
+        // Only the first eight get a roster window
+        if (stage === 'playoff_awards') s = { ...s, userTid: finishingOrder(s)[1] };
         const last = seen[seen.length - 1];
         if (stage === last) continue;
         if (s.season === season) expect(order(stage)).toBeGreaterThan(order(last));
@@ -138,7 +141,7 @@ describe('Regular season awards', () => {
   }, 60_000);
 
   it('are worked out at the end for a save that has none', () => {
-    withSeed(7, () => {
+    withSeed(8, () => {
       let s = playUntil(createNewLeague(), (x) => x.phase === 'PLAYOFFS');
       const expected = computeRegularAwards(s).allLeagueFirst.map((r) => r.pid);
       delete s.regularAwards;

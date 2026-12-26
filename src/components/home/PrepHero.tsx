@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
+import { hasBudget } from '../../engine/budget';
 import { STYLE_NAMES, styleOf } from '../../engine/meta';
 import { qualifierPath } from '../../engine/qualifier';
 import { potText } from '../../engine/scouting';
 import {
-  CAMP_PLACES, campCandidates, campGain, campOf, signingProblem, styleChoices, userPlace, windowTargets,
+  CAMP_PLACES, campCandidates, campGain, campOf, signingProblem, styleChoices, userPlace, windowCash, windowTargets,
 } from '../../engine/worldsPrep';
 import { GamePlan, ROLES } from '../../types';
 import { formatMoney } from '../../utils/format';
@@ -77,7 +78,9 @@ export const PrepHero: React.FC<HeroProps & PrepActions> = (props) => {
         ) : (
           <>
             <p className="preview-sub">
-              Optional. They stay through next season. {formatMoney(team.cash)} cash.
+              Optional. They stay through next season.
+              {hasBudget(state) &&
+                ` You have ${formatMoney(team.cash)}, of which ${formatMoney(Math.max(0, windowCash(state, tid)))} is free after next season’s contracts.`}
             </p>
             {targets.map(({ player: p, slot, gain, amount, fee }) => {
               const problem = signingProblem(state, tid, p);

@@ -50,8 +50,8 @@ export const WorldsPreview: React.FC<{
               <th className="sticky-col">Team</th>
               <th>Region</th>
               <th>Form</th>
-              <th className="num">Team OVR</th>
-              <th className="num">Worlds titles</th>
+              <th className="num">OVR</th>
+              <th className="num">Titles</th>
             </tr>
           </thead>
           <tbody>

@@ -90,6 +90,9 @@ export const WorldsBracket: React.FC<WorldsBracketProps> = ({
   const allRounds = [...new Set(worlds.series.map((s) => s.round))].sort((a, b) => a - b);
   const playing = currentRound(worlds);
 
+  const mineId = worlds.participants.find((p) => p.tid === userTid)?.id;
+  const isMine = (s: WorldsSeries) => s.blueId === mineId || s.redId === mineId;
+
   /** Who will fill an empty slot, such as "Loser of ABC / DEF". */
   const describeEmptySlot = (series: WorldsSeries, slot: 'blue' | 'red'): string => {
     const from = worlds.series.find(
@@ -280,7 +283,7 @@ export const WorldsBracket: React.FC<WorldsBracketProps> = ({
               {worlds.series.find((s) => s.round === round)?.roundName.replace(/^Worlds /, '')}
             </strong>
             <span>
-              Round {round + 1} of {swiss ? SWISS_ROUNDS + 3 : allRounds.length}
+              {swiss && round >= SWISS_ROUNDS ? 'Knockout' : `Round ${round + 1} of ${swiss ? SWISS_ROUNDS : allRounds.length}`}
               {canPlay && playing === round ? ' · playing now' : ''}
             </span>
           </div>
@@ -297,6 +300,7 @@ export const WorldsBracket: React.FC<WorldsBracketProps> = ({
         <div className="worlds-round-cards">
           {worlds.series
             .filter((s) => s.round === round)
+            .sort((a, b) => Number(isMine(b)) - Number(isMine(a)))
             .map((s) => (
               <React.Fragment key={s.id}>{renderCard(s, false)}</React.Fragment>
             ))}
@@ -308,8 +312,6 @@ export const WorldsBracket: React.FC<WorldsBracketProps> = ({
   return (
     <>
       <div className="mobile-only-cards">{renderRounds(allRounds)}</div>
-      {swiss && <div className="desktop-only-table">{renderRounds(allRounds.filter((r) => r < SWISS_ROUNDS))}</div>}
-
       {drawn.length > 0 && <div className="desktop-only-table worlds-bracket-scroll">
         <div style={{ position: 'relative', width, height: height + TITLE_H }}>
           <div className="bracket-round-title worlds-half-title" style={{ top: 0 }}>
@@ -358,6 +360,8 @@ export const WorldsBracket: React.FC<WorldsBracketProps> = ({
           })}
         </div>
       </div>}
+      {/* Once the knockout is drawn it comes first */}
+      {swiss && <div className="desktop-only-table">{renderRounds(allRounds.filter((r) => r < SWISS_ROUNDS))}</div>}
     </>
   );
 };

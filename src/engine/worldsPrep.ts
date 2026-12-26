@@ -57,6 +57,10 @@ const priceOf = (state: LeagueState, tid: number, p: Player): number =>
     : calcContractDemand(p, state.settings.minContract, state.settings.maxContract).amount;
 
 /** Why a club can't sign this free agent now, or undefined if it can. */
+/** What a club can spend in the window once next season’s contracts are covered. */
+export const windowCash = (state: LeagueState, tid: number) =>
+  state.teams.find((t) => t.tid === tid)!.cash - owedNextSeason(state, tid);
+
 export function signingProblem(state: LeagueState, tid: number, p: Player): string | undefined {
   const prep = state.prep;
   if (!windowOpen(state) || !prep) return 'The roster window is closed.';
@@ -66,10 +70,9 @@ export function signingProblem(state: LeagueState, tid: number, p: Player): stri
   const amount = priceOf(state, tid, p);
   const { capType, salaryCap } = state.settings;
   if (capType === 'hard' && getTeamPayroll(state, tid) + amount > salaryCap) return 'Their salary doesn’t fit under the hard cap.';
-  const team = state.teams.find((t) => t.tid === tid)!;
   if (hasBudget(state)) {
     const need = signingFee(state, amount) + amount;
-    if (team.cash - owedNextSeason(state, tid) < need) return `Not enough cash. The fee and next season’s salary come to $${need}K.`;
+    if (windowCash(state, tid) < need) return `You can’t cover the $${need}K it takes.`;
   }
   if (p.refusesTid === tid) return `${p.ign} won’t sign with you again after the broken promise.`;
   const grudge = isUsers(state, tid) ? wontTakeCall(p, tid) : undefined;
@@ -131,16 +134,17 @@ export function signForWorlds(state: LeagueState, pid: number): { ok: boolean; e
   return { ok: true, state: next };
 }
 
-/** The free agents who would help the user most, best first. */
-export function windowTargets(state: LeagueState, count = 6): { player: Player; slot: number; gain: number; amount: number; fee: number }[] {
+/** The free agents who would help the user most, best first, with those out of reach after them. */
+export function windowTargets(state: LeagueState, count = 6): { player: Player; slot: number; gain: number; amount: number; fee: number; blocked: boolean }[] {
   const tid = state.userTid;
   return state.players
     .filter((p) => p.tid === -1)
     .map((player) => {
       const amount = priceOf(state, tid, player);
-      return { player, ...signingGain(state, tid, player), amount, fee: signingFee(state, amount) };
+      return { player, ...signingGain(state, tid, player), amount, fee: signingFee(state, amount), blocked: Boolean(signingProblem(state, tid, player)) };
     })
-    .sort((a, b) => b.gain - a.gain || b.player.ratings.pot - a.player.ratings.pot)
+    // The ones you can sign come first, so the short list is never all dead ends
+    .sort((a, b) => Number(a.blocked) - Number(b.blocked) || b.gain - a.gain || b.player.ratings.pot - a.player.ratings.pot)
     .slice(0, count);
 }
 
