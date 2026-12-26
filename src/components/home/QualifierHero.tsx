@@ -18,11 +18,13 @@ export const QualifierHero: React.FC<HeroProps & { planRow?: React.ReactNode; on
   const qualifier = state.qualifier!;
   const ladder = <QualifierLadder state={state} qualifier={qualifier} />;
   const mine = userSeries(state);
+  // With a fourth place, everyone who wins a round 2 series or finished second goes
+  const extra = Boolean(qualifier.extraPlace);
   if (!mine) {
     const status = state.settings.spectatorMode ? 'watching' : qualifierStatus(qualifier, state.userTid);
     const played = qualifier.places.includes(state.userTid);
     const [title, sub] = {
-      watching: ['Worlds qualifier', 'Seven clubs, two places.'],
+      watching: ['Worlds qualifier', `Seven clubs, ${extra ? 'three' : 'two'} places.`],
       through: ['You are going to Worlds', 'The qualifier decides who from the league comes with you.'],
       waiting: ['Worlds qualifier', 'Your opponent comes out of the round being played now.'],
       playing: ['Worlds qualifier', ''],
@@ -49,8 +51,10 @@ export const QualifierHero: React.FC<HeroProps & { planRow?: React.ReactNode; on
   const s = qualifier.series.find((x) => x.id === mine.id)!;
   const [us, them] = s.highSeedTid === state.userTid ? [s.highWins, s.lowWins] : [s.lowWins, s.highWins];
   const forSeed = s.id.endsWith('-seed');
-  const win = forSeed || s.id.endsWith('-last') ? 'you are going to Worlds' : 'you go through';
-  const lose = forSeed ? 'you get one more chance' : 'your season is over';
+  const forLast = s.id.endsWith('-last');
+  const going = forSeed || forLast || (extra && /-[cd]$/.test(s.id));
+  const win = !going ? 'you go through' : extra && forSeed ? 'you are the second seed at Worlds' : extra && forLast ? 'you are the third seed at Worlds' : 'you are going to Worlds';
+  const lose = extra && forSeed ? 'you play for the third seed' : forSeed ? 'you get one more chance' : extra && forLast ? 'you still go, as the fourth seed' : 'your season is over';
   return (
     <Hero title={s.roundName} sub={`Best of ${s.bestOf} · Game ${us + them + 1}`}>
       <Matchup us={teamOf(state, state.userTid)} them={teamOf(state, mine.them.tid)} score={[us, them]} onNavigate={onNavigate} />

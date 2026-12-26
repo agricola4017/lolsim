@@ -2151,3 +2151,57 @@ button.play-card { cursor: pointer; }
 .play-legendary { --grade: var(--accent-amber); background: color-mix(in srgb, var(--accent-amber) 9%, var(--bg-surface)); }
 .play-grade { font-size: 11px; font-weight: 800; text-transform: capitalize; color: var(--grade); }
 .play-result { margin-top: 10px; }
+
+/* The World page and the Midseason Clash */
+.world-star { color: var(--accent-amber); font-weight: 700; }
+.world-row { min-height: 44px; padding-inline: 4px; }
+.world-row.mine { background: var(--bg-hover); }
+.world-row .home-row-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.world-place { width: 20px; flex-shrink: 0; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.world-record { min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+.world-moved { width: 30px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
+.world-dots { display: flex; gap: 3px; }
+.world-dots span { width: 8px; height: 8px; border: 1.5px solid var(--text-muted); border-radius: 50%; }
+.world-dots .won { border-color: var(--accent-blue); background: var(--accent-blue); }
+.world-cut { display: flex; align-items: center; gap: 8px; margin: 4px 0; color: var(--accent-blue); font-size: 12px; font-weight: 700; text-align: center; }
+.world-cut::before, .world-cut::after { content: ''; flex: 1; min-width: 12px; height: 2px; background: var(--accent-blue); }
+.world-leagues { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.world-leagues .btn { min-height: 40px; }
+.world-back { align-self: flex-start; }
+.world-note { margin: -6px 0 0; }
+.world-lines p { margin: 0 0 6px; font-size: 13px; }
+.world-lines p:last-child { margin: 0; }
+.world-race { padding: 8px 0 4px; }
+.world-race button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; }
+.world-race button > strong { width: 32px; text-align: left; }
+.world-race-in { flex: 1; display: flex; gap: 4px; }
+.world-race-out { display: flex; align-items: center; gap: 4px; color: var(--text-muted); font-size: 12px; }
+.world-club { padding: 14px; border-top: 4px solid; border-radius: var(--radius); background: radial-gradient(circle at 50% 0, #26437a, #0b1222 75%); color: #f4f7ff; }
+.world-club h1 { margin: 0; font-size: 21px; line-height: 1.2; }
+.world-club p { margin: 2px 0 0; color: #c5d2e8; font-size: 13px; }
+.world-club dl { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 8px; margin: 14px 0 0; }
+.world-club dd { margin: 0; font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.world-club dd .ovr-up { color: #6ee7a0; font-size: 13px; }
+.world-club dd .ovr-down { color: #ffa3a3; font-size: 13px; }
+.world-club dt { color: #c5d2e8; font-size: 12px; }
+.world-places { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 4px 0; }
+.world-places > div { padding: 6px 2px; border-radius: var(--radius); background: var(--bg-surface-alt); font-size: 12px; text-align: center; }
+.world-places strong { display: block; font-size: 18px; }
+.world-places .extra { background: var(--accent-blue); color: #fff; }
+.clash-champion { display: flex; align-items: center; gap: 12px; }
+.clash-result { display: flex; flex-direction: column; gap: 8px; border-top: 3px solid var(--accent-blue); }
+.clash-result h2 { margin: 0; font-size: 17px; line-height: 1.25; }
+.clash-result p { margin: 2px 0 0; font-size: 13px; }
+.clash-stakes { margin: 0; padding-left: 18px; font-size: 13px; }
+.clash-choice { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; margin-top: 2px; }
+.clash-chance { color: var(--accent-blue); font-size: 19px; font-weight: 800; }
+.clash-crests { display: inline-flex; gap: 3px; margin-left: 4px; vertical-align: middle; }
+.clash-bracket { display: grid; gap: 10px; margin-top: 6px; }
+@media (min-width: 760px) { .clash-bracket { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); align-items: center; } }
+.clash-series { margin-top: 6px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.clash-side { display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: 100%; min-height: 34px; padding: 4px 10px; border: 0; border-bottom: 1px solid var(--border); background: none; color: inherit; font: inherit; font-size: 13px; font-weight: 600; text-align: left; }
+button.clash-side { cursor: pointer; }
+.clash-side:last-child { border-bottom: 0; }
+.clash-side.lost { color: var(--text-muted); font-weight: 400; }
+.clash-side.mine { background: var(--bg-hover); }
+.clash-games { display: flex; gap: 12px; padding: 4px 10px; font-size: 12px; }

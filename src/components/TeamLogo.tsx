@@ -357,6 +357,98 @@ export const TeamLogo: React.FC<TeamLogoProps> = ({
           strokeLinejoin="round"
         />
       )}
+
+      {resolved === 'comet' && (
+        // Suwon Comets — Comet with a Three-Line Tail
+        <>
+          <circle cx="10.8" cy="17.6" r="3.2" fill={secondaryColor} />
+          <path d="M13 13.4 L18.6 7.8 M14.6 16 L20.2 10.6 M10 12.4 L13.6 8.4" fill="none" stroke={secondaryColor} strokeWidth="1.8" strokeLinecap="round" />
+        </>
+      )}
+
+      {resolved === 'tide' && (
+        // Jeju Tides — One Breaking Wave
+        <path
+          d="M7.6 19.4 C8 13 11.4 8.6 16.2 8.8 C19 9 20.4 11 19.8 13.2 C18.6 11.8 16.6 12 16 13.6 C15.2 15.8 17 18 20.4 18.2 V20 H7.6 Z"
+          fill={secondaryColor}
+        />
+      )}
+
+      {resolved === 'crane' && (
+        // Wuhan Cranes — Crane in Flight
+        <path
+          d="M13.2 19.6 L12.8 14.8 L7.6 9.6 L13.8 12 L15.4 7.4 L16.2 12.4 L20.4 10.2 L18.6 12.8 L15.6 15.2 L14.8 19.6 Z"
+          fill={secondaryColor}
+        />
+      )}
+
+      {resolved === 'stag' && (
+        // Nanjing Stags — Antlers over a Narrow Head
+        <>
+          <path
+            d="M12.4 14 C10 13 8.6 11 8.4 7.6 M9.2 11 L6.9 10 M15.6 14 C18 13 19.4 11 19.6 7.6 M18.8 11 L21.1 10"
+            fill="none"
+            stroke={secondaryColor}
+            strokeWidth="1.6"
+            strokeLinecap="round"
+          />
+          <path d="M11.4 13.4 H16.6 L15.4 20.4 H12.6 Z" fill={secondaryColor} />
+        </>
+      )}
+
+      {resolved === 'golem' && (
+        // Prague Golems — Stone Face
+        <>
+          <path d="M9.6 8.4 H18.4 L19.6 12.6 L18 19.8 H10 L8.4 12.6 Z" fill={secondaryColor} />
+          <path d="M10.8 12.4 H12.8 M15.2 12.4 H17.2 M12 16.8 H16" fill="none" stroke={color} strokeWidth="1.7" />
+        </>
+      )}
+
+      {resolved === 'bull' && (
+        // Madrid Bulls — Horned Head
+        <path
+          d="M7.2 8 C7.6 11 9 12.2 11 12.2 H17 C19 12.2 20.4 11 20.8 8 C22 12 20.6 14.6 17.8 15 L15.8 20.4 H12.2 L10.2 15 C7.4 14.6 6 12 7.2 8 Z"
+          fill={secondaryColor}
+        />
+      )}
+
+      {resolved === 'wolf' && (
+        // Oslo Wolves — Pointed Wolf Face
+        <>
+          <path d="M8.6 7.4 L12.2 10.6 H15.8 L19.4 7.4 L19.2 14.4 L14 20.8 L8.8 14.4 Z" fill={secondaryColor} />
+          <path d="M11 13.4 L12.9 14.4 M17 13.4 L15.1 14.4" fill="none" stroke={color} strokeWidth="1.4" strokeLinecap="round" />
+        </>
+      )}
+
+      {resolved === 'harbour' && (
+        // Hong Kong Harbour — Junk under Sail
+        <path
+          d="M13.4 7 C17 8.6 19 11.6 19 15.4 H13.4 Z M12 9.4 V15.4 H8.4 C8.8 12.8 10 10.8 12 9.4 Z M7.4 16.8 H20.6 L18.4 20.2 H9.6 Z"
+          fill={secondaryColor}
+        />
+      )}
+
+      {resolved === 'sun' && (
+        // Kaohsiung Suns — Eight-Rayed Sun
+        <>
+          <circle cx="14" cy="13.8" r="3.3" fill={secondaryColor} />
+          <path
+            d="M14 6.8 V8.6 M14 19 V20.8 M7 13.8 H8.8 M19.2 13.8 H21 M9.1 8.9 L10.3 10.1 M17.7 17.5 L18.9 18.7 M18.9 8.9 L17.7 10.1 M10.3 17.5 L9.1 18.7"
+            fill="none"
+            stroke={secondaryColor}
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+        </>
+      )}
+
+      {resolved === 'ray' && (
+        // Taichung Rays — Manta Ray
+        <path
+          d="M14 7.4 C16.4 9.6 18.8 11.2 21 12.4 C18.6 13 16.6 14.2 15.2 16 L14.4 21 L13.6 21 L12.8 16 C11.4 14.2 9.4 13 7 12.4 C9.2 11.2 11.6 9.6 14 7.4 Z"
+          fill={secondaryColor}
+        />
+      )}
     </svg>
   );
 };

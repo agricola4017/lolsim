@@ -5,7 +5,7 @@ import { owedNextSeason } from '../budget';
 import { userSeries } from '../elimination';
 import { advancePhase, createNewLeague, executeTrade, getStandings, godModeAutoPlaySeasons, signFreeAgent, simNextDay, simToPhaseEnd } from '../league';
 import { STYLES, styleOf } from '../meta';
-import { advanceQualifier, buildQualifier, finishingOrder, qualifierStatus, worldsEntrants } from '../qualifier';
+import { advanceQualifier, buildQualifier, finishingOrder, qualifierPlaces, qualifierStatus, worldsEntrants } from '../qualifier';
 import { simToMyMatch } from '../skips';
 import { getStage, userStillIn } from '../stages';
 import {
@@ -172,7 +172,7 @@ describe('Worlds qualifier', () => {
     expect(s.phase).toBe('WORLDS');
     const there = s.worlds!.participants.flatMap((p) => p.tid ?? []);
     expect(new Set(there)).toEqual(new Set(worldsEntrants(s.qualifier!)));
-    expect(there).toHaveLength(3);
+    expect(there).toHaveLength(qualifierPlaces(s.qualifier!));
     expect(s.worlds!.qualifier!.series.every((x) => x.winnerTid !== undefined)).toBe(true);
   }, 60_000);
 

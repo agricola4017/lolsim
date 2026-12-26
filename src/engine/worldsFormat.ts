@@ -17,6 +17,9 @@ const REMATCH = 100;
 const SAME_LEAGUE_OPENING = 10;
 const SAME_LEAGUE = 1;
 const SAME_HALF = 3;
+/** The Midseason Clash winner opens against one of the four weakest clubs. */
+const TOP_SEED_WEAKEST = 4;
+const TOP_SEED_HARD = 8;
 /** Pairings tried before settling for the best so far. */
 const MOST_TRIES = 20_000;
 
@@ -98,7 +101,9 @@ function addSeries(worlds: WorldsTournament, key: string, round: number, name: s
 /** Draw the next Swiss round. Series that can send a club through or home are best of three. Mutates. */
 function drawSwissRound(worlds: WorldsTournament, round: number): void {
   const met = (a: string, b: string) => worlds.series.some((s) => involves(s, a) && involves(s, b));
-  const strongest = [...worlds.participants].sort((a, b) => avgOvr(b.starters) - avgOvr(a.starters)).slice(0, WORLDS_CLUBS / 2);
+  const byStrength = [...worlds.participants].sort((a, b) => avgOvr(b.starters) - avgOvr(a.starters));
+  const strongest = byStrength.slice(0, WORLDS_CLUBS / 2);
+  const easy = byStrength.filter((c) => c.id !== worlds.topSeed).slice(-TOP_SEED_WEAKEST);
   const groups = new Map<string, InternationalTeam[]>();
   for (const club of worlds.participants) {
     const { wins, losses } = swissRecord(worlds, club.id);
@@ -113,7 +118,9 @@ function drawSwissRound(worlds: WorldsTournament, round: number): void {
       const same = leagueOf(a) === leagueOf(b) ? (round === 0 ? SAME_LEAGUE_OPENING : SAME_LEAGUE) : 0;
       // The opening round sets the stronger half against the weaker
       const half = round === 0 && strongest.includes(a) === strongest.includes(b) ? SAME_HALF : 0;
-      return same + half + (met(a.id, b.id) ? REMATCH : 0);
+      const other = a.id === worlds.topSeed ? b : b.id === worlds.topSeed ? a : undefined;
+      const seed = round === 0 && other && !easy.includes(other) ? TOP_SEED_HARD : 0;
+      return same + half + seed + (met(a.id, b.id) ? REMATCH : 0);
     });
     for (const [a, b] of pairs) {
       n += 1;

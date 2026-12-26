@@ -17,15 +17,15 @@ export interface Notice {
 function decidedSeries(state: LeagueState, game: GameRecord): boolean {
   const league = [...state.playoffs, ...(state.qualifier?.series ?? [])].find((s) => s.gids.includes(game.gid));
   if (league) return league.winnerTid !== undefined && league.gids[league.gids.length - 1] === game.gid;
-  const worlds = state.worlds?.series.find((s) => s.gids.includes(game.gid));
+  const worlds = [...(state.worlds?.series ?? []), ...(state.clash?.series ?? [])].find((s) => s.gids.includes(game.gid));
   return Boolean(worlds?.winnerId) && worlds!.gids[worlds!.gids.length - 1] === game.gid;
 }
 
-/** Matches played between two states, in the league and at Worlds, oldest first. */
+/** Matches played between two states, in the league, at the Clash and at Worlds, oldest first. */
 export function getNewGames(prev: LeagueState, next: LeagueState): GameRecord[] {
   const byGid = new Map<number, GameRecord>();
   const worlds = [...(next.worldsHistory ?? []), ...(next.worlds ? [next.worlds] : [])];
-  for (const games of [next.games, ...worlds.map((w) => w.games ?? [])]) {
+  for (const games of [next.games, next.clash?.games ?? [], ...worlds.map((w) => w.games ?? [])]) {
     for (const g of games) if (g.gid >= prev.nextGid) byGid.set(g.gid, g);
   }
   return [...byGid.values()].sort((a, b) => a.gid - b.gid);

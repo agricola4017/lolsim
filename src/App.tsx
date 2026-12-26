@@ -86,7 +86,9 @@ import { wonWorlds } from './engine/worldsFinish';
 import { pendingQuestions, picksOpponent } from './engine/pendingQuestions';
 import { canSkipToFinal, finalName, simToFinal, simToMyMatch, waitingForMatch } from './engine/skips';
 import { landsOnHome, stageDef } from './engine/stages';
-import { findGame } from './utils/matchLookup';
+import { findGame, isClashGame } from './utils/matchLookup';
+import { clashOn, setClashPlan } from './engine/clash';
+import { WorldView } from './views/WorldView';
 import { getNewGames, getSimNotices, isUserGame, Notice } from './utils/notices';
 import { DashboardView } from './views/DashboardView';
 import { ClubFile } from './components/AroundLeague';
@@ -183,6 +185,7 @@ type ViewId =
   | 'team_history'
   | 'watch_list'
   | 'standings'
+  | 'world'
   | 'power_rankings'
   | 'season_preview'
   | 'season_stats'
@@ -214,6 +217,8 @@ interface ParsedRoute {
   comparePids?: number[];
   /** Open the player page with its editor showing. */
   edit?: boolean;
+  /** What the World page shows: a league, a tab or a club. */
+  path?: string;
 }
 
 const VALID_VIEWS = new Set<ViewId>([
@@ -224,6 +229,7 @@ const VALID_VIEWS = new Set<ViewId>([
   'team_history',
   'watch_list',
   'standings',
+  'world',
   'power_rankings',
   'season_preview',
   'season_stats',
@@ -271,6 +277,7 @@ function parseHashRoute(hash: string, fallbackTid: number): ParsedRoute {
     const gid = param !== undefined && !Number.isNaN(Number(param)) ? Number(param) : undefined;
     return { view, gid, live: params.get('live') === '1' };
   }
+  if (view === 'world') return { view, path: param };
   if (view === 'compare' && param) {
     const ids = param
       .split(',')
@@ -296,6 +303,7 @@ function buildHashUrl(route: ParsedRoute): string {
   if (route.view === 'compare' && route.comparePids && route.comparePids.length > 0) {
     return `#/${slug}/${route.comparePids.join(',')}`;
   }
+  if (route.view === 'world' && route.path) return `#/${slug}/${route.path}`;
   return `#/${slug}`;
 }
 
@@ -325,6 +333,7 @@ export default function App({ boot }: { boot: BootResult }) {
   const [editPlayer, setEditPlayer] = useState<boolean>(Boolean(initialRoute.edit));
   const [autoPlayLive, setAutoPlayLive] = useState<boolean>(Boolean(initialRoute.live));
   const [comparePids, setComparePids] = useState<number[]>(initialRoute.comparePids ?? []);
+  const [worldPath, setWorldPath] = useState(initialRoute.path);
   const [playMenuOpen, setPlayMenuOpen] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [notices, setNotices] = useState<Notice[]>([]);
@@ -378,6 +387,7 @@ export default function App({ boot }: { boot: BootResult }) {
     if (route.tid !== undefined) setSelectedTid(route.tid);
     if (route.pid !== undefined) setSelectedPid(route.pid);
     if (route.gid !== undefined) setSelectedGid(route.gid);
+    if (route.view === 'world') setWorldPath(route.path);
     setAutoPlayLive(Boolean(route.live));
     setEditPlayer(Boolean(route.edit));
     if (route.comparePids !== undefined) setComparePids(route.comparePids);
@@ -396,6 +406,7 @@ export default function App({ boot }: { boot: BootResult }) {
       if (parsed.tid !== undefined) setSelectedTid(parsed.tid);
       if (parsed.pid !== undefined) setSelectedPid(parsed.pid);
       if (parsed.gid !== undefined) setSelectedGid(parsed.gid);
+      if (parsed.view === 'world') setWorldPath(parsed.path);
       setAutoPlayLive(Boolean(parsed.live));
       setEditPlayer(Boolean(parsed.edit));
       if (parsed.comparePids !== undefined) setComparePids(parsed.comparePids);
@@ -457,6 +468,8 @@ export default function App({ boot }: { boot: BootResult }) {
   );
 
   const navigate = (nextView: string, teamId?: number) => {
+    // Pages inside the World page are named by their address
+    if (nextView.startsWith('world/')) return pushRoute(parseHashRoute(nextView, state.userTid));
     const v = nextView as ViewId;
     const tid =
       teamId !== undefined
@@ -790,6 +803,8 @@ export default function App({ boot }: { boot: BootResult }) {
   };
 
   const seasonDaySummary = useMemo(() => {
+    const clashing = clashOn(state) && state.clash!.series.find((s) => !s.winnerId);
+    if (clashing) return clashing.roundName;
     if (state.phase === 'REGULAR_SEASON') {
       const regDays = new Set(state.schedule.filter((s) => !s.playoffs).map((s) => s.day));
       const remainingDays = new Set(
@@ -815,7 +830,7 @@ export default function App({ boot }: { boot: BootResult }) {
       return `${2 * (state.teams.length - 1)}d season ready`;
     }
     return `Offseason`;
-  }, [state.phase, state.schedule, state.day, state.playoffs, state.worlds, state.teams.length]);
+  }, [state.phase, state.schedule, state.day, state.playoffs, state.worlds, state.clash, state.teams.length]);
 
   // Mask live-watched game score in ticker so watching a game doesn't spoil the final result!
   const [liveRevealedGid, setLiveRevealedGid] = useState<number | null>(null);
@@ -850,7 +865,7 @@ export default function App({ boot }: { boot: BootResult }) {
     };
     const day: PlayAction = {
       id: 'day',
-      label: 'Advance 1 day',
+      label: clashOn(state) ? 'Play the next Clash match' : 'Advance 1 day',
       short: '1 day',
       hint: 'S',
       run: handleSimNextDay,
@@ -980,7 +995,7 @@ export default function App({ boot }: { boot: BootResult }) {
 
   const shownPhase = !spoilerGame
     ? state.phase
-    : !spoilerGame.playoffs
+    : !spoilerGame.playoffs || isClashGame(spoilerGame)
       ? 'REGULAR_SEASON'
       : state.playoffs.some((s) => s.gids.includes(spoilerGame.gid))
         ? 'PLAYOFFS'
@@ -1111,10 +1126,11 @@ export default function App({ boot }: { boot: BootResult }) {
       section: 'This Season',
       items: [
         { id: 'standings', label: 'Standings & Stats', icon: Trophy },
+        { id: 'world', label: 'World', icon: Globe },
         { id: 'power_rankings', label: 'Power Rankings', icon: BarChart3 },
         { id: 'season_stats', label: 'Season Stats', icon: Table2 },
         { id: 'season_report', label: 'Season Review', icon: BookOpen },
-        { id: 'worlds_report', label: 'Worlds Review', icon: Globe },
+        { id: 'worlds_report', label: 'Worlds Review', icon: BookOpen },
       ],
     },
     {
@@ -1484,6 +1500,7 @@ export default function App({ boot }: { boot: BootResult }) {
                 else showToast('info', 'Not signed', res.error ?? '', '#dc3545');
               }}
               onCamp={(pid) => setState((prev) => toggleCamp(prev, pid))}
+              onClashPlan={(id, plan) => setState((prev) => setClashPlan(prev, id, plan))}
               onWorldsStyle={(style) => setState((prev) => setWorldsStyle(prev, style))}
               onCoachesPicks={() => setState((prev) => coachesPicks(prev))}
               onTakeJob={(tid) => {
@@ -1658,6 +1675,10 @@ export default function App({ boot }: { boot: BootResult }) {
             />
           )}
 
+          {view === 'world' && (
+            <WorldView state={state} path={worldPath} onNavigate={navigate} onSelectGame={(gid) => openGame(gid, false)} onChange={change} />
+          )}
+
           {view === 'draft' && (
             <DraftView
               state={state}
@@ -1788,6 +1809,7 @@ export default function App({ boot }: { boot: BootResult }) {
               onSelectPlayer={openPlayer}
               onSelectTeam={(tid) => navigate('roster', tid)}
               onReadReview={() => navigate('worlds_report')}
+              onNavigate={navigate}
             />
             </>
           )}

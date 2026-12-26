@@ -3,14 +3,11 @@ import {
   alumni,
   alumnusLine,
   aroundLeague,
-  clubKey,
   clubStories,
-  isFollowing,
-  MAX_FOLLOWS,
   nextMeeting,
   record,
-  toggleFollow,
 } from '../engine/aroundLeague';
+import { clubKey, isFollowing, MAX_FOLLOWS, toggleFollow } from '../engine/following';
 import { LeagueState } from '../types';
 import { Fold } from './Fold';
 import { HeroProps, Logo, PlayerName, teamOf } from './home/shared';

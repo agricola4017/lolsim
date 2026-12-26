@@ -23,7 +23,7 @@ export const Logo: React.FC<{
   <TeamLogo abbrev={team.abbrev} color={team.color} secondaryColor={team.secondaryColor} icon={team.icon} size={size} />
 );
 
-export type MatchupClub = Parameters<typeof Logo>[0]['team'] & { name: string; tid?: number };
+export type MatchupClub = Parameters<typeof Logo>[0]['team'] & { name: string; tid?: number; id?: string };
 
 /** Two clubs with the series score between them. Tap one to look at it. */
 export const Matchup: React.FC<{
@@ -32,8 +32,8 @@ export const Matchup: React.FC<{
   score: [number, number];
   onNavigate: HeroProps['onNavigate'];
 }> = ({ us, them, score, onNavigate }) => {
-  // A visiting club has no roster page, so it opens the Worlds one
-  const open = (club: MatchupClub) => (club.tid === undefined ? onNavigate('playoffs') : onNavigate('roster', club.tid));
+  // A visiting club has no roster page, so it opens its own on the World page
+  const open = (club: MatchupClub) => (club.tid === undefined ? onNavigate(`world/${club.id}`) : onNavigate('roster', club.tid));
   return (
     <div className="home-matchup">
       <button type="button" className="home-side" onClick={() => open(us)}>

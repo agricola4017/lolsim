@@ -11,6 +11,7 @@ import {
 } from '../types';
 import { simulateGame } from './gameSim';
 import { generatePlayer, getStandings } from './league';
+import { abroadTable, seasonStory } from './worldLeagues';
 
 /** Regular-season length and rival clubs used for an international team's home season. */
 const HOME_GAMES = 16;
@@ -140,11 +141,11 @@ function getStars(starters: Player[], sides: Side[]): TeamBlurb['stars'] {
     .map(({ score: _score, ...star }) => star);
 }
 
-function longestWinStreak(sides: Side[]): number {
+function longestWinStreak(results: boolean[]): number {
   let best = 0;
   let run = 0;
-  for (const s of sides) {
-    run = s.own.won ? run + 1 : 0;
+  for (const won of results) {
+    run = won ? run + 1 : 0;
     best = Math.max(best, run);
   }
   return best;
@@ -156,7 +157,7 @@ function describeLeagueJourney(state: LeagueState, team: Team, sides: Side[]): s
   const nameOf = (tid: number) => state.teams.find((t) => t.tid === tid)?.name ?? 'their opponent';
   const text = [`Finished ${ordinal(rank)} in the regular season at ${team.wins}–${team.losses}.`];
 
-  const streak = longestWinStreak(sides);
+  const streak = longestWinStreak(sides.map((s) => s.own.won));
   if (streak >= 4) text.push(`Its longest winning streak was ${streak} games.`);
 
   const beaten = new Set(sides.filter((s) => s.own.won).map((s) => s.other.tid));
@@ -286,7 +287,7 @@ export function addWorldsBlurbs(state: LeagueState, participants: InternationalT
     .map((t) => getSides(season, t.tid))
     .filter((sides) => sides.length > 0)
     .map(getStyle);
-  const placings = ['League champion', 'League’s second seed', 'League’s third seed'];
+  const placings = ['League champion', 'League’s second seed', 'League’s third seed', 'League’s fourth seed'];
 
   for (const p of participants) {
     const team = state.teams.find((t) => t.tid === p.tid);
@@ -304,20 +305,21 @@ export function addWorldsBlurbs(state: LeagueState, participants: InternationalT
       continue;
     }
     const sides = simHomeSeason(state, p);
-    const wins = sides.filter((s) => s.own.won).length;
     const league = p.seedLabel.split(' ')[0];
-    const wild = !p.seedLabel.includes('#');
-    const streak = longestWinStreak(sides);
+    // The wildcard's league isn't played, so its season is the one simulated here
+    const row = abroadTable(state, league).find((r) => r.id === p.id);
+    const wins = row?.wins ?? sides.filter((s) => s.own.won).length;
+    const losses = row?.losses ?? sides.length - wins;
+    const streak = longestWinStreak(row ? row.form : sides.map((s) => s.own.won));
     const journey = [
-      `Went ${wins}–${sides.length - wins} in the ${league}, then ${
-        wild ? 'came through the last qualifier' : ['won the title', 'lost the final'][seed - 1] ?? 'reached the semifinals'
-      }.`,
+      row ? `Finished ${ordinal(seed)} in the ${league} at ${wins}–${losses}.` : `Went ${wins}–${losses} in the ${league}, then came through the last qualifier.`,
       streak >= 4 ? `Its longest winning streak was ${streak} games.` : undefined,
+      seasonStory(state, p.id),
       past,
     ];
     p.blurb = {
-      record: `${wins}–${sides.length - wins}`,
-      placing: wild ? `${league}, wildcard` : `${league} ${['champion', 'runner-up'][seed - 1] ?? 'semifinalist'}`,
+      record: `${wins}–${losses}`,
+      placing: !row ? `${league}, wildcard` : seed === 1 ? `${league} champion` : `${league}, ${ordinal(seed)} place`,
       journey: journey.filter(Boolean).join(' '),
       stars: getStars(p.starters, sides),
       playstyle: describePlaystyle(sides, leagueStyles.length > 0 ? leagueStyles : [getStyle(sides)]),

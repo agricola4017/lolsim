@@ -29,6 +29,7 @@ function slim(state: LeagueState): LeagueState {
     timelines: undefined,
     otherWorlds: undefined,
     draftLog: undefined,
+    clashHistory: undefined,
   });
   next.settings = { ...next.settings, spectatorMode: true };
   return next;

@@ -19,6 +19,7 @@ import { whyLines } from './why';
 import { simulateGame } from './gameSim';
 import { ensureTeamStarters, eventTools, generatePlayer } from './league';
 import { worldsEdge } from './seasonEvents';
+import { clashEffects, thisClash } from './clash';
 import { avgOvr, calcOvr, calcSkills, calcTeamOvr, getTeamStarters, limitRating, RATING_KEYS } from './ratings';
 import { addWorldsBlurbs } from './worldsBlurbs';
 import { isStar, nameStars, nextRivalPid } from './rivalStars';
@@ -26,6 +27,8 @@ import { nemesisOf, worldsHonours } from './worldsStory';
 import { giveWorldsAwards } from './worldsAwards';
 import { payWorlds } from './worldsFinish';
 import { advanceSwiss, currentRound, getWorldsFinal, isSwiss, keptGames } from './worldsFormat';
+
+import { ABROAD, abroadTable, extraPlaceLeague, placesFor, playAbroad, seasonDays } from './worldLeagues';
 
 export { INTERNATIONAL_PRESETS };
 export { getWorldsFinal } from './worldsFormat';
@@ -120,9 +123,10 @@ const eraYears = (phase: RivalPhase) => {
   return low + Math.floor(Math.random() * (high - low + 1));
 };
 
-/** Clubs start spread over the cycle, with the first and third at their peak. */
+/** Clubs start spread over the cycle, with the first and third at their peak and no small club near it. */
+const FIRST_ERAS: RivalPhase[] = ['peak', 'fade', 'peak', 'rise', 'rebuild', 'rise', 'rebuild', 'fade', 'rise', 'rebuild', 'peak', 'fade'];
 const firstEra = (index: number) => ({
-  phase: (['peak', 'fade', 'peak', 'rise', 'rebuild', 'rise', 'rebuild', 'fade', 'rise', 'rebuild', 'peak', 'fade'] as const)[index % 12],
+  phase: FIRST_ERAS[index] ?? (['rise', 'rebuild', 'fade'] as const)[index % 3],
   left: 1 + (index % 2),
 });
 
@@ -335,6 +339,9 @@ function trimOldWorlds(history: WorldsTournament[], userTid: number): WorldsTour
   });
 }
 
+/** Match days in a normal season, for a league whose schedule is gone. */
+const FULL_SEASON = 22;
+
 /** The club that comes through the last qualifier this year. */
 function makeWildcard(state: LeagueState, rivals: InternationalTeam[]): InternationalTeam {
   const preset = WILDCARDS[Math.floor(Math.random() * WILDCARDS.length)];
@@ -345,25 +352,29 @@ function makeWildcard(state: LeagueState, rivals: InternationalTeam[]): Internat
 }
 
 /**
- * Worlds with sixteen clubs: three from the league, twelve permanent visitors and a wildcard, who is
- * seated last. The first Swiss round is drawn here and each later one as the round before it ends.
+ * Worlds with sixteen clubs: three from the league, the best twelve of the leagues abroad by their
+ * tables, and a wildcard, who is seated last. A league that won the Midseason Clash sends one more in
+ * the wildcard's place. The first Swiss round is drawn here and each later one as the round before it ends.
  */
 export function buildWorldsTournament(
   state: LeagueState,
   championTid: number,
   secondTid: number,
-  thirdTid: number
+  thirdTid: number,
+  fourthTid?: number
 ): WorldsTournament {
-  const rivals = ensureInternationalRivals(state).map((r) => structuredClone(r));
+  // A save from before the other leagues played catches up here
+  playAbroad(state, seasonDays(state) || FULL_SEASON);
+  const qualified = ABROAD.flatMap((league) =>
+    abroadTable(state, league)
+      .slice(0, placesFor(state, league))
+      .map((row, i): InternationalTeam => ({
+        ...structuredClone(state.internationalRivals!.find((r) => r.id === row.id)!),
+        seedLabel: `${league} #${i + 1}`,
+      }))
+  );
   // Taken now, while every club is at full strength, and used for next year's visitors
   state.leagueBests = [...(state.leagueBests ?? []), leagueBest(state)].slice(-LEVEL_YEARS);
-  for (const league of new Set(INTERNATIONAL_PRESETS.map((p) => p.league))) {
-    const ids = INTERNATIONAL_PRESETS.filter((p) => p.league === league).map((p) => p.id);
-    rivals
-      .filter((r) => ids.includes(r.id))
-      .sort((a, b) => avgOvr(b.starters) - avgOvr(a.starters))
-      .forEach((r, i) => (r.seedLabel = `${league} #${i + 1}`));
-  }
   const makeRegional = (tid: number, seedLabel: string): InternationalTeam => {
     const t = state.teams.find((x) => x.tid === tid)!;
     return {
@@ -385,17 +396,19 @@ export function buildWorldsTournament(
   };
 
   const participants = [
-    ...[championTid, secondTid, thirdTid].map((tid, i) => makeRegional(tid, `PRL #${i + 1}`)),
-    ...rivals,
-    makeWildcard(state, rivals),
+    ...[championTid, secondTid, thirdTid, fourthTid].filter((tid) => tid !== undefined).map((tid, i) => makeRegional(tid, `PRL #${i + 1}`)),
+    ...qualified,
+    ...(extraPlaceLeague(state) ? [] : [makeWildcard(state, state.internationalRivals!)]),
   ];
+  const winner = thisClash(state)?.championId;
   addWorldsBlurbs(state, participants);
   const worlds: WorldsTournament = { season: state.season, format: 'swiss', participants, series: [], completed: false, games: [] };
+  if (participants.some((p) => p.id === winner)) worlds.topSeed = winner;
   advanceSwiss(worlds);
   return worlds;
 }
 
-function toTempTeam(p: InternationalTeam, syntheticTid: number): Team {
+export function toTempTeam(p: InternationalTeam, syntheticTid: number): Team {
   return {
     tid: syntheticTid,
     name: p.name,
@@ -437,12 +450,11 @@ function worldsFive(state: LeagueState, club: InternationalTeam): Player[] {
   });
 }
 
-/** Each club's style and edge. Visitors are as well prepared as the average league club that qualified. */
-function worldsEdges(state: LeagueState, clubs: [InternationalTeam, InternationalTeam]) {
-  const league = state.worlds!.participants.filter((p) => p.tid !== undefined && p.tid !== state.userTid);
+/** Each club's style and edge. Visitors are as well prepared as the average of the league's other clubs there. */
+export function stageEdges(state: LeagueState, clubs: [InternationalTeam, InternationalTeam], league: number[]) {
   const prepared =
-    league.reduce((sum, p) => {
-      const e = teamEdge(state, p.tid!);
+    league.reduce((sum, tid) => {
+      const e = teamEdge(state, tid);
       return sum + e.experience + e.studied;
     }, 0) / Math.max(1, league.length);
   return clubs.map((club) =>
@@ -487,10 +499,14 @@ export function simWorldsGame(
   redP.starters = worldsFive(next, redP);
 
   next.day += 1;
-  const [blueSide, redSide] = worldsEdges(next, [blueP, redP]);
+  const [blueSide, redSide] = stageEdges(next, [blueP, redP], worlds.participants.flatMap((p) => p.tid ?? []).filter((tid) => tid !== next.userTid));
   const lessons = extraEdge(next, blueTid, redTid);
   const play = playEffects(next, ser.id, blueTid, gameNum);
   const travel = worldsEdge(next, ser.id, [blueP.tid, redP.tid], eventTools);
+  const own = next.settings.spectatorMode ? -1 : [blueP, redP].findIndex((p) => p.tid === next.userTid);
+  const foeClub = own < 0 ? undefined : [redP, blueP][own];
+  const clash = foeClub && foeClub.tid === undefined ? clashEffects(next, foeClub.id) : [];
+  const learned = clash.reduce((sum, e) => sum + e.points, 0);
   const game = simulateGame({
     gid: next.nextGid++,
     season: next.season,
@@ -510,14 +526,13 @@ export function simWorldsGame(
       styleShift: Boolean(next.meta?.previousStrong && next.meta.previousStrong !== next.meta.strong),
       ...play,
       edge: [
-        blueSide.edge + lessons[0] + (play?.edge[0] ?? 0) + travel[0],
-        redSide.edge + lessons[1] + (play?.edge[1] ?? 0) + travel[1],
+        blueSide.edge + lessons[0] + (play?.edge[0] ?? 0) + travel[0] + (own === 0 ? learned : 0),
+        redSide.edge + lessons[1] + (play?.edge[1] ?? 0) + travel[1] + (own === 1 ? learned : 0),
       ],
     },
   });
-  const own = [blueP, redP].findIndex((p) => p.tid === next.userTid);
-  if (own >= 0 && !next.settings.spectatorMode) {
-    const [us, foe] = own === 0 ? [blueP, redP] : [redP, blueP];
+  if (foeClub) {
+    const [us, foe] = [[blueP, redP][own], foeClub];
     game.why = whyLines(next, {
       foeTid: own === 0 ? redTid : blueTid,
       foe: foe.abbrev,
@@ -527,6 +542,7 @@ export function simWorldsGame(
       seriesId: ser.id,
       play: playEffects(next, ser.id, blueTid, gameNum),
       visitor: foe.tid === undefined ? (own === 0 ? redSide : blueSide) : undefined,
+      extra: clash,
     });
   }
   if (play?.cards) game.cards = play.cards;

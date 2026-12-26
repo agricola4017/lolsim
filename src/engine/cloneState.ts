@@ -15,7 +15,7 @@ export function reuse(state: LeagueState): LeagueState {
  */
 export function cloneState(state: LeagueState): LeagueState {
   if (spare.delete(state)) return state;
-  const { games, worlds, worldsHistory, worldsReports, historicalSnapshots, progressionHistory, otherWorlds, ...rest } = state;
+  const { games, worlds, worldsHistory, worldsReports, historicalSnapshots, progressionHistory, otherWorlds, clash, ...rest } = state;
   const next = structuredClone(rest) as LeagueState;
   next.games = [...games];
   if ('worlds' in state) {
@@ -25,6 +25,10 @@ export function cloneState(state: LeagueState): LeagueState {
     } else {
       next.worlds = worlds;
     }
+  }
+  if (clash) {
+    const { games: clashGames, ...bracket } = clash;
+    next.clash = { ...structuredClone(bracket), games: [...clashGames] };
   }
   if (worldsHistory) next.worldsHistory = [...worldsHistory];
   if (worldsReports) next.worldsReports = [...worldsReports];

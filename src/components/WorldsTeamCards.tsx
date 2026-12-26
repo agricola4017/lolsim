@@ -1,9 +1,10 @@
 import React from 'react';
+import { clashGrudge } from '../engine/clash';
 import { currentRound } from '../engine/worldsFormat';
 import { grudgeLine, starLine, yearLines } from '../engine/worldsStory';
 import { InternationalTeam, LeagueState, WorldsTournament } from '../types';
 import { getRatingColor } from '../utils/format';
-import { avgStarterOvr, OvrChange } from './WorldsRivals';
+import { avgStarterOvr, OvrChange } from './ClubForm';
 import { TeamLogo } from './TeamLogo';
 
 /** Stops a score such as 3–1 from splitting over two lines. */
@@ -14,7 +15,7 @@ const LEAGUES: Record<string, string> = {
   LCK: 'LCK, Korea',
   LPL: 'LPL, China',
   LEC: 'LEC, Europe',
-  PCS: 'PCS, Taiwan',
+  PCS: 'PCS, Pacific',
 };
 
 /** "LCK #2" is in the LCK. The wildcard and a friend's visiting club have no league of their own here. */
@@ -55,7 +56,7 @@ export const WorldsTeamCards: React.FC<{
             const { blurb } = team;
             const ovr = avgStarterOvr(team);
             const notes = current
-              ? [team.id === mine ? undefined : grudgeLine(state, team.id, 'past'), starLine(state, team), ...yearLines(team)].filter(Boolean)
+              ? [team.id === mine ? undefined : clashGrudge(state, team.id), team.id === mine ? undefined : grudgeLine(state, team.id, 'past'), starLine(state, team), ...yearLines(team)].filter(Boolean)
               : [];
             return (
               <details
@@ -69,6 +70,7 @@ export const WorldsTeamCards: React.FC<{
                   <span className="worlds-intro-name">
                     <strong>{team.name}</strong>
                     <span className="worlds-intro-sub">
+                      {worlds.topSeed === team.id && 'Top seed · '}
                       {team.id === next ? 'Your next opponent' : blurb && `${blurb.record} · ${blurb.placing}`}
                     </span>
                   </span>

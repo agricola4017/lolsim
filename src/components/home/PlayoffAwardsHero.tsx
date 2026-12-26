@@ -1,5 +1,6 @@
 import React from 'react';
 import { finishingOrder, qualifierPath } from '../../engine/qualifier';
+import { HOME_LEAGUE, HOME_PLACES, placesFor } from '../../engine/worldLeagues';
 import { ordinal } from '../../utils/format';
 import { ChampionBanner } from './Champions';
 import { Hero, HeroProps, LastMatch, Logo, PlayNow, PlayerName, teamOf } from './shared';
@@ -13,6 +14,7 @@ export const PlayoffAwardsHero: React.FC<HeroProps> = ({ state, play, badge, onS
   const five = won
     ? state.historicalSnapshots?.find((s) => s.season === state.season && s.tid === state.userTid)?.starters
     : undefined;
+  const extra = placesFor(state, HOME_LEAGUE) > HOME_PLACES;
   const place = finishingOrder(state).indexOf(state.userTid) + 1;
   const result = teamOf(state, state.userTid).history.find((h) => h.season === state.season)?.playoffResult;
   const ran: Record<string, string> = {
@@ -77,7 +79,7 @@ export const PlayoffAwardsHero: React.FC<HeroProps> = ({ state, play, badge, onS
       </button>
       {!watching && (
         <p>
-          {result && ran[result]} You finished {ordinal(place)}: <strong>{qualifierPath(place)}</strong>.{' '}
+          {result && ran[result]} You finished {ordinal(place)}: <strong>{qualifierPath(place, extra)}</strong>.{' '}
           <LastMatch
             state={state}
             games={state.games.filter((g) => g.season === state.season && g.playoffs)}
@@ -86,7 +88,7 @@ export const PlayoffAwardsHero: React.FC<HeroProps> = ({ state, play, badge, onS
         </p>
       )}
       <p className="preview-sub">
-        The champion goes straight to Worlds. The next seven clubs play the qualifier for two more places.
+        The champion goes straight to Worlds. The next seven clubs play the qualifier for {extra ? 'three' : 'two'} more places.
       </p>
       <PlayNow play={play} badge={badge} />
     </Hero>

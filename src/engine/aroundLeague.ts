@@ -1,6 +1,6 @@
 import { LeagueState, Player, Team } from '../types';
 import { aggregateSeasonStats, computeLiveAwardRaces } from './awards';
-import { cloneState } from './cloneState';
+import { clubKey, isFollowing } from './following';
 import { getStandings } from './league';
 import { calcTeamOvr } from './ratings';
 
@@ -8,20 +8,6 @@ import { calcTeamOvr } from './ratings';
  * Reasons to watch clubs that aren't yours: what each one's season is about, the players you let go,
  * and up to two clubs you can follow. It all reads the league as it is and changes no result.
  */
-
-export const MAX_FOLLOWS = 2;
-
-/** A club's id as Worlds knows it, so one follow list can hold clubs from abroad too. */
-export const clubKey = (tid: number) => `reg-${tid}`;
-export const isFollowing = (state: LeagueState, key: string) => Boolean(state.following?.includes(key));
-
-/** Follow or stop following. A third follow replaces the oldest. */
-export function toggleFollow(state: LeagueState, key: string): LeagueState {
-  const next = cloneState(state);
-  const now = next.following ?? [];
-  next.following = now.includes(key) ? now.filter((k) => k !== key) : [...now, key].slice(-MAX_FOLLOWS);
-  return next;
-}
 
 export interface Story {
   /** Two or three words, shown as a tag. */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { withSeed } from '../../utils/seededRandom';
-import { alumni, aroundLeague, clubKey, clubStories, isFollowing, record, toggleFollow } from '../aroundLeague';
+import { alumni, aroundLeague, clubStories, record } from '../aroundLeague';
+import { clubKey, isFollowing, toggleFollow } from '../following';
 import { createNewLeague, releasePlayer, simDays, simToPhaseEnd, advancePhase } from '../league';
 
 const league = (seed = 1) => withSeed(seed, () => createNewLeague());
