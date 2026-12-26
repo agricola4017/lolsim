@@ -3,7 +3,7 @@ import { LeagueState, Player } from '../../types';
 import { withSeed } from '../../utils/seededRandom';
 import { getYearOdds, YEAR_ODDS_BY_AGE } from '../archetypes';
 import { cloneState } from '../cloneState';
-import { chooseStaff } from '../decisions';
+import { chooseMentor } from '../decisions';
 import { addMissingClubs, canAddClubs, defaultProtected } from '../expansion';
 import {
   addRookieClass,
@@ -195,10 +195,7 @@ describe('Quests', () => {
         s.quests = [];
         refreshFranchiseQuests(s);
       }
-      // The staff pair the player they are bringing on with the only veteran old enough
-      for (const p of userRoster(s)) if (p.pid !== vet.pid && p.pid !== rookie.pid) p.age = 22;
-      s.players.find((p) => p.pid === rookie.pid)!.ratings.pot = 90;
-      s = chooseStaff(s, 'grow', [rookie.pid]);
+      s = chooseMentor(s, rookie.pid, vet.pid);
       s = simNextDay(s);
       const quest = () => s.quests!.find((q) => q.type === 'sign_veteran')!;
       expect(quest().progress).toBe(quest().goal);
@@ -231,19 +228,20 @@ describe('Older saves', () => {
     return s;
   };
 
-  it('are paid for their tokens, and focus prospects become the staff’s picks', () => {
+  it('keep their tokens, and focus prospects become the staff’s picks', () => {
     const old = oldSave();
     const cash = old.teams[0].cash;
     const focus = (old.teams[0] as unknown as { focusPids: number[] }).focusPids;
     const s = hydrateLeague(old);
     const quest = s.quests!.find((q) => q.id === 'old-done')!;
     expect(quest.claimed).toBe(true);
-    // Three whole tokens at $100K, and the waiting quest: its token, and half its cash against tougher rivals
-    expect(s.teams[0].cash).toBe(cash + 300 + 100 + 50);
+    // Three held and one from the waiting quest, which also pays half its cash against tougher rivals
+    expect(s.growthTokens).toBe(4);
+    expect(s.teams[0].cash).toBe(cash + 50);
     expect(s.devTokenPieces).toBeUndefined();
     expect(s.devMomentumTokens).toBeUndefined();
     expect(s.teams[0].choices).toMatchObject({ staff: 'grow', growPids: focus });
-    expect(hydrateLeague(clone(s)).teams[0].cash).toBe(cash + 450);
+    expect(hydrateLeague(clone(s)).growthTokens).toBe(4);
   });
 
   it('can add both clubs between seasons, with an expansion draft', () => {

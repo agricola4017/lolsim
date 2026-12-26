@@ -32,13 +32,13 @@ describe('Mentoring lessons', () => {
   it('work as often as they say', () => {
     withSeed(7, () => {
       const { mentor, mentee } = pair();
-      expect(share(mentor, mentee, 'skill')).toBeCloseTo(0.35, 1);
+      expect(share(mentor, mentee, 'skill')).toBeCloseTo(0.5, 1);
       // The mentor has Comeback King, the cure for Tilter
-      expect(share(mentor, mentee, 'flaw')).toBeCloseTo(0.4, 1);
+      expect(share(mentor, mentee, 'flaw')).toBeCloseTo(0.6, 1);
       mentor.traits = [];
-      expect(share(mentor, mentee, 'flaw')).toBeCloseTo(0.25, 1);
+      expect(share(mentor, mentee, 'flaw')).toBeCloseTo(0.4, 1);
       mentor.traits = [{ id: 'gamer', seen: 0 }];
-      expect(share(mentor, mentee, 'strength')).toBeCloseTo(0.15, 1);
+      expect(share(mentor, mentee, 'strength')).toBeCloseTo(0.3, 1);
     });
   });
 

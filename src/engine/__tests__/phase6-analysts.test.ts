@@ -81,7 +81,7 @@ describe('Prove the Analysts Wrong', () => {
   it('asks for a place above the preseason ranking', () => {
     const { rank } = fresh.seasonPreviews![0].user;
     expect(quest.targetPlace).toBe(Math.max(1, rank - 2));
-    expect(quest.reward.cashK).toBe(390);
+    expect(quest.reward.token).toBe(true);
   });
 
   it('is settled once the regular season ends', () => {

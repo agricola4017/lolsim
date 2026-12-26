@@ -1,4 +1,4 @@
-import { MentorLesson, Player, PlayerTrait, SkillBadge, TraitId } from '../types';
+import { MentorLesson, Player, PlayerTrait, SKILL_BADGE_INFO, SkillBadge, TraitId } from '../types';
 import { isTraitKnown, TRAITS } from './traits';
 
 /**
@@ -13,9 +13,9 @@ export const LESSON_NAMES: Record<MentorLesson, string> = {
 };
 
 /** A school teaches its skill more reliably. */
-const SCHOOL_SKILL_CHANCE = 0.5;
+const SCHOOL_SKILL_CHANCE = 0.7;
 
-export const LESSON_CHANCE = { skill: 0.35, flaw: 0.25, flawWithStrength: 0.4, strength: 0.15 };
+export const LESSON_CHANCE = { skill: 0.5, flaw: 0.4, flawWithStrength: 0.6, strength: 0.3 };
 
 export interface LessonOption {
   lesson: MentorLesson;
@@ -57,7 +57,7 @@ export function getLessonOptions(mentor: Player, mentee: Player): LessonOption[]
       name: LESSON_NAMES.skill,
       chance: LESSON_CHANCE.skill,
       available: skills.length > 0,
-      detail: skills.length > 0 ? `Can teach ${skills.join(', ')}` : 'No skill badge left to teach',
+      detail: skills.length > 0 ? `Can teach ${skills.map((sk) => SKILL_BADGE_INFO[sk].name).join(' or ')}` : 'No skill badge left to teach',
     },
     {
       lesson: 'flaw',

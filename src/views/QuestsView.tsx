@@ -234,7 +234,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
             Quests &amp; Rivalries
           </h1>
           <p className="page-subtitle">
-            {userTeam?.name} · Earn cash and <Term of="hype">hype</Term>. Harder quests pay more, and rewards arrive as soon as a quest is done.
+            {userTeam?.name} · Earn cash and <Term of="hype">hype</Term>. Harder quests also pay a growth token, which makes one player sure to grow. Use tokens on the Club page. Rewards arrive as soon as a quest is done.
           </p>
         </div>
       </div>
@@ -252,6 +252,11 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
             {completedQuests.length}
           </div>
           <div className="kpi-sub">{completedThisSeason} this season</div>
+        </div>
+        <div className="kpi-tile">
+          <div className="kpi-label">Growth Tokens</div>
+          <div className="kpi-val">{state.growthTokens ?? 0}</div>
+          <div className="kpi-sub">Use them on the Club page</div>
         </div>
       </div>
 
@@ -430,6 +435,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                       >
                         +{Math.round(q.reward.hype * 100)}% Hype
                       </span>
+                      {q.reward.token && <span className="badge" style={{ color: 'var(--accent-amber)', border: '1px solid var(--accent-amber)' }}>+1 growth token</span>}
                       <span className="badge archetype-badge" title="Trophy Badge">
                         🏅 {q.reward.badge}
                       </span>
@@ -1014,7 +1020,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                     {q.title}
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                    +{formatMoney(questCash(state, q))} · +{Math.round(q.reward.hype * 100)}% Hype
+                    +{formatMoney(questCash(state, q))} · +{Math.round(q.reward.hype * 100)}% Hype{q.reward.token && ' · +1 token'}
                   </div>
                 </div>
               );

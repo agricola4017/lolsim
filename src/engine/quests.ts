@@ -28,7 +28,7 @@ export function createEmptyRivalryTracker(): RivalryTracker {
   };
 }
 
-/** How hard a quest is, from 0 for a near-certain one to 6 for a long shot. Harder quests pay more. */
+/** How hard a quest is, from 0 for a near-certain one to 6 for a long shot. Harder quests pay more hype, and from TOKEN_DIFFICULTY up a growth token. */
 export function difficultyOf(chance: number): number {
   if (chance >= 0.6) return 0;
   if (chance >= 0.35) return 1;
@@ -37,11 +37,16 @@ export function difficultyOf(chance: number): number {
   return 6;
 }
 
+/** Quests from this difficulty up pay a growth token in place of extra cash. */
+const TOKEN_DIFFICULTY = 2;
+
 function buildReward(difficulty: number, badge: string): QuestReward {
+  const token = difficulty >= TOKEN_DIFFICULTY;
   return {
-    cashK: 150 + difficulty * 60,
+    cashK: 150 + (token ? 0 : difficulty * 60),
     hype: Math.round((0.05 + difficulty * 0.015) * 100) / 100,
     badge,
+    ...(token && { token }),
   };
 }
 
@@ -67,12 +72,13 @@ export function payQuestReward(state: LeagueState, quest: RivalryQuest, pids?: n
     team.cash += cashK;
     team.hype = Math.min(1, Math.round((team.hype + hype) * 100) / 100);
   }
+  if (quest.reward.token) state.growthTokens = (state.growthTokens ?? 0) + 1;
   state.events.push({
     id: `qdone-${quest.id}-${state.season}-${state.day}`,
     season: state.season,
     day: state.day,
     type: 'league',
-    text: `QUEST COMPLETE: "${quest.title}". Earned $${cashK}K and ${Math.round(hype * 100)}% hype.`,
+    text: `QUEST COMPLETE: "${quest.title}". Earned $${cashK}K${quest.reward.token ? ', a growth token' : ''} and ${Math.round(hype * 100)}% hype.`,
     pids,
     tids: [state.userTid],
   });
@@ -440,7 +446,7 @@ function offerRosterQuests(state: LeagueState, roster: Player[]): void {
         key: 'torch',
         type: 'pass_torch',
         title: 'Pass the Torch',
-        description: `Have your staff work on growth, so a teammate at least ${MENTOR_AGE_GAP} years older mentors one of your young players, and have that player gain 2 or more OVR in the offseason.`,
+        description: `Pair a mentor with a teammate at least ${MENTOR_AGE_GAP} years younger, and have the mentee gain 2 or more OVR in the offseason.`,
         goal: 2,
         reward: buildReward(2, `S${season} Torchbearer`),
       });

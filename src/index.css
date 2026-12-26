@@ -2018,3 +2018,15 @@ button.home-row { cursor: pointer; }
 .final-buildup { border-radius: var(--radius); padding: 10px 12px; background: radial-gradient(circle at 50% 0, #26437a, #0b1222 85%); color: #f4f7ff; font-size: 13px; display: flex; flex-direction: column; gap: 8px; }
 .final-buildup-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .final-buildup-sides > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+
+.mentor-picks {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+.mentor-picks label {
+  display: grid;
+  grid-template-columns: 60px 1fr;
+  align-items: center;
+  font-size: 13px;
+}

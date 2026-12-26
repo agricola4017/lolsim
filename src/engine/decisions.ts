@@ -1,7 +1,9 @@
-import { GrowthChoice, LeagueState, Player, SeriesPlan, StaffFocus, Team } from '../types';
+import { GrowthChoice, LeagueState, MentorLesson, Player, SeriesPlan, StaffFocus, Team } from '../types';
 import { evaluateMentorCompatibility, MENTOR_AGE_GAP, YearKind, YearOdds } from './archetypes';
 import { ACADEMY_TID } from './academy';
 import { cloneState } from './cloneState';
+import { chooseLesson } from './mentoring';
+import { userActive } from './memories';
 import { EliminationSeries, offStyleChance, usualStyle } from './elimination';
 
 /**
@@ -25,6 +27,8 @@ export const BUILD_SHIFT = 0.08;
 export const BUILD_MAX_AGE = 22;
 /** Matches after this day are played with the bonus for a squad that stayed together. */
 export const HOLD_FROM_DAY = 11;
+/** The oldest player a mentor can teach. */
+const MENTEE_MAX_AGE = 24;
 const LAST_TRADE_DAY = 17;
 const WIN_PER_EDGE = 0.011;
 /** Kinds of year from worst to best. */
@@ -94,20 +98,63 @@ export function chooseStaffFromOldSave(state: LeagueState, team: Team, wanted: n
   if (growPids.length > 0) Object.assign(openChoices(state, team), { staff: 'grow', growPids });
 }
 
-/** Pair the player who gets the most from it with the veteran who suits them best. Mutates the state. */
+/* ---------- One mentor pair ---------- */
+
+/** Players who are young enough to be taught and have a teammate old enough to teach them. */
+export const mentees = (state: LeagueState, tid: number): Player[] =>
+  state.players
+    .filter((p) => p.tid === tid && p.age <= MENTEE_MAX_AGE && mentorsFor(state, p).length > 0)
+    .sort((a, b) => b.ratings.pot - a.ratings.pot || a.pid - b.pid);
+
+/** Teammates who could mentor a player, the best match first. */
+export const mentorsFor = (state: LeagueState, mentee: Player): Player[] =>
+  state.players
+    .filter((m) => m.tid === mentee.tid && m.age - mentee.age >= MENTOR_AGE_GAP)
+    .map((m) => ({ m, score: evaluateMentorCompatibility(m, mentee).score }))
+    .sort((a, b) => b.score - a.score)
+    .map(({ m }) => m);
+
+/** Set the user's mentor pair and what it works on. With no mentee, the coach decides. */
+export function chooseMentor(state: LeagueState, menteePid?: number, mentorPid?: number, lesson?: MentorLesson): LeagueState {
+  if (!canPlanSeason(state)) return state;
+  const next = cloneState(state);
+  const team = next.teams.find((t) => t.tid === next.userTid)!;
+  if (menteePid === undefined) {
+    team.mentorPairs = [];
+    return next;
+  }
+  const mentee = mentees(next, team.tid).find((p) => p.pid === menteePid);
+  const mentors = mentee ? mentorsFor(next, mentee) : [];
+  const mentor = mentors.find((m) => m.pid === mentorPid) ?? mentors[0];
+  if (!mentee || !mentor) return state;
+  team.mentorPairs = [{ mentorPid: mentor.pid, menteePid: mentee.pid, lesson: chooseLesson(mentor, mentee, lesson) }];
+  return next;
+}
+
+/** The pair the coach would make: the best match among the players being worked on, or any young player. */
+export function coachesPair(state: LeagueState, team: Team, growPids: number[] = []) {
+  const all = mentees(state, team.tid);
+  const wanted = all.filter((p) => growPids.includes(p.pid));
+  return (wanted.length > 0 ? wanted : all.slice(0, GROW_PICKS))
+    .map((mentee) => {
+      const mentor = mentorsFor(state, mentee)[0];
+      return { mentor, mentee, score: evaluateMentorCompatibility(mentor, mentee).score };
+    })
+    .sort((a, b) => b.score - a.score)[0];
+}
+
+/** Record the season's pair, made by the coach if nobody chose one. Mutates the state. */
 function pairMentor(state: LeagueState, team: Team, pids: number[]): void {
-  const squad = state.players.filter((p) => p.tid === team.tid);
-  const pairs = squad
-    .filter((p) => pids.includes(p.pid))
-    .flatMap((mentee) =>
-      squad
-        .filter((m) => m.age - mentee.age >= MENTOR_AGE_GAP)
-        .map((mentor) => ({ mentor, mentee, score: evaluateMentorCompatibility(mentor, mentee).score }))
-    );
-  const best = pairs.sort((a, b) => b.score - a.score)[0];
-  team.mentorPairs = best ? [{ mentorPid: best.mentor.pid, menteePid: best.mentee.pid }] : [];
+  const chosen = team.mentorPairs[0];
+  const byPid = (pid?: number) => state.players.find((p) => p.pid === pid && p.tid === team.tid);
+  const [mentor, mentee] = [byPid(chosen?.mentorPid), byPid(chosen?.menteePid)];
+  const best = mentor && mentee ? { mentor, mentee } : coachesPair(state, team, pids);
+  team.mentorPairs = best ? [{ mentorPid: best.mentor.pid, menteePid: best.mentee.pid, lesson: chosen?.lesson }] : [];
   if (!best) return;
-  const { mentor, mentee } = best;
+  announcePair(state, team, best.mentor, best.mentee);
+}
+
+function announcePair(state: LeagueState, team: Team, mentor: Player, mentee: Player): void {
   const history = ((state.rivalryTracker ??= { teamWinsVs: {}, teamLossesTo: {}, playerLossesTo: {} }).mentorHistory ??= []);
   if (!history.some((m) => m.mentorPid === mentor.pid && m.menteePid === mentee.pid)) {
     history.push({ mentorPid: mentor.pid, menteePid: mentee.pid });
@@ -130,14 +177,39 @@ export function settleSeasonPlans(state: LeagueState): void {
     if (choices.squad) continue;
     if (!choices.staff) Object.assign(choices, coachesStaffPlan(state, team), { byCoach: true });
     choices.squad = squadPids(state, team.tid);
-    if (choices.staff === 'grow' && team.mentorPairs.length === 0) pairMentor(state, team, choices.growPids ?? []);
+    pairMentor(state, team, choices.growPids ?? []);
   }
+}
+
+/* ---------- Growth tokens ---------- */
+
+/** Players a token can be used on: anyone with room to grow who doesn't have one yet. */
+export function tokenTargets(state: LeagueState): Player[] {
+  const used = tokenPids(state);
+  return growable(state, state.userTid).filter((p) => !used.includes(p.pid));
+}
+
+export const tokenPids = (state: LeagueState): number[] =>
+  choicesOf(state, state.teams.find((t) => t.tid === state.userTid))?.tokenPids ?? [];
+
+/** Use a token on a player, or take it back. Growth is rolled when the season turns, so until then nothing is final. */
+export function toggleToken(state: LeagueState, pid: number): LeagueState {
+  if (!userActive(state)) return state;
+  const used = tokenPids(state);
+  const back = used.includes(pid);
+  if (!back && (!state.growthTokens || !tokenTargets(state).some((p) => p.pid === pid))) return state;
+  const next = cloneState(state);
+  const team = next.teams.find((t) => t.tid === next.userTid)!;
+  openChoices(next, team).tokenPids = back ? used.filter((x) => x !== pid) : [...used, pid];
+  next.growthTokens = (next.growthTokens ?? 0) + (back ? 1 : -1);
+  return next;
 }
 
 /* ---------- Growth ---------- */
 
 export interface GrowthLift {
   choice: GrowthChoice;
+  /** 1 means they are sure to grow. */
   shift: number;
 }
 
@@ -154,12 +226,18 @@ export function growthLifts(state: LeagueState, p: Player): GrowthLift[] {
     const seoul = trip?.season === state.season && trip.seoul ? SEOUL_SHIFT : 0;
     lifts.push({ choice: 'grow', shift: GROW_SHIFT + seoul });
   }
+  if (choices?.tokenPids?.includes(p.pid)) lifts.push({ choice: 'token', shift: 1 });
   return lifts;
 }
 
 /** Move a player's odds toward growth. Half as much comes off the chance of a decline. */
 export function liftOdds(odds: YearOdds, shift: number): YearOdds {
   if (!shift) return odds;
+  // A sure thing saves a flat or bad year. It makes a leap no likelier than it was
+  if (shift >= 1) {
+    const rest = liftOdds(odds, shift - 1);
+    return { gain: 1, lose: 0, leapShare: rest.gain * rest.leapShare };
+  }
   const gain = Math.min(0.9, odds.gain + shift);
   return { ...odds, gain, lose: Math.min(1 - gain, Math.max(0.03, odds.lose - shift * 0.5)) };
 }
@@ -318,6 +396,14 @@ export function writeSeasonReview(state: LeagueState): void {
     lines.push({
       choice: 'Grow',
       text: `${picked}${who ? `${who} grew because of it.` : 'It made no difference this time: nobody grew who would not have anyway.'}`,
+      good: Boolean(who),
+    });
+  }
+  if (choices.tokenPids?.length) {
+    const who = grown('token');
+    lines.push({
+      choice: 'Growth token',
+      text: who ? `${who} grew because of it.` : 'It made no difference: they would have grown anyway.',
       good: Boolean(who),
     });
   }

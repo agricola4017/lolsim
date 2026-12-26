@@ -37,7 +37,6 @@ function playoffRace(state: LeagueState): string | undefined {
   return `${inside ? 'In' : 'Out of'} the top ${PLAYOFF_TEAMS}, ${wins} ${rival.abbrev} in ${ordinal(inside ? PLAYOFF_TEAMS + 1 : PLAYOFF_TEAMS)}. ${left} to play.${!inside && rank <= QUALIFIER_PLACES ? ' You still make the Worlds qualifier.' : ''}`;
 }
 
-/** How the club is doing: one line each, opening the page with the rest. */
 /** What the staff are working on this season. */
 function staffWork(state: LeagueState): string | undefined {
   const choices = choicesOf(state, teamOf(state, state.userTid));
@@ -45,6 +44,7 @@ function staffWork(state: LeagueState): string | undefined {
   return choices.staff === 'now' ? 'staff: win now' : `staff: growing ${choices.growPids?.length ?? 0}`;
 }
 
+/** How the club is doing: one line each, opening the page with the rest. */
 export function statusLines(state: LeagueState, onNavigate: HeroProps['onNavigate']): Line[] {
   if (state.settings.spectatorMode || state.owner?.jobOffers) return [];
   const team = teamOf(state, state.userTid);
@@ -74,6 +74,7 @@ export function statusLines(state: LeagueState, onNavigate: HeroProps['onNavigat
     text: [
       hasBudget(state) ? `${formatMoney(spendable(state, team.tid))} to spend` : `${formatMoney(team.cash)} cash`,
       staffWork(state),
+      state.growthTokens && `${state.growthTokens} growth token${state.growthTokens > 1 ? 's' : ''} to use`,
       state.meta && `${STYLE_NAMES[state.meta.strong]} is strong`,
     ]
       .filter(Boolean)

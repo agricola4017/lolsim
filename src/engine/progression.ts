@@ -3,6 +3,7 @@ import { decisionsOf, GROW_SHIFT, growthLifts, liftOdds, rollWithLifts } from '.
 import {
   ARCHETYPE_LABELS,
   GamePlan,
+  GrowthChoice,
   LeagueState,
   Player,
   PlayerRatings,
@@ -125,6 +126,12 @@ function buildOddsInput(
 /** Yearly chance that POT rises for a player who has reached it, or who had a named event. */
 const REACHED_POT_RISE = 0.08;
 const EVENT_POT_RISE = 0.15;
+const GROWTH_THANKS: Record<GrowthChoice, string> = {
+  build: 'Grew because it was a Build season',
+  grow: 'Grew because the staff worked on them',
+  token: 'Grew because of a growth token',
+};
+
 /** Chance a champion with Stage Fright loses it. */
 const STAGE_FRIGHT_CURE = 0.5;
 
@@ -150,7 +157,7 @@ export function getNextOffseasonOdds(state: LeagueState, p: Player, lifts = grow
 
 /** A player's chance to grow without the staff's work and with it. */
 export function staffDifference(state: LeagueState, p: Player): [number, number] {
-  const others = growthLifts(state, p).filter((l) => l.choice !== 'grow');
+  const others = growthLifts(state, p).filter((l) => l.choice === 'build');
   return [
     getNextOffseasonOdds(state, p, others).gain,
     getNextOffseasonOdds(state, p, [...others, { choice: 'grow', shift: GROW_SHIFT }]).gain,
@@ -470,7 +477,7 @@ export function runOffseasonProgression(state: LeagueState): {
     }
     if (mentorBoost && mentor) notes.push(`Mentored by ${mentor.ign}`, ...lessonLines);
     if (mentoring && kind !== 'regress') notes.push('Stayed sharp by mentoring');
-    if (thanksTo) notes.push(thanksTo === 'grow' ? 'Grew because the staff worked on them' : 'Grew because it was a Build season');
+    if (thanksTo) notes.push(GROWTH_THANKS[thanksTo]);
     if (performanceCushion) notes.push('Good season held off decline');
     if (newSkill) notes.push(`Unlocked ${newSkill}`);
     if (evolvedArchetype) notes.push(`Evolved into ${ARCHETYPE_LABELS[evolvedArchetype]}`);

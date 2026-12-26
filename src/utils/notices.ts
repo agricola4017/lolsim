@@ -129,11 +129,12 @@ export function getSimNotices(prev: LeagueState, next: LeagueState, shownGid?: n
   const done = (next.quests ?? []).filter((q) => q.completed && open.has(q.id));
   if (done.length > 0) {
     const cash = done.reduce((sum, q) => sum + questCash(next, q), 0);
+    const tokens = done.filter((q) => q.reward.token).length;
     notices.push({
       id: `quest-${done.map((q) => q.id).join('-')}`,
       kind: 'quest',
       title: done.length === 1 ? 'Quest complete' : `${done.length} quests complete`,
-      subtitle: `${done.map((q) => q.title).join(', ')} · +$${cash}K`,
+      subtitle: `${done.map((q) => q.title).join(', ')} · +$${cash}K${tokens > 0 ? ` · +${tokens} growth token${tokens > 1 ? 's' : ''}` : ''}`,
     });
   }
 

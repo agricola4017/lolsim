@@ -118,7 +118,7 @@ import { MetaCard } from './components/MetaCard';
 import { OwnerCard } from './components/OwnerCard';
 import { acceptJob, chooseAim, demandsAtRisk } from './engine/owner';
 import { MidseasonCard, SeasonReviewCard, SeriesPlanCard, StaffCard } from './components/ChoiceCards';
-import { chooseStaff, isCornerstone, planSeries } from './engine/decisions';
+import { chooseMentor, chooseStaff, isCornerstone, planSeries, toggleToken } from './engine/decisions';
 import { userSeries } from './engine/elimination';
 import { signCornerstone } from './engine/cornerstone';
 import { knockoutRound } from './engine/round2/playbook';
@@ -1020,6 +1020,8 @@ export default function App({ boot }: { boot: BootResult }) {
     <StaffCard
       state={state}
       onChoose={(staff, pids) => setState((prev) => chooseStaff(prev, staff, pids))}
+      onMentor={(mentee, mentor, lesson) => setState((prev) => chooseMentor(prev, mentee, mentor, lesson))}
+      onToken={(pid) => setState((prev) => toggleToken(prev, pid))}
       onSelectPlayer={openPlayer}
     />
   );

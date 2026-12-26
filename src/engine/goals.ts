@@ -51,7 +51,7 @@ export function clubGoals(state: LeagueState): Goal[] {
       from: 'Quest',
       text: q.title,
       progress: [q.progress, q.goal],
-      reward: formatMoney(questCash(state, q)),
+      reward: `${formatMoney(questCash(state, q))}${q.reward.token ? ' + token' : ''}`,
     });
   }
   return goals;

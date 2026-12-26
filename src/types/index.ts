@@ -464,13 +464,15 @@ export type MentorLesson = 'skill' | 'flaw' | 'strength';
 export type StaffFocus = 'now' | 'grow';
 export type SeriesPlan = 'safe' | 'bold';
 /** A choice that can be thanked for a player's growth. */
-export type GrowthChoice = 'build' | 'grow';
+export type GrowthChoice = 'build' | 'grow' | 'token';
 
 /** What a club chose for a season. */
 export interface ClubChoices {
   season: number;
   staff?: StaffFocus;
   growPids?: number[];
+  /** Players a growth token was used on. */
+  tokenPids?: number[];
   /** True when nobody chose and the coach did. */
   byCoach?: boolean;
   /** The roster on opening day. */
@@ -1108,6 +1110,8 @@ export interface QuestReward {
   cashK: number;
   hype: number;
   badge: string;
+  /** Pays a growth token. Only the harder quests do. */
+  token?: boolean;
 }
 
 export interface RivalryQuest {
@@ -1348,6 +1352,8 @@ export interface LeagueState {
   rivalryTracker?: RivalryTracker;
   expansionDeclinedSeason?: number; // the coming season the user turned down adding clubs for
   rebalanceOffer?: boolean; // an older, inflated league still has a one-time rebalance on offer
+  /** Growth tokens the user holds. */
+  growthTokens?: number;
   devTokenPieces?: number; // quarter tokens in saves from before the season choices
   devMomentumTokens?: number; // whole tokens in saves from before version 4
   decisions?: SeasonDecisions;

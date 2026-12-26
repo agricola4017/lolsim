@@ -1,24 +1,31 @@
 import React, { useState } from 'react';
+import { evaluateMentorCompatibility } from '../engine/archetypes';
+import { chooseLesson, getLessonOptions } from '../engine/mentoring';
 import { staffDifference } from '../engine/progression';
 import {
   BOLD_EDGE,
   boldChance,
   canPlanSeason,
   choicesOf,
+  coachesPair,
   coachesStaffPlan,
   GROW_PICKS,
   growable,
   GROW_SHIFT,
   HOLD_EDGE,
   latestReview,
+  mentees,
+  mentorsFor,
   NOW_EDGE,
   SAFE_EDGE,
   seriesPlanOf,
+  tokenPids,
+  tokenTargets,
 } from '../engine/decisions';
 import { scoutingLines, userSeries, usualStyle } from '../engine/elimination';
 import { STYLE_NAMES } from '../engine/meta';
 import { potText } from '../engine/scouting';
-import { LeagueState, StaffFocus } from '../types';
+import { LeagueState, MentorLesson, Player, StaffFocus } from '../types';
 
 /** The season's big choices. Each option says what it gives and what it costs. */
 
@@ -38,12 +45,128 @@ export const Option: React.FC<{
   </button>
 );
 
-/** Win now, or bring on up to three players. */
+/** The season's one mentor pair and what it works on. */
+const MentorPicker: React.FC<{
+  state: LeagueState;
+  growPids: number[];
+  onMentor: (mentee?: number, mentor?: number, lesson?: MentorLesson) => void;
+}> = ({ state, growPids, onMentor }) => {
+  const team = state.teams.find((t) => t.tid === state.userTid)!;
+  const byPid = (pid?: number) => state.players.find((p) => p.pid === pid);
+  const open = canPlanSeason(state);
+  const chosen = team.mentorPairs[0];
+  const coach = open && !chosen ? coachesPair(state, team, growPids) : undefined;
+  const mentee = byPid(chosen?.menteePid) ?? coach?.mentee;
+  const mentor = byPid(chosen?.mentorPid) ?? coach?.mentor;
+  if (!mentee || !mentor) {
+    return open ? (
+      <p className="preview-sub">A mentor has to be five years older than the player they teach, and you have no such pair.</p>
+    ) : null;
+  }
+  const lesson = chooseLesson(mentor, mentee, chosen?.lesson);
+  const options = getLessonOptions(mentor, mentee);
+  const doing = options.find((o) => o.lesson === lesson);
+  const lift = Math.round(evaluateMentorCompatibility(mentor, mentee).gainLift * 100);
+  const label = (p: Player) => `${p.ign} (${p.role}, ${p.age})`;
+  return (
+    <div style={{ marginTop: 12 }}>
+      <strong style={{ fontSize: 13 }}>Mentor pair</strong>
+      {open ? (
+        <div className="mentor-picks">
+          <label>
+            Learns
+            <select className="select" value={mentee.pid} onChange={(e) => onMentor(Number(e.target.value))}>
+              {mentees(state, team.tid).map((p) => (
+                <option key={p.pid} value={p.pid}>
+                  {label(p)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Mentor
+            <select className="select" value={mentor.pid} onChange={(e) => onMentor(mentee.pid, Number(e.target.value))}>
+              {mentorsFor(state, mentee).map((p) => (
+                <option key={p.pid} value={p.pid}>
+                  {label(p)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Lesson
+            <select
+              className="select"
+              value={lesson ?? ''}
+              disabled={!lesson}
+              onChange={(e) => onMentor(mentee.pid, mentor.pid, e.target.value as MentorLesson)}
+            >
+              {!lesson && <option value="">None</option>}
+              {options
+                .filter((o) => o.available)
+                .map((o) => (
+                  <option key={o.lesson} value={o.lesson}>
+                    {o.name} ({Math.round(o.chance * 100)}%)
+                  </option>
+                ))}
+            </select>
+          </label>
+        </div>
+      ) : (
+        <p style={{ margin: '2px 0 0', fontSize: 13 }}>
+          {mentor.ign} is mentoring {mentee.ign}.
+        </p>
+      )}
+      <p className="preview-sub" style={{ margin: '4px 0 0' }}>
+        {doing ? `${doing.detail}: ${Math.round(doing.chance * 100)}% chance. ` : 'Nothing left to teach. '}
+        {mentee.ign} is also {lift} points more likely to grow.
+        {coach && ' This is your coach’s pick, unless you change it.'}
+      </p>
+    </div>
+  );
+};
+
+/** Growth tokens the user holds and the players they are used on. */
+const TokenPicker: React.FC<{ state: LeagueState; onToken: (pid: number) => void }> = ({ state, onToken }) => {
+  const held = state.growthTokens ?? 0;
+  const targets = tokenTargets(state);
+  const used = tokenPids(state).flatMap((pid) => state.players.find((p) => p.pid === pid) ?? []);
+  return (
+    <div style={{ marginTop: 12 }}>
+      <strong style={{ fontSize: 13 }}>Growth tokens: {held}</strong>
+      <p className="preview-sub" style={{ margin: '2px 0 4px' }}>
+        Use one and that player is sure to grow this offseason.{held === 0 && ' Your harder quests pay them.'}
+      </p>
+      {used.map((p) => (
+        <div key={p.pid} className="row-wrap" style={{ fontSize: 13, marginBottom: 4 }}>
+          <span>{p.ign} is sure to grow.</span>
+          <button type="button" className="btn btn-sm" onClick={() => onToken(p.pid)}>
+            Take back
+          </button>
+        </div>
+      ))}
+      {held > 0 && targets.length > 0 && (
+        <select className="select" value="" aria-label="Use a growth token on" onChange={(e) => onToken(Number(e.target.value))}>
+          <option value="">Use a token on…</option>
+          {targets.map((p) => (
+            <option key={p.pid} value={p.pid}>
+              {p.ign} ({p.role}, {p.age}) {p.ratings.ovr}/{potText(state, p)}
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
+  );
+};
+
+/** Win now, or bring on up to three players. With either comes a mentor pair, and any growth tokens. */
 export const StaffCard: React.FC<{
   state: LeagueState;
   onChoose: (staff: StaffFocus, growPids: number[]) => void;
+  onMentor: (mentee?: number, mentor?: number, lesson?: MentorLesson) => void;
+  onToken: (pid: number) => void;
   onSelectPlayer: (pid: number) => void;
-}> = ({ state, onChoose, onSelectPlayer }) => {
+}> = ({ state, onChoose, onMentor, onToken, onSelectPlayer }) => {
   const team = state.teams.find((t) => t.tid === state.userTid)!;
   const chosen = choicesOf(state, team);
   const coach = coachesStaffPlan(state, team);
@@ -55,6 +178,13 @@ export const StaffCard: React.FC<{
 
   const nameOf = (pid: number) => state.players.find((p) => p.pid === pid)?.ign;
   const growNames = (chosen?.growPids ?? []).map(nameOf).filter(Boolean).join(', ');
+
+  const extras = (
+    <>
+      <MentorPicker state={state} growPids={chosen?.growPids ?? []} onMentor={onMentor} />
+      <TokenPicker state={state} onToken={onToken} />
+    </>
+  );
 
   if (!open) {
     return (
@@ -68,6 +198,7 @@ export const StaffCard: React.FC<{
               : `Grow: working on ${growNames}.`}
           {chosen?.byCoach && ' Your coach chose this.'}
         </p>
+        {extras}
       </div>
     );
   }
@@ -82,7 +213,7 @@ export const StaffCard: React.FC<{
       <Option
         name="Win now"
         gives={`About ${NOW_EDGE} points more win chance in every match this season.`}
-        costs="Nobody gets extra help to grow."
+        costs="Your staff don’t help anyone grow."
         picked={chosen?.staff === 'now'}
         onPick={() => {
           setGrowing(false);
@@ -91,7 +222,7 @@ export const StaffCard: React.FC<{
       />
       <Option
         name="Grow"
-        gives={`Up to ${GROW_PICKS} players are far more likely to grow this offseason (+${Math.round(GROW_SHIFT * 100)} points). A veteran mentors one of them if you have one.`}
+        gives={`Up to ${GROW_PICKS} players are far more likely to grow this offseason (+${Math.round(GROW_SHIFT * 100)} points).`}
         costs="No help in this season’s matches."
         picked={chosen?.staff === 'grow'}
         problem={candidates.length === 0 ? 'You have nobody of 25 or under with room to grow.' : undefined}
@@ -142,7 +273,8 @@ export const StaffCard: React.FC<{
           </button>
         </>
       )}
-      <p className="preview-sub" style={{ margin: '8px 0 0' }}>
+      {extras}
+      <p className="preview-sub" style={{ margin: '12px 0 0' }}>
         You can change this until the first match. If you leave it, your coach will{' '}
         {coach.staff === 'now' ? 'choose Win now' : `work on ${coach.growPids.map(nameOf).join(', ')}`}. Rival clubs make the
         same choice.

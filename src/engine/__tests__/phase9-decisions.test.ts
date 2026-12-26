@@ -8,6 +8,7 @@ import {
   BOLD_EDGE,
   boldChance,
   choiceEdge,
+  chooseMentor,
   chooseStaff,
   cornerstoneOf,
   growable,
@@ -16,6 +17,8 @@ import {
   HOLD_FROM_DAY,
   isCornerstone,
   latestReview,
+  mentees,
+  mentorsFor,
   liftOdds,
   midseasonOpen,
   NOW_EDGE,
@@ -25,10 +28,14 @@ import {
   seriesPlanEdge,
   seriesPlanOf,
   squadHeld,
+  tokenTargets,
+  toggleToken,
 } from '../decisions';
 import { userSeries } from '../elimination';
 import { advancePhase, createNewLeague, executeTrade, releasePlayer, simNextDay, simToPhaseEnd } from '../league';
 import { aimProblem, ALL_IN_CASH, ALL_IN_DEBT, chooseAim, COMPETE_CASH, settleAimMoney } from '../owner';
+import { payQuestReward } from '../quests';
+import { runOffseasonProgression } from '../progression';
 import { askingPrice } from '../storyline';
 import { hydrateLeague } from '../storage';
 import { takeStance } from '../tradeOffers';
@@ -130,6 +137,63 @@ describe('What the staff work on', () => {
     expect(rollWithLifts(odds, lifts, read, 0.99)).toEqual({ kind: 'regress', thanksTo: undefined });
     const lifted = liftOdds({ gain: 0.8, lose: 0.1, leapShare: 0 }, 0.35);
     expect(lifted.gain + lifted.lose).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('Growth tokens', () => {
+  it('come whole, from the harder quests only', () => {
+    const s = league();
+    const reward = { cashK: 150, hype: 0, badge: 'x' };
+    const quest = { ...s.quests![0], completed: true, claimed: false };
+    payQuestReward(s, { ...quest, reward });
+    expect(s.growthTokens ?? 0).toBe(0);
+    payQuestReward(s, { ...quest, reward: { ...reward, token: true } });
+    expect(s.growthTokens).toBe(1);
+  });
+
+  it('make a player sure to grow, and can be taken back until then', () => {
+    const s = league();
+    withKids(s);
+    expect(toggleToken(s, tokenTargets(s)[0].pid)).toBe(s);
+    s.growthTokens = 1;
+    const kid = tokenTargets(s)[0];
+    const used = toggleToken(s, kid.pid);
+    expect(used.growthTokens).toBe(0);
+    expect(tokenTargets(used).map((p) => p.pid)).not.toContain(kid.pid);
+    expect(toggleToken(used, kid.pid).growthTokens).toBe(1);
+    withSeed(5, () => {
+      for (let i = 0; i < 30; i++) {
+        const year = structuredClone(used);
+        const { report } = runOffseasonProgression(year);
+        const entry = report.find((r) => r.pid === kid.pid)!;
+        expect(entry.newOvr).toBeGreaterThan(entry.oldOvr);
+      }
+    });
+  });
+
+  it('never make a big leap less likely', () => {
+    const odds: YearOdds = { gain: 0.4, lose: 0.2, leapShare: 0.25 };
+    const grow = liftOdds(odds, 0.35);
+    const both = liftOdds(odds, 1.35);
+    expect(both.gain).toBe(1);
+    expect(both.gain * both.leapShare).toBeCloseTo(grow.gain * grow.leapShare);
+  });
+});
+
+describe('The mentor pair', () => {
+  it('is the user’s pick, whatever the staff work on, and the coach’s if nobody picks', () => {
+    const s = league();
+    withKids(s);
+    squad(s)[2].age = 29;
+    squad(s)[3].age = 30;
+    const mentee = mentees(s, s.userTid)[0];
+    const mentor = mentorsFor(s, mentee)[1];
+    const chosen = chooseMentor(chooseStaff(s, 'now'), mentee.pid, mentor.pid, 'skill');
+    const next = withSeed(1, () => simNextDay(chosen));
+    expect(me(next).mentorPairs).toMatchObject([{ mentorPid: mentor.pid, menteePid: mentee.pid }]);
+    expect(chooseMentor(next, mentee.pid)).toBe(next);
+    const left = withSeed(1, () => simNextDay(chooseStaff(s, 'now')));
+    expect(me(left).mentorPairs).toHaveLength(1);
   });
 });
 

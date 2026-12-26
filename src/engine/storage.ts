@@ -97,14 +97,14 @@ interface OldClub {
   focusPids?: number[];
   perks?: { season: number; ids: string[] };
 }
-/** What a quarter of a growth token is worth now. */
+/** What a quarter of a growth token pays when it doesn't make a whole one. */
 const PIECE_CASH = 25;
 /** Perks that would only have paid off this offseason are refunded. */
 const PERK_REFUND: Record<string, number> = { bootcamp: 400, psychologist: 300 };
 
 /**
  * The season choices replaced tokens, focus players, perks and specialists. Players already being
- * developed become the ones the staff work on, and what was saved up is paid out. Mutates the state.
+ * developed become the ones the staff work on. Whole tokens are kept, and the rest is paid out. Mutates the state.
  */
 function retireOldBoosts(state: LeagueState): void {
   const { boostedPids } = state as LeagueState & { boostedPids?: number[] };
@@ -114,7 +114,9 @@ function retireOldBoosts(state: LeagueState): void {
     chooseStaffFromOldSave(state, mine, wanted);
   }
   const perks = mine.perks?.season === state.season ? mine.perks.ids : [];
-  const paid = (state.devTokenPieces ?? 0) * PIECE_CASH + perks.reduce((n, id) => n + (PERK_REFUND[id] ?? 0), 0);
+  const pieces = state.devTokenPieces ?? 0;
+  if (pieces >= 4) state.growthTokens = (state.growthTokens ?? 0) + Math.floor(pieces / 4);
+  const paid = (pieces % 4) * PIECE_CASH + perks.reduce((n, id) => n + (PERK_REFUND[id] ?? 0), 0);
   if (paid > 0) {
     mine.cash += paid;
     state.events.push({
@@ -122,7 +124,7 @@ function retireOldBoosts(state: LeagueState): void {
       season: state.season,
       day: state.day,
       type: 'league',
-      text: `Growth tokens and perks are gone, so the club was paid $${paid}K for the ones you had. Each preseason you now choose what your staff work on instead.`,
+      text: `Perks and part tokens are gone, so the club was paid $${paid}K for the ones you had. Whole growth tokens are kept. Each preseason you now choose what your staff work on instead.`,
       tids: [mine.tid],
     });
   }
