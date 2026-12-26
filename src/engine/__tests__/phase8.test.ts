@@ -16,6 +16,7 @@ import {
   simNextDay,
   simToPhaseEnd,
   tidyRoster,
+  ROOKIE_CLASS_SIZE,
 } from '../league';
 import { addChild, answerComeback, comebackTerms, offerComeback } from '../legacy';
 import { openLetters } from '../letters';
@@ -262,7 +263,7 @@ describe('Origin Run', () => {
     expect(kid.origin!.wish).toBe(result.wish);
     expect(kid.traits!.map((t) => t.id)).toEqual(result.traits);
     expect(next.draft!.pool).toContain(kid.pid);
-    expect(next.draft!.pool).toHaveLength(24);
+    expect(next.draft!.pool).toHaveLength(ROOKIE_CLASS_SIZE);
     expect(new Set(next.players.map((p) => p.pid)).size).toBe(next.players.length);
   }, 60_000);
 });

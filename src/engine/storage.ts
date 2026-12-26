@@ -9,7 +9,7 @@ import { addSeasonPreview } from './analysts';
 import { openOwnerMeeting } from './owner';
 import { openMeta } from './meta';
 import { ensureTraits } from './traits';
-import { refreshProspects } from './academy';
+import { openAcademies, refreshProspects } from './academy';
 import { payQuestReward, PIECES_PER_TOKEN, refreshFranchiseQuests } from './quests';
 import { assignNumbers } from './numbers';
 
@@ -218,6 +218,7 @@ export function hydrateLeague(parsed: LeagueState): LeagueState {
 
   // Leagues from before academies had prospects get their first group now
   if (migrated.prospectSeason === undefined) refreshProspects(migrated, migrated.season);
+  openAcademies(migrated);
   for (const p of migrated.players) ensureTraits(p);
   for (const t of migrated.teams) assignNumbers(migrated, t.tid);
 

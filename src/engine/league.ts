@@ -46,7 +46,18 @@ import {
   tradeAcceptRatio,
 } from './aiStrategy';
 import { cloneState } from './cloneState';
-import { aiCallUps, graduateAcademies, refreshProspects, stockAiAcademies } from './academy';
+import {
+  academyGrowth,
+  academyMidseason,
+  aiCallUps,
+  dealFirstKids,
+  graduateAcademies,
+  homegrownPrice,
+  payAcademies,
+  refreshProspects,
+  settleKids,
+  stockAiAcademies,
+} from './academy';
 import { seriesLineup } from './benchCalls';
 import {
   canAfford,
@@ -730,6 +741,7 @@ function buildLeague(options?: NewLeagueOptions): LeagueState {
   };
 
   refreshProspects(initialState, initialState.season);
+  dealFirstKids(initialState);
   initialState.world = options?.world ?? 'random';
   storyTurn(initialState, makeLegendPlayer, tidyRoster);
   // A new league starts past the preseason, so the first wages are paid here
@@ -1043,7 +1055,7 @@ export function tidyRoster(state: LeagueState, tid: number): void {
 export function dropDepartedDevSlots(state: LeagueState, tid: number): void {
   const team = state.teams.find((t) => t.tid === tid);
   if (!team) return;
-  const onTeam = new Set(state.players.filter((p) => p.tid === tid).map((p) => p.pid));
+  const onTeam = new Set(state.players.filter((p) => p.tid === tid || p.academyTid === tid).map((p) => p.pid));
   team.mentorPairs = team.mentorPairs.filter(
     (pair) => onTeam.has(pair.mentorPid) && onTeam.has(pair.menteePid)
   );
@@ -1676,6 +1688,7 @@ export function simNextDay(state: LeagueState): LeagueState {
     if (targetDay === 11) {
       next.events.push(...holdMidseason(next));
       reviewPlansMidseason(next);
+      academyMidseason(next);
       aiCallUps(next);
     }
     // Offers last one match day
@@ -1931,16 +1944,16 @@ function runAiOffseasonSignings(state: LeagueState): void {
 const AI_RESERVE = 250;
 
 /** Rookies per offseason, enough to replace retirements across 12 teams. */
-export const ROOKIE_CLASS_SIZE = 24;
+export const ROOKIE_CLASS_SIZE = 18;
 
 /**
- * Add next season's rookies to free agency. They start raw (34 to 46 OVR), with 7 or 8 at 70+ POT
- * and about 2 of those at 80+. A ready-now rookie turns up about once every four years.
+ * Add next season's rookies to free agency. They start raw (34 to 46 OVR), with 4 or 5 at 70+ POT
+ * and about 1 of those at 80+. Academies raise the rest of each generation. A ready-now rookie turns up about once every four years.
  */
 export function addRookieClass(state: LeagueState): void {
   const usedIgns = new Set(state.players.map((p) => p.ign.toLowerCase()));
-  const elite = randItem([1, 2, 2, 3]);
-  const strong = randInt(7, 8);
+  const elite = randItem([0, 1, 1, 2]);
+  const strong = randInt(4, 5);
   const pots = Array.from({ length: ROOKIE_CLASS_SIZE }, (_, i) =>
     i < elite ? randInt(80, 89) : i < strong ? randInt(70, 79) : randInt(48, 69)
   );
@@ -2003,6 +2016,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     }
     stockAiAcademies(next);
     aiCallUps(next);
+    payAcademies(next);
     paySalaries(next);
     hireAiSpecialists(next);
     // Coach's call follows the roster the season starts with
@@ -2042,6 +2056,7 @@ export function advancePhase(state: LeagueState): LeagueState {
   if (next.phase === 'RESIGNING') {
     eventsResigning(next, eventTools);
     settleBeforeFreeAgency(next);
+    settleKids(next);
     patchMeta(next);
     namePatch(next);
     fadeSignatures(next);
@@ -2079,6 +2094,7 @@ export function advancePhase(state: LeagueState): LeagueState {
       }
 
       const demand = calcContractDemand(p, minContract, maxContract);
+      demand.amount = Math.max(minContract, Math.round(demand.amount * homegrownPrice(p, p.tid)));
       if (p.refusesTid === p.tid) {
         p.tid = -1;
         p.rosterSlot = 5;
@@ -2114,8 +2130,9 @@ export function advancePhase(state: LeagueState): LeagueState {
     applyOrigin(next, rookiePids, makeRookie);
     addChild(next, rookiePids);
     onRookies(next, rookiePids);
-    startDraft(next, rookiePids);
+    // The youth round picks from next season's kids, so they have to be here first
     refreshProspects(next, next.season + 1);
+    startDraft(next, rookiePids);
 
     next.phase = 'FREE_AGENCY';
     rivalsGoFirst(next);
@@ -2226,6 +2243,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     next.phase = 'PRESEASON';
     storyTurn(next, makeLegendPlayer, tidyRoster);
     onNewSeason(next);
+    academyGrowth(next);
     openOwnerMeeting(next);
     openChapter(next);
     next.events.push({
@@ -2345,7 +2363,7 @@ export function removeMentorPair(
 }
 
 /**
- * Toggle a team's Focus Prospect, who gets better odds of a good offseason.
+ * Toggle a team's Focus Prospect, on the roster or in the academy, who gets better odds of a good offseason.
  */
 export function toggleFocusProspect(
   state: LeagueState,
@@ -2354,7 +2372,7 @@ export function toggleFocusProspect(
 ): LeagueState {
   const next = cloneState(state);
   const team = next.teams.find((t) => t.tid === tid);
-  const player = next.players.find((p) => p.pid === pid && p.tid === tid);
+  const player = next.players.find((p) => p.pid === pid && (p.tid === tid || p.academyTid === tid));
   if (!team || !player) return state;
 
   const current = team.focusPids ?? [];

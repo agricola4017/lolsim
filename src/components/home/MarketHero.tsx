@@ -1,5 +1,5 @@
 import React from 'react';
-import { userPick } from '../../engine/draft';
+import { isYouthRound, userPick } from '../../engine/draft';
 import { ROLES } from '../../types';
 import { formatMoney } from '../../utils/format';
 import { Checklist, ChecklistRow, Hero, HeroProps, PlayNow, teamOf } from './shared';
@@ -13,8 +13,8 @@ export const MarketHero: React.FC<HeroProps> = ({ state, play, badge, onNavigate
     if (state.draft) {
       const pick = userPick(state);
       rows.push({
-        label: 'Rookie draft',
-        detail: pick ? 'your pick is waiting' : undefined,
+        label: 'Draft',
+        detail: pick ? (isYouthRound(pick) ? 'pick a kid for your academy' : 'your pick is waiting') : undefined,
         status: pick ? 'matters' : 'done',
         open: () => onNavigate('draft'),
       });

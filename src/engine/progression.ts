@@ -1,4 +1,4 @@
-import { ACADEMY_TID } from './academy';
+import { ACADEMY_LEVELS, academyLevel } from './academy';
 import { perkKind, perkOdds } from './frontOffice';
 import {
   ARCHETYPE_LABELS,
@@ -95,6 +95,9 @@ export function calcPlayingTimeDelta(gp: number): number {
   return -0.6 + 2.0 * (1 - Math.exp(-gp / 9));
 }
 
+/** A year of academy training takes the first half of the season there, so nobody is sent down just before it counts. */
+const trainedInAcademy = (state: LeagueState, p: Player, gp: number) => p.academySeason === state.season && gp < 10;
+
 function buildOddsInput(
   state: LeagueState,
   p: Player,
@@ -107,7 +110,7 @@ function buildOddsInput(
   // 0 = a slightly below average season or worse, 1 = outstanding. Winning plays no part.
   const form = gp >= 6 ? Math.max(0, Math.min(1, (impact - 94) / 30)) : 0;
   // Academy players have their own matches, which count like a part season on the roster
-  const inAcademy = p.tid === ACADEMY_TID;
+  const inAcademy = trainedInAcademy(state, p, gp);
   return {
     age: reachedAge,
     archetype: p.archetype,
@@ -126,7 +129,6 @@ function buildOddsInput(
 
 /** Yearly chance that POT rises for a player who has reached it, or who had a named event. */
 const REACHED_POT_RISE = 0.08;
-const ACADEMY_GAIN = 1.6;
 const EVENT_POT_RISE = 0.15;
 /** Chance a champion with Stage Fright loses it. */
 const STAGE_FRIGHT_CURE = 0.5;
@@ -253,7 +255,9 @@ export function runOffseasonProgression(state: LeagueState): {
     const team = p.tid >= 0 ? teamMap.get(p.tid) : undefined;
     const mentor = menteeToMentor.get(p.pid);
     const profile = ARCHETYPE_PROFILES[p.archetype];
-    const isFocus = Boolean(team?.focusPids?.includes(p.pid));
+    // Extra training reaches the academy too
+    const club = team ?? (p.academyTid === undefined ? undefined : teamMap.get(p.academyTid));
+    const isFocus = Boolean(club?.focusPids?.includes(p.pid));
     const hasMomentumToken = boostedSet.has(p.pid);
 
     p.age += 1;
@@ -286,7 +290,7 @@ export function runOffseasonProgression(state: LeagueState): {
 
     const allowUncapped = RATING_KEYS.some((k) => p.ratings[k] > 100);
     const mentoring = mentorPids.has(p.pid);
-    const oddsInput = buildOddsInput(state, p, p.age, team, mentor, mentoring);
+    const oddsInput = buildOddsInput(state, p, p.age, club, mentor, mentoring);
     const { gp = 0, form = 0, mentorScore } = oddsInput;
     const mentorBoost = mentorScore !== undefined;
     const lesson = lessons.get(p.pid);
@@ -313,7 +317,10 @@ export function runOffseasonProgression(state: LeagueState): {
     let change = rollYearChange(kind);
     if (change >= 2) change = Math.max(2, change * gainSizeFactor(oldPot));
     // Raw youngsters in an academy have the most to learn
-    if (change > 0 && p.tid === ACADEMY_TID && p.age <= 18) change *= ACADEMY_GAIN;
+    if (change > 0 && trainedInAcademy(state, p, seasonPerformance(p.stats, state.season).gp)) {
+      const { growth, upTo } = ACADEMY_LEVELS[academyLevel(state, p.academyTid ?? p.tid)];
+      change = Math.max(change, Math.min(change * growth, upTo - oldOvr));
+    }
     change = Math.round(change >= 0 ? change * progMult : change / Math.max(0.5, progMult));
     const roomToPot = Math.max(0, newPot - oldOvr);
     const cappedByPot = change > roomToPot;
@@ -465,7 +472,7 @@ export function runOffseasonProgression(state: LeagueState): {
     if (newSkill) notes.push(`Unlocked ${newSkill}`);
     if (evolvedArchetype) notes.push(`Evolved into ${ARCHETYPE_LABELS[evolvedArchetype]}`);
 
-    if (p.tid >= 0 || Math.abs(deltaOvr) >= 3 || breakthrough) {
+    if (p.tid >= 0 || p.academyTid !== undefined || Math.abs(deltaOvr) >= 3 || breakthrough) {
       report.push({
         pid: p.pid,
         ign: p.ign,

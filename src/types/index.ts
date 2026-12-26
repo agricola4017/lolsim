@@ -274,6 +274,16 @@ export interface Player {
   refusesTid?: number;
   /** Team whose academy the player is in. Their `tid` is then ACADEMY_TID. */
   academyTid?: number;
+  /** Last season whose first half they spent in an academy, which is what earns its training. */
+  academySeason?: number;
+  /** Age at which an academy took them on. */
+  joinedAcademyAge?: number;
+  /** Has a professional deal, so other clubs can't take them out of the academy. */
+  proDeal?: boolean;
+  /** What a first professional deal pays on the roster. */
+  rosterPay?: number;
+  /** Club whose academy raised them, until they leave it. */
+  homegrownTid?: number;
   /** Hidden until confirmed. */
   traits?: PlayerTrait[];
   /** An analyst's guess about a young player, not always right. */
@@ -573,6 +583,11 @@ export interface Team {
     saved?: number;
   };
   focusPids?: number[]; // at most 1 focus prospect
+  academyLevel?: 1 | 2 | 3;
+  /** Academy level the club pays for each season. The real one moves a step a year toward it. */
+  academyPlan?: 1 | 2 | 3;
+  /** The user's second team this season. */
+  academyRecord?: { season: number; wins: number; losses: number };
   retiredNumbers?: RetiredNumber[];
   /** Matches that pairs of teammates have been through together, by "lowPid-highPid". */
   bonds?: Record<string, number>;
@@ -1361,6 +1376,8 @@ export interface LeagueState {
   budgetOffer?: boolean;
   /** An older league has still to answer the offer of the Competitive rules. */
   rivalsOffer?: boolean;
+  /** A club that wants to sign one of the user's academy players. */
+  kidOffer?: { season: number; pid: number; tid: number };
   /** Players the user has bought a scouting report on. */
   scouted?: number[];
   owner?: OwnerState;

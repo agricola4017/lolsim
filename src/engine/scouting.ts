@@ -1,4 +1,5 @@
 import { LeagueState, Player } from '../types';
+import { ACADEMY_LEVELS, ACADEMY_TID, academyLevel } from './academy';
 import { canAfford, hasBudget } from './budget';
 import { cloneState } from './cloneState';
 import { isTraitKnown } from './traits';
@@ -23,13 +24,17 @@ export function potRange(state: LeagueState, player: Player): PotRange {
   const { pot, ovr } = player.ratings;
   if (!hasBudget(state) || state.settings.enabled || state.settings.spectatorMode) return { low: pot, high: pot };
   let spread = state.scouted?.includes(player.pid) ? SCOUTED_SPREAD : OUTSIDE_SPREAD;
+  // A better academy judges kids better
+  if (player.tid === ACADEMY_TID && (player.academyTid ?? state.userTid) === state.userTid) {
+    spread = Math.min(spread, ACADEMY_LEVELS[academyLevel(state, state.userTid)].spread);
+  }
   if (player.tid === state.userTid || player.academyTid === state.userTid) {
     const games = player.stats.reduce((sum, s) => sum + s.gp, 0);
     spread = Math.min(spread, Math.max(0, OWN_SPREAD - Math.floor(games / GAMES_PER_POINT)));
   }
   // The estimate is off centre by a fixed amount per player, so the middle gives nothing away
   const lean = spread > 0 ? ((player.pid * 37) % (2 * spread + 1)) - spread : 0;
-  return { low: Math.max(ovr, pot + lean - spread), high: Math.max(ovr, pot + lean + spread) };
+  return { low: Math.max(ovr, pot + lean - spread), high: Math.max(ovr, Math.min(100, pot + lean + spread)) };
 }
 
 export function potText(state: LeagueState, player: Player): string {

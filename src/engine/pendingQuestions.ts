@@ -1,4 +1,5 @@
 import { LeagueState } from '../types';
+import { openKidOffer } from './academy';
 import { canChooseSponsor, hasBudget, offersBudget } from './budget';
 import { buyoutWindowOpen } from './buyouts';
 import { userSeries } from './elimination';
@@ -15,7 +16,7 @@ import { openQuestion } from './seasonEvents';
 
 /** What is waiting on the user and would expire or matter if left alone. Playing is never blocked. */
 
-export type QuestionId = 'bid' | 'trade' | 'question' | 'promises' | 'sponsor' | 'playbook' | 'evening' | 'mystery' | ExtraId;
+export type QuestionId = 'bid' | 'trade' | 'kid' | 'question' | 'promises' | 'sponsor' | 'playbook' | 'evening' | 'mystery' | ExtraId;
 
 /** Invitations that wait on the user but cost nothing to leave, so they are not counted. */
 type ExtraId = 'upgrade' | 'chapter' | 'comeback' | 'nickname' | 'night' | 'prophecy' | 'scrim' | 'trip' | 'origin';
@@ -40,6 +41,9 @@ export function pendingQuestions(state: LeagueState): PendingQuestion[] {
   if (state.tradeOffers?.length) add('trade', state.tradeOffers.length > 1 ? 'Trade offers' : 'A trade offer');
   const question = openQuestion(state);
   if (question) add('question', question.title);
+  // This closes when free agency opens
+  const wanted = openKidOffer(state);
+  if (wanted) add('kid', `${wanted.buyer.name} want ${wanted.kid.ign}`);
   // These close at the first match
   if (canPromise(state)) {
     if (!state.owner!.meeting!.agreed) add('promises', 'Your promises to the owner');

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LeagueState, Player, ROLES } from '../../types';
+import { getAcademy } from '../academy';
 import { withSeed } from '../../utils/seededRandom';
 import { EVENING_DAYS } from '../evenings';
 import { TRADE_DAY_LIST } from '../events/days';
@@ -486,14 +487,12 @@ describe('Season events: midseason', () => {
     const kids = s.players.filter((p) => p.tid === -3 && p.academyTid === undefined).slice(0, 2);
     for (const k of kids) k.academyTid = s.userTid;
     s.day = 15;
+    s.scouted = [];
     afterMatchDay(s, 15, eventTools);
-    s.seasonEvents!.queue = s.seasonEvents!.queue.filter((q) => q.event === 'academyCup');
-    const pick = openQuestion(s)!.choices[1].id;
-    const before = record(s);
-    const done = answer(s, pick);
-    expect(record(done)).toBe(before);
-    expect(done.scouted).toContain(Number(pick));
-    expect(stories(done, 'academyCup').length).toBe(2);
+    const best = getAcademy(s, s.userTid)[0];
+    expect(s.seasonEvents!.queue.some((q) => q.event === 'academyCup')).toBe(false);
+    expect(s.scouted).toContain(best.pid);
+    expect(stories(s, 'academyCup').length).toBeGreaterThan(0);
   });
 });
 

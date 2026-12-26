@@ -2,6 +2,7 @@ import { DraftPick, LeagueState, Player, ROLES, Team } from '../types';
 import { calcStrategyAdjustedValue } from './aiStrategy';
 import { cloneState } from './cloneState';
 import { firstContractSeason, fitsCap, NEW_ARRIVAL_SLOT, tidyRoster } from './league';
+import { academyProblem, draftKid, getProspects, readKid } from './academy';
 import { getTeamStarters } from './ratings';
 import { remember } from './memories';
 
@@ -10,6 +11,9 @@ export const DRAFT_ROUNDS = 2;
 const DRAFT_ROSTER_LIMIT = 9;
 /** Rookies this promising get offers from several teams. */
 export const CONTESTED_POT = 60;
+
+/** The second round is for 15 and 16 year olds, who go to the academy. */
+export const isYouthRound = (pick: DraftPick | undefined) => pick?.round === 2;
 
 export const rookieSalary = (state: LeagueState) => state.settings.minContract * 2;
 
@@ -104,6 +108,11 @@ export function availableRookies(state: LeagueState): Player[] {
   return state.players.filter((p) => pool.has(p.pid) && p.tid === -1 && !taken.has(p.pid));
 }
 
+function takeKid(state: LeagueState, pick: DraftPick, kid: Player): void {
+  pick.pid = kid.pid;
+  draftKid(state, pick.tid, kid);
+}
+
 function aiChoice(state: LeagueState, tid: number): Player | undefined {
   if (state.players.filter((p) => p.tid === tid).length >= DRAFT_ROSTER_LIMIT) return undefined;
   if (!fitsCap(state, tid, rookieSalary(state))) return undefined;
@@ -134,6 +143,14 @@ export function runDraft(state: LeagueState, all = false): void {
   while (draft.next < draft.picks.length) {
     const pick = draft.picks[draft.next];
     if (!all && isUsers(state, pick.tid)) return;
+    if (isYouthRound(pick)) {
+      const [kid] = getProspects(state)
+        .filter((p) => !academyProblem(state, pick.tid, p))
+        .sort((a, b) => readKid(state, pick.tid, b) - readKid(state, pick.tid, a));
+      if (kid) takeKid(state, pick, kid);
+      draft.next++;
+      continue;
+    }
     const choice = aiChoice(state, pick.tid);
     if (choice) makePick(state, pick, choice);
     draft.next++;
@@ -159,7 +176,11 @@ export function draftPlayer(state: LeagueState, pid?: number): LeagueState {
   const next = cloneState(state);
   const draft = next.draft!;
   const pick = draft.picks[draft.next];
-  if (pid !== undefined) {
+  if (pid !== undefined && isYouthRound(pick)) {
+    const kid = getProspects(next).find((p) => p.pid === pid);
+    if (!kid || academyProblem(next, pick.tid, kid)) return state;
+    takeKid(next, pick, kid);
+  } else if (pid !== undefined) {
     if (!fitsCap(next, pick.tid, rookieSalary(next))) return state;
     const player = availableRookies(next).find((p) => p.pid === pid);
     if (!player) return state;

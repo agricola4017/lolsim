@@ -1,105 +1,223 @@
 import React from 'react';
 import {
+  ACADEMY_LEVELS,
   ACADEMY_SIZE,
+  AcademyLevel,
+  academyLevel,
   academyProblem,
-  academySalary,
   CALL_UP_AGE,
   callUpProblem,
   getAcademy,
-  getProspects,
-  PROSPECT_MAX_AGE,
+  lastGrowth,
+  openKidOffer,
+  matchPay,
+  poachFee,
+  PRO_YEARS,
+  proDealProblem,
+  PROMISING_POT,
+  proPay,
   SEND_DOWN_MAX_AGE,
+  willGraduate,
 } from '../engine/academy';
-import { potText } from '../engine/scouting';
+import { potMid, potText } from '../engine/scouting';
 import { LeagueState, Player } from '../types';
 import { formatMoney } from '../utils/format';
 
 interface Props {
   state: LeagueState;
-  onJoin: (pid: number) => void;
+  onLevel: (level: AcademyLevel) => void;
+  onSignPro: (pid: number) => void;
+  onFocus: (pid: number) => void;
+  onSendDown: (pid: number) => void;
   onCallUp: (pid: number) => void;
   onRelease: (pid: number) => void;
   onSelectPlayer: (pid: number) => void;
 }
 
-export const AcademyPanel: React.FC<Props> = ({ state, onJoin, onCallUp, onRelease, onSelectPlayer }) => {
-  const tid = state.userTid;
-  if (state.settings.spectatorMode) return null;
-  const academy = getAcademy(state, tid);
-  const full = academy.length >= ACADEMY_SIZE;
-  const bench = state.players.filter(
-    (p) => p.tid === tid && p.rosterSlot >= 5 && p.age <= SEND_DOWN_MAX_AGE
-  );
-  const prospects = getProspects(state).filter((p) => p.age <= PROSPECT_MAX_AGE);
+const LEVELS: AcademyLevel[] = [1, 2, 3];
 
-  const row = (p: Player, salary: number, actions: React.ReactNode) => (
-    <li key={p.pid}>
-      <button type="button" className="player-link" data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>
-        {p.ign}
-      </button>
-      <span className="preview-sub">
-        {p.role} · age {p.age} · {p.ratings.ovr}/{potText(state, p)} · {formatMoney(salary)}
-      </span>
-      <span className="row-wrap" style={{ marginLeft: 'auto', gap: 6 }}>
-        {actions}
-      </span>
-    </li>
+/** What is next for a kid, in one line. */
+function nextStep(state: LeagueState, p: Player): string {
+  if (p.age === 19) {
+    return willGraduate(p) ? 'Turns 20 after this season, then joins your roster.' : 'Turns 20 after this season, then leaves.';
+  }
+  if (p.proDeal) return `Signed through Season ${p.contract.exp}. Nobody can take them.`;
+  if (p.age < CALL_UP_AGE) return `Can sign a professional deal at ${CALL_UP_AGE}.`;
+  return potMid(state, p) >= PROMISING_POT
+    ? 'No professional deal, so a rival may ask about them after the season.'
+    : 'No professional deal.';
+}
+
+export const AcademyPanel: React.FC<Props> = ({
+  state,
+  onLevel,
+  onSignPro,
+  onFocus,
+  onSendDown,
+  onCallUp,
+  onRelease,
+  onSelectPlayer,
+}) => {
+  const tid = state.userTid;
+  const team = state.teams.find((t) => t.tid === tid);
+  if (state.settings.spectatorMode || !team) return null;
+  const academy = getAcademy(state, tid);
+  const bench = state.players.filter((p) => p.tid === tid && p.rosterSlot >= 5 && p.age <= SEND_DOWN_MAX_AGE);
+  const level = academyLevel(state, tid);
+  const plan = team.academyPlan ?? 1;
+  const record = team.academyRecord?.season === state.season ? team.academyRecord : undefined;
+  const next = Math.sign(plan - level) + level;
+
+  const name = (p: Player) => (
+    <button type="button" className="player-link" data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>
+      {p.ign}
+    </button>
   );
-  const button = (label: string, act: () => void, problem?: string) => (
-    <button type="button" className="btn btn-sm" disabled={Boolean(problem)} title={problem} onClick={act}>
+  const button = (label: string, act: () => void, problem?: string, primary?: boolean) => (
+    <button
+      type="button"
+      className={`btn btn-sm${primary ? ' btn-primary' : ''}`}
+      disabled={Boolean(problem)}
+      title={problem}
+      onClick={act}
+    >
       {label}
     </button>
   );
 
   return (
-    <div className="card" style={{ marginTop: 14 }}>
+    <div className="card" id="academy" style={{ marginTop: 14 }}>
       <div className="card-title">
         <span>Academy</span>
         <span className="preview-sub">
-          {academy.length} of {ACADEMY_SIZE} spots
+          {academy.length} of {ACADEMY_SIZE} places{record && ` · second team ${record.wins}-${record.losses}`}
         </span>
       </div>
       <p className="preview-sub">
-        A place to develop weak young players, or to give one on your bench more games. Salaries count
-        toward payroll. Players can be called up from age {CALL_UP_AGE} and leave at 20.
+        Raise a star you couldn’t buy. Kids arrive at 15 or 16 in the second round of the draft and take three to five
+        years. Even the best miss about half the time.
       </p>
+
       <ul className="preview-list">
-        {academy.length === 0 && <li>Nobody is in the academy.</li>}
-        {academy.map((p) =>
-          row(
-            p,
-            p.contract.amount,
-            <>
-              {button(
-                p.age < CALL_UP_AGE ? `Call up at ${CALL_UP_AGE}` : 'Call up',
-                () => onCallUp(p.pid),
-                callUpProblem(state, p)
+        {academy.length === 0 && <li>Nobody is in the academy. Draft a kid in the second round this offseason.</li>}
+        {academy.map((p) => {
+          const grew = lastGrowth(p);
+          const focused = team.focusPids?.includes(p.pid);
+          const early = p.age < CALL_UP_AGE;
+          return (
+            <li key={p.pid} style={{ flexWrap: 'wrap' }}>
+              {name(p)}
+              <span className="preview-sub">
+                {p.role} · age {p.age} · {p.ratings.ovr} OVR · {potText(state, p)} POT · {formatMoney(p.contract.amount)}
+              </span>
+              {grew && grew.to !== grew.from && (
+                <strong style={{ color: grew.to > grew.from ? 'var(--accent-green)' : 'var(--accent-red)' }}>
+                  {grew.from} → {grew.to}
+                </strong>
               )}
-              {button('Release', () => onRelease(p.pid))}
-            </>
-          )
-        )}
+              <span className="preview-sub" style={{ flexBasis: '100%' }}>
+                {nextStep(state, p)}
+              </span>
+              <span className="row-wrap" style={{ gap: 6 }}>
+                {!p.proDeal &&
+                  !early &&
+                  button(`Sign for ${PRO_YEARS} seasons`, () => onSignPro(p.pid), proDealProblem(state, p), true)}
+                {!early && button('Call up', () => onCallUp(p.pid), callUpProblem(state, p))}
+                {button(focused ? 'Stop training focus' : 'Focus training', () => onFocus(p.pid))}
+                {button('Release', () => onRelease(p.pid))}
+              </span>
+            </li>
+          );
+        })}
       </ul>
-      {!full && bench.length > 0 && (
+      {academy.some((p) => !p.proDeal && p.age >= CALL_UP_AGE) && (
+        <p className="preview-sub">
+          A professional deal pays {formatMoney(proPay(state) / 2)} a season in the academy and{' '}
+          {formatMoney(proPay(state))} on the roster. A kid you call up gets one too.
+        </p>
+      )}
+
+      {bench.length > 0 && academy.length < ACADEMY_SIZE && (
         <>
           <div className="card-title" style={{ marginTop: 12 }}>From your bench</div>
           <ul className="preview-list">
-            {bench.map((p) =>
-              row(p, p.contract.amount, button('Send down', () => onJoin(p.pid), academyProblem(state, tid, p)))
-            )}
+            {bench.map((p) => (
+              <li key={p.pid}>
+                {name(p)}
+                <span className="preview-sub">
+                  {p.role} · age {p.age} · {p.ratings.ovr} OVR · {potText(state, p)} POT
+                </span>
+                <span style={{ marginLeft: 'auto' }}>
+                  {button('Send down', () => onSendDown(p.pid), academyProblem(state, tid, p))}
+                </span>
+              </li>
+            ))}
           </ul>
+          <p className="preview-sub">They train there only if they arrive in the first half of the season.</p>
         </>
       )}
-      {!full && prospects.length > 0 && (
-        <>
-          <div className="card-title" style={{ marginTop: 12 }}>Prospects</div>
-          <ul className="preview-list">
-            {prospects.map((p) =>
-              row(p, academySalary(state), button('Sign', () => onJoin(p.pid), academyProblem(state, tid, p)))
-            )}
-          </ul>
-        </>
-      )}
+
+      <div className="card-title" style={{ marginTop: 12 }}>
+        <span>Academy level</span>
+        <span className="preview-sub">now level {level}</span>
+      </div>
+      <div className="row-wrap" style={{ gap: 6 }} role="group" aria-label="Academy level to pay for">
+        {LEVELS.map((l) => (
+          <button
+            key={l}
+            type="button"
+            className={`btn btn-sm${plan === l ? ' btn-primary' : ''}`}
+            aria-pressed={plan === l}
+            onClick={() => onLevel(l)}
+          >
+            Level {l} · {ACADEMY_LEVELS[l].cost ? formatMoney(ACADEMY_LEVELS[l].cost) : 'free'}
+          </button>
+        ))}
+      </div>
+      <p className="preview-sub">
+        Paid as each season starts.{' '}
+        {next === level ? `You stay at level ${level}.` : `You move to level ${next} next season, one level a year.`} At
+        level {plan}, players improve {ACADEMY_LEVELS[plan].growth} times as fast until {ACADEMY_LEVELS[plan].upTo} OVR,
+        and you read a kid’s POT to within {ACADEMY_LEVELS[plan].spread}.
+      </p>
+    </div>
+  );
+};
+
+/** A rival wants one of your kids: match, or take the fee. */
+export const KidOfferCard: React.FC<{
+  state: LeagueState;
+  onAnswer: (match: boolean) => void;
+  onSelectPlayer: (pid: number) => void;
+}> = ({ state, onAnswer, onSelectPlayer }) => {
+  const offer = openKidOffer(state);
+  if (!offer) return null;
+  const { kid, buyer, canMatch } = offer;
+  const pay = matchPay(state);
+  return (
+    <div className="card" style={{ borderColor: 'var(--accent-amber)' }}>
+      <div className="card-title">{buyer.name} want your academy player</div>
+      <p style={{ margin: '0 0 10px' }}>
+        <button type="button" className="player-link" data-pid={kid.pid} onClick={() => onSelectPlayer(kid.pid)}>
+          {kid.ign}
+        </button>{' '}
+        <span className="preview-sub">
+          {kid.role} · age {kid.age} · {kid.ratings.ovr} OVR · {potText(state, kid)} POT
+        </span>
+      </p>
+      <p className="preview-sub" style={{ marginBottom: 10 }}>
+        Match with a {PRO_YEARS}-season deal at {formatMoney(pay / 2)} in the academy and {formatMoney(pay)} on the
+        roster, or let them go for a {formatMoney(poachFee(state))} fee.{' '}
+        {canMatch ? 'If you don’t answer, you match.' : 'You can’t afford to match.'}
+      </p>
+      <div className="row-wrap" style={{ gap: 8 }}>
+        <button type="button" className="btn btn-primary" disabled={!canMatch} onClick={() => onAnswer(true)}>
+          Match the Offer
+        </button>
+        <button type="button" className="btn" onClick={() => onAnswer(false)}>
+          Let Them Go
+        </button>
+      </div>
     </div>
   );
 };

@@ -136,8 +136,17 @@ import { answerBudgetOffer, chooseSponsor } from './engine/budget';
 import { buyPerk, getStarPromise, PROMISE_TEXT } from './engine/frontOffice';
 import { PerksCard, SponsorCard } from './components/FrontOfficeCard';
 import { GamePlanRow } from './components/MatchPlanCard';
-import { AcademyPanel } from './components/AcademyPanel';
-import { ACADEMY_TID, academyProblem, callUp, callUpProblem, joinAcademy, releaseFromAcademy } from './engine/academy';
+import { AcademyPanel, KidOfferCard } from './components/AcademyPanel';
+import {
+  ACADEMY_TID,
+  answerKidOffer,
+  callUp,
+  callUpProblem,
+  joinAcademy,
+  releaseFromAcademy,
+  setAcademyPlan,
+  signProDeal,
+} from './engine/academy';
 import { TapTips } from './components/TapTips';
 import { PlayerAction } from './components/PlayerActions';
 import { PuzzlesView } from './views/PuzzlesView';
@@ -999,10 +1008,7 @@ export default function App({ boot }: { boot: BootResult }) {
       return [{ label: 'Call up', primary: true, problem: callUpProblem(state, p), run: () => setState((prev) => callUp(prev, pid)) }];
     }
     if (p.tid === ACADEMY_TID && p.academyTid === undefined) {
-      return [
-        { label: 'Add to academy', primary: true, problem: academyProblem(state, tid, p), run: () => setState((prev) => joinAcademy(prev, tid, pid)) },
-        { label: 'Draft board', run: go('draft') },
-      ];
+      return [{ label: 'Draft board', run: go('draft') }];
     }
     return [];
   };
@@ -1088,7 +1094,7 @@ export default function App({ boot }: { boot: BootResult }) {
         { id: 'free_agents', label: 'Free Agents', icon: UserPlus },
         { id: 'trade', label: 'Trade Machine', icon: ArrowLeftRight },
         { id: 'compare', label: 'Scouting', icon: GitCompare },
-        ...(draftOn ? [{ id: 'draft' as const, label: 'Rookie Draft', icon: ListOrdered }] : []),
+        ...(draftOn ? [{ id: 'draft' as const, label: 'Draft', icon: ListOrdered }] : []),
       ],
     },
     {
@@ -1480,6 +1486,13 @@ export default function App({ boot }: { boot: BootResult }) {
                   />
                 ),
                 question: <SeasonQuestionCard state={state} onChange={change} />,
+                kid: (
+                  <KidOfferCard
+                    state={state}
+                    onAnswer={(match) => setState((prev) => answerKidOffer(prev, match))}
+                    onSelectPlayer={openPlayer}
+                  />
+                ),
                 promises: ownerCard,
                 sponsor: sponsorCard,
                 evening: <EveningCard {...story} />,
@@ -1578,7 +1591,10 @@ export default function App({ boot }: { boot: BootResult }) {
               <AcademyPanel
                 state={state}
                 onSelectPlayer={openPlayer}
-                onJoin={(pid) => setState((prev) => joinAcademy(prev, prev.userTid, pid))}
+                onLevel={(level) => setState((prev) => setAcademyPlan(prev, prev.userTid, level))}
+                onSignPro={(pid) => setState((prev) => signProDeal(prev, pid))}
+                onFocus={(pid) => setState((prev) => toggleFocusProspect(prev, prev.userTid, pid))}
+                onSendDown={(pid) => setState((prev) => joinAcademy(prev, prev.userTid, pid))}
                 onCallUp={(pid) => setState((prev) => callUp(prev, pid))}
                 onRelease={(pid) => setState((prev) => releaseFromAcademy(prev, pid))}
               />
@@ -1619,6 +1635,7 @@ export default function App({ boot }: { boot: BootResult }) {
             <DraftView
               state={state}
               onDraft={(pid) => setState((prev) => draftPlayer(prev, pid))}
+              onReleaseKid={(pid) => setState((prev) => releaseFromAcademy(prev, pid))}
               onSelectPlayer={openPlayer}
             />
           )}

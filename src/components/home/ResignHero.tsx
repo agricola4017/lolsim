@@ -1,9 +1,9 @@
 import React from 'react';
 import { Trophy } from 'lucide-react';
 import { originOpen } from '../../engine/origin';
-import { askingPrice } from '../../engine/storyline';
 import { worldsPremium } from '../../engine/worldsAwards';
 import { potText } from '../../engine/scouting';
+import { askingPrice } from '../../engine/storyline';
 import { formatMoney } from '../../utils/format';
 import { userWorldsRun } from '../../engine/worldsFinish';
 import { WorldsAwardsLine } from '../WorldsAwardsCard';
@@ -84,6 +84,7 @@ export const ResignHero: React.FC<HeroProps & { onResign: (pid: number) => void;
                 <span className="home-row-text">
                   <PlayerName pid={p.pid} ign={p.ign} onSelect={onSelectPlayer} />{' '}
                   <span className="preview-sub">
+                    {p.homegrownTid === p.tid && 'homegrown · '}
                     {p.role} · {p.age} · {p.ratings.ovr}/{potText(state, p)} · {formatMoney(ask.amount)} × {ask.years}yr
                     {worldsPremium(state, p.pid) > 1 && ' · more after a great Worlds'}
                   </span>

@@ -10,7 +10,7 @@ const academy = (ctx: Ctx, tid: number): Player[] =>
     .filter((p) => p.tid === -3 && p.academyTid === tid)
     .sort((a, b) => b.ratings.pot - a.ratings.pot || a.pid - b.pid);
 
-/** Every academy sends one prospect; form on the day decides it. */
+/** Every academy sends its most promising player; form on the day decides it. */
 function play(ctx: Ctx, pick?: number): void {
   const entries = ctx.state.teams.flatMap((t) => {
     const squad = academy(ctx, t.tid);
@@ -34,16 +34,6 @@ export const academyCup: EventModule = {
   id: 'academyCup',
   afterDay(ctx, day) {
     if (day !== ACADEMY_CUP_DAY) return;
-    const tid = ctx.state.userTid;
-    const squad = academy(ctx, tid);
-    if (!ctx.isAi(tid) && squad.length > 1 && ctx.openDay(day) && ctx.mayAsk('academyCup')) {
-      ctx.ask({
-        event: 'academyCup',
-        ...TEXT.academyCup.ask(squad.map((p) => ({ id: String(p.pid), label: `${p.ign} (${p.role}, ${p.age})` }))),
-        fallback: String(squad[0].pid),
-      });
-      return;
-    }
     play(ctx);
   },
   resolve(ctx, _q, choice) {

@@ -1,23 +1,25 @@
 import React from 'react';
-import { availableRookies, holdoutChance, isDraftOpen, rookieSalary, userPick } from '../engine/draft';
+import { ACADEMY_SIZE, academySalary, getAcademy, getProspects } from '../engine/academy';
+import { availableRookies, holdoutChance, isDraftOpen, isYouthRound, rookieSalary, userPick } from '../engine/draft';
 import { fitsCap } from '../engine/league';
 import { LeagueState, ROLES } from '../types';
-import { getRatingColor } from '../utils/format';
+import { formatMoney, getRatingColor } from '../utils/format';
 import { potMid, potText } from '../engine/scouting';
 import { isUnseenProspect } from '../engine/origin';
 
 interface Props {
   state: LeagueState;
   onDraft: (pid?: number) => void;
+  onReleaseKid: (pid: number) => void;
   onSelectPlayer: (pid: number) => void;
 }
 
-export const DraftView: React.FC<Props> = ({ state, onDraft, onSelectPlayer }) => {
+export const DraftView: React.FC<Props> = ({ state, onDraft, onReleaseKid, onSelectPlayer }) => {
   const draft = state.draft;
   if (!draft) {
     return (
       <div className="stack">
-        <h1 className="page-title">Rookie Draft</h1>
+        <h1 className="page-title">Draft</h1>
         <div className="card">The draft is held each offseason, when free agency opens.</div>
       </div>
     );
@@ -25,11 +27,15 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onSelectPlayer }) =
 
   const open = isDraftOpen(state) && state.phase === 'FREE_AGENCY';
   const myTurn = open ? userPick(state) : undefined;
-  const capFull = !fitsCap(state, state.userTid, rookieSalary(state));
+  const youth = isYouthRound(open ? draft.picks[draft.next] : undefined);
+  const capFull = !fitsCap(state, state.userTid, youth ? academySalary(state) : rookieSalary(state));
+  const academy = getAcademy(state, state.userTid);
+  const academyFull = academy.length >= ACADEMY_SIZE;
+  const blocked = capFull || (youth && academyFull);
   const teamById = new Map(state.teams.map((t) => [t.tid, t]));
   const playerById = new Map(state.players.map((p) => [p.pid, p]));
   // Your own prospect goes on top, with no ratings, so the order gives nothing away
-  const rookies = availableRookies(state).sort(
+  const rookies = (youth ? getProspects(state) : availableRookies(state)).sort(
     (a, b) =>
       Number(isUnseenProspect(state, b)) - Number(isUnseenProspect(state, a)) ||
       potMid(state, b) - potMid(state, a) ||
@@ -40,10 +46,10 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onSelectPlayer }) =
     <div className="stack">
       <div className="page-header">
         <div>
-          <h1 className="page-title">Season {draft.season + 1} Rookie Draft</h1>
+          <h1 className="page-title">Season {draft.season + 1} Draft</h1>
           <p className="page-subtitle">
             {myTurn
-              ? `Your pick: number ${draft.next + 1}, round ${myTurn.round}.${capFull ? ' A rookie salary would break the hard cap, so pass or clear space.' : ''}`
+              ? `Your pick: number ${draft.next + 1}, ${youth ? 'round 2, for your academy' : 'round 1, for your roster'}.${capFull ? ' There isn’t the cash or cap room for their salary, so pass or clear space.' : ''}`
               : open
                 ? 'Waiting for the other teams.'
                 : 'The draft is over. Undrafted rookies are free agents.'}
@@ -51,7 +57,7 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onSelectPlayer }) =
         </div>
         {myTurn && (
           <div className="row-wrap">
-            <button type="button" className="btn btn-primary" disabled={capFull} onClick={() => onDraft((rookies.find((p) => !isUnseenProspect(state, p)) ?? rookies[0])?.pid)}>
+            <button type="button" className="btn btn-primary" disabled={blocked} onClick={() => onDraft((rookies.find((p) => !isUnseenProspect(state, p)) ?? rookies[0])?.pid)}>
               Draft best available
             </button>
             <button type="button" className="btn" onClick={() => onDraft()}>
@@ -61,19 +67,49 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onSelectPlayer }) =
         )}
       </div>
 
+      {myTurn && youth && (
+        <div className="card">
+          <p style={{ margin: 0 }}>
+            These kids are 15 and 16. They train in your academy for {formatMoney(academySalary(state))} a season and can play from 17.
+          </p>
+          {academyFull && (
+            <>
+              <p style={{ margin: '8px 0' }}>
+                <strong>Your academy is full.</strong> Release someone to make room, or pass.
+              </p>
+              <ul className="preview-list">
+                {academy.map((p) => (
+                  <li key={p.pid}>
+                    <button type="button" className="player-link" data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>
+                      {p.ign}
+                    </button>
+                    <span className="preview-sub">
+                      {p.role} · age {p.age} · {p.ratings.ovr} OVR · {potText(state, p)} POT
+                    </span>
+                    <button type="button" className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={() => onReleaseKid(p.pid)}>
+                      Release
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      )}
+
       {open && (
         <div className="table-wrap">
           <table className="z-table">
             <thead>
               <tr>
-                <th className="sticky-col">Rookie</th>
+                <th className="sticky-col">{youth ? 'Kid' : 'Rookie'}</th>
                 <th />
                 <th>Role</th>
                 <th className="num">Age</th>
                 <th className="num">OVR</th>
                 <th className="num">POT</th>
                 <th className="num">Your starter</th>
-                <th className="num">May refuse</th>
+                {!youth && <th className="num">May refuse</th>}
               </tr>
             </thead>
             <tbody>
@@ -91,7 +127,7 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onSelectPlayer }) =
                     </td>
                     <td>
                       {myTurn && (
-                        <button type="button" className="btn btn-sm btn-primary" disabled={capFull} onClick={() => onDraft(p.pid)}>
+                        <button type="button" className="btn btn-sm btn-primary" disabled={blocked} onClick={() => onDraft(p.pid)}>
                           Draft
                         </button>
                       )}
@@ -110,7 +146,7 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onSelectPlayer }) =
                       </>
                     )}
                     <td className="num">{starter ? starter.ratings.ovr : '—'}</td>
-                    <td className="num">{Math.round(holdoutChance(state, state.userTid, p) * 100)}%</td>
+                    {!youth && <td className="num">{Math.round(holdoutChance(state, state.userTid, p) * 100)}%</td>}
                   </tr>
                 );
               })}

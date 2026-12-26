@@ -3,6 +3,7 @@ import { LeagueState, Player, PlayerRatings, ROLES, TimelineEvent } from '../typ
 import { committedSalaries, hasBudget } from './budget';
 import { cloneState } from './cloneState';
 import { ERAS, Legend, LEGENDS, legendAge, legendClub, legendOvr, STORY_END } from './legends';
+import { homegrownPrice } from './academy';
 import { calcContractDemand, calcOvr, limitRating, RATING_KEYS } from './ratings';
 import { memoryPrice } from './memories';
 
@@ -213,8 +214,9 @@ export function legendPremium(age: number): number {
 export function askingPrice(state: LeagueState, p: Player): { amount: number; years: number } {
   const demand = calcContractDemand(p, state.settings.minContract, state.settings.maxContract);
   if (state.settings.spectatorMode) return demand;
-  // What they remember about the club and a great Worlds move the price, on top of any legend premium
-  const factor = (p.legend ? 1 + legendPremium(p.age) : 1) * memoryPrice(p, state.userTid) * worldsPremium(state, p.pid);
+  // What they remember about the club, a great Worlds and being raised here move the price, on top of any legend premium
+  const factor =
+    (p.legend ? 1 + legendPremium(p.age) : 1) * memoryPrice(p, state.userTid) * worldsPremium(state, p.pid) * homegrownPrice(p, state.userTid);
   return factor === 1 ? demand : { ...demand, amount: Math.round((demand.amount * factor) / 5) * 5 };
 }
 

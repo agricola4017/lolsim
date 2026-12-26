@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { LeagueState } from '../../types';
 import { withSeed } from '../../utils/seededRandom';
 import { DraftView } from '../../views/DraftView';
-import { availableRookies, draftPlayer, isDraftOpen, userPick } from '../draft';
+import { ACADEMY_TID, getProspects } from '../academy';
+import { availableRookies, draftPlayer, isYouthRound, isDraftOpen, userPick } from '../draft';
 import { advancePhase, createNewLeague, signFreeAgent, simToPhaseEnd } from '../league';
 
 const opened = withSeed(71, () => {
@@ -40,13 +41,14 @@ describe('Rookie draft', () => {
   it('lets the user pick and then finishes', () => {
     const state = withSeed(72, () => {
       let s = opened;
-      while (userPick(s)) s = draftPlayer(s, availableRookies(s)[0].pid);
+      while (userPick(s)) s = draftPlayer(s, (isYouthRound(userPick(s)) ? getProspects(s) : availableRookies(s))[0].pid);
       return s;
     });
     expect(isDraftOpen(state)).toBe(false);
     for (const pick of state.draft!.picks.filter((p) => p.pid !== undefined)) {
       const player = state.players.find((p) => p.pid === pick.pid)!;
-      expect(player.tid).toBe(pick.heldOut ? -1 : pick.tid);
+      if (pick.round === 2) expect([player.tid, player.academyTid]).toEqual([ACADEMY_TID, pick.tid]);
+      else expect(player.tid).toBe(pick.heldOut ? -1 : pick.tid);
     }
     expect(state.draft!.picks.filter((p) => p.tid === state.userTid && p.pid !== undefined)).toHaveLength(2);
   });
@@ -74,7 +76,7 @@ describe('Rookie draft', () => {
 
   it('renders', () => {
     const page = renderToStaticMarkup(
-      createElement(DraftView, { state: opened, onDraft: () => {}, onSelectPlayer: () => {} })
+      createElement(DraftView, { state: opened, onDraft: () => {}, onReleaseKid: () => {}, onSelectPlayer: () => {} })
     );
     expect(page).toContain('Your pick');
   });

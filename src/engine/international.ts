@@ -9,6 +9,7 @@ import {
   WorldsTournament,
 } from '../types';
 import { INTERNATIONAL_PRESETS, RivalPreset, WILDCARDS } from '../data/rivals';
+import { academySeasonEnd } from './academy';
 import { cloneState } from './cloneState';
 import { styleOf, teamEdge, visitorEdge } from './meta';
 import { extraEdge } from './round2/hooks';
@@ -542,6 +543,7 @@ export function simWorldsGame(
       payWorlds(next, worlds);
       next.worldsHistory = trimOldWorlds([...(next.worldsHistory ?? []), structuredClone(worlds)], next.userTid);
       next.phase = 'RESIGNING';
+      academySeasonEnd(next);
     }
   }
 
@@ -582,6 +584,7 @@ export function simRemainingWorlds(state: LeagueState): LeagueState {
   if (cur.phase === 'WORLDS') {
     const next = cloneState(cur);
     next.phase = 'RESIGNING';
+    academySeasonEnd(next);
     return next;
   }
   return cur;

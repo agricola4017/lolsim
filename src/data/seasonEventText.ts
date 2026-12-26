@@ -95,11 +95,6 @@ export const TEXT = {
     story: (cash: number) => `The squad spent a day on a sponsor shoot for $${cash}K.`,
   },
   academyCup: {
-    ask: (choices: { id: string; label: string }[]) => ({
-      title: 'Academy Cup',
-      text: 'Which prospect do you feature? You’ll learn more about their ceiling.',
-      choices,
-    }),
     won: (team: string, ign: string) => `${team}’s ${ign} carried the Academy Cup.`,
     learned: (ign: string) => `Your coaches have a clearer read on ${ign}’s potential.`,
   },

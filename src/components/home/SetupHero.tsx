@@ -1,4 +1,5 @@
 import React from 'react';
+import { academyLevel, getAcademy } from '../../engine/academy';
 import { canChooseSponsor, hasBudget } from '../../engine/budget';
 import { MAX_PERKS } from '../../engine/frontOffice';
 import { getMentorBlockReason } from '../../engine/league';
@@ -7,7 +8,7 @@ import { canPromise } from '../../engine/owner';
 import { getTeamStarters } from '../../engine/ratings';
 import { specialistOf } from '../../engine/specialists';
 import { LeagueState, ROLES } from '../../types';
-import { Checklist, ChecklistRow, Hero, HeroProps, openClub, PlayNow, showCard, teamOf } from './shared';
+import { Checklist, ChecklistRow, Hero, HeroProps, openAcademy, openClub, PlayNow, showCard, teamOf } from './shared';
 
 /** What can be done before the first match, read from the league. */
 export function setupRows(state: LeagueState, onNavigate: HeroProps['onNavigate']): ChecklistRow[] {
@@ -52,6 +53,13 @@ export function setupRows(state: LeagueState, onNavigate: HeroProps['onNavigate'
       open: () => onNavigate('development'),
     });
   }
+  const kids = getAcademy(state, team.tid).length;
+  rows.push({
+    label: 'Academy',
+    detail: `level ${academyLevel(state, team.tid)}, ${kids === 1 ? '1 kid' : `${kids} kids`}`,
+    status: 'optional',
+    open: () => openAcademy(onNavigate, team.tid),
+  });
   const perks = team.perks?.season === state.season ? team.perks.ids.length : 0;
   rows.push({ label: 'Perks', status: perks >= MAX_PERKS ? 'done' : 'optional', open: () => openClub(onNavigate, 'club-perks') });
   if (canDare(state)) rows.push({ label: 'Retired numbers', status: 'optional', open: () => openClub(onNavigate, 'club-numbers') });

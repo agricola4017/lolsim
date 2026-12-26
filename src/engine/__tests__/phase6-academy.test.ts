@@ -10,13 +10,20 @@ import {
   getAcademy,
   getProspects,
   joinAcademy,
+  proPay,
+  refreshProspects,
   releaseFromAcademy,
 } from '../academy';
 import { freshness, seriesLineup } from '../benchCalls';
 import { advancePhase, createNewLeague, getTeamPayroll, simToPhaseEnd } from '../league';
 import { getTeamStarters } from '../ratings';
 
-const fresh = withSeed(95, () => createNewLeague());
+// A new league has dealt its first kids out, so this one gets another class
+const fresh = withSeed(95, () => {
+  const s = createNewLeague();
+  refreshProspects(s, s.season);
+  return s;
+});
 const prospect = () => {
   const s = structuredClone(fresh);
   return { s, pid: getProspects(s)[0].pid };
@@ -24,16 +31,16 @@ const prospect = () => {
 const find = (s: LeagueState, pid: number) => s.players.find((p) => p.pid === pid)!;
 
 describe('Academy', () => {
-  it('offers weak 14 to 16 year olds for a small salary', () => {
+  it('offers weak 15 and 16 year olds for a small salary', () => {
     for (const p of getProspects(fresh)) {
-      expect(p.age).toBeGreaterThanOrEqual(14);
+      expect(p.age).toBeGreaterThanOrEqual(15);
       expect(p.age).toBeLessThanOrEqual(16);
       expect(p.ratings.ovr).toBeLessThanOrEqual(32);
     }
     const { s, pid } = prospect();
     const joined = joinAcademy(s, s.userTid, pid);
     expect(find(joined, pid).tid).toBe(ACADEMY_TID);
-    expect(getAcademy(joined, s.userTid).map((p) => p.pid)).toEqual([pid]);
+    expect(getAcademy(joined, s.userTid).map((p) => p.pid)).toContain(pid);
     expect(getTeamPayroll(joined, s.userTid)).toBe(getTeamPayroll(s, s.userTid) + academySalary(s));
   });
 
@@ -48,7 +55,7 @@ describe('Academy', () => {
     find(joined, pid).age = 17;
     const up = callUp(joined, pid);
     expect(find(up, pid).tid).toBe(s.userTid);
-    expect(find(up, pid).contract.amount).toBe(s.settings.minContract);
+    expect(find(up, pid).contract.amount).toBe(proPay(s));
   });
 
   it('takes a young bench player back, keeping their salary', () => {
@@ -61,7 +68,7 @@ describe('Academy', () => {
     expect(find(releaseFromAcademy(down, sub.pid), sub.pid).tid).toBe(-1);
   });
 
-  it('has two spots, and AI rosters stay whole over several seasons', () => {
+  it('has three places, and AI rosters stay whole over several seasons', () => {
     const later = withSeed(96, () => {
       let s: LeagueState = structuredClone(fresh);
       s.settings.spectatorMode = true;

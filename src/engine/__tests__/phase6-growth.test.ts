@@ -139,13 +139,13 @@ describe('Rookie classes', () => {
       for (let i = 0; i < 20; i++) {
         s.players = [];
         addRookieClass(s);
-        expect(s.players).toHaveLength(24);
+        expect(s.players).toHaveLength(18);
         const strong = s.players.filter((p) => p.ratings.pot >= 70).length;
         const elite = s.players.filter((p) => p.ratings.pot >= 80).length;
-        expect(strong).toBeGreaterThanOrEqual(7);
-        expect(strong).toBeLessThanOrEqual(8);
-        expect(elite).toBeGreaterThanOrEqual(1);
-        expect(elite).toBeLessThanOrEqual(3);
+        expect(strong).toBeGreaterThanOrEqual(4);
+        expect(strong).toBeLessThanOrEqual(5);
+        expect(elite).toBeGreaterThanOrEqual(0);
+        expect(elite).toBeLessThanOrEqual(2);
         const ready = s.players.filter((p) => p.ratings.ovr > 46).length;
         expect(ready).toBeLessThanOrEqual(1);
         readyNow += ready;

@@ -102,6 +102,12 @@ export function openClub(onNavigate: HeroProps['onNavigate'], id: string): void 
   window.setTimeout(() => showCard(id), 80);
 }
 
+/** Go to the academy, below your roster. */
+export function openAcademy(onNavigate: HeroProps['onNavigate'], tid: number): void {
+  onNavigate('roster', tid);
+  window.setTimeout(() => showCard('academy'), 80);
+}
+
 /** Scroll to a card on this page and light it up briefly. */
 export function showCard(id: string): void {
   const el = document.getElementById(id);
