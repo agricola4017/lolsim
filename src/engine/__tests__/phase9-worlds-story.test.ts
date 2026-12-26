@@ -183,7 +183,8 @@ describe('Playbook calls for the knockout', () => {
 
     const final = userSeries(s)!;
     expect(final.id).toBe(getWorldsFinal(s.worlds!)!.id);
-    expect(nextPlay(s, final)).toBeDefined();
+    // Which one the coach would call depends on the opponent, but two are always left to call
+    expect(handOf(s, final).filter((card) => !currentBook(s, final.id)!.spent.includes(card))).toHaveLength(2);
     const w = s.worlds!;
     const { blueId, redId } = getWorldsFinal(w)!;
     const foe = w.participants.find((p) => p.id === (blueId === `reg-${s.userTid}` ? redId : blueId))!;
