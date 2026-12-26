@@ -83,7 +83,7 @@ import { StageLine } from './components/home/StageStrip';
 import { WorldsTrophy } from './components/WorldsTrophy';
 import { wonWorlds } from './engine/worldsFinish';
 import { pendingQuestions } from './engine/pendingQuestions';
-import { canSkipToFinal, simToFinal, simToMyMatch, waitingForMatch } from './engine/skips';
+import { canSkipToFinal, finalName, simToFinal, simToMyMatch, waitingForMatch } from './engine/skips';
 import { landsOnHome } from './engine/stages';
 import { findGame } from './utils/matchLookup';
 import { getNewGames, getSimNotices, isUserGame, Notice } from './utils/notices';
@@ -802,7 +802,7 @@ export default function App({ boot }: { boot: BootResult }) {
         ? [{ id: 'next_match', label: 'To my next match', short: 'My match', run: () => finishSim(simToMyMatch(state)) }]
         : []),
       ...(canSkipToFinal(state)
-        ? [{ id: 'final', label: 'Skip to the final', short: 'To final', run: () => finishSim(simToFinal(state)) }]
+        ? [{ id: 'final', label: `Skip to ${finalName(state)}`, short: state.phase === 'WORLDS_QUALIFIER' ? 'To Worlds' : 'To final', run: () => finishSim(simToFinal(state)) }]
         : []),
     ];
     const season: PlayAction = {

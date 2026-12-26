@@ -23,8 +23,11 @@ function finalSet(state: LeagueState): boolean {
   return Boolean(final && final.highSeedTid >= 0 && final.lowSeedTid >= 0);
 }
 
-/** There is still something to play before the final. */
+/** There is still something to play before the final, or in a qualifier you have no more part in. */
 export function canSkipToFinal(state: LeagueState): boolean {
+  if (state.phase === 'WORLDS_QUALIFIER') {
+    return state.settings.spectatorMode || ['out', 'through'].includes(qualifierStatus(state.qualifier!, state.userTid));
+  }
   return (state.phase === 'PLAYOFFS' || state.phase === 'WORLDS') && !finalSet(state);
 }
 
@@ -37,5 +40,9 @@ function simWhile(state: LeagueState, more: (cur: LeagueState) => boolean): Leag
 /** Play until the user's series has its next game ready. */
 export const simToMyMatch = (state: LeagueState): LeagueState => simWhile(state, waitingForMatch);
 
-/** Play until both finalists are known, leaving the final unplayed. */
-export const simToFinal = (state: LeagueState): LeagueState => simWhile(state, (s) => !finalSet(s));
+/** Where `simToFinal` stops. The qualifier has no final, so it runs to the Worlds draw. */
+export const finalName = (state: LeagueState): string =>
+  state.phase === 'WORLDS_QUALIFIER' ? 'the Worlds draw' : 'the final';
+
+/** Play until both finalists are known, leaving the final unplayed, or until the qualifier is over. */
+export const simToFinal = (state: LeagueState): LeagueState => simWhile(state, (s) => s.phase === 'WORLDS_QUALIFIER' || !finalSet(s));

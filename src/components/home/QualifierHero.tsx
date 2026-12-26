@@ -1,17 +1,18 @@
 import React from 'react';
 import { userSeries } from '../../engine/elimination';
 import { qualifierStatus } from '../../engine/qualifier';
-import { waitingForMatch } from '../../engine/skips';
+import { canSkipToFinal, finalName, waitingForMatch } from '../../engine/skips';
 import { QualifierLadder } from './QualifierLadder';
 import { Hero, HeroProps, Matchup, PlayNow, stakesLine, teamOf } from './shared';
 
 /** The Worlds qualifier: your series, or how the others are getting on. */
-export const QualifierHero: React.FC<HeroProps & { planRow?: React.ReactNode; onToMyMatch: () => void }> = ({
+export const QualifierHero: React.FC<HeroProps & { planRow?: React.ReactNode; onToMyMatch: () => void; onSkipToFinal: () => void }> = ({
   state,
   play,
   badge,
   planRow,
   onToMyMatch,
+  onSkipToFinal,
 }) => {
   const qualifier = state.qualifier!;
   const ladder = <QualifierLadder state={state} qualifier={qualifier} />;
@@ -33,6 +34,11 @@ export const QualifierHero: React.FC<HeroProps & { planRow?: React.ReactNode; on
         {waitingForMatch(state) && (
           <button type="button" className="btn btn-sm" onClick={onToMyMatch}>
             To my next match
+          </button>
+        )}
+        {canSkipToFinal(state) && (
+          <button type="button" className="btn btn-sm" onClick={onSkipToFinal}>
+            Skip to {finalName(state)}
           </button>
         )}
       </Hero>
