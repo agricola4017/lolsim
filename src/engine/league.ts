@@ -120,7 +120,13 @@ import {
 } from './rivalries';
 import { computePowerRankings } from './powerRankings';
 import { saveSeasonSummary } from './seasonSummary';
-import { addSeasonPreview, getAnalystOdds, gradeSeasonPreview, openAnalystDesk } from './analysts';
+import {
+  addSeasonPreview,
+  getAnalystOdds,
+  gradeSeasonPreview,
+  openAnalystDesk,
+  syncSeriesCalls,
+} from './analysts';
 import {
   ARCHETYPE_BIASES,
   calcContractDemand,
@@ -1365,6 +1371,7 @@ export function simPlayoffGame(
   if (qualifying) {
     finishQualifierSeries(next, series);
     if (qualifierDone(next.qualifier!)) startWorlds(next);
+    syncSeriesCalls(next);
     return { nextState: next, game };
   }
 
@@ -1375,6 +1382,7 @@ export function simPlayoffGame(
   if (finals && finals.winnerTid !== undefined) {
     concludePlayoffsAndAwards(next, finals);
   }
+  syncSeriesCalls(next);
 
   return { nextState: next, game };
 }
@@ -1615,6 +1623,7 @@ export function simNextDay(state: LeagueState): LeagueState {
       next.playoffs = buildPlayoffBracket(next);
       next.regularAwards = computeRegularAwards(next);
       next.phase = 'PLAYOFFS';
+      syncSeriesCalls(next);
       next.events.push({
         id: `po-start-${next.season}`,
         season: next.season,
@@ -1711,6 +1720,7 @@ export function simNextDay(state: LeagueState): LeagueState {
       next.playoffs = buildPlayoffBracket(next);
       next.regularAwards = computeRegularAwards(next);
       next.phase = 'PLAYOFFS';
+      syncSeriesCalls(next);
       next.events.push({
         id: `po-start-${next.season}`,
         season: next.season,
@@ -2037,6 +2047,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     // The window opens after the playoff awards, for a club that still has something to play for
     if (!windowOpen(next) && userPlace(next) !== undefined) openWindow(next);
     else startQualifier(next);
+    syncSeriesCalls(next);
     return next;
   }
 

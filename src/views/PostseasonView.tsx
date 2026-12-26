@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, FastForward, History, Play, Swords, Trophy } from 'lucide-react';
+import { SeriesCallsCard } from '../components/SeriesCallsCard';
 import { RegionPill } from '../components/RegionPill';
 import { WorldsBracket } from '../components/WorldsBracket';
 import { WorldsChampionBanner } from '../components/WorldsChampionBanner';
@@ -225,6 +226,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
       )}
       {tab === 'bracket' && !worlds && (
         <>
+          {isCurrent && <SeriesCallsCard state={state} />}
           {ladder}
           {playoffs}
           {isCurrent && <WorldsPreview state={state} rivals={rivals} onSelectTeam={onSelectTeam} />}
@@ -234,6 +236,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
         <>
           {worlds.completed && <WorldsChampionBanner worlds={worlds} onSelectGame={onSelectGame} />}
           <WorldsStage worlds={worlds} userTid={state.userTid} spectating={state.settings.spectatorMode} />
+          {isCurrent && <SeriesCallsCard state={state} />}
           <div className="card">
             <div className="card-title">{isSwiss(worlds) ? 'Matches' : `Season ${season} Worlds`}</div>
             <WorldsBracket

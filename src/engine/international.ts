@@ -8,6 +8,7 @@ import {
   Team,
   WorldsTournament,
 } from '../types';
+import { syncSeriesCalls } from './analysts';
 import { INTERNATIONAL_PRESETS, RivalPreset, WILDCARDS } from '../data/rivals';
 import { academySeasonEnd } from './academy';
 import { cloneState } from './cloneState';
@@ -543,6 +544,8 @@ export function simWorldsGame(
       academySeasonEnd(next);
     }
   }
+
+  syncSeriesCalls(next);
 
   return { nextState: next, game };
 }
