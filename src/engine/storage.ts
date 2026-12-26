@@ -4,7 +4,7 @@ import { refreshAllTeamStrategies } from './aiStrategy';
 import { evaluateHallOfFame } from './awards';
 import { INTERNATIONAL_PRESETS } from './international';
 import { createNewLeague, rebalanceExistingLeagueRatings } from './league';
-import { addSeasonPreview } from './analysts';
+import { addSeasonPreview, syncSeriesCalls } from './analysts';
 import { openOwnerMeeting } from './owner';
 import { openMeta } from './meta';
 import { ensureTraits } from './traits';
@@ -268,6 +268,7 @@ export function hydrateLeague(parsed: LeagueState): LeagueState {
   refreshAllTeamStrategies(migrated);
   // Picks made after results are in would not be predictions, so a season under way gets none
   if (!migrated.games.some((g) => g.season === migrated.season)) addSeasonPreview(migrated);
+  syncSeriesCalls(migrated);
   if ((migrated.quests ?? []).length === 0) {
     refreshFranchiseQuests(migrated);
   }

@@ -1233,6 +1233,20 @@ export interface PreviewPlayer {
   ovr: number;
 }
 
+/** The five analysts' picks for one series, made before its first game. */
+export interface SeriesCall {
+  season: number;
+  id: string;
+  stage: 'playoffs' | 'qualifier' | 'worlds';
+  roundName: string;
+  bestOf: number;
+  /** The two sides: a tid in the league, a club id at Worlds. */
+  sides: { key: number | string; abbrev: string }[];
+  /** In the order of ANALYSTS: the side they pick, the games it drops and why. */
+  picks: { side: number; lost: number; why: string }[];
+  result?: { side: number; lost: number };
+}
+
 /** What the analysts predicted before a season. Saved once, so it can be graded at the end. */
 export interface SeasonPreview {
   season: number;
@@ -1386,6 +1400,8 @@ export interface LeagueState {
   loreProgress?: LoreProgress;
   prevPowerRanks?: Record<number, number>;
   seasonPreviews?: SeasonPreview[];
+  /** The analysts' winner and score for each of this season's series. */
+  seriesCalls?: SeriesCall[];
   /** One per finished season, so past seasons stay readable. */
   seasonSummaries?: SeasonSummary[];
   /** This offseason's rookie draft. */

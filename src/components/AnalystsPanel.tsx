@@ -1,5 +1,5 @@
 import React from 'react';
-import { ANALYSTS, countRightPicks } from '../engine/analysts';
+import { ANALYSTS, countRightPicks, countSeriesPicks } from '../engine/analysts';
 import { getStandings } from '../engine/league';
 import { placeBet } from '../engine/round2/upgrades';
 import { LeagueState } from '../types';
@@ -11,6 +11,7 @@ export const AnalystsPanel: React.FC<{
   onChange?: (change: (state: LeagueState) => LeagueState) => void;
 }> = ({ state, onChange }) => {
   const now = countRightPicks(state.games.filter((g) => g.season === state.season));
+  const series = countSeriesPicks(state);
   const past = (state.seasonPreviews ?? []).filter((p) => p.season < state.season && p.record);
   const last = past[past.length - 1];
   const percent = (right: number, total: number) => Math.round((right / total) * 100);
@@ -66,6 +67,12 @@ export const AnalystsPanel: React.FC<{
               ? `${percent(now.right[i], now.total)}% of picks right this season`
               : 'No matches called yet this season'}
           </span>
+          {series[i].total > 0 && (
+            <span>
+              Series: {series[i].right} of {series[i].total} winners, {series[i].exact} exact score
+              {series[i].exact === 1 ? '' : 's'}
+            </span>
+          )}
           {last?.record && last.record.total > 0 && (
             <span className="preview-sub">
               Season {last.season}: {percent(last.record.right[i], last.record.total)}%
