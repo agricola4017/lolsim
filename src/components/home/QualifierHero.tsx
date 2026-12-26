@@ -13,6 +13,7 @@ export const QualifierHero: React.FC<HeroProps & { planRow?: React.ReactNode; on
   planRow,
   onToMyMatch,
   onSkipToFinal,
+  onNavigate,
 }) => {
   const qualifier = state.qualifier!;
   const ladder = <QualifierLadder state={state} qualifier={qualifier} />;
@@ -52,7 +53,7 @@ export const QualifierHero: React.FC<HeroProps & { planRow?: React.ReactNode; on
   const lose = forSeed ? 'you get one more chance' : 'your season is over';
   return (
     <Hero title={s.roundName} sub={`Best of ${s.bestOf} · Game ${us + them + 1}`}>
-      <Matchup us={teamOf(state, state.userTid)} them={teamOf(state, mine.them.tid)} score={[us, them]} />
+      <Matchup us={teamOf(state, state.userTid)} them={teamOf(state, mine.them.tid)} score={[us, them]} onNavigate={onNavigate} />
       <p>{stakesLine(us, them, s.bestOf, win, lose)}</p>
       {planRow}
       <PlayNow play={play} badge={badge} dayLabel={`Play game ${us + them + 1}`} />

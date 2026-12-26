@@ -6,7 +6,7 @@ import { GameTags } from '../GameTags';
 import { HeroProps, Logo, PlayerName, teamOf } from './shared';
 
 const GAMES = 3;
-const NEWS = 5;
+const NEWS = 3;
 const NEWS_KEPT = 12;
 const RISERS = 6;
 

@@ -23,24 +23,33 @@ export const Logo: React.FC<{
   <TeamLogo abbrev={team.abbrev} color={team.color} secondaryColor={team.secondaryColor} icon={team.icon} size={size} />
 );
 
-export type MatchupClub = Parameters<typeof Logo>[0]['team'] & { name: string };
+export type MatchupClub = Parameters<typeof Logo>[0]['team'] & { name: string; tid?: number };
 
-/** Two clubs with the series score between them. */
-export const Matchup: React.FC<{ us: MatchupClub; them: MatchupClub; score: [number, number] }> = ({ us, them, score }) => (
-  <div className="home-matchup">
-    <div className="home-side">
-      <Logo team={us} size={30} />
-      <strong>{us.name}</strong>
+/** Two clubs with the series score between them. Tap one to look at it. */
+export const Matchup: React.FC<{
+  us: MatchupClub;
+  them: MatchupClub;
+  score: [number, number];
+  onNavigate: HeroProps['onNavigate'];
+}> = ({ us, them, score, onNavigate }) => {
+  // A visiting club has no roster page, so it opens the Worlds one
+  const open = (club: MatchupClub) => (club.tid === undefined ? onNavigate('playoffs') : onNavigate('roster', club.tid));
+  return (
+    <div className="home-matchup">
+      <button type="button" className="home-side" onClick={() => open(us)}>
+        <Logo team={us} size={30} />
+        <strong>{us.name}</strong>
+      </button>
+      <span className="home-score">
+        {score[0]}–{score[1]}
+      </span>
+      <button type="button" className="home-side" onClick={() => open(them)}>
+        <Logo team={them} size={30} />
+        <strong>{them.name}</strong>
+      </button>
     </div>
-    <span className="home-score">
-      {score[0]}–{score[1]}
-    </span>
-    <div className="home-side">
-      <Logo team={them} size={30} />
-      <strong>{them.name}</strong>
-    </div>
-  </div>
-);
+  );
+};
 
 /** What the next game of a series decides. `win` and `lose` say what follows the series. */
 export function stakesLine(us: number, them: number, bestOf: number, win: string, lose: string): string {

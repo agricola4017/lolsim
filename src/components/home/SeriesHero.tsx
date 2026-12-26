@@ -121,7 +121,7 @@ export const SeriesHero: React.FC<HeroProps & {
 
   return (
     <Hero title={series.name} sub={`Best of ${bestOf} · Game ${us + them + 1}`}>
-      <Matchup us={teamOf(state, state.userTid)} them={other} score={[us, them]} />
+      <Matchup us={teamOf(state, state.userTid)} them={other} score={[us, them]} onNavigate={onNavigate} />
       <p>{stakesLine(us, them, bestOf, stakes.win, stakes.lose)}</p>
       {foe && (final ? <FinalBuildUp state={state} foe={foe} /> : <FoeLines state={state} foe={foe} />)}
       {planRow}

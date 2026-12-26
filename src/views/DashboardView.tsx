@@ -1,11 +1,13 @@
 import React from 'react';
 import { HomeStatus } from '../components/home/HomeStatus';
 import { NowHero, NowProps } from '../components/home/NowHero';
+import { QuickCallCard } from '../components/home/QuickCallCard';
 import { Questions } from '../components/home/Questions';
 import { Recap } from '../components/home/Recap';
 import { StageStrip } from '../components/home/StageStrip';
 import { homeQuestions, QuestionId } from '../engine/pendingQuestions';
 import { getStage } from '../engine/stages';
+import { LeagueState } from '../types';
 
 export type DashboardViewProps = NowProps & {
   playbook: React.ReactNode;
@@ -13,6 +15,7 @@ export type DashboardViewProps = NowProps & {
   questions: Partial<Record<QuestionId, React.ReactNode>>;
   /** Folded lines of what happened, between the club's status and the results. */
   lately: React.ReactNode;
+  onChange: (make: (prev: LeagueState) => LeagueState) => void;
 };
 
 /**
@@ -20,13 +23,13 @@ export type DashboardViewProps = NowProps & {
  * what just happened. A feature gets space here only while it needs an answer; the rest of the time
  * it lives on its own page or on the Club page.
  */
-export const DashboardView: React.FC<DashboardViewProps> = ({ playbook, questions, lately, ...now }) => {
+export const DashboardView: React.FC<DashboardViewProps> = ({ playbook, questions, lately, onChange, ...now }) => {
   const { state, onSelectPlayer, onSelectGame, onNavigate } = now;
   const fired = getStage(state) === 'fired';
 
   return (
     <div className="stack">
-      <StageStrip state={state} />
+      <StageStrip state={state} onNavigate={onNavigate} />
       <div className="home-grid">
         <div className="stack">
           <div id="home-now" className="home-slot">
@@ -36,7 +39,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ playbook, question
           <Questions state={state} asked={homeQuestions(state)} cards={questions} />
         </div>
         <div className="stack">
-          <HomeStatus state={state} onNavigate={onNavigate} />
+          <QuickCallCard state={state} onSelectGame={onSelectGame} onNavigate={onNavigate} onChange={onChange} />
+          <HomeStatus state={state} onSelectPlayer={onSelectPlayer} onSelectGame={onSelectGame} onNavigate={onNavigate} />
           {!fired && lately}
           <Recap state={state} onSelectPlayer={onSelectPlayer} onSelectGame={onSelectGame} onNavigate={onNavigate} />
         </div>
