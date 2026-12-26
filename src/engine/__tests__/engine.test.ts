@@ -110,6 +110,8 @@ describe('LoLSim Core Engine', () => {
 
     // Sim rest of playoffs -> enters Worlds International Championship!
     state = simToPhaseEnd(state);
+    expect(state.phase).toBe('WORLDS_PREP');
+    state = simToPhaseEnd(simToPhaseEnd(state));
     expect(state.phase).toBe('WORLDS');
     expect(state.awards).toHaveLength(1);
     expect(state.awards[0].mvp).toBeDefined();

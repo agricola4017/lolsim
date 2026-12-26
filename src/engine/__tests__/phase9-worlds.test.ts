@@ -41,12 +41,12 @@ const play = (s: LeagueState) => withSeed(9, () => simWorldsGame(s, opener.id).n
 describe('Worlds prize money', () => {
   it('gives every club a place, with one champion and one runner-up', () => {
     const places = won.worlds!.participants.map((p) => worldsPlace(won.worlds!, p.id)!).sort((a, b) => a - b);
-    expect(places).toEqual([1, 2, 3, 4, 5, 5, 7, 7]);
+    expect(places).toEqual([1, 2, 3, 3, 5, 5, 5, 5, ...Array(8).fill(9)]);
     expect(worldsPlace(atWorlds.worlds!, clubs[0].id)).toBeUndefined();
   });
 
   it('pays each league club once, by its place, and nobody else', () => {
-    const prize: Record<number, number> = { 1: 400, 2: 250, 3: 150, 4: 150, 5: 75, 7: 40 };
+    const prize: Record<number, number> = { 1: 400, 2: 250, 3: 150, 4: 150, 5: 75, 9: 40 };
     const scale = atWorlds.settings.realBudget ? 1 : 0.6;
     for (const team of won.teams) {
       const before = atWorlds.teams.find((t) => t.tid === team.tid)!;

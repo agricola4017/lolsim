@@ -382,6 +382,10 @@ export function calcTeamOvr(players: Player[], tid: number): number {
 /**
  * Return the 5 starters ordered by rosterSlot (0=TOP..4=SUP), auto-filling if needed.
  */
+/** The average rating of a five, 0 for none. */
+export const avgOvr = (five: Player[]): number =>
+  five.reduce((sum, p) => sum + p.ratings.ovr, 0) / Math.max(1, five.length);
+
 export function getTeamStarters(players: Player[], tid: number): Player[] {
   const roster = players
     .filter((p) => p.tid === tid)

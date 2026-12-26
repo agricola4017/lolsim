@@ -88,7 +88,7 @@ export function AwardsHistoryView({
 }: AwardsHistoryViewProps) {
   const [activeTab, setActiveTab] = useState<AwardsTab>(() =>
     state.awards.length > 0 &&
-    (state.phase === 'RESIGNING' || state.phase === 'FREE_AGENCY' || state.phase === 'WORLDS')
+    ['WORLDS_PREP', 'WORLDS_QUALIFIER', 'WORLDS', 'RESIGNING', 'FREE_AGENCY'].includes(state.phase)
       ? 'history'
       : 'races'
   );

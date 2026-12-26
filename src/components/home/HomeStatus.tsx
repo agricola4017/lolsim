@@ -2,6 +2,7 @@ import React from 'react';
 import { hasBudget, spendable, sponsorOffers } from '../../engine/budget';
 import { buyoutWindowOpen } from '../../engine/buyouts';
 import { clubGoals, goalsLine } from '../../engine/goals';
+import { QUALIFIER_PLACES } from '../../engine/qualifier';
 import { getStandings } from '../../engine/league';
 import { STYLE_NAMES } from '../../engine/meta';
 import { weather } from '../../engine/round2/extras';
@@ -32,7 +33,7 @@ function playoffRace(state: LeagueState): string | undefined {
   const left = state.schedule.filter((g) => !g.played && (g.blueTid === me.tid || g.redTid === me.tid)).length;
   const gap = inside ? me.wins - rival.wins : rival.wins - me.wins;
   const wins = gap === 0 ? 'level on wins with' : `${gap} ${gap === 1 ? 'win' : 'wins'} ${inside ? 'ahead of' : 'behind'}`;
-  return `${inside ? 'In' : 'Out of'} the top ${PLAYOFF_TEAMS}, ${wins} ${rival.abbrev} in ${ordinal(inside ? PLAYOFF_TEAMS + 1 : PLAYOFF_TEAMS)}. ${left} to play.`;
+  return `${inside ? 'In' : 'Out of'} the top ${PLAYOFF_TEAMS}, ${wins} ${rival.abbrev} in ${ordinal(inside ? PLAYOFF_TEAMS + 1 : PLAYOFF_TEAMS)}. ${left} to play.${!inside && rank <= QUALIFIER_PLACES ? ' You still make the Worlds qualifier.' : ''}`;
 }
 
 /** How the club is doing: one line each, opening the page with the rest. */

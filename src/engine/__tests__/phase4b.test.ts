@@ -82,25 +82,25 @@ describe('Phase 4B — Strategic AI, Star Ambition & International Worlds', () =
     expect(events.some((e) => e.pids?.includes(star.pid))).toBe(true);
   });
 
-  it('4. 8-Team Worlds Tournament simulates cleanly through Finals, crowns Champion, and transitions to Re-Signing', () => {
+  it('4. 16-Team Worlds Tournament simulates cleanly through Finals, crowns Champion, and transitions to Re-Signing', () => {
     let state = createNewLeague();
     state.worlds = buildWorldsTournament(state, 0, 1, 2);
     state.phase = 'WORLDS';
 
-    expect(state.worlds.participants).toHaveLength(8);
-    expect(state.worlds.series).toHaveLength(14); // 7 upper, 6 lower and the grand final
+    expect(state.worlds.participants).toHaveLength(16);
+    expect(state.worlds.series).toHaveLength(8); // The opening Swiss round
 
-    // Sim 1 individual game in QF1
-    const qf1Id = state.worlds.series[0].id;
-    const single = simWorldsGame(state, qf1Id);
+    // Sim 1 individual game of the first match
+    const firstId = state.worlds.series[0].id;
+    const single = simWorldsGame(state, firstId);
     expect(single.game).toBeDefined();
     state = single.nextState;
 
-    // Sim rest of QF1 series
-    state = simWorldsSeries(state, qf1Id);
+    // Sim rest of that match
+    state = simWorldsSeries(state, firstId);
     expect(state.worlds!.series[0].winnerId).toBeDefined();
 
-    // Sim remaining Worlds bracket
+    // Sim remaining Swiss rounds and the knockout
     state = simRemainingWorlds(state);
     expect(state.phase).toBe('RESIGNING');
     expect(state.worlds?.completed).toBe(true);

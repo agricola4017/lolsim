@@ -43,8 +43,12 @@ describe('Notifications', () => {
   it('announce every playoff and Worlds match, even without the user', () => {
     withSeed(5, () => {
       let s = toPhase('PLAYOFFS');
-      while (s.phase === 'PLAYOFFS') {
-        const series = s.playoffs.find(
+      while (s.phase !== 'WORLDS') {
+        if (s.phase === 'WORLDS_PREP') {
+          s = simNextDay(s);
+          continue;
+        }
+        const series = (s.phase === 'PLAYOFFS' ? s.playoffs : s.qualifier!.series).find(
           (x) => x.winnerTid === undefined && x.highSeedTid >= 0 && x.lowSeedTid >= 0
         )!;
         const next = simPlayoffGame(s, series.id).nextState;

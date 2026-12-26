@@ -29,12 +29,13 @@ const leagueSide = (state: LeagueState, tid: number): Side => {
   };
 };
 
-/** The user's unfinished playoff or Worlds series, if both sides are known. */
+/** The user's unfinished playoff, qualifier or Worlds series, if both sides are known. */
 export function userSeries(state: LeagueState): EliminationSeries | undefined {
   if (state.settings.spectatorMode) return undefined;
   const tid = state.userTid;
-  if (state.phase === 'PLAYOFFS') {
-    const s = state.playoffs.find(
+  if (state.phase === 'PLAYOFFS' || state.phase === 'WORLDS_QUALIFIER') {
+    const open = state.phase === 'PLAYOFFS' ? state.playoffs : state.qualifier!.series;
+    const s = open.find(
       (x) => x.winnerTid === undefined && x.highSeedTid >= 0 && x.lowSeedTid >= 0 && [x.highSeedTid, x.lowSeedTid].includes(tid)
     );
     if (!s) return undefined;

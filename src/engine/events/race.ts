@@ -4,7 +4,8 @@ import { EventModule, gamesLeft, TableRow } from './common';
 
 export const RACE_DAY = 16;
 export const PLAYOFF_PLACES = 6;
-export const WORLDS_PLACES = 3;
+/** The champion skips the Worlds qualifier; everyone else down to here plays in it. */
+export const QUALIFIER_PLACES = 8;
 
 export interface RaceLine {
   tid: number;
@@ -54,13 +55,15 @@ export interface TableMark {
   out: boolean;
   /** In a playoff place if the table stopped here. */
   playoffs: boolean;
-  /** In a Worlds place if the table stopped here, or actually there. */
+  /** Outside the playoffs, but in the last places of the Worlds qualifier. */
+  qualifier: boolean;
+  /** Actually going to Worlds, once that is known. */
   worlds: boolean;
 }
 
 /**
  * How the standings are marked. Before the playoffs it is "if it ended today"; afterwards it is who
- * is really in them, and who has reached Worlds.
+ * is really in them. Worlds places are only marked once they are won.
  */
 export function tableMarks(state: LeagueState, table: TableRow[], worldsTids: number[]): Map<number, TableMark> {
   const played = state.teams.some((t) => t.wins + t.losses > 0);
@@ -73,7 +76,8 @@ export function tableMarks(state: LeagueState, table: TableRow[], worldsTids: nu
         clinched: played && regular && Boolean(race.find((r) => r.tid === t.tid)?.clinched),
         out: played && (regular ? Boolean(race.find((r) => r.tid === t.tid)?.out) : i >= PLAYOFF_PLACES),
         playoffs: played && i < PLAYOFF_PLACES,
-        worlds: played && (regular ? i < WORLDS_PLACES : worldsTids.includes(t.tid)),
+        qualifier: played && i >= PLAYOFF_PLACES && i < QUALIFIER_PLACES,
+        worlds: worldsTids.includes(t.tid),
       },
     ])
   );

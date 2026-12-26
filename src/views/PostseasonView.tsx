@@ -6,9 +6,12 @@ import { WorldsChampionBanner } from '../components/WorldsChampionBanner';
 import { WorldsHistory } from '../components/WorldsHistory';
 import { WorldsPreview } from '../components/WorldsPreview';
 import { WorldsRivals } from '../components/WorldsRivals';
+import { WorldsStage } from '../components/WorldsStage';
 import { WorldsTeamCards } from '../components/WorldsTeamCards';
 import { ensureInternationalRivals } from '../engine/international';
+import { currentRound, isSwiss, SWISS_ROUNDS } from '../engine/worldsFormat';
 import { InternationalTeam, LeagueState } from '../types';
+import { QualifierLadder } from '../components/home/QualifierLadder';
 import { PlayoffsView } from './PlayoffsView';
 
 export interface PostseasonViewProps {
@@ -18,6 +21,7 @@ export interface PostseasonViewProps {
   onSimPlayoffSeries: (seriesId: string) => void;
   onSimWorldsGame: (seriesId: string, live: boolean) => void;
   onSimWorldsSeries: (seriesId: string) => void;
+  onSimWorldsRound: () => void;
   onSimRemainingWorlds: () => void;
   onSelectGame: (gid: number) => void;
   onSelectPlayer: (pid: number) => void;
@@ -40,6 +44,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
   onSimPlayoffSeries,
   onSimWorldsGame,
   onSimWorldsSeries,
+  onSimWorldsRound,
   onSimRemainingWorlds,
   onSelectGame,
   onSelectPlayer,
@@ -67,12 +72,10 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
     return [...new Set(all)].sort((a, b) => b - a);
   }, [state.season, state.playoffHistory, history]);
 
-  // Leagues from before Worlds existed have no rivals yet. Make them without touching the league
+  // A save may not have every rival yet. Fill them in without touching the league
   const rivals = useMemo<InternationalTeam[]>(
     () =>
-      state.internationalRivals?.length
-        ? state.internationalRivals
-        : ensureInternationalRivals({ ...state, internationalRivals: undefined }),
+      ensureInternationalRivals({ ...state, internationalRivals: state.internationalRivals?.map((r) => ({ ...r })) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state.internationalRivals, state.season]
   );
@@ -84,15 +87,23 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
   const champion = state.teams.find(
     (t) => t.tid === state.awards.find((a) => a.season === season)?.championTid
   );
+  const qualifier = isCurrent && state.qualifier?.season === season ? state.qualifier : worlds?.qualifier;
+  const qualifying = isCurrent && state.phase === 'WORLDS_QUALIFIER';
   const canSimDay =
-    isCurrent && ['REGULAR_SEASON', 'PLAYOFFS', 'WORLDS'].includes(state.phase);
+    isCurrent && ['REGULAR_SEASON', 'PLAYOFFS', 'WORLDS_QUALIFIER', 'WORLDS'].includes(state.phase);
 
   const subtitle = worldsLive
-    ? 'Worlds is under way. Every team plays on until its second loss.'
+    ? isSwiss(worlds!)
+      ? currentRound(worlds!) >= SWISS_ROUNDS
+        ? 'Eight clubs left, best of five. One lost series and you go home.'
+        : 'Win three Swiss series to reach the last eight. Lose three and you go home.'
+      : 'Every team plays on until its second loss.'
     : worlds?.completed
       ? `${worlds.championName} won Worlds.`
       : isCurrent && state.phase === 'PLAYOFFS'
-        ? 'Six teams, best-of-five series. The champion is crowned here, then Worlds begins.'
+        ? 'Six teams, best-of-five series. The champion is crowned here, then the Worlds qualifier follows.'
+        : qualifying
+          ? 'Seven clubs play for two places at Worlds beside the champion.'
         : isCurrent
           ? `If the playoffs started today (day ${state.day}). The top six qualify.`
           : `${champion?.name ?? 'The champion'} won the league.`;
@@ -101,6 +112,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
     <PlayoffsView
       state={state}
       season={season}
+      hasQualifier={isCurrent && !worlds ? true : Boolean(worlds?.qualifier)}
       worldsTids={worlds?.participants.flatMap((p) => p.tid ?? [])}
       onSimPlayoffGame={onSimPlayoffGame}
       onSimSeries={onSimPlayoffSeries}
@@ -110,11 +122,36 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
     />
   );
 
+  const ladder = qualifier && (
+    <div className="card">
+      <div className="card-title">Season {season} Worlds qualifier</div>
+      <QualifierLadder
+        state={state}
+        qualifier={qualifier}
+        onSelectGame={isCurrent ? onSelectGame : undefined}
+        actions={
+          qualifying
+            ? (id) => (
+                <span className="row-wrap" style={{ gap: 4 }}>
+                  <button type="button" className="btn btn-sm" onClick={() => onSimPlayoffGame(id, true)}>
+                    Watch
+                  </button>
+                  <button type="button" className="btn btn-sm" onClick={() => onSimPlayoffSeries(id)}>
+                    Finish
+                  </button>
+                </span>
+              )
+            : undefined
+        }
+      />
+    </div>
+  );
+
   return (
     <div className="stack">
       <div className="page-header">
         <div>
-          <h1 className="page-title">Playoffs &amp; Worlds</h1>
+          <h1 className="page-title">{worlds && tab === 'bracket' ? `Worlds ${season}` : 'Playoffs & Worlds'}</h1>
           <p className="page-subtitle">{subtitle}</p>
         </div>
         <div className="row-wrap" style={{ gap: 8 }}>
@@ -138,6 +175,12 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
             <button type="button" className="btn btn-success" onClick={onSimNextDay}>
               <Play size={14} />
               Sim Next Day
+            </button>
+          )}
+          {worldsLive && (
+            <button type="button" className="btn" onClick={onSimWorldsRound}>
+              <FastForward size={15} />
+              Play the round
             </button>
           )}
           {worldsLive && (
@@ -181,6 +224,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
       )}
       {tab === 'bracket' && !worlds && (
         <>
+          {ladder}
           {playoffs}
           {isCurrent && <WorldsPreview state={state} rivals={rivals} onSelectTeam={onSelectTeam} />}
         </>
@@ -188,8 +232,9 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
       {tab === 'bracket' && worlds && (
         <>
           {worlds.completed && <WorldsChampionBanner worlds={worlds} onSelectGame={onSelectGame} />}
+          <WorldsStage worlds={worlds} userTid={state.userTid} spectating={state.settings.spectatorMode} />
           <div className="card">
-            <div className="card-title">Season {season} Worlds</div>
+            <div className="card-title">{isSwiss(worlds) ? 'Matches' : `Season ${season} Worlds`}</div>
             <WorldsBracket
               key={season}
               worlds={worlds}
@@ -218,6 +263,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
               )}
             </span>
           </button>
+          {playoffsOpen && ladder}
           {playoffsOpen && playoffs}
         </>
       )}

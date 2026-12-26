@@ -1,7 +1,9 @@
 import React from 'react';
+import { currentRound } from '../engine/worldsFormat';
 import { WorldsTournament } from '../types';
 import { getRatingColor } from '../utils/format';
 import { RegionPill } from './RegionPill';
+import { useShowMore } from './ShowMore';
 import { TeamLogo } from './TeamLogo';
 
 /** Stops a score such as 3–1 from splitting over two lines. */
@@ -13,13 +15,19 @@ export const WorldsTeamCards: React.FC<{
   userTid: number;
   onSelectTeam: (tid: number) => void;
 }> = ({ worlds, userTid, onSelectTeam }) => {
-  const teams = worlds.participants.filter((p) => p.blurb);
+  const mine = worlds.participants.find((p) => p.tid === userTid)?.id;
+  const round = currentRound(worlds);
+  const match = worlds.series.find((s) => s.round === round && mine && [s.blueId, s.redId].includes(mine));
+  // Your club first, then the one you play next
+  const order = (id: string) => (id === mine ? 0 : id === match?.blueId || id === match?.redId ? 1 : 2);
+  const teams = worlds.participants.filter((p) => p.blurb).sort((a, b) => order(a.id) - order(b.id));
+  const { shown, more } = useShowMore(teams, 3);
   if (teams.length === 0) return null;
   return (
     <div className="card">
       <div className="card-title">Meet the teams</div>
       <div className="worlds-intros">
-        {teams.map((team) => {
+        {shown.map((team) => {
           const blurb = team.blurb!;
           return (
             <article
@@ -70,6 +78,7 @@ export const WorldsTeamCards: React.FC<{
           );
         })}
       </div>
+      {more}
     </div>
   );
 };

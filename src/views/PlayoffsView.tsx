@@ -12,6 +12,8 @@ export interface PlayoffsViewProps {
   season: number;
   /** The league teams at that season's Worlds, or undefined if the season had no Worlds. */
   worldsTids?: number[];
+  /** That season's Worlds had a qualifier, so only the champion went straight there. */
+  hasQualifier: boolean;
   onSimPlayoffGame: (seriesId: string, openLive?: boolean) => void;
   onSelectGame: (gid: number) => void;
   onSelectPlayer: (pid: number) => void;
@@ -115,6 +117,7 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
   state,
   season: selectedSeason,
   worldsTids,
+  hasQualifier,
   onSimPlayoffGame,
   onSelectGame,
   onSelectPlayer,
@@ -277,6 +280,7 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
 
   // Past seasons take third place from who actually went, since that season's table isn't kept
   const showPlaces = isCurrentSeason || worldsTids !== undefined;
+  const showThird = showPlaces && !hasQualifier;
   const places = useMemo(() => {
     const now = getWorldsPlaces(state, displaySeries);
     if (isCurrentSeason || now.third === undefined) return now;
@@ -421,7 +425,7 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
 
   /** On a semifinal card: whether its loser takes the third Worlds place, and why. */
   const renderThirdPlace = (series: PlayoffSeries) => {
-    if (!showPlaces || series.round !== 1 || series.winnerTid === undefined) return null;
+    if (!showThird || series.round !== 1 || series.winnerTid === undefined) return null;
     const tid = series.winnerTid === series.highSeedTid ? series.lowSeedTid : series.highSeedTid;
     const abbrev = teamMap.get(tid)?.abbrev ?? 'Loser';
     const record = (id?: number) => (id === undefined ? null : getTeamRecordLabel(id));
@@ -445,7 +449,7 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
     const isLoser = series.winnerTid !== undefined && series.winnerTid !== tid && tid >= 0;
     const isUser = tid >= 0 && tid === state.userTid;
     const isHovered = tid >= 0 && hoveredTid === tid;
-    const goesToWorlds = showPlaces && series.round === 2 && places.finalists.includes(tid);
+    const goesToWorlds = showPlaces && series.round === 2 && (hasQualifier ? isWinner : places.finalists.includes(tid));
     const needed = Math.ceil(series.bestOf / 2);
     const rec = isProjectedRegularSeason ? getTeamRecordLabel(tid) : null;
 
@@ -1080,9 +1084,11 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
           <div className="worlds-places-note">
             <Globe size={15} />
             <div>
-              <strong>3 teams qualify for Worlds</strong>
+              <strong>{hasQualifier ? 'The champion goes straight to Worlds' : '3 teams qualify for Worlds'}</strong>
               <span>
-                The champion, the runner-up, and the semifinal loser with the better regular season.
+                {hasQualifier
+                  ? 'The next seven clubs, two of them from outside the playoffs, play the qualifier for two more places.'
+                  : 'The champion, the runner-up, and the semifinal loser with the better regular season.'}
               </span>
             </div>
           </div>

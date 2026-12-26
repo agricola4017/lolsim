@@ -18,7 +18,7 @@ export const StageStrip: React.FC<{ state: LeagueState }> = ({ state }) => (
   </div>
 );
 
-/** The same five groups as a thin line under the top bar, for every other page. */
+/** The same groups as a thin line under the top bar, for every other page. */
 export const StageLine: React.FC<{ state: LeagueState }> = ({ state }) => (
   <div className="stage-line" aria-hidden="true">
     {getSeasonGuide(state).map((g) => (

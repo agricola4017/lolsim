@@ -1,5 +1,6 @@
 import { InternationalTeam, LeagueState, WorldsSeries, WorldsTournament } from '../types';
 import { hasBudget } from './budget';
+import { isSwiss, isSwissRound, SWISS_TARGET, swissRecord } from './worldsFormat';
 
 /** What a club takes home from Worlds, by the place it finished in. */
 
@@ -32,16 +33,20 @@ export function worldsPlace(worlds: WorldsTournament, id: string): number | unde
   /** The round a club was knocked out in. */
   const exit = (club: string) => {
     if (club === worlds.championId) return Infinity;
-    const lost = worlds.series.find((s) => s.winnerId && s.winnerId !== club && involves(s, club) && !s.loserSeriesId);
+    if (isSwiss(worlds) && swissRecord(worlds, club).losses >= SWISS_TARGET) return -1;
+    const lost = worlds.series.find(
+      (s) => s.winnerId && s.winnerId !== club && involves(s, club) && !s.loserSeriesId && !isSwissRound(worlds, s)
+    );
     return lost?.round ?? -1;
   };
   const mine = exit(id);
   return 1 + worlds.participants.filter((p) => exit(p.id) > mine).length;
 }
 
-export function worldsReward(state: LeagueState, place: number): Omit<Reward, 'to'> {
-  const { label, prize, hype } = REWARDS.find((r) => place <= r.to)!;
-  return { label, prize: hasBudget(state) ? prize : Math.round(prize * OLD_ECONOMY), hype };
+export function worldsReward(state: LeagueState, place: number, swiss = true): Omit<Reward, 'to'> {
+  const { to, label, prize, hype } = REWARDS.find((r) => place <= r.to)!;
+  // Clubs that go out in the quarterfinals all share fifth
+  return { label: swiss && to === 6 ? 'Top 8 at Worlds' : label, prize: hasBudget(state) ? prize : Math.round(prize * OLD_ECONOMY), hype };
 }
 
 /** Pay every league club that went. Call once, as the final is decided. */
@@ -50,7 +55,7 @@ export function payWorlds(state: LeagueState, worlds: WorldsTournament): void {
     const team = state.teams.find((t) => t.tid === club.tid);
     const place = worldsPlace(worlds, club.id);
     if (!team || place === undefined) continue;
-    const { label, prize, hype } = worldsReward(state, place);
+    const { label, prize, hype } = worldsReward(state, place, isSwiss(worlds));
     team.cash += prize;
     team.hype = Math.min(1, Math.round((team.hype + hype) * 100) / 100);
     if (team.tid !== state.userTid) continue;
@@ -96,7 +101,7 @@ export function userWorldsRun(state: LeagueState): WorldsRun | undefined {
         score: blue ? `${s.blueWins}–${s.redWins}` : `${s.redWins}–${s.blueWins}`,
       };
     });
-  const { label, prize } = worldsReward(state, place);
+  const { label, prize } = worldsReward(state, place, isSwiss(worlds));
   // A Worlds that ended before there was prize money paid nothing
   const paid = state.events.some((e) => e.id === prizeId(worlds.season));
   return { club, place, label, prize: paid ? prize : 0, series };

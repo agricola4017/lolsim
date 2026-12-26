@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { WorldsBracket } from '../../components/WorldsBracket';
-import { LeagueState, WorldsTournament } from '../../types';
+import { LeagueState } from '../../types';
 import { getSimNotices } from '../../utils/notices';
 import { withSeed } from '../../utils/seededRandom';
 import { getWorldsFinal, simRemainingWorlds, simWorldsGame } from '../international';
@@ -17,49 +17,12 @@ function toPhase(state: LeagueState, phase: LeagueState['phase']): LeagueState {
 const atWorlds = withSeed(31, () => toPhase(createNewLeague(), 'WORLDS'));
 const finished = withSeed(32, () => simRemainingWorlds(atWorlds)).worlds!;
 
-/** Series lost by each team. */
-function countLosses(w: WorldsTournament): Map<string, number> {
-  const losses = new Map(w.participants.map((p) => [p.id, 0]));
-  for (const s of w.series) {
-    const loser = s.winnerId === s.blueId ? s.redId : s.blueId;
-    losses.set(loser, losses.get(loser)! + 1);
-  }
-  return losses;
-}
-
-describe("Worlds losers' bracket", () => {
-  it('has 14 best-of-five series, all played', () => {
-    expect(finished.series).toHaveLength(14);
-    for (const s of finished.series) {
-      expect(s.bestOf).toBe(5);
-      expect(Math.max(s.blueWins, s.redWins)).toBe(3);
-      expect(s.blueId).not.toBe(s.redId);
-      expect(s.winnerId).toBeDefined();
-    }
-  });
-
-  it('knocks teams out on their second loss, except in the single grand final', () => {
-    const losses = countLosses(finished);
-    const final = getWorldsFinal(finished)!;
-    const runnerUp = final.winnerId === final.blueId ? final.redId : final.blueId;
-    expect(final.winnerId).toBe(finished.championId);
-    expect(losses.get(finished.championId!)).toBeLessThanOrEqual(1);
-    for (const [id, count] of losses) {
-      if (id !== finished.championId && id !== runnerUp) expect(count).toBe(2);
-    }
-    expect(losses.get(runnerUp)).toBeGreaterThanOrEqual(1);
-  });
-
-  it('gives every team at least two series', () => {
-    for (const p of finished.participants) {
-      const played = finished.series.filter((s) => s.blueId === p.id || s.redId === p.id);
-      expect(played.length).toBeGreaterThanOrEqual(2);
-    }
-  });
-
+describe('Worlds in saves and history', () => {
   it('still finishes and shows a single-elimination Worlds from an older save', () => {
     const old = structuredClone(atWorlds);
-    const { participants } = old.worlds!;
+    delete old.worlds!.format;
+    delete old.worlds!.qualifier;
+    const participants = (old.worlds!.participants = old.worlds!.participants.slice(0, 8));
     const entry = (key: string, round: number, next?: [string, 'blue' | 'red']) => ({
       id: `w-1-${key}`,
       round,
@@ -106,31 +69,21 @@ describe("Worlds losers' bracket", () => {
     expect(page.match(/worlds-slot/g)).toHaveLength(7);
   });
 
-  it('keeps every match of the last three Worlds and the final of older ones', () => {
+  it('keeps the matches of the last three Worlds and the final of older ones', () => {
     const past = [1, 2, 3, 4].map((season) => ({ ...structuredClone(finished), season }));
     const history = withSeed(33, () =>
       simRemainingWorlds({ ...atWorlds, worldsHistory: past })
     ).worldsHistory!;
     expect(history).toHaveLength(5);
     history.forEach((w, i) => {
-      const played = w.series.flatMap((s) => s.gids).length;
       const final = getWorldsFinal(w)!.gids.length;
-      expect(w.games).toHaveLength(i < 2 ? final : played);
+      if (i < 2) expect(w.games).toHaveLength(final);
+      else expect(w.games.length).toBeGreaterThan(final);
     });
   });
 });
 
-describe('Places at Worlds', () => {
-  it('are the finalists and the semifinal loser with the better season', () => {
-    const { finalists, semifinalLosers, third } = getWorldsPlaces(atWorlds);
-    const team = (tid: number) => atWorlds.teams.find((t) => t.tid === tid)!;
-    const other = semifinalLosers.find((tid) => tid !== third)!;
-    expect(finalists).toHaveLength(2);
-    expect(team(third!).wins).toBeGreaterThanOrEqual(team(other).wins);
-    const qualified = atWorlds.worlds!.participants.flatMap((p) => p.tid ?? []);
-    expect(new Set(qualified)).toEqual(new Set([...finalists, third]));
-  });
-
+describe('Places at Worlds before the qualifier', () => {
   it('are open until both semifinals are decided', () => {
     const start = withSeed(34, () => toPhase(createNewLeague(), 'PLAYOFFS'));
     expect(getWorldsPlaces(start)).toEqual({ finalists: [], semifinalLosers: [], third: undefined });

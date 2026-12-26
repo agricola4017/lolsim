@@ -87,6 +87,12 @@ function playDay(s: LeagueState, day: number, winner: (blue: number, red: number
   }
 }
 
+const toWorlds = (state: LeagueState): LeagueState => {
+  let s = state;
+  while (s.phase !== 'WORLDS') s = simToPhaseEnd(s);
+  return s;
+};
+
 /** Play on for a number of seasons, answering every question with the last choice offered. */
 function career(state: LeagueState, seasons: number, watch?: (s: LeagueState) => void): LeagueState {
   let s = state;
@@ -96,7 +102,7 @@ function career(state: LeagueState, seasons: number, watch?: (s: LeagueState) =>
     const q = openQuestion(s);
     if (q) s = answer(s, [...q.choices].reverse().find((c) => !c.disabled)!.id);
     else if (s.phase === 'WORLDS') s = simNextDay(s);
-    else if (s.phase === 'REGULAR_SEASON' || s.phase === 'PLAYOFFS') s = simNextDay(s);
+    else if (['REGULAR_SEASON', 'PLAYOFFS', 'WORLDS_QUALIFIER'].includes(s.phase)) s = simNextDay(s);
     else s = advancePhase(s);
   }
   expect(s.season).toBe(end);
@@ -653,7 +659,7 @@ describe('Season events: playoffs and Worlds', () => {
     expect(get(lapsed, 'sf1').lowSeedTid).toBe(w2);
     expect(openQuestion(lapsed)).toBeUndefined();
     expect(eventEdge(lapsed, w2, s.userTid, get(lapsed, 'sf1').id)).toBeGreaterThanOrEqual(1);
-    const done = withSeed(6, () => simToPhaseEnd(lapsed));
+    const done = withSeed(6, () => toWorlds(lapsed));
     expect(done.phase).toBe('WORLDS');
   });
 
@@ -672,7 +678,7 @@ describe('Season events: playoffs and Worlds', () => {
     s = finish(s, 'qf1');
     expect(get(s, 'sf2').lowSeedTid).toBe(get(s, 'qf1').winnerTid);
     delete s.seasonEvents;
-    s = withSeed(2, () => simToPhaseEnd(s));
+    s = withSeed(2, () => toWorlds(s));
     expect(s.phase).toBe('WORLDS');
   });
 
@@ -694,7 +700,7 @@ describe('Season events: playoffs and Worlds', () => {
   });
 
   it('Travel plan: flying early costs cash and gives a point in the first series; normal is the default', () => {
-    const s = withSeed(5, () => simToPhaseEnd(playoffs()));
+    const s = withSeed(5, () => toWorlds(playoffs()));
     expect(s.phase).toBe('WORLDS');
     const entry = s.worlds!.participants.find((p) => p.tid !== undefined)!;
     s.userTid = entry.tid!;
@@ -717,8 +723,7 @@ describe('Season events: playoffs and Worlds', () => {
 describe('Season events: offseason', () => {
   const resigning = () =>
     withSeed(31, () => {
-      let s = simToPhaseEnd(simToPhaseEnd(createNewLeague()));
-      return simRemainingWorlds(s);
+      return simRemainingWorlds(toWorlds(createNewLeague()));
     });
 
   it('New money: every sixth year the least followed AI club gets cash and a win-now plan', () => {

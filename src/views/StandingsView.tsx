@@ -8,7 +8,8 @@ import { PlayerAvatar } from '../components/PlayerAvatar';
 import { TeamLogo } from '../components/TeamLogo';
 import { AdvancedMetrics, computeAdvancedMetrics } from '../engine/analytics';
 import { computeTeamStrategy } from '../engine/aiStrategy';
-import { getStandings, getWorldsPlaces } from '../engine/league';
+import { getStandings } from '../engine/league';
+import { worldsBound } from '../engine/qualifier';
 import { tableMarks } from '../engine/events/race';
 import { getTeamLastNForm } from '../engine/trends';
 import {
@@ -238,9 +239,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
   }, [state]);
 
   const marks = useMemo(() => {
-    const places = getWorldsPlaces(state);
-    const toWorlds = [...places.finalists, ...(places.third === undefined ? [] : [places.third])];
-    return tableMarks(state, rankedStandings, toWorlds);
+    return tableMarks(state, rankedStandings, worldsBound(state));
   }, [state, rankedStandings]);
   const regular = state.phase === 'REGULAR_SEASON' || state.phase === 'PRESEASON';
 
@@ -709,7 +708,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                     state.settings.capType !== 'none' && t.payroll > state.settings.salaryCap;
                   const l5 = getTeamLastNForm(state, t.tid, 5);
                   const mark = marks.get(t.tid)!;
-                  const stripe = mark.worlds ? 'var(--accent-amber)' : mark.playoffs ? 'var(--accent-green)' : 'transparent';
+                  const stripe = mark.worlds ? 'var(--accent-amber)' : mark.playoffs ? 'var(--accent-green)' : mark.qualifier ? 'var(--accent-blue)' : 'transparent';
 
                   return (
                     <tr
@@ -887,7 +886,12 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                         )}
                         {mark.worlds && (
                           <span className="badge" style={{ marginLeft: 4, color: 'var(--accent-amber)', border: '1px solid var(--accent-amber)' }}>
-                            {regular ? 'Worlds spot' : 'Worlds'}
+                            Worlds
+                          </span>
+                        )}
+                        {mark.qualifier && !mark.worlds && (
+                          <span className="badge" style={{ marginLeft: 4, color: 'var(--accent-blue)', border: '1px solid var(--accent-blue)' }}>
+                            Worlds qualifier
                           </span>
                         )}
                       </td>
@@ -911,10 +915,15 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
           >
             <span>Top 6 Cutoff: Seeds #1–#2 earn Semifinals Bye; #3–#6 play Quarterfinals.</span>
             <span>
-              <span style={{ color: 'var(--accent-amber)' }}>▌</span>
-              {regular ? 'Worlds spot if it ended today' : 'Reached Worlds'}{' '}
+              {!regular && (
+                <>
+                  <span style={{ color: 'var(--accent-amber)' }}>▌</span>Going to Worlds{' '}
+                </>
+              )}
               <span style={{ color: 'var(--accent-green)' }}>▌</span>
-              {regular ? 'Playoffs if it ended today' : 'Made the playoffs'}
+              {regular ? 'Playoffs if it ended today' : 'Made the playoffs'}{' '}
+              <span style={{ color: 'var(--accent-blue)' }}>▌</span>
+              Worlds qualifier only
             </span>
             <span>
               Salary Cap:{' '}

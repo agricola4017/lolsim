@@ -3,13 +3,12 @@ import {
   InternationalTeam,
   LeagueState,
   Player,
-  Region,
+  RivalPhase,
   ROLES,
   Team,
-  TeamIconId,
-  WorldsSeries,
   WorldsTournament,
 } from '../types';
+import { INTERNATIONAL_PRESETS, RivalPreset, WILDCARDS } from '../data/rivals';
 import { cloneState } from './cloneState';
 import { styleOf, teamEdge, visitorEdge } from './meta';
 import { extraEdge } from './round2/hooks';
@@ -18,136 +17,69 @@ import { whyLines } from './why';
 import { simulateGame } from './gameSim';
 import { ensureTeamStarters, eventTools, generatePlayer } from './league';
 import { worldsEdge } from './seasonEvents';
-import { calcOvr, calcSkills, calcTeamOvr, getTeamStarters, limitRating, RATING_KEYS } from './ratings';
+import { avgOvr, calcOvr, calcSkills, calcTeamOvr, getTeamStarters, limitRating, RATING_KEYS } from './ratings';
 import { addWorldsBlurbs } from './worldsBlurbs';
 import { payWorlds } from './worldsFinish';
+import { advanceSwiss, currentRound, getWorldsFinal, isSwiss, keptGames } from './worldsFormat';
 
-export const INTERNATIONAL_PRESETS: {
-  id: string;
-  city: string;
-  mascot: string;
-  name: string;
-  abbrev: string;
-  region: Region;
-  color: string;
-  secondaryColor: string;
-  icon: TeamIconId;
-  seedLabel: string;
-  targetOvr: number;
-}[] = [
-  {
-    id: 'intl-lck-1',
-    city: 'Gwangju',
-    mascot: 'Zenith',
-    name: 'Gwangju Zenith',
-    abbrev: 'GWJ',
-    region: 'KR',
-    color: '#dc2626',
-    secondaryColor: '#facc15',
-    icon: 'zenith',
-    seedLabel: 'LCK #1',
-    targetOvr: 63,
-  },
-  {
-    id: 'intl-lck-2',
-    city: 'Busan',
-    mascot: 'Vipers',
-    name: 'Busan Vipers',
-    abbrev: 'BSN',
-    region: 'KR',
-    color: '#ea580c',
-    secondaryColor: '#fef08a',
-    icon: 'viper',
-    seedLabel: 'LCK #2',
-    targetOvr: 59,
-  },
-  {
-    id: 'intl-lpl-1',
-    city: 'Shanghai',
-    mascot: 'Redstars',
-    name: 'Shanghai Redstars',
-    abbrev: 'SHA',
-    region: 'CN',
-    color: '#991b1b',
-    secondaryColor: '#fde047',
-    icon: 'redstar',
-    seedLabel: 'LPL #1',
-    targetOvr: 62,
-  },
-  {
-    id: 'intl-lec-1',
-    city: 'Berlin',
-    mascot: 'Knights',
-    name: 'Berlin Knights',
-    abbrev: 'BER',
-    region: 'EU',
-    color: '#1d4ed8',
-    secondaryColor: '#e2e8f0',
-    icon: 'knight',
-    seedLabel: 'LEC #1',
-    targetOvr: 58,
-  },
-  {
-    id: 'intl-pcs-1',
-    city: 'Taipei',
-    mascot: 'Lotus',
-    name: 'Taipei Lotus',
-    abbrev: 'TPE',
-    region: 'TW',
-    color: '#0e7490',
-    secondaryColor: '#f9a8d4',
-    icon: 'lotus',
-    seedLabel: 'PCS #1',
-    targetOvr: 55,
-  },
-];
+export { INTERNATIONAL_PRESETS };
+export { getWorldsFinal } from './worldsFormat';
 
-/**
- * Ensure persistent International Rival orgs exist in the league (evolveInternationalRivals ages them).
- */
-export function ensureInternationalRivals(state: LeagueState): InternationalTeam[] {
-  if (state.internationalRivals && state.internationalRivals.length === 5) {
-    return state.internationalRivals;
-  }
-
-  const usedIgns = new Set(state.players.map((p) => p.ign.toLowerCase()));
-  let synthPid = 800_000;
-
-  const rivals: InternationalTeam[] = INTERNATIONAL_PRESETS.map((preset) => {
-    const starters = ROLES.map((role, slot) => {
-      const starBump = slot === 2 || slot === 3 ? 6 : 0; // iconic Mid/ADC carries!
-      return generatePlayer({
-        pid: synthPid++,
-        season: state.season,
-        role,
-        region: preset.region,
-        age: 19 + ((synthPid + slot) % 7),
-        targetOvr: preset.targetOvr + starBump + (slot === 4 ? -2 : 0),
-        tid: -1,
-        rosterSlot: slot,
-        champions: state.champions,
-        settings: state.settings,
-        usedIgns,
-      });
-    });
-
-    return {
-      id: preset.id,
-      city: preset.city,
-      mascot: preset.mascot,
-      name: preset.name,
-      abbrev: preset.abbrev,
+/** A visiting club's five, around one rating. */
+function makeFive(state: LeagueState, preset: RivalPreset, season: number, strength: number, firstPid: number, usedIgns: Set<string>): Player[] {
+  return ROLES.map((role, slot) =>
+    generatePlayer({
+      pid: firstPid + slot,
+      season,
+      role,
       region: preset.region,
-      color: preset.color,
-      secondaryColor: preset.secondaryColor,
-      icon: preset.icon,
-      seedLabel: preset.seedLabel,
-      starters,
-      worldsTitles: 0,
-    };
-  });
+      age: 19 + ((firstPid + slot) % 7),
+      // The carries are the stars
+      targetOvr: Math.round(strength + (slot === 2 || slot === 3 ? 4 : slot === 4 ? -3 : -1)),
+      tid: -1,
+      rosterSlot: slot,
+      champions: state.champions,
+      settings: state.settings,
+      usedIgns,
+    })
+  );
+}
 
-  state.internationalRivals = rivals;
+const makeRival = (preset: RivalPreset, starters: Player[]): InternationalTeam => ({
+  id: preset.id,
+  city: preset.city,
+  mascot: preset.mascot,
+  name: preset.name,
+  abbrev: preset.abbrev,
+  region: preset.region,
+  color: preset.color,
+  secondaryColor: preset.secondaryColor,
+  icon: preset.icon,
+  seedLabel: preset.league,
+  starters,
+  worldsTitles: 0,
+});
+
+const FIRST_RIVAL_PID = 800_000;
+const nextRivalPid = (rivals: InternationalTeam[]) =>
+  Math.max(FIRST_RIVAL_PID - 1, ...rivals.flatMap((r) => r.starters.map((p) => p.pid))) + 1;
+const ignsInUse = (state: LeagueState, rivals: InternationalTeam[]) =>
+  new Set([...state.players, ...rivals.flatMap((r) => r.starters)].map((p) => p.ign.toLowerCase()));
+
+/** The permanent clubs of other leagues, adding any this save doesn't have yet. Mutates the state. */
+export function ensureInternationalRivals(state: LeagueState): InternationalTeam[] {
+  const rivals = (state.internationalRivals ??= []);
+  const usedIgns = ignsInUse(state, rivals);
+  INTERNATIONAL_PRESETS.forEach((preset, i) => {
+    let rival = rivals.find((r) => r.id === preset.id);
+    if (!rival) {
+      const era = firstEra(i);
+      const strength = worldsLevel(state) + preset.standing + ERA_LIFT[era.phase];
+      rival = { ...makeRival(preset, makeFive(state, preset, state.season, strength, nextRivalPid(rivals), usedIgns)), era };
+      rivals.push(rival);
+    }
+    rival.era ??= firstEra(i);
+  });
   return rivals;
 }
 
@@ -162,33 +94,89 @@ function shiftRatings(p: Player, delta: number): void {
   p.peakOvr = Math.max(p.peakOvr, p.ratings.ovr);
 }
 
+// Eras
+
+const ERA_ORDER: RivalPhase[] = ['rise', 'peak', 'fade', 'rebuild'];
+/** Shortest and longest stay in each, in seasons. */
+const ERA_YEARS: Record<RivalPhase, [number, number]> = { rise: [1, 2], peak: [2, 3], fade: [1, 2], rebuild: [1, 2] };
+/** Rating points a club is above or below its own standing in each. */
+const ERA_LIFT: Record<RivalPhase, number> = { rise: 0.5, peak: 3, fade: -0.5, rebuild: -3.5 };
+const FEWEST_AT_PEAK = 2;
+/** Seasons of the league's strength that visitors are measured against. */
+const LEVEL_YEARS = 5;
 /**
- * Offseason for the international teams: everyone ages a year, older players retire, a few leave,
- * and prospects replace them. Each team then trains toward a strength set by the league's three
- * best teams, so Worlds stays hard as the league gets better or worse. Call before `season` advances.
+ * Rating points added to every visitor. At 1.5 a league with nobody in charge wins about half of its
+ * Worlds. Raise it to make Worlds harder.
+ */
+const VISITOR_LIFT = 2;
+
+const eraYears = (phase: RivalPhase) => {
+  const [low, high] = ERA_YEARS[phase];
+  return low + Math.floor(Math.random() * (high - low + 1));
+};
+
+/** Clubs start spread over the cycle, with the first and third at their peak. */
+const firstEra = (index: number) => ({
+  phase: (['peak', 'fade', 'peak', 'rise', 'rebuild', 'rise', 'rebuild', 'fade', 'rise', 'rebuild', 'peak', 'fade'] as const)[index % 12],
+  left: 1 + (index % 2),
+});
+
+/** Every club a year further on, never with fewer than two at their peak. */
+function turnEras(rivals: InternationalTeam[]): void {
+  for (const rival of rivals) {
+    const era = rival.era!;
+    if (era.left > 1) {
+      era.left -= 1;
+      continue;
+    }
+    const phase = ERA_ORDER[(ERA_ORDER.indexOf(era.phase) + 1) % ERA_ORDER.length];
+    rival.era = { phase, left: eraYears(phase) };
+  }
+  const waiting = rivals
+    .filter((r) => r.era!.phase !== 'peak')
+    .sort((a, b) => Number(b.era!.phase === 'rise') - Number(a.era!.phase === 'rise') || avgOvr(b.starters) - avgOvr(a.starters));
+  for (let n = rivals.length - waiting.length; n < FEWEST_AT_PEAK; n++) waiting.shift()!.era = { phase: 'peak', left: eraYears('peak') };
+}
+
+/** The league's three best clubs, without the user's: winning everything shouldn't make Worlds harder. */
+function leagueLevel(state: LeagueState): number {
+  const best = state.teams
+    .filter((t) => state.settings.spectatorMode || t.tid !== state.userTid)
+    .map((t) => calcTeamOvr(state.players, t.tid))
+    .sort((a, b) => b - a)
+    .slice(0, 3);
+  return best.reduce((sum, v) => sum + v, 0) / Math.max(1, best.length);
+}
+
+/** The rating a middling visitor plays at, from the last few seasons so one great year barely moves it. */
+function worldsLevel(state: LeagueState): number {
+  const levels = state.leagueLevels?.length ? state.leagueLevels : [leagueLevel(state)];
+  return levels.reduce((sum, v) => sum + v, 0) / levels.length + VISITOR_LIFT;
+}
+
+/**
+ * Offseason for the visiting clubs: everyone ages a year, older players retire, a few leave, and
+ * prospects replace them. Each club then trains toward a strength set by the league's best clubs and
+ * its own era. Call before `season` advances.
  */
 export function evolveInternationalRivals(state: LeagueState): void {
   const rivals = ensureInternationalRivals(state);
   const nextSeason = state.season + 1;
-  const topThree = state.teams
-    .map((t) => calcTeamOvr(state.players, t.tid))
-    .sort((a, b) => b - a)
-    .slice(0, 3);
-  const leagueTop = topThree.reduce((s, v) => s + v, 0) / Math.max(1, topThree.length);
-  const usedIgns = new Set([
-    ...state.players.map((p) => p.ign.toLowerCase()),
-    ...rivals.flatMap((r) => r.starters.map((p) => p.ign.toLowerCase())),
-  ]);
-  let nextPid = Math.max(799_999, ...rivals.flatMap((r) => r.starters.map((p) => p.pid))) + 1;
+  state.leagueLevels = [...(state.leagueLevels ?? []), leagueLevel(state)].slice(-LEVEL_YEARS);
+  turnEras(rivals);
+  const level = worldsLevel(state);
+  const usedIgns = ignsInUse(state, rivals);
+  let nextPid = nextRivalPid(rivals);
 
   for (const rival of rivals) {
-    const preset = INTERNATIONAL_PRESETS.find((p) => p.id === rival.id);
-    // Presets run from 55 to 63. The strongest sit just above the league's best, the weakest below.
-    const targetOvr = Math.max(50, Math.min(92, leagueTop + ((preset?.targetOvr ?? 59) - 60)));
+    const standing = INTERNATIONAL_PRESETS.find((p) => p.id === rival.id)?.standing ?? 0;
+    const targetOvr = Math.max(50, Math.min(92, level + standing + ERA_LIFT[rival.era!.phase]));
+    // A rebuilding club lets more of its team go
+    const turnover = rival.era!.phase === 'rebuild' ? 0.3 : 0.08;
 
     rival.starters = rival.starters.map((p, slot) => {
       const age = p.age + 1;
-      const leaves = age >= 30 || Math.random() < (age >= 27 ? 0.35 : 0.08);
+      const leaves = age >= 30 || Math.random() < (age >= 27 ? 0.35 : turnover);
       if (leaves) {
         return generatePlayer({
           pid: nextPid++,
@@ -209,8 +197,7 @@ export function evolveInternationalRivals(state: LeagueState): void {
       return p;
     });
 
-    const current = rival.starters.reduce((s, p) => s + p.ratings.ovr, 0) / rival.starters.length;
-    const delta = targetOvr - current;
+    const delta = targetOvr - avgOvr(rival.starters);
     for (const p of rival.starters) {
       shiftRatings(p, delta + (Math.random() - 0.5) * 5);
       const last = p.ratingsHistory[p.ratingsHistory.length - 1];
@@ -220,69 +207,49 @@ export function evolveInternationalRivals(state: LeagueState): void {
   }
 }
 
-type BracketSlot = [key: string, slot: 'blue' | 'red'];
-
-/**
- * Eight teams, double elimination, 14 series: a first loss drops a team to the lower bracket and a
- * second knocks it out. The grand final is a single series. Upper-bracket semifinal losers cross
- * over, so they don't meet the team they just beat in round 1.
- */
-const WORLDS_BRACKET: {
-  key: string;
-  round: number;
-  name: string;
-  win?: BracketSlot;
-  lose?: BracketSlot;
-}[] = [
-  { key: 'u1', round: 0, name: 'Upper Round 1', win: ['us1', 'blue'], lose: ['l1', 'blue'] },
-  { key: 'u2', round: 0, name: 'Upper Round 1', win: ['us1', 'red'], lose: ['l1', 'red'] },
-  { key: 'u3', round: 0, name: 'Upper Round 1', win: ['us2', 'blue'], lose: ['l2', 'blue'] },
-  { key: 'u4', round: 0, name: 'Upper Round 1', win: ['us2', 'red'], lose: ['l2', 'red'] },
-  { key: 'us1', round: 1, name: 'Upper Semifinals', win: ['uf', 'blue'], lose: ['m2', 'blue'] },
-  { key: 'us2', round: 1, name: 'Upper Semifinals', win: ['uf', 'red'], lose: ['m1', 'blue'] },
-  { key: 'l1', round: 2, name: 'Lower Round 1', win: ['m1', 'red'] },
-  { key: 'l2', round: 2, name: 'Lower Round 1', win: ['m2', 'red'] },
-  { key: 'm1', round: 3, name: 'Lower Round 2', win: ['ls', 'blue'] },
-  { key: 'm2', round: 3, name: 'Lower Round 2', win: ['ls', 'red'] },
-  { key: 'uf', round: 4, name: 'Upper Final', win: ['gf', 'blue'], lose: ['lf', 'blue'] },
-  { key: 'ls', round: 5, name: 'Lower Semifinal', win: ['lf', 'red'] },
-  { key: 'lf', round: 6, name: 'Lower Final', win: ['gf', 'red'] },
-  { key: 'gf', round: 7, name: 'Grand Final' },
-];
-
-/** The series that decides Worlds, in both the current format and older single-elimination saves. */
-export function getWorldsFinal(worlds: WorldsTournament): WorldsSeries | undefined {
-  return worlds.series.find((s) => !s.nextSeriesId);
-}
-
-/** Past Worlds that keep every match. Older ones keep only the final's, so saves stay small. */
+/** Past Worlds that keep their matches. Older ones keep only the final's, so saves stay small. */
 const FULL_WORLDS_KEPT = 3;
 
-function trimOldWorlds(history: WorldsTournament[]): WorldsTournament[] {
+function trimOldWorlds(history: WorldsTournament[], userTid: number): WorldsTournament[] {
   return history.map((w, i) => {
     const isOld = i < history.length - FULL_WORLDS_KEPT;
     // Single-elimination saves stay as they are
-    if (!isOld || !w.series.some((s) => s.loserSeriesId)) return w;
+    if (!isSwiss(w) && !w.series.some((s) => s.loserSeriesId)) return w;
+    if (!isOld) return i === history.length - 1 ? { ...w, games: keptGames(w, userTid) } : w;
     const finalGids = new Set(getWorldsFinal(w)?.gids);
     return { ...w, games: w.games.filter((g) => finalGids.has(g.gid)) };
   });
 }
 
+/** The club that comes through the last qualifier this year. */
+function makeWildcard(state: LeagueState, rivals: InternationalTeam[]): InternationalTeam {
+  const preset = WILDCARDS[Math.floor(Math.random() * WILDCARDS.length)];
+  const strength = worldsLevel(state) + preset.standing + (Math.random() - 0.5) * 6;
+  const pid = nextRivalPid(rivals);
+  const titles = (state.worldsHistory ?? []).filter((w) => w.championId === preset.id).length;
+  return { ...makeRival(preset, makeFive(state, preset, state.season, strength, pid, ignsInUse(state, rivals))), worldsTitles: titles };
+}
+
 /**
- * Build the 8-Team International Worlds Bracket at the end of regional Playoffs:
- * Top 3 from your regional league (Champion, Runner-Up, top SF loser) + 5 International Champions!
+ * Worlds with sixteen clubs: three from the league, twelve permanent visitors and a wildcard, who is
+ * seated last. The first Swiss round is drawn here and each later one as the round before it ends.
  */
 export function buildWorldsTournament(
   state: LeagueState,
   championTid: number,
-  runnerUpTid: number,
-  thirdSeedTid: number
+  secondTid: number,
+  thirdTid: number
 ): WorldsTournament {
   const rivals = ensureInternationalRivals(state).map((r) => structuredClone(r));
+  for (const league of new Set(INTERNATIONAL_PRESETS.map((p) => p.league))) {
+    const ids = INTERNATIONAL_PRESETS.filter((p) => p.league === league).map((p) => p.id);
+    rivals
+      .filter((r) => ids.includes(r.id))
+      .sort((a, b) => avgOvr(b.starters) - avgOvr(a.starters))
+      .forEach((r, i) => (r.seedLabel = `${league} #${i + 1}`));
+  }
   const makeRegional = (tid: number, seedLabel: string): InternationalTeam => {
     const t = state.teams.find((x) => x.tid === tid)!;
-    const starters = getTeamStarters(state.players, tid).map((p) => structuredClone(p));
-    const prevTitles = (state.worldsHistory ?? []).filter((w) => w.championId === `reg-${tid}`).length;
     return {
       id: `reg-${tid}`,
       tid,
@@ -295,58 +262,21 @@ export function buildWorldsTournament(
       secondaryColor: t.secondaryColor,
       icon: t.icon,
       seedLabel,
-      starters,
+      starters: getTeamStarters(state.players, tid).map((p) => structuredClone(p)),
       rosterPids: state.players.filter((p) => p.tid === tid).map((p) => p.pid),
-      worldsTitles: prevTitles,
+      worldsTitles: (state.worldsHistory ?? []).filter((w) => w.championId === `reg-${tid}`).length,
     };
   };
 
-  const reg1 = makeRegional(championTid, 'PRL #1');
-  const reg2 = makeRegional(runnerUpTid, 'PRL #2');
-  const reg3 = makeRegional(thirdSeedTid, 'PRL #3');
-
-  // 8 participants: PRL #1, PRL #2, PRL #3 + LCK #1, LCK #2, LPL #1, LEC #1, PCS #1
-  const lck1 = rivals[0];
-  const lck2 = rivals[1];
-  const lpl1 = rivals[2];
-  const lec1 = rivals[3];
-  const pcs1 = rivals[4];
-
-  const participants = [reg1, lck1, lpl1, reg2, lec1, lck2, reg3, pcs1];
-  addWorldsBlurbs(state, participants);
-
-  // First-round pairings keep teams from the same region apart
-  const pairs = [
-    [reg1, pcs1],
-    [lpl1, lec1],
-    [lck1, reg3],
-    [reg2, lck2],
+  const participants = [
+    ...[championTid, secondTid, thirdTid].map((tid, i) => makeRegional(tid, `PRL #${i + 1}`)),
+    ...rivals,
+    makeWildcard(state, rivals),
   ];
-  const sid = (key: string) => `w-${state.season}-${key}`;
-  const series = WORLDS_BRACKET.map(({ key, round, name, win, lose }): WorldsSeries => {
-    const pair = round === 0 ? pairs[Number(key.slice(1)) - 1] : undefined;
-    return {
-      id: sid(key),
-      round,
-      roundName: `Worlds ${name}`,
-      bestOf: 5,
-      blueId: pair?.[0].id ?? '',
-      redId: pair?.[1].id ?? '',
-      blueWins: 0,
-      redWins: 0,
-      gids: [],
-      ...(win ? { nextSeriesId: sid(win[0]), nextSlot: win[1] } : {}),
-      ...(lose ? { loserSeriesId: sid(lose[0]), loserSlot: lose[1] } : {}),
-    };
-  });
-
-  return {
-    season: state.season,
-    participants,
-    series,
-    completed: false,
-    games: [],
-  };
+  addWorldsBlurbs(state, participants);
+  const worlds: WorldsTournament = { season: state.season, format: 'swiss', participants, series: [], completed: false, games: [] };
+  advanceSwiss(worlds);
+  return worlds;
 }
 
 function toTempTeam(p: InternationalTeam, syntheticTid: number): Team {
@@ -524,7 +454,7 @@ export function simWorldsGame(
     ser.mvpIgn = mvpIgn;
 
     // Advance winner
-    if (ser.nextSeriesId) {
+    if (ser !== getWorldsFinal(worlds)) {
       const nextSer = worlds.series.find((s) => s.id === ser.nextSeriesId);
       if (nextSer) {
         if (ser.nextSlot === 'blue') nextSer.blueId = winId;
@@ -536,6 +466,7 @@ export function simWorldsGame(
         if (ser.loserSlot === 'blue') loserSer.blueId = loserId;
         else loserSer.redId = loserId;
       }
+      advanceSwiss(worlds);
     } else {
       // WORLDS CHAMPION CROWNED!
       worlds.completed = true;
@@ -586,7 +517,7 @@ export function simWorldsGame(
       });
 
       payWorlds(next, worlds);
-      next.worldsHistory = trimOldWorlds([...(next.worldsHistory ?? []), structuredClone(worlds)]);
+      next.worldsHistory = trimOldWorlds([...(next.worldsHistory ?? []), structuredClone(worlds)], next.userTid);
       next.phase = 'RESIGNING';
     }
   }
@@ -604,11 +535,22 @@ export function simWorldsSeries(state: LeagueState, seriesId: string): LeagueSta
   return cur;
 }
 
+/** More than any format can take, in case a bracket can't be finished. */
+const MOST_GAMES = 200;
+
+/** Play out the round in progress, whoever is in it. */
+export function simWorldsRound(state: LeagueState): LeagueState {
+  let cur = state;
+  if (!cur.worlds) return cur;
+  const round = currentRound(cur.worlds);
+  for (const { id } of cur.worlds.series.filter((s) => s.round === round)) cur = simWorldsSeries(cur, id);
+  return cur;
+}
+
 export function simRemainingWorlds(state: LeagueState): LeagueState {
   let cur = state;
   let guard = 0;
-  const mostGames = (state.worlds?.series.length ?? 0) * 5;
-  while (cur.phase === 'WORLDS' && cur.worlds && !cur.worlds.completed && guard < mostGames) {
+  while (cur.phase === 'WORLDS' && cur.worlds && !cur.worlds.completed && guard < MOST_GAMES) {
     const active = cur.worlds.series.find((s) => !s.winnerId && s.blueId && s.redId);
     if (!active) break;
     cur = simWorldsGame(cur, active.id).nextState;

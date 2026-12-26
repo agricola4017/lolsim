@@ -180,11 +180,17 @@ function describeLeagueJourney(state: LeagueState, team: Team, sides: Side[]): s
   }
   if (lost) {
     parts.push(
-      `lost the ${lost.round === 2 ? 'final' : 'semifinal'} to ${nameOf(lost.winnerTid!)} ${score(lost)}`
+      `lost the ${lost.round === 2 ? 'final' : lost.round === 1 ? 'semifinal' : 'quarterfinal'} to ${nameOf(lost.winnerTid!)} ${score(lost)}`
     );
   }
   if (parts.length > 0) {
     text.push(`In the playoffs it ${parts.join(', then ')}${lost ? '' : ' to win the title'}.`);
+  }
+
+  const qualifying = (state.qualifier?.series ?? []).filter((s) => s.winnerTid === team.tid);
+  if (qualifying.length > 0) {
+    const wins = qualifying.map((s) => `${nameOf(s.highSeedTid === team.tid ? s.lowSeedTid : s.highSeedTid)} ${score(s)}`);
+    text.push(`It came through the qualifier, beating ${joinList(wins)}.`);
   }
 
   const awards = state.awards.find((a) => a.season === state.season);
@@ -282,7 +288,7 @@ export function addWorldsBlurbs(state: LeagueState, participants: InternationalT
     .map((t) => getSides(season, t.tid))
     .filter((sides) => sides.length > 0)
     .map(getStyle);
-  const placings = ['League champion', 'League runner-up', 'League semifinalist'];
+  const placings = ['League champion', 'League’s second seed', 'League’s third seed'];
 
   for (const p of participants) {
     const team = state.teams.find((t) => t.tid === p.tid);
@@ -302,17 +308,18 @@ export function addWorldsBlurbs(state: LeagueState, participants: InternationalT
     const sides = simHomeSeason(state, p);
     const wins = sides.filter((s) => s.own.won).length;
     const league = p.seedLabel.split(' ')[0];
+    const wild = !p.seedLabel.includes('#');
     const streak = longestWinStreak(sides);
     const journey = [
       `Went ${wins}–${sides.length - wins} in the ${league}, then ${
-        seed === 1 ? 'won the title' : 'lost the final'
+        wild ? 'came through the last qualifier' : ['won the title', 'lost the final'][seed - 1] ?? 'reached the semifinals'
       }.`,
       streak >= 4 ? `Its longest winning streak was ${streak} games.` : undefined,
       past,
     ];
     p.blurb = {
       record: `${wins}–${sides.length - wins}`,
-      placing: `${league} ${seed === 1 ? 'champion' : 'runner-up'}`,
+      placing: wild ? `${league}, wildcard` : `${league} ${['champion', 'runner-up'][seed - 1] ?? 'semifinalist'}`,
       journey: journey.filter(Boolean).join(' '),
       stars: getStars(p.starters, sides),
       playstyle: describePlaystyle(sides, leagueStyles.length > 0 ? leagueStyles : [getStyle(sides)]),

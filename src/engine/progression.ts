@@ -31,6 +31,7 @@ import { applyLesson, LessonResult, rollLesson } from './mentoring';
 import { hasTrait } from './traits';
 import { specialistOf } from './specialists';
 import { getWorldsFinal } from './international';
+import { undoCamp } from './worldsPrep';
 import {
   calcOvr,
   calcSkills,
@@ -208,6 +209,8 @@ export function runOffseasonProgression(state: LeagueState): {
   report: ProgressionReportEntry[];
   events: TimelineEvent[];
 } {
+  // Growth at the Worlds camp was only on loan
+  undoCamp(state);
   const report: ProgressionReportEntry[] = [];
   const events: TimelineEvent[] = [];
   const nextSeason = state.season + 1;

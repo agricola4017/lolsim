@@ -102,7 +102,7 @@ export const promisePenalty = (salary: number) => Math.round(salary * PENALTY_SH
 export function recordPromise(state: LeagueState, player: Player, tid: number): void {
   const kind = getStarPromise(state, player);
   if (!kind) return;
-  const offseason = state.phase === 'RESIGNING' || state.phase === 'FREE_AGENCY';
+  const offseason = state.phase === 'WORLDS_PREP' || state.phase === 'RESIGNING' || state.phase === 'FREE_AGENCY';
   state.promises = [
     ...(state.promises ?? []).filter((p) => p.pid !== player.pid),
     { pid: player.pid, tid, kind, season: state.season + (offseason ? 1 : 0), salary: player.contract.amount },

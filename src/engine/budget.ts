@@ -27,6 +27,9 @@ const contracted = (state: LeagueState, tid: number, afterSeason: number) =>
 
 const isOffseason = (state: LeagueState) => state.phase === 'RESIGNING' || state.phase === 'FREE_AGENCY';
 
+/** Next season's salaries already promised. */
+export const owedNextSeason = (state: LeagueState, tid: number) => contracted(state, tid, state.season);
+
 /** Salaries the team has promised but not yet paid. */
 export function committedSalaries(state: LeagueState, tid: number): number {
   if (isOffseason(state)) return contracted(state, tid, state.season);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { finishingOrder } from '../qualifier';
 import { LeagueState } from '../../types';
 import { withSeed } from '../../utils/seededRandom';
 import { computeRegularAwards } from '../awards';
@@ -12,7 +13,6 @@ import { homeQuestions, pendingQuestions } from '../pendingQuestions';
 import { canSkipToFinal, simToFinal, simToMyMatch, waitingForMatch } from '../skips';
 import { getSeasonGuide, getStage, landsOnHome, Stage, STAGES, userStillIn } from '../stages';
 import { hydrateLeague } from '../storage';
-import { worldsOutlook } from '../worldsOutlook';
 
 const league = (seed = 1) => withSeed(seed, () => createNewLeague());
 const order = (stage: Stage) => STAGES.findIndex((s) => s.id === stage);
@@ -46,6 +46,8 @@ describe('Season stages', () => {
         const prev = s;
         s = simNextDay(s);
         const stage = getStage(s);
+        // Only the first eight get a roster window
+        if (stage === 'playoff_awards') s = { ...s, userTid: finishingOrder(s)[1] };
         const last = seen[seen.length - 1];
         if (stage === last) continue;
         if (s.season === season) expect(order(stage)).toBeGreaterThan(order(last));
@@ -53,7 +55,7 @@ describe('Season stages', () => {
         seen.push(stage);
       }
       expect(seen.slice(0, -1)).toEqual([
-        'opening', 'season', 'season_awards', 'playoffs', 'playoff_awards', 'worlds', 'resign', 'market',
+        'opening', 'season', 'season_awards', 'playoffs', 'playoff_awards', 'window', 'qualifier', 'worlds_draw', 'worlds', 'resign', 'market',
       ]);
       expect(['setup', 'fired']).toContain(seen[seen.length - 1]);
     });
@@ -61,7 +63,7 @@ describe('Season stages', () => {
 
   it('gives every phase of an old save a stage', () => {
     const base = league();
-    for (const phase of ['PRESEASON', 'REGULAR_SEASON', 'PLAYOFFS', 'WORLDS', 'RESIGNING', 'FREE_AGENCY'] as const) {
+    for (const phase of ['PRESEASON', 'REGULAR_SEASON', 'PLAYOFFS', 'WORLDS_PREP', 'WORLDS', 'RESIGNING', 'FREE_AGENCY'] as const) {
       const old = structuredClone(base);
       delete old.owner;
       delete old.seasonPreviews;
@@ -139,7 +141,7 @@ describe('Regular season awards', () => {
   }, 60_000);
 
   it('are worked out at the end for a save that has none', () => {
-    withSeed(7, () => {
+    withSeed(8, () => {
       let s = playUntil(createNewLeague(), (x) => x.phase === 'PLAYOFFS');
       const expected = computeRegularAwards(s).allLeagueFirst.map((r) => r.pid);
       delete s.regularAwards;
@@ -162,7 +164,7 @@ describe('Skipping ahead', () => {
       expect(finalOf(s).lowSeedTid).toBeGreaterThanOrEqual(0);
       expect(finalOf(s).gids).toHaveLength(0);
       expect(canSkipToFinal(s)).toBe(false);
-      s = simToPhaseEnd(s);
+      s = playUntil(s, (x) => x.phase === 'WORLDS');
       s = simToFinal(s);
       expect(s.phase).toBe('WORLDS');
       const final = getWorldsFinal(s.worlds!)!;
@@ -190,27 +192,10 @@ describe('Skipping ahead', () => {
       const seeded = s.playoffs.flatMap((x) => [x.highSeedTid, x.lowSeedTid]);
       const missed = s.teams.find((t) => !seeded.includes(t.tid))!.tid;
       expect(userStillIn({ ...s, userTid: missed })).toBe(false);
-      s = simRemainingWorlds(simToPhaseEnd(s));
+      s = simRemainingWorlds(playUntil(s, (x) => x.phase === 'WORLDS'));
       expect(getStage(s)).toBe('resign');
     });
   }, 60_000);
-});
-
-describe('Reaching Worlds after a semifinal loss', () => {
-  it('is certain only when the standings settle it', () => {
-    const s = playUntil(league(11), (x) => x.phase === 'PLAYOFFS');
-    const bySeed = (seed: number) => s.playoffs.flatMap((x) => [
-      x.highSeed === seed ? x.highSeedTid : -1,
-      x.lowSeed === seed ? x.lowSeedTid : -1,
-    ]).find((tid) => tid >= 0)!;
-    const semis = s.playoffs.filter((x) => x.round === 1);
-    // The top seed loses its semifinal while the other is unplayed
-    semis[0].lowSeedTid = bySeed(4);
-    semis[0].winnerTid = semis[0].lowSeedTid;
-    semis[1].lowSeedTid = bySeed(3);
-    expect(worldsOutlook({ ...s, userTid: bySeed(1) })).toBe('third');
-    expect(worldsOutlook({ ...s, userTid: bySeed(6) })).toBe('none');
-  }, 30_000);
 });
 
 describe('Questions waiting', () => {

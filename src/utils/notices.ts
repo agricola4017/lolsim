@@ -13,8 +13,13 @@ export interface Notice {
   gid?: number;
 }
 
-/** Every playoff and Worlds series is a best of 5. */
-const SERIES_WINS = 3;
+/** Whether a match ended its series. */
+function decidedSeries(state: LeagueState, game: GameRecord): boolean {
+  const league = [...state.playoffs, ...(state.qualifier?.series ?? [])].find((s) => s.gids.includes(game.gid));
+  if (league) return league.winnerTid !== undefined && league.gids[league.gids.length - 1] === game.gid;
+  const worlds = state.worlds?.series.find((s) => s.gids.includes(game.gid));
+  return Boolean(worlds?.winnerId) && worlds!.gids[worlds!.gids.length - 1] === game.gid;
+}
 
 /** Matches played between two states, in the league and at Worlds, oldest first. */
 export function getNewGames(prev: LeagueState, next: LeagueState): GameRecord[] {
@@ -52,7 +57,7 @@ function describeUserResults(prev: LeagueState, next: LeagueState, games: GameRe
 
   if (games.every((g) => g.seriesId === last.seriesId && g.season === last.season) && r.series) {
     const kind = r.won ? 'win' : 'loss';
-    if (Math.max(...r.series) >= SERIES_WINS) {
+    if (decidedSeries(next, last)) {
       const title = `${r.won ? 'WIN' : 'LOSS'} ${seriesText} vs ${r.opponent}`;
       return { ...base, kind, title, subtitle: `${last.roundName ?? 'Series'} decided` };
     }

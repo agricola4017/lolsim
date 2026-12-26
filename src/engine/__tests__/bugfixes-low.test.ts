@@ -122,6 +122,10 @@ describe('Worlds trophy', () => {
       const released = squad[0];
       state = releasePlayer(state, released, true);
       const signing = state.players.find((p) => p.tid === -1 && p.pid !== released)!.pid;
+      // Only God Mode can sign anyone during Worlds
+      state.settings.enabled = true;
+      // Money is not what this is about
+      state.teams.find((t) => t.tid === 0)!.cash = 20_000;
       const signed = signFreeAgent(state, 0, signing);
       expect(signed.ok).toBe(true);
       state = simRemainingWorlds(signed.state);

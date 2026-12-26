@@ -23,6 +23,34 @@ export const Logo: React.FC<{
   <TeamLogo abbrev={team.abbrev} color={team.color} secondaryColor={team.secondaryColor} icon={team.icon} size={size} />
 );
 
+export type MatchupClub = Parameters<typeof Logo>[0]['team'] & { name: string };
+
+/** Two clubs with the series score between them. */
+export const Matchup: React.FC<{ us: MatchupClub; them: MatchupClub; score: [number, number] }> = ({ us, them, score }) => (
+  <div className="home-matchup">
+    <div className="home-side">
+      <Logo team={us} size={30} />
+      <strong>{us.name}</strong>
+    </div>
+    <span className="home-score">
+      {score[0]}–{score[1]}
+    </span>
+    <div className="home-side">
+      <Logo team={them} size={30} />
+      <strong>{them.name}</strong>
+    </div>
+  </div>
+);
+
+/** What the next game of a series decides. `win` and `lose` say what follows the series. */
+export function stakesLine(us: number, them: number, bestOf: number, win: string, lose: string): string {
+  const need = Math.ceil(bestOf / 2);
+  if (bestOf === 1) return `One game: win and ${win}, lose and ${lose}.`;
+  if (them === need - 1) return us === need - 1 ? `Deciding game: win and ${win}, lose and ${lose}.` : `Lose this one and ${lose}.`;
+  if (us === need - 1) return `Match point: win and ${win}.`;
+  return `First to ${need}. Lose the series and ${lose}.`;
+}
+
 export const Hero: React.FC<{ title: string; sub?: string; children: React.ReactNode }> = ({ title, sub, children }) => (
   <section className="card home-now" aria-label="Now">
     <div>

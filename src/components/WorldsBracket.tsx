@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Award, ChevronLeft, ChevronRight, Eye, FastForward, Play } from 'lucide-react';
 import { InternationalTeam, WorldsSeries, WorldsTournament } from '../types';
+import { currentRound, isSwiss, isSwissRound, swissRecord, SWISS_ROUNDS } from '../engine/worldsFormat';
 import { buildElbowPath } from '../utils/bracket';
 import { SeriesGameChip } from './SeriesGameChip';
 import { TeamLogo } from './TeamLogo';
@@ -30,7 +31,7 @@ const PLACES: Record<string, Place> = {
   ls: [2, LOWER_TOP + STEP * 0.5],
   lf: [3, LOWER_TOP + STEP * 0.5],
   gf: [4, STEP * 3],
-  // Single-elimination Worlds from older saves
+  // The knockout after the Swiss rounds, and single-elimination Worlds from older saves
   qf1: [0, 0],
   qf2: [0, STEP],
   qf3: [0, STEP * 2],
@@ -63,7 +64,10 @@ export interface WorldsBracketProps {
   onSelectTeam: (tid: number) => void;
 }
 
-/** The Worlds bracket: the whole diagram on wide screens, one round at a time on phones. */
+/**
+ * Worlds as it is played: a knockout is a whole diagram on wide screens and one round at a time on
+ * phones. Swiss rounds are always shown one at a time.
+ */
 export const WorldsBracket: React.FC<WorldsBracketProps> = ({
   worlds,
   userTid,
@@ -81,10 +85,13 @@ export const WorldsBracket: React.FC<WorldsBracketProps> = ({
   const traced = tracedId ? teams.get(tracedId) : undefined;
   const hasLower = worlds.series.some((s) => s.loserSeriesId);
 
-  const rounds = [...new Set(worlds.series.map((s) => s.round))].sort((a, b) => a - b);
-  const nextUp = worlds.series.find((s) => !s.winnerId && s.blueId && s.redId);
-  const round = pickedRound ?? nextUp?.round ?? rounds[rounds.length - 1];
-  const roundIndex = rounds.indexOf(round);
+  const swiss = isSwiss(worlds);
+  const drawn = swiss ? worlds.series.filter((s) => s.round >= SWISS_ROUNDS) : worlds.series;
+  const allRounds = [...new Set(worlds.series.map((s) => s.round))].sort((a, b) => a - b);
+  const playing = currentRound(worlds);
+
+  const mineId = worlds.participants.find((p) => p.tid === userTid)?.id;
+  const isMine = (s: WorldsSeries) => s.blueId === mineId || s.redId === mineId;
 
   /** Who will fill an empty slot, such as "Loser of ABC / DEF". */
   const describeEmptySlot = (series: WorldsSeries, slot: 'blue' | 'red'): string => {
@@ -145,6 +152,13 @@ export const WorldsBracket: React.FC<WorldsBracketProps> = ({
     );
   };
 
+  /** A Swiss series is named by the record both clubs bring to it. */
+  const titleOf = (series: WorldsSeries): string => {
+    if (!isSwissRound(worlds, series)) return shortName(series);
+    const { wins, losses } = swissRecord(worlds, series.blueId, series.round);
+    return `Both on ${wins}–${losses}`;
+  };
+
   const renderCard = (series: WorldsSeries, compact: boolean) => {
     const playable = canPlay && !series.winnerId && Boolean(series.blueId && series.redId);
     const isTraced = Boolean(tracedId && [series.blueId, series.redId].includes(tracedId));
@@ -154,7 +168,7 @@ export const WorldsBracket: React.FC<WorldsBracketProps> = ({
         style={isTraced && traced ? { borderColor: traced.color } : undefined}
       >
         <div className="series-header">
-          <span>{shortName(series)}</span>
+          <span>{titleOf(series)}</span>
           {series.winnerId && series.mvpIgn ? (
             <span className="worlds-series-mvp" title={`Series MVP: ${series.mvpIgn}`}>
               <Award size={11} />
@@ -226,12 +240,12 @@ export const WorldsBracket: React.FC<WorldsBracketProps> = ({
     );
   };
 
-  const columns = Math.max(...worlds.series.map((s) => placeOf(s)[0])) + 1;
+  const columns = Math.max(0, ...drawn.map((s) => placeOf(s)[0])) + 1;
   const width = leftOf(columns) - GAP_X;
-  const height = Math.max(...worlds.series.map((s) => placeOf(s)[1])) + CARD_H;
+  const height = Math.max(0, ...drawn.map((s) => placeOf(s)[1])) + CARD_H;
 
   // Lines follow winners. A loser's drop is written in its next slot instead, to keep this readable.
-  const lines = worlds.series.flatMap((from) => {
+  const lines = drawn.flatMap((from) => {
     const to = worlds.series.find((s) => s.id === from.nextSeriesId);
     if (!to) return [];
     const [fromColumn, fromTop] = placeOf(from);
@@ -249,9 +263,11 @@ export const WorldsBracket: React.FC<WorldsBracketProps> = ({
     return [{ id: from.id, path, isTraced, decided: Boolean(from.winnerId) }];
   });
 
-  return (
-    <>
-      <div className="mobile-only-cards">
+  const renderRounds = (rounds: number[]) => {
+    const round = [pickedRound, playing].find((r) => r !== null && rounds.includes(r)) ?? rounds[rounds.length - 1];
+    const roundIndex = rounds.indexOf(round);
+    return (
+      <>
         <div className="worlds-round-picker">
           <button
             type="button"
@@ -267,8 +283,8 @@ export const WorldsBracket: React.FC<WorldsBracketProps> = ({
               {worlds.series.find((s) => s.round === round)?.roundName.replace(/^Worlds /, '')}
             </strong>
             <span>
-              Round {roundIndex + 1} of {rounds.length}
-              {canPlay && nextUp?.round === round ? ' · playing now' : ''}
+              {swiss && round >= SWISS_ROUNDS ? 'Knockout' : `Round ${round + 1} of ${swiss ? SWISS_ROUNDS : allRounds.length}`}
+              {canPlay && playing === round ? ' · playing now' : ''}
             </span>
           </div>
           <button
@@ -281,14 +297,22 @@ export const WorldsBracket: React.FC<WorldsBracketProps> = ({
             <ChevronRight size={18} />
           </button>
         </div>
-        {worlds.series
-          .filter((s) => s.round === round)
-          .map((s) => (
-            <React.Fragment key={s.id}>{renderCard(s, false)}</React.Fragment>
-          ))}
-      </div>
+        <div className="worlds-round-cards">
+          {worlds.series
+            .filter((s) => s.round === round)
+            .sort((a, b) => Number(isMine(b)) - Number(isMine(a)))
+            .map((s) => (
+              <React.Fragment key={s.id}>{renderCard(s, false)}</React.Fragment>
+            ))}
+        </div>
+      </>
+    );
+  };
 
-      <div className="desktop-only-table worlds-bracket-scroll">
+  return (
+    <>
+      <div className="mobile-only-cards">{renderRounds(allRounds)}</div>
+      {drawn.length > 0 && <div className="desktop-only-table worlds-bracket-scroll">
         <div style={{ position: 'relative', width, height: height + TITLE_H }}>
           <div className="bracket-round-title worlds-half-title" style={{ top: 0 }}>
             {hasLower ? 'Upper bracket' : 'Knockout bracket'}
@@ -322,7 +346,7 @@ export const WorldsBracket: React.FC<WorldsBracketProps> = ({
                 />
               ))}
           </svg>
-          {worlds.series.map((s) => {
+          {drawn.map((s) => {
             const [column, top] = placeOf(s);
             return (
               <div
@@ -335,7 +359,9 @@ export const WorldsBracket: React.FC<WorldsBracketProps> = ({
             );
           })}
         </div>
-      </div>
+      </div>}
+      {/* Once the knockout is drawn it comes first */}
+      {swiss && <div className="desktop-only-table">{renderRounds(allRounds.filter((r) => r < SWISS_ROUNDS))}</div>}
     </>
   );
 };

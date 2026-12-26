@@ -499,7 +499,14 @@ export type TeamIconId =
   | 'knight'
   | 'lotus'
   | 'ronin'
-  | 'riptide';
+  | 'riptide'
+  | 'sentinel'
+  | 'ember'
+  | 'titan'
+  | 'phantom'
+  | 'pagoda'
+  | 'mariner'
+  | 'hussar';
 
 export const TEAM_ICON_LABELS: Record<TeamIconId, string> = {
   storm: 'Storm Lightning',
@@ -519,6 +526,13 @@ export const TEAM_ICON_LABELS: Record<TeamIconId, string> = {
   lotus: 'Blooming Lotus',
   ronin: 'Crossed Katana',
   riptide: 'Riptide Waves',
+  sentinel: 'Sentinel Shield',
+  ember: 'Rising Embers',
+  titan: 'Titan Pillars',
+  phantom: 'Phantom Mask',
+  pagoda: 'Imperial Pagoda',
+  mariner: 'Ship’s Anchor',
+  hussar: 'Hussar Wings',
 };
 
 export interface Team {
@@ -692,7 +706,7 @@ export interface ScheduleGame {
 
 export interface PlayoffSeries {
   id: string;
-  round: number; // 0=Quarterfinals, 1=Semifinals, 2=Finals
+  round: number; // 0=Quarterfinals, 1=Semifinals, 2=Finals, 10 and up=Worlds qualifier
   roundName: string;
   bestOf: number;
   highSeedTid: number; // -1 if TBD
@@ -944,9 +958,13 @@ export interface InternationalTeam {
   /** Everyone on the roster when Worlds began (regional teams only; missing in older saves) */
   rosterPids?: number[];
   worldsTitles: number;
+  /** Where a visiting club is in its rise and fall, and the seasons left in it. */
+  era?: { phase: RivalPhase; left: number };
   /** Introduction written when Worlds starts (missing in older saves) */
   blurb?: TeamBlurb;
 }
+
+export type RivalPhase = 'rise' | 'peak' | 'fade' | 'rebuild';
 
 export interface TeamBlurb {
   record: string;
@@ -958,7 +976,7 @@ export interface TeamBlurb {
 
 export interface WorldsSeries {
   id: string;
-  round: number; // play order. The final is the series with no nextSeriesId, not a fixed round
+  round: number; // play order. In the 16-club format 0 to 4 are the Swiss rounds and 5 to 7 the knockout
   roundName: string;
   bestOf: number;
   blueId: string; // '' if TBD
@@ -973,10 +991,14 @@ export interface WorldsSeries {
   /** Where the loser drops to. Missing in the lower bracket, the final and older single-elimination saves. */
   loserSeriesId?: string;
   loserSlot?: 'blue' | 'red';
+  /** Decides Worlds. Older saves mark it only by having no nextSeriesId. */
+  final?: boolean;
 }
 
 export interface WorldsTournament {
   season: number;
+  /** Sixteen clubs, Swiss rounds and then a knockout. Missing in the older eight-club brackets. */
+  format?: 'swiss';
   participants: InternationalTeam[];
   series: WorldsSeries[];
   championId?: string;
@@ -984,12 +1006,46 @@ export interface WorldsTournament {
   finalsMvpIgn?: string;
   completed: boolean;
   games: GameRecord[];
+  /** How the league's second and third clubs got here. Missing in Worlds from before the qualifier. */
+  qualifier?: Qualifier;
+}
+
+/** The series between the playoffs and Worlds. The champion skips it, and two of the next seven go through. */
+export interface Qualifier {
+  season: number;
+  /** Clubs from champion to eighth, by how the playoffs ended and then by the table. */
+  places: number[];
+  series: PlayoffSeries[];
+}
+
+/** A player's extra rating for Worlds, kept so exactly that much can be taken back. */
+export interface CampPick {
+  pid: number;
+  tid: number;
+  gain: number;
+  deltas: Partial<Record<RatingKey, number>>;
+}
+
+/** What clubs did in the window between the playoffs and the Worlds qualifier. */
+export interface WorldsPrep {
+  season: number;
+  /** Clubs from champion to last. */
+  places: number[];
+  signed: { pid: number; tid: number; fee: number; started?: string; benched?: string }[];
+  camp: CampPick[];
+  /** How each style did all season, saved before clubs could change theirs. */
+  styles: { style: GamePlan; games: number; wins: number; expected: number }[];
+  /** The meta the season was played in, before the patch arrived. */
+  meta?: { strong: GamePlan; weak: GamePlan };
+  closed?: boolean;
 }
 
 export type LeaguePhase =
   | 'PRESEASON'
   | 'REGULAR_SEASON'
   | 'PLAYOFFS'
+  | 'WORLDS_PREP'
+  | 'WORLDS_QUALIFIER'
   | 'WORLDS'
   | 'RESIGNING'
   | 'FREE_AGENCY';
@@ -998,6 +1054,8 @@ export const PHASE_LABELS: Record<LeaguePhase, string> = {
   PRESEASON: 'Preseason',
   REGULAR_SEASON: 'Regular Season',
   PLAYOFFS: 'Playoffs',
+  WORLDS_PREP: 'Roster Window',
+  WORLDS_QUALIFIER: 'Worlds Qualifier',
   WORLDS: 'Worlds Championship',
   RESIGNING: 'Re-Signing',
   FREE_AGENCY: 'Free Agency',
@@ -1308,8 +1366,13 @@ export interface LeagueState {
   buyoutBid?: { pid: number; tid: number; fee: number };
   /** Season of the newest academy prospects. */
   prospectSeason?: number;
+  /** Set when the roster window opens, and kept until the camp's gains are taken back. */
+  prep?: WorldsPrep;
+  qualifier?: Qualifier;
   worlds?: WorldsTournament;
   r2?: Round2;
   worldsHistory?: WorldsTournament[];
   internationalRivals?: InternationalTeam[];
+  /** How strong the league's best clubs were in each of the last few seasons, without the user's. */
+  leagueLevels?: number[];
 }
