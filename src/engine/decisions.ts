@@ -216,7 +216,7 @@ export function toggleToken(state: LeagueState, pid: number): LeagueState {
 }
 
 /** One of this many of the best rival clubs earns a growth token each season, so it isn't always the same one. */
-const RIVALS_IN_LINE = 3;
+const RIVALS_IN_LINE = 6;
 
 /** With tougher rivals on, one of the best other clubs uses a token on its most promising player. Mutates the state. */
 export function spendRivalToken(state: LeagueState): void {
