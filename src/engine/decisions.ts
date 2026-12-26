@@ -215,6 +215,23 @@ export function toggleToken(state: LeagueState, pid: number): LeagueState {
   return next;
 }
 
+/** One of this many of the best rival clubs earns a growth token each season, so it isn't always the same one. */
+const RIVALS_IN_LINE = 3;
+
+/** With tougher rivals on, one of the best other clubs uses a token on its most promising player. Mutates the state. */
+export function spendRivalToken(state: LeagueState): void {
+  if (!state.settings.toughRivals) return;
+  const best = state.teams
+    .filter((t) => !isUserClub(state, t.tid))
+    .sort((a, b) => b.wins - a.wins)
+    .slice(0, RIVALS_IN_LINE);
+  const team = best[Math.floor(Math.random() * best.length)];
+  const [pick] = state.players
+    .filter((p) => p.tid === team?.tid && p.age <= TOKEN_MAX_AGE)
+    .sort((a, b) => b.ratings.pot - a.ratings.pot || b.ratings.ovr - a.ratings.ovr);
+  if (pick) openChoices(state, team).tokenPids = [pick.pid];
+}
+
 /* ---------- Growth ---------- */
 
 export interface GrowthLift {

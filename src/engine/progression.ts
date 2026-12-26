@@ -1,5 +1,5 @@
 import { ACADEMY_LEVELS, academyLevel } from './academy';
-import { decisionsOf, GROW_SHIFT, growthLifts, liftOdds, rollWithLifts } from './decisions';
+import { decisionsOf, GROW_SHIFT, growthLifts, liftOdds, rollWithLifts, spendRivalToken } from './decisions';
 import {
   ARCHETYPE_LABELS,
   GamePlan,
@@ -257,6 +257,7 @@ export function runOffseasonProgression(state: LeagueState): {
 
   const breakthroughMult = state.settings.breakthroughRate;
 
+  spendRivalToken(state);
   for (const p of state.players) {
     if (p.tid === -2) continue;
     // Next season's rookies are created at their debut age and rating

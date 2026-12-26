@@ -103,7 +103,7 @@ const ERA_ORDER: RivalPhase[] = ['rise', 'peak', 'fade', 'rebuild'];
 /** Shortest and longest stay in each, in seasons. */
 const ERA_YEARS: Record<RivalPhase, [number, number]> = { rise: [1, 2], peak: [1, 3], fade: [1, 1], rebuild: [1, 2] };
 /** Rating points a club is above or below the best of the user's league in each, before its own standing. */
-const ERA_LIFT: Record<RivalPhase, number> = { rise: -3, peak: 1.5, fade: -4.5, rebuild: -7 };
+const ERA_LIFT: Record<RivalPhase, number> = { rise: -3, peak: 2.5, fade: -4.5, rebuild: -7 };
 /** How far one good or bad year can move a club either way. */
 const YEAR_SWING = 1.5;
 /** A club that fails at a rebuild or falls apart early skips a step. */
@@ -245,7 +245,7 @@ export function evolveInternationalRivals(state: LeagueState): void {
 }
 
 /** Players a club at its peak can buy in one winter, and one on the rise. */
-const BUYS: Partial<Record<RivalPhase, number>> = { peak: 2, rise: 1 };
+const BUYS: Partial<Record<RivalPhase, number>> = { peak: 2.5, rise: 1 };
 /** Players a club on the way down can lose to others in one winter. */
 const MOST_SOLD = 2;
 

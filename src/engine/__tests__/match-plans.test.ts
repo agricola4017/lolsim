@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GamePlan, LeagueState } from '../../types';
 import { withSeed } from '../../utils/seededRandom';
+import { spendRivalToken } from '../decisions';
 import { createNewLeague, simDays, simToPhaseEnd } from '../league';
 import { BEATS, beatenBy, COUNTER_EDGE, counterEdge, habitOf, planFor, planOdds } from '../matchPlans';
 import { STYLES } from '../meta';
@@ -76,5 +77,20 @@ describe('Fixed rolls', () => {
     let close = 0;
     for (let i = 0; i < 1000; i++) if (Math.abs(rollText(`coach-${i}-1`) - rollText(`coach-${i}-2`)) < 0.1) close += 1;
     expect(close / 1000).toBeCloseTo(0.19, 1);
+  });
+});
+
+describe('A rival’s growth token', () => {
+  it('goes to one of the best other clubs, and only with tougher rivals on', () => {
+    const s = structuredClone(league());
+    spendRivalToken(s);
+    const holders = s.teams.filter((t) => t.choices?.tokenPids?.length);
+    expect(holders).toHaveLength(1);
+    expect(holders[0].tid).not.toBe(s.userTid);
+
+    const classic = structuredClone(league());
+    classic.settings.toughRivals = false;
+    spendRivalToken(classic);
+    expect(classic.teams.some((t) => t.choices?.tokenPids?.length)).toBe(false);
   });
 });

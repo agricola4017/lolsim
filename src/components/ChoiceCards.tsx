@@ -137,7 +137,7 @@ const TokenPicker: React.FC<{ state: LeagueState; onToken: (pid: number) => void
     <div style={{ marginTop: 12 }}>
       <strong style={{ fontSize: 13 }}>Growth tokens: {held}</strong>
       <p className="preview-sub" style={{ margin: '2px 0 4px' }}>
-        One player of {TOKEN_MAX_AGE} or under is sure to have a breakout this offseason: usually 5 or more OVR, even if they have reached their POT.{held === 0 && ' Your harder quests pay them.'}
+        One player of {TOKEN_MAX_AGE} or under is sure to have a breakout this offseason: usually 5 or more OVR, even if they have reached their POT.{state.settings.toughRivals && ' One of your three best rivals gets one each season too.'}{held === 0 && ' Your harder quests pay them.'}
       </p>
       {used.map((p) => (
         <div key={p.pid} className="row-wrap" style={{ fontSize: 13, marginBottom: 4 }}>
