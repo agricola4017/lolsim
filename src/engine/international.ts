@@ -245,7 +245,7 @@ export function evolveInternationalRivals(state: LeagueState): void {
 }
 
 /** Players a club at its peak can buy in one winter, and one on the rise. */
-const BUYS: Partial<Record<RivalPhase, number>> = { peak: 2.5, rise: 1 };
+const BUYS: Partial<Record<RivalPhase, number>> = { peak: 2, rise: 1 };
 /** Players a club on the way down can lose to others in one winter. */
 const MOST_SOLD = 2;
 
