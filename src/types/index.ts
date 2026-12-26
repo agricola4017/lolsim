@@ -267,6 +267,8 @@ export interface Player {
   locked?: boolean;
   godModeEdited?: boolean;
   happiness?: number; // 0..100
+  /** Mood from kind acts that leave no memory. It fades over a few weeks. */
+  moodLift?: number;
   tradeRequested?: boolean;
   /** Team the player won't sign with again after it broke a promise. */
   refusesTid?: number;
@@ -549,7 +551,13 @@ export interface Team {
   styleRecord?: { style: GamePlan; seasons: number };
   /** Titles rivals have studied this team through. */
   titlesStudied?: number;
-  specialist?: { season: number; kind: SpecialistKind; name: string };
+  specialist?: {
+    season: number;
+    kind: SpecialistKind;
+    name: string;
+    /** Cold matches a Drill sergeant has spared the club. */
+    saved?: number;
+  };
   focusPids?: number[]; // at most 1 focus prospect
   retiredNumbers?: RetiredNumber[];
   /** Matches that pairs of teammates have been through together, by "lowPid-highPid". */

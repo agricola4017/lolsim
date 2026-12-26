@@ -1,6 +1,7 @@
 import { LeagueState, Player, SpecialistKind, Team, TeamStrategy } from '../types';
 import { canAfford, hasBudget } from './budget';
 import { cloneState } from './cloneState';
+import { STYLE_NAMES, styleOf } from './meta';
 import { isTraitKnown, TRAITS } from './traits';
 
 /** One hire a season who works on one weakness. Few are free, and rivals hire them too. */
@@ -181,18 +182,27 @@ export function reportSpecialist(state: LeagueState): void {
   const had = before.behind[1] + before.ahead[1] > 0;
   const line = (label: string, a: [number, number], b: [number, number]) =>
     `${label}: ${had ? `${b[0]} of ${b[1]}, now ` : ''}${a[0]} of ${a[1]}`;
-  const result =
-    kind === 'closer'
-      ? line('Games won from ahead', now.ahead, before.ahead)
-      : kind === 'lane_coach'
-        ? `Lane Impact: ${had ? `${Math.round(before.laning)}, now ` : ''}${Math.round(now.laning)}`
-        : line('Games won from behind', now.behind, before.behind);
+  const pupils = team.mentorPairs.filter((m) => (state.players.find((p) => p.pid === m.menteePid)?.age ?? 99) < 22).length;
+  const newStyle = team.styleRecord?.style !== styleOf(team);
+  const saved = team.specialist!.saved ?? 0;
+  const result: Record<SpecialistKind, string> = {
+    psychologist: line('Games won from behind', now.behind, before.behind),
+    closer: line('Games won from ahead', now.ahead, before.ahead),
+    lane_coach: `Lane Impact: ${had ? `${Math.round(before.laning)}, now ` : ''}${Math.round(now.laning)}`,
+    drill_sergeant: `Cold spells cut short by ${saved} ${saved === 1 ? 'match' : 'matches'} in all`,
+    meta_analyst: newStyle
+      ? `Your new ${STYLE_NAMES[styleOf(team)]} style played as if you had a season of practice`
+      : 'You kept your style, so there was nothing to teach',
+    mentor_coach: pupils
+      ? `${pupils} of your mentored players ${pupils === 1 ? 'is' : 'are'} under 22 and more likely to learn this offseason`
+      : 'Nobody under 22 had a mentor, so there was nobody to help',
+  };
   state.events.push({
     id: `specreport-${state.season}`,
     season: state.season,
     day: state.day,
     type: 'league',
-    text: `${team.specialist!.name}, your ${SPECIALISTS[kind].name.toLowerCase()}. ${result}.`,
+    text: `${team.specialist!.name}, your ${SPECIALISTS[kind].name.toLowerCase()}. ${result[kind]}.`,
     tids: [team.tid],
   });
 }

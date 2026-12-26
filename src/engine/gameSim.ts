@@ -9,6 +9,7 @@ import {
   Role,
   ROLES,
   Situation,
+  SpecialistKind,
   Team,
   TraitId,
 } from '../types';
@@ -79,6 +80,8 @@ interface SimTeamState {
   strength: number; // average lane, fight and macro power before the game starts
   /** Rating points each player gets from the meta. */
   metaMod?: number;
+  /** This season's hire. Last season's no longer helps. */
+  specialist?: SpecialistKind;
   /** Situations this side has played through. */
   situations: Set<Situation>;
   /** Set once the side's duo has hit its play: everyone plays better from then on. */
@@ -153,7 +156,7 @@ function applyForm(ts: SimTeamState, matchSituations: Set<Situation>, minute: nu
       const active = inPlay(id);
       // A psychologist halves nerves, and with them the early edge of aggressive players
       const calmed =
-        ts.team.specialist?.kind === 'psychologist' &&
+        ts.specialist === 'psychologist' &&
         (good
           ? situation === 'early' && sp.player.ratings.riskTaking >= 65
           : situation === 'behind' || situation === 'decider');
@@ -167,10 +170,10 @@ function applyForm(ts: SimTeamState, matchSituations: Set<Situation>, minute: nu
   ts.players.forEach((sp, i) => {
     const streak = sp.player.streak ? (sp.player.streak.hot ? STREAK_SIZE : -STREAK_SIZE) : 0;
     const closer =
-      ts.team.specialist?.kind !== 'closer' ? 0 : goldLead >= BIG_LEAD ? 3 : goldLead <= -BIG_LEAD ? -2 : 0;
+      ts.specialist !== 'closer' ? 0 : goldLead >= BIG_LEAD ? 3 : goldLead <= -BIG_LEAD ? -2 : 0;
     const signature = sp.player.signature?.champ === sp.champ.name ? SIGNATURE_BOOST : 0;
     sp.mod = streak + traitMods[i] * scale + closer + signature + (ts.metaMod ?? 0);
-    const lane = ts.team.specialist?.kind === 'lane_coach' ? 2 : 0;
+    const lane = ts.specialist === 'lane_coach' ? 2 : 0;
     sp.laningPower = Math.max(1, sp.base.laning + sp.mod + lane);
     sp.fightPower = Math.max(1, sp.base.fight + sp.mod);
     sp.macroPower = Math.max(1, sp.base.macro + sp.mod);
@@ -599,6 +602,9 @@ export function simulateGame(params: {
   const blue = createTeamState(blueTeam, blueStarters, draft.bluePicks, draft.blueBans, context.plans?.[0]);
   const red = createTeamState(redTeam, redStarters, draft.redPicks, draft.redBans, context.plans?.[1]);
 
+  for (const side of [blue, red]) {
+    if (side.team.specialist?.season === season) side.specialist = side.team.specialist.kind;
+  }
   blue.metaMod = (context.edge?.[0] ?? 0) * RATING_PER_EDGE;
   red.metaMod = (context.edge?.[1] ?? 0) * RATING_PER_EDGE;
 

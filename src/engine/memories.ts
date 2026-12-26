@@ -28,6 +28,23 @@ export function remember(
   p.memories = all;
 }
 
+/** Cheer a player up when nothing about it will be remembered. It wears off instead of vanishing. */
+export function cheerUp(p: Player, by: number): void {
+  p.happiness = Math.min(100, (p.happiness ?? 65) + by);
+  p.moodLift = (p.moodLift ?? 0) + by;
+}
+
+const LIFT_KEPT = 0.75;
+
+/** What is left of past kindness, a little less each time mood is worked out. */
+export function fadingLift(p: Player): number {
+  const lift = p.moodLift ?? 0;
+  const left = lift * LIFT_KEPT;
+  if (left >= 1) p.moodLift = left;
+  else delete p.moodLift;
+  return lift;
+}
+
 /** Good weight minus bad weight of what a player remembers about one club. */
 export function feeling(p: Player, tid: number): number {
   return (p.memories ?? []).filter((m) => m.tid === tid).reduce((sum, m) => sum + (m.good ? m.weight : -m.weight), 0);

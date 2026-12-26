@@ -1,17 +1,17 @@
 import { LeagueState, Player, RatingKey } from '../types';
 import { cloneState } from './cloneState';
-import { remember, userActive } from './memories';
+import { cheerUp, remember, userActive } from './memories';
 import { calcOvr, limitRating, RATING_KEYS } from './ratings';
 import { getRumor, isTraitKnown, TRAITS } from './traits';
 
 /**
- * Six free evenings a season: three lights are still on in the team house and the user can knock on
+ * Three free evenings a season: three lights are still on in the team house and the user can knock on
  * one door. It teaches something about that player and lifts one of their ratings a little, and the
  * other two notice.
  */
 
 /** Match days after which an evening comes up. */
-export const EVENING_DAYS = [3, 6, 9, 13, 16, 19];
+export const EVENING_DAYS = [6, 13, 19];
 /** The rating one visit adds to. */
 export const EVENING_GAIN = 2;
 /** Visits that still add ratings, per player and season. */
@@ -85,7 +85,7 @@ export function knock(state: LeagueState, pid: number): LeagueState {
     }
   }
   p.evening = mine;
-  p.happiness = Math.min(100, (p.happiness ?? 65) + 4);
+  cheerUp(p, 4);
 
   for (const other of next.players.filter((x) => evening.pids.includes(x.pid) && x.pid !== pid)) {
     const count = tally(other, next.season);

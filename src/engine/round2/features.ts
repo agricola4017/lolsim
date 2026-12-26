@@ -3,7 +3,7 @@ import { cloneState } from '../cloneState';
 import { simulateGame } from '../gameSim';
 import { giveHeirloom } from '../heirlooms';
 import { getTeamPayroll, signFreeAgent } from '../league';
-import { feeling, remember, userActive } from '../memories';
+import { cheerUp, feeling, remember, userActive } from '../memories';
 import { getStarPromise } from '../frontOffice';
 import { isDraftOpen } from '../draft';
 import { calcContractDemand } from '../ratings';
@@ -379,7 +379,7 @@ export function visit(state: LeagueState, place: PlaceId): LeagueState {
     bonds[key(a, b)] = (bonds[key(a, b)] ?? 0) + 10;
     note = `The beach: ${a.ign} and ${b.ign} talked for about six hours.`;
   } else if (place === 'mountain') {
-    for (const p of roster(next)) cheer(p, 6);
+    for (const p of roster(next)) cheerUp(p, 6);
     note = 'The cabin: no signal, a lot of soup, and everyone slept.';
   } else if (place === 'arena') {
     const p = pick('arena');

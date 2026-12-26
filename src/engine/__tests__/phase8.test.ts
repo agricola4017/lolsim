@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LeagueState, Player } from '../../types';
 import { withSeed } from '../../utils/seededRandom';
 import { recordBonds, settleDuos, DUO_BOND } from '../duos';
-import { EVENING_GAIN, knock, openEvening } from '../evenings';
+import { EVENING_DAYS, EVENING_GAIN, knock, openEvening } from '../evenings';
 import { simulateGame } from '../gameSim';
 import { giveHeirloom } from '../heirlooms';
 import { goatPillars, goatScoreFor } from '../history';
@@ -177,7 +177,7 @@ describe('Numbers', () => {
 describe('Free evenings', () => {
   it('lifts one rating of the player visited, within potential', () => {
     const s = league();
-    s.day = 3;
+    s.day = EVENING_DAYS[0];
     openEvening(s);
     expect(s.evening!.pids).toHaveLength(3);
     const pid = s.evening!.pids[0];

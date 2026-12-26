@@ -29,6 +29,7 @@ import { fixedOvr, progressLegend, setOvr } from './storyline';
 import { inSchool, noteLesson } from './round2/upgrades';
 import { applyLesson, LessonResult, rollLesson } from './mentoring';
 import { hasTrait } from './traits';
+import { specialistOf } from './specialists';
 import { getWorldsFinal } from './international';
 import {
   calcOvr,
@@ -223,7 +224,7 @@ export function runOffseasonProgression(state: LeagueState): {
       const mentee = playerMap.get(pair.menteePid);
       if (mentor && mentee && mentor.tid === team.tid && mentee.tid === team.tid) {
         menteeToMentor.set(mentee.pid, mentor);
-        lessons.set(mentee.pid, rollLesson(mentor, mentee, pair.lesson, team.specialist?.kind === 'mentor_coach', inSchool(state, mentor.pid)));
+        lessons.set(mentee.pid, rollLesson(mentor, mentee, pair.lesson, specialistOf(state, team) === 'mentor_coach', inSchool(state, mentor.pid)));
         const rolled = lessons.get(mentee.pid)!;
         if (rolled.skill || rolled.fixed || rolled.gained) {
           mentee.lessonSeason = state.season;

@@ -10,6 +10,7 @@ import {
   PROSPECT_MAX_AGE,
   SEND_DOWN_MAX_AGE,
 } from '../engine/academy';
+import { potText } from '../engine/scouting';
 import { LeagueState, Player } from '../types';
 import { formatMoney } from '../utils/format';
 
@@ -37,7 +38,7 @@ export const AcademyPanel: React.FC<Props> = ({ state, onJoin, onCallUp, onRelea
         {p.ign}
       </button>
       <span className="preview-sub">
-        {p.role} · age {p.age} · {p.ratings.ovr}/{p.ratings.pot} · {formatMoney(salary)}
+        {p.role} · age {p.age} · {p.ratings.ovr}/{potText(state, p)} · {formatMoney(salary)}
       </span>
       <span className="row-wrap" style={{ marginLeft: 'auto', gap: 6 }}>
         {actions}
