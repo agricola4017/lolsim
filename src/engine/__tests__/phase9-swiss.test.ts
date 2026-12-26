@@ -167,7 +167,7 @@ describe('Rival clubs', () => {
         s.season += 1;
         const now = s.internationalRivals!;
         const pids = now.flatMap((r) => r.starters.map((p) => p.pid));
-        expect(new Set(pids).size).toBe(60);
+        expect(new Set(pids).size).toBe(INTERNATIONAL_PRESETS.length * 5);
         for (const [k, r] of now.entries()) {
           const old = new Set(before[k].starters.map((p) => p.pid));
           kept += r.starters.filter((p) => old.has(p.pid)).length;
@@ -177,7 +177,7 @@ describe('Rival clubs', () => {
           if (r.star) expect(r.starters.some((p) => p.pid === r.star!.pid)).toBe(true);
         }
       }
-      const clubYears = years * 12;
+      const clubYears = years * INTERNATIONAL_PRESETS.length;
       expect(kept / clubYears).toBeLessThan(3.8);
       expect(kept / clubYears).toBeGreaterThan(2.4);
       expect(moved / clubYears).toBeGreaterThan(2.5);
@@ -211,13 +211,13 @@ describe('Rival clubs', () => {
     });
     const save = { ...s, internationalRivals: structuredClone(old) };
     const rivals = withSeed(10, () => ensureInternationalRivals(save));
-    expect(rivals).toHaveLength(12);
+    expect(rivals).toHaveLength(INTERNATIONAL_PRESETS.length);
     rivals.slice(0, 5).forEach((r, i) => {
       expect(r.starters).toEqual(old[i].starters);
       expect(r.worldsTitles).toBe(i);
     });
     const pids = rivals.flatMap((r) => r.starters.map((p) => p.pid));
-    expect(new Set(pids).size).toBe(60);
+    expect(new Set(pids).size).toBe(INTERNATIONAL_PRESETS.length * 5);
   });
 });
 

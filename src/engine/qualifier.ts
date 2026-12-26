@@ -4,7 +4,8 @@ import { getStandings } from './league';
 
 /**
  * The Worlds qualifier. The champion goes straight to Worlds, and the next seven clubs play for the
- * league's other two places. The better a club finished, the later it comes in.
+ * league's other two places. The better a club finished, the later it comes in. When the league has won
+ * a fourth place at the Midseason Clash, both clubs in the last match go.
  */
 
 export { QUALIFIER_PLACES };
@@ -25,7 +26,7 @@ export function finishingOrder(state: LeagueState): number[] {
 }
 
 /** Call once the league has its champion. */
-export function buildQualifier(state: LeagueState, places: number[]): Qualifier {
+export function buildQualifier(state: LeagueState, places: number[], extraPlace = false): Qualifier {
   const season = state.season;
   const id = (key: string) => `wq-${season}-${key}`;
   const series = (key: string, round: number, roundName: string, high: number, low: number, next?: string): PlayoffSeries => ({
@@ -45,13 +46,14 @@ export function buildQualifier(state: LeagueState, places: number[]): Qualifier 
   return {
     season,
     places: places.slice(0, QUALIFIER_PLACES),
+    ...(extraPlace && { extraPlace }),
     series: [
       series('a', 0, 'Qualifier Round 1', 5, 8),
       series('b', 0, 'Qualifier Round 1', 6, 7),
       series('c', 1, 'Qualifier Round 2', 3, 0),
       series('d', 1, 'Qualifier Round 2', 4, 0),
       series('seed', 2, 'Second Seed Match', 2, 0),
-      series('last', 3, 'Last Chance Match', 0, 0),
+      series('last', 3, extraPlace ? 'Third Seed Match' : 'Last Chance Match', 0, 0),
     ],
   };
 }
@@ -84,8 +86,13 @@ export function advanceQualifier(q: Qualifier): void {
 
 /** The league's clubs at Worlds so far, best seed first. */
 export function worldsEntrants(q: Qualifier): number[] {
-  return [q.places[0], byKey(q, 'seed').winnerTid, byKey(q, 'last').winnerTid].filter((tid) => tid !== undefined);
+  const last = byKey(q, 'last');
+  const fourth = q.extraPlace && last.winnerTid !== undefined ? loserOf(last) : undefined;
+  return [q.places[0], byKey(q, 'seed').winnerTid, last.winnerTid, fourth].filter((tid) => tid !== undefined);
 }
+
+/** The league's places at this Worlds. */
+export const qualifierPlaces = (q: Qualifier): number => (q.extraPlace ? 4 : 3);
 
 /** Every league club known to be going to this season's Worlds. */
 export function worldsBound(state: LeagueState): number[] {
@@ -110,8 +117,9 @@ export function qualifierStatus(q: Qualifier, tid: number): QualifierStatus {
 }
 
 /** What a club that finished in `place` has to do to reach Worlds. */
-export function qualifierPath(place: number): string {
+export function qualifierPath(place: number, extraPlace = false): string {
   if (place === 1) return 'straight to Worlds';
+  if (place === 2 && extraPlace) return 'going to Worlds, and playing for a better seed';
   if (place === 2) return 'one win from Worlds, with a second chance';
   if (place <= 4) return 'in from round 2';
   return place <= QUALIFIER_PLACES ? 'in from round 1' : 'season over';

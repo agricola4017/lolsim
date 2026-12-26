@@ -1,10 +1,13 @@
 import React from 'react';
+import { clashEffects, clashGrudge } from '../engine/clash';
 import { grudgeLine, starLine } from '../engine/worldsStory';
 import { InternationalTeam, LeagueState, WorldsAward, WorldsAwards } from '../types';
 
-/** Your history with a club at Worlds and the player to watch, when there is any. */
+/** Your history with a club at Worlds and at the Midseason Clash, and the player to watch, when there is any. */
 export const FoeLines: React.FC<{ state: LeagueState; foe: InternationalTeam }> = ({ state, foe }) => {
-  const grudge = grudgeLine(state, foe.id);
+  const grudge = [clashGrudge(state, foe.id), grudgeLine(state, foe.id)].filter(Boolean).join(' ');
+  // Only visiting clubs were studying the user
+  const carried = foe.tid === undefined ? clashEffects(state, foe.id) : [];
   const star = starLine(state, foe);
   return (
     <>
@@ -14,6 +17,11 @@ export const FoeLines: React.FC<{ state: LeagueState; foe: InternationalTeam }> 
         </p>
       )}
       {star && <p className="preview-sub">{star}</p>}
+      {carried.map((e) => (
+        <p key={e.text} className="preview-sub">
+          <strong className={e.points > 0 ? 'ovr-up' : 'ovr-down'}>{e.points > 0 ? `+${e.points}` : `−${-e.points}`}</strong> {e.text}
+        </p>
+      ))}
     </>
   );
 };

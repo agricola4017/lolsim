@@ -1,18 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, FastForward, History, Play, Swords, Trophy } from 'lucide-react';
+import { ChevronDown, FastForward, History, Globe, Play, Trophy } from 'lucide-react';
 import { SeriesCallsCard } from '../components/SeriesCallsCard';
 import { RegionPill } from '../components/RegionPill';
 import { WorldsBracket } from '../components/WorldsBracket';
 import { WorldsChampionBanner } from '../components/WorldsChampionBanner';
 import { WorldsHistory } from '../components/WorldsHistory';
 import { WorldsPreview } from '../components/WorldsPreview';
-import { WorldsRivals } from '../components/WorldsRivals';
 import { WorldsStage } from '../components/WorldsStage';
 import { WorldsAwardsCard } from '../components/WorldsAwardsCard';
 import { WorldsTeamCards } from '../components/WorldsTeamCards';
-import { ensureInternationalRivals } from '../engine/international';
 import { currentRound, isSwiss, SWISS_ROUNDS } from '../engine/worldsFormat';
-import { InternationalTeam, LeagueState } from '../types';
+import { HOME_LEAGUE, HOME_PLACES, placesFor } from '../engine/worldLeagues';
+import { LeagueState } from '../types';
 import { QualifierLadder } from '../components/home/QualifierLadder';
 import { PlayoffsView } from './PlayoffsView';
 
@@ -29,13 +28,13 @@ export interface PostseasonViewProps {
   onSelectPlayer: (pid: number) => void;
   onSelectTeam: (tid: number) => void;
   onReadReview: () => void;
+  onNavigate: (view: string) => void;
 }
 
-type PostseasonTab = 'bracket' | 'rivals' | 'history';
+type PostseasonTab = 'bracket' | 'history';
 
 const TABS: { id: PostseasonTab; label: string; icon: typeof Trophy }[] = [
   { id: 'bracket', label: 'Brackets', icon: Trophy },
-  { id: 'rivals', label: 'International teams', icon: Swords },
   { id: 'history', label: 'Worlds history', icon: History },
 ];
 
@@ -53,6 +52,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
   onSelectPlayer,
   onSelectTeam,
   onReadReview,
+  onNavigate,
 }) => {
   const [tab, setTab] = useState<PostseasonTab>('bracket');
   const [season, setSeason] = useState(state.season);
@@ -75,14 +75,6 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
     ];
     return [...new Set(all)].sort((a, b) => b - a);
   }, [state.season, state.playoffHistory, history]);
-
-  // A save may not have every rival yet. Fill them in without touching the league
-  const rivals = useMemo<InternationalTeam[]>(
-    () =>
-      ensureInternationalRivals({ ...state, internationalRivals: state.internationalRivals?.map((r) => ({ ...r })) }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.internationalRivals, state.season]
-  );
 
   const isCurrent = season === state.season;
   const worlds =
@@ -107,7 +99,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
       : isCurrent && state.phase === 'PLAYOFFS'
         ? 'Six teams, best-of-five series. The champion is crowned here, then the Worlds qualifier follows.'
         : qualifying
-          ? 'Seven clubs play for two places at Worlds beside the champion.'
+          ? `Seven clubs play for ${qualifier!.extraPlace ? 'three' : 'two'} places at Worlds beside the champion.`
         : isCurrent
           ? `If the playoffs started today (day ${state.day}). The top six qualify.`
           : `${champion?.name ?? 'The champion'} won the league.`;
@@ -117,6 +109,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
       state={state}
       season={season}
       hasQualifier={isCurrent && !worlds ? true : Boolean(worlds?.qualifier)}
+      extraPlace={isCurrent ? placesFor(state, HOME_LEAGUE) > HOME_PLACES : worlds?.qualifier?.extraPlace}
       worldsTids={worlds?.participants.flatMap((p) => p.tid ?? [])}
       onSimPlayoffGame={onSimPlayoffGame}
       onSimSeries={onSimPlayoffSeries}
@@ -212,9 +205,14 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
             </span>
           </button>
         ))}
+        <button type="button" className="tab-btn" onClick={() => onNavigate('world')}>
+          <span className="row-wrap" style={{ gap: 6, flexWrap: 'nowrap' }}>
+            <Globe size={14} />
+            Clubs abroad
+          </span>
+        </button>
       </div>
 
-      {tab === 'rivals' && <WorldsRivals state={state} rivals={rivals} />}
       {tab === 'history' && (
         <WorldsHistory
           historyList={history}
@@ -231,7 +229,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
           {isCurrent && <SeriesCallsCard state={state} />}
           {ladder}
           {playoffs}
-          {isCurrent && <WorldsPreview state={state} rivals={rivals} onSelectTeam={onSelectTeam} />}
+          {isCurrent && <WorldsPreview state={state} onSelectTeam={onSelectTeam} onNavigate={onNavigate} />}
         </>
       )}
       {tab === 'bracket' && worlds && (

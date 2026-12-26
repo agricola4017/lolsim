@@ -22,7 +22,7 @@ import { formatDuration, formatKda, formatPct, formatSigned } from '../utils/for
 import { getLiveGame } from '../utils/liveGame';
 import { LiveClock } from '../components/LiveClock';
 import { eventDelays, eventSeconds, LIVE_SPEEDS, LiveSpeed, loadLiveSpeed, saveLiveSpeed } from '../utils/livePace';
-import { findGame, getMatchTeams, isWorldsGame, MatchTeam } from '../utils/matchLookup';
+import { findGame, getMatchTeams, isClashGame, isWorldsGame, MatchTeam } from '../utils/matchLookup';
 
 export interface GameViewProps {
   state: LeagueState;
@@ -699,7 +699,7 @@ export const GameView: React.FC<GameViewProps> = ({
         </div>
 
         <div className="row-wrap">
-          {!isWorldsGame(game) && (
+          {!isWorldsGame(game) && !isClashGame(game) && (
           <select
             className="select"
             value={game.gid}

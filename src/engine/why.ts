@@ -42,6 +42,8 @@ export interface MatchSides {
   play?: PlayEffects & { name?: string };
   /** A visiting club's style and edge, which the league's own table doesn't hold. */
   visitor?: { style: GamePlan; edge: number };
+  /** Anything else this match was played with. */
+  extra?: WhyLine[];
 }
 
 /** Win chance points an OVR gap is worth. */
@@ -132,6 +134,8 @@ export function whyLines(state: LeagueState, sides: MatchSides): WhyLine[] {
       points
     );
   }
+
+  for (const { text, points } of sides.extra ?? []) add(text, points);
 
   // One player of five on a streak moves the side's average by a fifth of it
   const streak = STREAK_SIZE / 5 / RATING_PER_EDGE;

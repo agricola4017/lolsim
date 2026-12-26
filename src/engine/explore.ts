@@ -23,10 +23,11 @@ const SIGHTS: Record<SeasonGroup, { about: string; sights: Sight[] }> = {
     ],
   },
   season: {
-    about: 'Twenty-two match days. The top six make the playoffs.',
+    about: 'Twenty-two match days, with the Midseason Clash halfway. The top six make the playoffs.',
     sights: [
       { view: 'schedule', title: 'Schedule & games', why: 'watch any match play out, or open its box score' },
       { view: 'standings', title: 'Standings & stats', why: 'the table and the league’s best players' },
+      { view: 'world', title: 'World', why: 'how the other leagues are going, and who would be at Worlds today' },
       { view: 'awards', title: 'Award races', why: 'who is ahead for MVP today' },
       { view: 'power_rankings', title: 'Power rankings', why: 'your odds of the playoffs and the title' },
       { view: 'season_stats', title: 'Season stats', why: 'sort everyone by anything' },
@@ -43,7 +44,7 @@ const SIGHTS: Record<SeasonGroup, { about: string; sights: Sight[] }> = {
     ],
   },
   qualifier: {
-    about: 'The champion is through. The next seven play for two more places at Worlds.',
+    about: 'The champion is through. The next seven play for the league’s other places at Worlds.',
     sights: [
       { view: 'playoffs', title: 'Qualifier ladder', why: 'how many series you need to win' },
       { view: 'roster', title: 'Roster & academy', why: 'your bench may be fresher than your five' },

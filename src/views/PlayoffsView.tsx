@@ -14,6 +14,8 @@ export interface PlayoffsViewProps {
   worldsTids?: number[];
   /** That season's Worlds had a qualifier, so only the champion went straight there. */
   hasQualifier: boolean;
+  /** The league won a fourth Worlds place at the Midseason Clash. */
+  extraPlace?: boolean;
   onSimPlayoffGame: (seriesId: string, openLive?: boolean) => void;
   onSelectGame: (gid: number) => void;
   onSelectPlayer: (pid: number) => void;
@@ -118,6 +120,7 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
   season: selectedSeason,
   worldsTids,
   hasQualifier,
+  extraPlace,
   onSimPlayoffGame,
   onSelectGame,
   onSelectPlayer,
@@ -1087,7 +1090,7 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
               <strong>{hasQualifier ? 'The champion goes straight to Worlds' : '3 teams qualify for Worlds'}</strong>
               <span>
                 {hasQualifier
-                  ? 'The next seven clubs, two of them from outside the playoffs, play the qualifier for two more places.'
+                  ? `The next seven clubs, two of them from outside the playoffs, play the qualifier for ${extraPlace ? 'three' : 'two'} more places.`
                   : 'The champion, the runner-up, and the semifinal loser with the better regular season.'}
               </span>
             </div>

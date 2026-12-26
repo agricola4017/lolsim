@@ -11,6 +11,9 @@ import { SeasonAwardsHero } from './SeasonAwardsHero';
 import { SeasonHero } from './SeasonHero';
 import { SeriesHero } from './SeriesHero';
 import { SetupHero } from './SetupHero';
+import { ClashHero } from './ClashHero';
+import { clashSeries } from '../../engine/clash';
+import { ClashPlan } from '../../types';
 import { HeroProps } from './shared';
 import { WorldsDrawHero } from './WorldsDrawHero';
 
@@ -22,6 +25,7 @@ export type NowProps = HeroProps & PrepActions & {
   onCornerstone: (pid: number) => void;
   onShowTrophy: () => void;
   onTakeJob: (tid: number) => void;
+  onClashPlan: (seriesId: string, plan: ClashPlan) => void;
 };
 
 /** What Home is about right now: one screen for each stage of the year. */
@@ -34,7 +38,7 @@ export const NowHero: React.FC<NowProps> = (props) => {
     case 'opening':
       return <OpeningHero {...props} />;
     case 'season':
-      return <SeasonHero {...props} />;
+      return clashSeries(props.state) ? <ClashHero {...props} /> : <SeasonHero {...props} />;
     case 'season_awards':
       return <SeasonAwardsHero {...props} />;
     case 'playoffs':

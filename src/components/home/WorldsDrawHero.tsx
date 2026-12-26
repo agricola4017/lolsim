@@ -2,7 +2,6 @@ import React from 'react';
 import { worldsReward } from '../../engine/worldsFinish';
 import { InternationalTeam } from '../../types';
 import { formatMoney } from '../../utils/format';
-import { RegionPill } from '../RegionPill';
 import { FoeLines } from '../WorldsAwardsCard';
 import { Hero, HeroProps, Logo, Matchup, PlayNow } from './shared';
 
@@ -12,7 +11,9 @@ export const WorldsDrawHero: React.FC<HeroProps> = ({ state, play, badge, onNavi
   const me = state.settings.spectatorMode ? undefined : worlds.participants.find((p) => p.tid === state.userTid);
   const first = me && worlds.series.find((s) => s.blueId === me.id || s.redId === me.id);
   const foe = first && worlds.participants.find((p) => p.id === (first.blueId === me.id ? first.redId : first.blueId));
-  const regions = [...new Set(worlds.participants.map((p) => p.region))];
+  const leagueOf = (p: InternationalTeam) => p.seedLabel.split(' ')[0];
+  const leagues = [...new Set(worlds.participants.map(leagueOf))];
+  const top = worlds.participants.find((p) => p.id === worlds.topSeed);
   const chip = (p: InternationalTeam) => (
     <span key={p.id} className={`draw-club${p === me ? ' mine' : ''}`}>
       <Logo team={p} size={18} /> {p.abbrev}
@@ -21,7 +22,7 @@ export const WorldsDrawHero: React.FC<HeroProps> = ({ state, play, badge, onNavi
   return (
     <Hero
       title={`Worlds ${state.season}`}
-      sub={`${worlds.participants.length} clubs from ${regions.length} regions. The winner takes ${formatMoney(worldsReward(state, 1).prize)}.`}
+      sub={`${worlds.participants.length} clubs from ${leagues.length} leagues, each here on its results this season. The winner takes ${formatMoney(worldsReward(state, 1).prize)}.`}
     >
       {me && foe ? (
         <>
@@ -35,10 +36,15 @@ export const WorldsDrawHero: React.FC<HeroProps> = ({ state, play, badge, onNavi
       ) : (
         !state.settings.spectatorMode && <p>You did not qualify for Worlds this year.</p>
       )}
-      {regions.map((region) => (
-        <div key={region} className="draw-row">
-          <RegionPill region={region} />
-          <span className="draw-clubs">{worlds.participants.filter((p) => p.region === region).map(chip)}</span>
+      {top && (
+        <p>
+          <strong>{top === me ? 'You are' : `${top.name} are`} the top seed</strong> after winning the Midseason Clash, and open against one of the four weakest clubs.
+        </p>
+      )}
+      {leagues.map((league) => (
+        <div key={league} className="draw-row">
+          <strong>{league}</strong>
+          <span className="draw-clubs">{worlds.participants.filter((p) => leagueOf(p) === league).map(chip)}</span>
         </div>
       ))}
       <PlayNow play={play} badge={badge} dayLabel="Start Worlds" />

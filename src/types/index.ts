@@ -559,7 +559,17 @@ export type TeamIconId =
   | 'phantom'
   | 'pagoda'
   | 'mariner'
-  | 'hussar';
+  | 'hussar'
+  | 'comet'
+  | 'tide'
+  | 'crane'
+  | 'stag'
+  | 'golem'
+  | 'bull'
+  | 'wolf'
+  | 'harbour'
+  | 'sun'
+  | 'ray';
 
 export const TEAM_ICON_LABELS: Record<TeamIconId, string> = {
   storm: 'Storm Lightning',
@@ -586,6 +596,16 @@ export const TEAM_ICON_LABELS: Record<TeamIconId, string> = {
   pagoda: 'Imperial Pagoda',
   mariner: 'Ship’s Anchor',
   hussar: 'Hussar Wings',
+  comet: 'Falling Comet',
+  tide: 'Breaking Tide',
+  crane: 'Flying Crane',
+  stag: 'Stag Antlers',
+  golem: 'Stone Golem',
+  bull: 'Bull Horns',
+  wolf: 'Howling Wolf',
+  harbour: 'Harbour Junk',
+  sun: 'Radiant Sun',
+  ray: 'Manta Ray',
 };
 
 export interface Team {
@@ -1002,6 +1022,52 @@ export interface InternationalTeam {
   blurb?: TeamBlurb;
 }
 
+/** News from another league, told on the day it happened. */
+export interface AbroadNews {
+  day: number;
+  /** The club it is about, and the one it beat or passed. */
+  club: string;
+  foe?: string;
+  text: string;
+  /** How it reads once the season is over. */
+  past: string;
+  /** The bigger, the more worth telling. */
+  size: number;
+}
+
+export interface AbroadSeason {
+  season: number;
+  /** Day, winner and loser of every match, oldest first. */
+  results: [number, string, string][];
+  news: AbroadNews[];
+}
+
+/** How the user approached a Clash series: with their best plans, or hiding them from the clubs at Worlds. */
+export type ClashPlan = 'best' | 'hidden';
+
+/** Eight clubs from five leagues meet halfway through the season. */
+export interface Clash {
+  season: number;
+  /** Clubs in the order they were seeded, by their id at Worlds. */
+  clubs: string[];
+  series: WorldsSeries[];
+  /** The user's choice for each series they played. */
+  plans: Record<string, ClashPlan>;
+  championId?: string;
+  /** The user's matches. The others are settled by rating alone. */
+  games: GameRecord[];
+}
+
+/** What is kept of a Clash once the season is over. */
+export interface ClashRecord {
+  season: number;
+  championId: string;
+  champion: string;
+  league: string;
+  /** The user's series. */
+  mine: { foe: string; round: string; won: boolean; score: string }[];
+}
+
 export type RivalPhase = 'rise' | 'peak' | 'fade' | 'rebuild';
 
 export interface TeamBlurb {
@@ -1063,6 +1129,8 @@ export interface WorldsTournament {
   awards?: WorldsAwards;
   completed: boolean;
   games: GameRecord[];
+  /** The Midseason Clash winner, whose first match is against one of the weakest clubs here. */
+  topSeed?: string;
   /** How the league's second and third clubs got here. Missing in Worlds from before the qualifier. */
   qualifier?: Qualifier;
 }
@@ -1073,6 +1141,8 @@ export interface Qualifier {
   /** Clubs from champion to eighth, by how the playoffs ended and then by the table. */
   places: number[];
   series: PlayoffSeries[];
+  /** The league won a fourth place at the Midseason Clash, for the club that loses the last match. */
+  extraPlace?: boolean;
 }
 
 /** A player's extra rating for Worlds, kept so exactly that much can be taken back. */
@@ -1453,6 +1523,14 @@ export interface LeagueState {
   r2?: Round2;
   worldsHistory?: WorldsTournament[];
   internationalRivals?: InternationalTeam[];
+  /** The other leagues' season, played alongside this one. */
+  abroad?: AbroadSeason;
+  /** This season's Midseason Clash. */
+  clash?: Clash;
+  /** One row for each finished Clash. */
+  clashHistory?: ClashRecord[];
+  /** Up to two clubs the user follows, by their id at Worlds. */
+  following?: string[];
   /** Rating of the league's best club other than the user's, newest last. Visitors at Worlds are measured against it. */
   leagueBests?: number[];
 }

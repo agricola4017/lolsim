@@ -1,4 +1,6 @@
 import React from 'react';
+import { AroundTheWorld } from '../components/home/AroundTheWorld';
+import { ClashResult } from '../components/home/ClashResult';
 import { HomeStatus } from '../components/home/HomeStatus';
 import { NowHero, NowProps } from '../components/home/NowHero';
 import { QuickCallCard } from '../components/home/QuickCallCard';
@@ -35,11 +37,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ playbook, question
           <div id="home-now" className="home-slot">
             <NowHero {...now} />
           </div>
+          <ClashResult state={state} onNavigate={onNavigate} />
           {!fired && <div className="home-slot">{playbook}</div>}
           <Questions state={state} asked={homeQuestions(state)} cards={questions} />
         </div>
         <div className="stack">
           <QuickCallCard state={state} onSelectGame={onSelectGame} onNavigate={onNavigate} onChange={onChange} />
+          <AroundTheWorld state={state} onNavigate={onNavigate} />
           <HomeStatus state={state} onSelectPlayer={onSelectPlayer} onSelectGame={onSelectGame} onNavigate={onNavigate} />
           {!fired && lately}
           <Recap state={state} onSelectPlayer={onSelectPlayer} onSelectGame={onSelectGame} onNavigate={onNavigate} />

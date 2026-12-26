@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { INTERNATIONAL_PRESETS } from '../../data/rivals';
 import { LeagueState, Player, PlayerStatsLine } from '../../types';
 import { aggregateStats } from '../../utils/format';
 import { MAX_AI_ROSTER } from '../aiStrategy';
@@ -62,8 +63,8 @@ describe('Worlds', () => {
     }
     const rivals = state.internationalRivals!;
     const after = rivals.flatMap((r) => r.starters);
-    expect(after).toHaveLength(60);
-    expect(new Set(after.map((p) => p.pid)).size).toBe(60);
+    expect(after).toHaveLength(INTERNATIONAL_PRESETS.length * 5);
+    expect(new Set(after.map((p) => p.pid)).size).toBe(after.length);
     expect(after.some((p) => !before.includes(p.pid))).toBe(true);
     expect(Math.max(...after.map((p) => p.age))).toBeLessThan(30);
 

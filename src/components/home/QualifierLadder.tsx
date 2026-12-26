@@ -1,5 +1,5 @@
 import React from 'react';
-import { worldsEntrants } from '../../engine/qualifier';
+import { qualifierPlaces, worldsEntrants } from '../../engine/qualifier';
 import { LeagueState, Qualifier } from '../../types';
 import { Logo, teamOf } from './shared';
 
@@ -13,6 +13,7 @@ export const QualifierLadder: React.FC<{
 }> = ({ state, qualifier, onSelectGame, actions }) => {
   const rounds = [...new Set(qualifier.series.map((s) => s.roundName))];
   const through = worldsEntrants(qualifier);
+  const places = qualifierPlaces(qualifier);
   const side = (tid: number, place: number, won: boolean) =>
     tid < 0 ? (
       <span className="ladder-side preview-sub">To be decided</span>
@@ -25,7 +26,7 @@ export const QualifierLadder: React.FC<{
     <div className="ladder">
       <p className="preview-sub">
         Through to Worlds: {through.map((tid) => teamOf(state, tid).abbrev).join(', ')}
-        {through.length < 3 && ` and ${3 - through.length} more`}
+        {through.length < places && ` and ${places - through.length} more`}
       </p>
       {rounds.map((round) => (
         <div key={round}>

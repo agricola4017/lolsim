@@ -43,6 +43,7 @@ import {
   pricedByMarket,
   tradeAcceptRatio,
 } from './aiStrategy';
+import { CLASH_DAY, clashOn, openClash, playClashDay } from './clash';
 import { cloneState } from './cloneState';
 import {
   academyGrowth,
@@ -80,6 +81,7 @@ import {
 } from './storyline';
 import { clearMatchPlan, counterEdge, notePlan, planFor } from './matchPlans';
 import { bestStyle, openMeta, patchMeta, teamEdge } from './meta';
+import { extraPlaceLeague, HOME_LEAGUE, openAbroad, playAbroad } from './worldLeagues';
 import { calledPlay, playEffects, spendPlay } from './round2/playbook';
 import { whyLines } from './why';
 import { extraEdge, onConclude, onNewSeason, onRetire, onRookies, onSeriesDone, onWorlds } from './round2/hooks';
@@ -755,6 +757,7 @@ function buildLeague(options?: NewLeagueOptions): LeagueState {
   refreshFranchiseQuests(initialState);
   refreshAllTeamStrategies(initialState);
   ensureInternationalRivals(initialState);
+  openAbroad(initialState);
   for (const t of initialState.teams) assignNumbers(initialState, t.tid);
   writeLetters(initialState);
   eventsSeasonStart(initialState, eventTools);
@@ -1579,7 +1582,8 @@ function startQualifier(state: LeagueState): void {
   const { places } = state.prep!;
   // A club may have released players since its last game
   for (const tid of places.slice(0, QUALIFIER_PLACES)) ensureTeamStarters(state, tid);
-  state.qualifier = buildQualifier(state, places);
+  const extraPlace = extraPlaceLeague(state) === HOME_LEAGUE;
+  state.qualifier = buildQualifier(state, places, extraPlace);
   state.phase = 'WORLDS_QUALIFIER';
   const name = (tid: number) => state.teams.find((t) => t.tid === tid)!.name;
   state.events.push({
@@ -1587,15 +1591,15 @@ function startQualifier(state: LeagueState): void {
     season: state.season,
     day: state.day,
     type: 'playoffs',
-    text: `The Worlds qualifier begins. ${name(places[0])} are already through as champions, and seven clubs play for two more places.`,
+    text: `The Worlds qualifier begins. ${name(places[0])} are already through as champions, and seven clubs play for ${extraPlace ? 'three' : 'two'} more places.`,
   });
 }
 
-/** The league's three clubs are known: build Worlds and move to it. */
+/** The league's clubs are known: build Worlds and move to it. */
 function startWorlds(state: LeagueState): void {
   const entrants = worldsEntrants(state.qualifier!);
   for (const tid of entrants) ensureTeamStarters(state, tid);
-  state.worlds = buildWorldsTournament(state, entrants[0], entrants[1], entrants[2]);
+  state.worlds = buildWorldsTournament(state, entrants[0], entrants[1], entrants[2], entrants[3]);
   state.worlds.qualifier = structuredClone(state.qualifier!);
   onWorlds(state, state.worlds, (ign, role, age) =>
     Object.assign(generatePlayer({ pid: 0, season: state.season, role, age, tid: -1, usedIgns: new Set(), champions: state.champions, settings: state.settings }), { ign })
@@ -1621,6 +1625,10 @@ export function simNextDay(state: LeagueState): LeagueState {
 
   if (state.phase === 'REGULAR_SEASON') {
     const next = cloneState(state);
+    if (clashOn(next)) {
+      playClashDay(next);
+      return next;
+    }
     const nextUnplayed = next.schedule.find((g) => !g.played);
     if (!nextUnplayed) {
       eventsRegularEnd(next, eventTools);
@@ -1719,6 +1727,9 @@ export function simNextDay(state: LeagueState): LeagueState {
     }
 
     afterMatchDay(next, targetDay, eventTools);
+
+    playAbroad(next, targetDay);
+    if (targetDay === CLASH_DAY) openClash(next);
 
     // Auto-transition to playoffs once regular season schedule finishes
     if (next.schedule.every((g) => g.played)) settleSquads(next);
@@ -2040,6 +2051,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     dareGhosts(next);
     writeLetters(next);
     eventsSeasonStart(next, eventTools);
+    openAbroad(next);
     next.phase = 'REGULAR_SEASON';
     return next;
   }
@@ -2248,6 +2260,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     }
     next.playoffs = [];
     next.worlds = undefined;
+    delete next.clash;
     next.schedule = generateRegularSeasonSchedule(next.teams, next.season);
     refreshAllTeamStrategies(next);
     eventsNewSeason(next);
