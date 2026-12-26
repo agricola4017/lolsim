@@ -7,6 +7,7 @@ import { calcPlayerValue } from '../engine/ratings';
 import { getPlayerLastNStats } from '../engine/trends';
 import { aggregateStats, formatKda, formatMoney, formatSigned, getRoleColor } from '../utils/format';
 import { ArchetypeBadge } from './ArchetypeBadge';
+import { PlayerAction, PlayerActions } from './PlayerActions';
 import { PlayerAvatar } from './PlayerAvatar';
 import { potText } from '../engine/scouting';
 
@@ -17,6 +18,7 @@ export interface QuickPlayerModalProps {
   onOpenProfile: (pid: number) => void;
   onCompare: (pid: number) => void;
   onToggleWatch: (pid: number) => void;
+  actions: PlayerAction[];
 }
 
 /**
@@ -29,6 +31,7 @@ export const QuickPlayerModal: React.FC<QuickPlayerModalProps> = ({
   onOpenProfile,
   onCompare,
   onToggleWatch,
+  actions,
 }) => {
   if (pid === null) return null;
   const player = state.players.find((p) => p.pid === pid);
@@ -178,6 +181,10 @@ export const QuickPlayerModal: React.FC<QuickPlayerModalProps> = ({
             ))}
           </div>
         )}
+
+        <div style={{ marginTop: 12 }}>
+          <PlayerActions pid={player.pid} actions={actions} />
+        </div>
 
         {/* Actions */}
         <div className="row-wrap" style={{ marginTop: 14, justifyContent: 'space-between', gap: 8 }}>

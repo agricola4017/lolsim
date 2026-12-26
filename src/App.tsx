@@ -56,7 +56,7 @@ import {
 import { simRemainingWorlds, simWorldsGame, simWorldsSeries } from './engine/international';
 import { recordPuzzleReward } from './engine/puzzles';
 import { addMissingClubs, declineClubs } from './engine/expansion';
-import { spendDevMomentumToken } from './engine/quests';
+import { getTokens, spendDevMomentumToken } from './engine/quests';
 import {
   BootResult,
   createNewSlotId,
@@ -126,17 +126,18 @@ import { acceptJob, askPatience, makePromises, promisesAtRisk } from './engine/o
 import { BuyoutCard } from './components/BuyoutCard';
 import { SpecialistCard } from './components/SpecialistCard';
 import { hireSpecialist } from './engine/specialists';
-import { answerBid, buyOut } from './engine/buyouts';
+import { answerBid, buyOut, buyoutProblem } from './engine/buyouts';
 import { makeLegendPlayer, tidyRoster } from './engine/league';
 import { addLegend, addPowerhouse, startStory } from './engine/storyline';
 import { StorylineTools } from './components/StorylineTools';
-import { WorldKind } from './types';
+import { ROLES, WorldKind } from './types';
 import { answerBudgetOffer, chooseSponsor } from './engine/budget';
 import { buyPerk, getStarPromise, PROMISE_TEXT } from './engine/frontOffice';
 import { PerksCard, SponsorCard } from './components/FrontOfficeCard';
 import { GamePlanRow } from './components/MatchPlanCard';
 import { AcademyPanel } from './components/AcademyPanel';
-import { callUp, joinAcademy, releaseFromAcademy } from './engine/academy';
+import { ACADEMY_TID, academyProblem, callUp, callUpProblem, joinAcademy, releaseFromAcademy } from './engine/academy';
+import { PlayerAction } from './components/PlayerActions';
 import { PuzzlesView } from './views/PuzzlesView';
 import {
   ComebackCard,
@@ -915,6 +916,68 @@ export default function App({ boot }: { boot: BootResult }) {
   const main = mainAction(playActions);
   const pending = pendingQuestions(state);
 
+  /** What can be done with a player, by whose player they are. */
+  const playerActions = (pid: number): PlayerAction[] => {
+    const p = state.players.find((x) => x.pid === pid);
+    if (!p || state.settings.spectatorMode || state.owner?.jobOffers) return [];
+    const tid = state.userTid;
+    const go = (view: ViewId) => () => {
+      setQuickScoutPid(null);
+      pushRoute({ view });
+    };
+    if (p.tid === tid) {
+      const starter = state.players.find((x) => x.tid === tid && x.rosterSlot === ROLES.indexOf(p.role));
+      const focused = userTeam.focusPids?.includes(pid);
+      const boosted = state.boostedPids?.includes(pid);
+      const list: PlayerAction[] = [];
+      if (state.phase === 'RESIGNING' && p.contract.exp <= state.season) {
+        list.push({ label: 'Re-sign', primary: true, run: () => resignPlayer(pid) });
+      }
+      if (p.rosterSlot >= 5 && starter) {
+        list.push({ label: `Start over ${starter.ign}`, run: () => setState((prev) => swapRosterSlots(prev, tid, pid, starter.pid)) });
+      }
+      list.push({ label: focused ? 'Stop training focus' : 'Focus training', run: () => setState((prev) => toggleFocusProspect(prev, tid, pid)) });
+      list.push({ label: 'Mentoring', run: go('development') });
+      if (getTokens(state) >= 1 || boosted) {
+        list.push({
+          label: boosted ? 'Token used' : 'Use a growth token',
+          problem: boosted ? 'Already boosted for next season' : undefined,
+          run: () => setState((prev) => spendDevMomentumToken(prev, pid)),
+        });
+      }
+      list.push({
+        label: 'Release',
+        confirm: `Release ${p.ign}?`,
+        run: () => keepsWord([pid]) && setState((prev) => releasePlayer(prev, pid, prev.settings.enabled ? true : undefined)),
+      });
+      return list;
+    }
+    if (p.tid >= 0) {
+      return [
+        {
+          label: 'Trade for',
+          primary: true,
+          run: () => {
+            setCounterTid(p.tid);
+            go('trade')();
+          },
+        },
+        ...(buyoutProblem(state, tid, pid) ? [] : [{ label: 'Buy out', run: go('trade') }]),
+      ];
+    }
+    if (p.tid === -1) return [{ label: 'Sign as a free agent', primary: true, run: go('free_agents') }];
+    if (p.tid === ACADEMY_TID && p.academyTid === tid) {
+      return [{ label: 'Call up', primary: true, problem: callUpProblem(state, p), run: () => setState((prev) => callUp(prev, pid)) }];
+    }
+    if (p.tid === ACADEMY_TID && p.academyTid === undefined) {
+      return [
+        { label: 'Add to academy', primary: true, problem: academyProblem(state, tid, p), run: () => setState((prev) => joinAcademy(prev, tid, pid)) },
+        { label: 'Draft board', run: go('draft') },
+      ];
+    }
+    return [];
+  };
+
   // Cards that more than one page shows
   const change = (make: (prev: LeagueState) => LeagueState) => setState((prev) => make(prev));
   const story = { state, onChange: change, onSelectPlayer: openPlayer };
@@ -1618,6 +1681,7 @@ export default function App({ boot }: { boot: BootResult }) {
                 setState((prev) => godModeEditPlayer(prev, pid, patch))
               }
               onGodModeSendToFA={(pid) => setState((prev) => releasePlayer(prev, pid, true))}
+              actions={playerActions(selectedPid)}
             />
           )}
 
@@ -1792,6 +1856,7 @@ export default function App({ boot }: { boot: BootResult }) {
         onOpenProfile={openPlayer}
         onCompare={addComparePlayer}
         onToggleWatch={handleToggleWatch}
+        actions={quickScoutPid === null ? [] : playerActions(quickScoutPid)}
       />
 
       {/* Mobile Bottom App Tab Bar */}

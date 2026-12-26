@@ -45,6 +45,8 @@ import {
 } from '../utils/format';
 import { potMid, potRange, potText, REPORT_COST, reportProblem } from '../engine/scouting';
 import { PlayerStory } from '../components/PlayerStory';
+import { PlayerAction, PlayerActions } from '../components/PlayerActions';
+import { moodOf } from '../engine/mood';
 import { isUnseenProspect } from '../engine/origin';
 import { useNarrow } from '../utils/useNarrow';
 import { PlayerEditor, PlayerEditPatch } from '../components/PlayerEditor';
@@ -62,7 +64,17 @@ export interface PlayerViewProps {
   onGodModeSendToFA?: (pid: number) => void;
   /** Arrive with the editor open, as from God Mode's player search. */
   openEditor?: boolean;
+  /** What can be done with this player now. */
+  actions: PlayerAction[];
 }
+
+type PlayerTab = 'overview' | 'growth' | 'stats' | 'story';
+const TABS: [PlayerTab, string][] = [
+  ['overview', 'Overview'],
+  ['growth', 'Growth'],
+  ['stats', 'Stats'],
+  ['story', 'Story'],
+];
 
 const ROLE_BG: Record<Role, string> = {
   TOP: '#d97706',
@@ -179,6 +191,7 @@ function PlayerProfile({
   editor,
   editorOpen,
   onToggleEditor,
+  actions,
 }: PlayerViewProps & {
   player: Player;
   canEdit: boolean;
@@ -187,6 +200,9 @@ function PlayerProfile({
   onToggleEditor: () => void;
 }) {
   const narrow = useNarrow();
+  const [tab, setTab] = useState<PlayerTab>('overview');
+  const change = state.lastProgressionReport.find((r) => r.pid === player.pid);
+  const mood = player.tid === state.userTid ? moodOf(state, player) : undefined;
   const teamMap = useMemo(
     () => new Map(state.teams.map((t) => [t.tid, t])),
     [state.teams]
@@ -494,12 +510,12 @@ function PlayerProfile({
           }}
         >
           {/* Left Identity */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center', minWidth: 0 }}>
+          <div style={{ display: 'flex', gap: 14, alignItems: narrow ? 'flex-start' : 'center', minWidth: 0 }}>
             <PlayerAvatar
               avatar={player.avatar}
               primaryColor={team?.color ?? '#475569'}
               secondaryColor={team?.secondaryColor ?? '#1e293b'}
-              size={88}
+              size={narrow ? 56 : 88}
             />
             <div style={{ minWidth: 0 }}>
               <div className="row-wrap" style={{ gap: 8 }}>
@@ -634,7 +650,7 @@ function PlayerProfile({
           </div>
 
           {/* Right OVR/POT & Action Buttons */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-end' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: narrow ? 'flex-start' : 'flex-end' }}>
             <div className="row-wrap" style={{ gap: 10 }}>
               <div style={{ textAlign: 'center' }}>
                 <div className="kpi-label">OVR</div>
@@ -730,1041 +746,1090 @@ function PlayerProfile({
 
       {editor}
 
-      <PlayerStory state={state} player={player} onSelectPlayer={onSelectPlayer} />
+      <PlayerActions pid={player.pid} actions={actions} />
 
-      {/* Last 5 Games Form & Trend Card */}
-      <div className="card">
-        <div className="card-title" style={{ flexWrap: 'wrap' }}>
-          <span className="row-wrap" style={{ gap: 8 }}>
-            <TrendingUp size={16} color="var(--accent-blue)" />
-            <span>Last 5 Games Form &amp; Trend</span>
-          </span>
-          {last5.gp > 0 ? (
-            <span
-              className="badge"
-              style={
-                last5.trend === 'hot'
-                  ? {
-                      background: 'rgba(34, 197, 94, 0.16)',
-                      color: 'var(--accent-green)',
-                      border: '1px solid rgba(34, 197, 94, 0.35)',
-                    }
-                  : last5.trend === 'cold'
-                    ? {
-                        background: 'rgba(220, 53, 69, 0.15)',
-                        color: 'var(--accent-red)',
-                        border: '1px solid rgba(220, 53, 69, 0.35)',
-                      }
-                    : {
-                        background: 'var(--bg-surface-alt)',
-                        color: 'var(--text-muted)',
-                        border: '1px solid var(--border)',
-                      }
-              }
-            >
-              {last5.trend === 'hot'
-                ? '🔥 Hot Form'
-                : last5.trend === 'cold'
-                  ? '❄️ Cold Stretch'
-                  : 'Steady Form'}
-            </span>
-          ) : (
-            <span className="badge archetype-badge">No games played</span>
-          )}
-        </div>
-
-        {last5.gp === 0 ? (
-          <p className="page-subtitle">
-            Recent form trends and Last-5 game logs appear once {player.ign} plays matches.
-          </p>
-        ) : (
-          <div className="stack" style={{ gap: 10 }}>
-            <div className="grid-4" style={{ gap: 8 }}>
-              <div className="kpi-tile" style={{ background: 'var(--bg-surface-alt)' }}>
-                <div className="kpi-label">Last {last5.gp} Record</div>
-                <div
-                  className="kpi-val"
-                  style={{
-                    fontSize: 18,
-                    color:
-                      last5.wins > last5.losses
-                        ? 'var(--accent-green)'
-                        : last5.wins < last5.losses
-                          ? 'var(--accent-red)'
-                          : undefined,
-                  }}
-                >
-                  {last5.wins}-{last5.losses}
-                </div>
-                <div className="kpi-sub">
-                  {last5.kills}/{last5.deaths}/{last5.assists} total K/D/A
-                </div>
-              </div>
-              <div className="kpi-tile" style={{ background: 'var(--bg-surface-alt)' }}>
-                <div className="kpi-label">Last {last5.gp} KDA</div>
-                <div className="kpi-val" style={{ fontSize: 18 }}>
-                  {last5.kda.toFixed(2)}
-                </div>
-                <div className="kpi-sub">Avg MVP Score {last5.avgMvp.toFixed(1)}</div>
-              </div>
-              <div className="kpi-tile" style={{ background: 'var(--bg-surface-alt)' }}>
-                <div className="kpi-label">Last {last5.gp} DPM &amp; CS/m</div>
-                <div className="kpi-val" style={{ fontSize: 18 }}>
-                  {last5.avgDpm}{' '}
-                  <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 600 }}>
-                    / {last5.avgCsm.toFixed(1)}
-                  </span>
-                </div>
-                <div className="kpi-sub">Damage &amp; farming pace</div>
-              </div>
-              <div className="kpi-tile" style={{ background: 'var(--bg-surface-alt)' }}>
-                <div className="kpi-label">Last {last5.gp} Avg GD@15</div>
-                <div
-                  className="kpi-val"
-                  style={{
-                    fontSize: 18,
-                    color:
-                      last5.avgGd15 >= 0 ? 'var(--accent-green)' : 'var(--accent-red)',
-                  }}
-                >
-                  {formatSigned(last5.avgGd15)}
-                </div>
-                <div className="kpi-sub">Early laning differential</div>
-              </div>
-            </div>
-
-            <div className="row-wrap" style={{ gap: 6 }}>
-              {last5.games.map((g) => (
-                <span
-                  key={g.gid}
-                  className="badge"
-                  title={`S${g.season} Day ${g.day} • ${g.dpm} DPM • ${g.csm} CS/m • GD@15 ${formatSigned(g.gd15)}`}
-                  style={{
-                    padding: '4px 9px',
-                    fontSize: 11.5,
-                    background: g.won
-                      ? 'rgba(34, 197, 94, 0.14)'
-                      : 'rgba(220, 53, 69, 0.14)',
-                    border: `1px solid ${
-                      g.won ? 'rgba(34, 197, 94, 0.38)' : 'rgba(220, 53, 69, 0.38)'
-                    }`,
-                    color: 'var(--text-main)',
-                    gap: 5,
-                  }}
-                >
-                  <strong style={{ color: g.won ? 'var(--accent-green)' : 'var(--accent-red)' }}>
-                    {g.won ? 'W' : 'L'}
-                  </strong>
-                  <span>
-                    {g.kills}/{g.deaths}/{g.assists}
-                  </span>
-                  <span style={{ fontWeight: 600 }}>{g.champName}</span>
-                  <span style={{ color: 'var(--text-muted)' }}>vs {g.oppAbbrev}</span>
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
+      <div className="tabs" style={{ marginBottom: 0 }} role="tablist">
+        {TABS.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            className={`tab-btn ${tab === id ? 'active' : ''}`}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
-      {/* Archetype DNA & Development Status Card */}
-      <div className="card">
-        <div className="card-title" style={{ flexWrap: 'wrap' }}>
-          <span className="row-wrap" style={{ gap: 8 }}>
-            <Target size={16} color="var(--accent-blue)" />
-            <span>Archetype DNA &amp; Development Status</span>
-          </span>
-          <div className="row-wrap" style={{ gap: 6 }}>
-            <span className="badge archetype-badge">
-              Peak Window: Ages {archetypeProfile.peakStart}–{archetypeProfile.peakEnd}
-            </span>
-            <span
-              className="badge"
-              style={
-                inPeakWindow
-                  ? {
-                      background: 'rgba(34, 197, 94, 0.16)',
-                      color: 'var(--accent-green)',
-                      border: '1px solid rgba(34, 197, 94, 0.35)',
-                    }
-                  : {
-                      background: 'var(--bg-surface-alt)',
-                      color: 'var(--text-muted)',
-                      border: '1px solid var(--border)',
-                    }
-              }
-            >
-              {inPeakWindow
-                ? 'In Peak Window'
-                : player.age < archetypeProfile.peakStart
-                  ? 'Pre-Peak'
-                  : 'Post-Peak'}
-            </span>
-          </div>
-        </div>
+      {tab === 'overview' && (
+        <>
+          {mood && (
+            <div className="card" style={{ fontSize: 13 }}>
+              <strong>{mood.word}</strong>
+              {mood.reason && ` ${mood.reason}`}.
+            </div>
+          )}
 
-        <div className="grid-2" style={{ gap: 14, alignItems: 'start' }}>
-          {/* Left: Archetype DNA + Live Development Status */}
-          <div className="stack" style={{ gap: 10 }}>
-            <div
-              style={{
-                padding: '10px 12px',
-                borderRadius: 'var(--radius)',
-                background: 'var(--bg-surface-alt)',
-                border: '1px solid var(--border)',
-              }}
-            >
-              <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 6 }}>
-                <strong style={{ fontSize: 13.5 }}>{archetypeProfile.label}</strong>
-                <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                  Breakthrough +{Math.round(archetypeProfile.breakthroughBonus * 100)}%
+          {/* Last 5 Games Form & Trend Card */}
+          <div className="card">
+            <div className="card-title" style={{ flexWrap: 'wrap' }}>
+              <span className="row-wrap" style={{ gap: 8 }}>
+                <TrendingUp size={16} color="var(--accent-blue)" />
+                <span>Last 5 Games Form &amp; Trend</span>
+              </span>
+              {last5.gp > 0 ? (
+                <span
+                  className="badge"
+                  style={
+                    last5.trend === 'hot'
+                      ? {
+                          background: 'rgba(34, 197, 94, 0.16)',
+                          color: 'var(--accent-green)',
+                          border: '1px solid rgba(34, 197, 94, 0.35)',
+                        }
+                      : last5.trend === 'cold'
+                        ? {
+                            background: 'rgba(220, 53, 69, 0.15)',
+                            color: 'var(--accent-red)',
+                            border: '1px solid rgba(220, 53, 69, 0.35)',
+                          }
+                        : {
+                            background: 'var(--bg-surface-alt)',
+                            color: 'var(--text-muted)',
+                            border: '1px solid var(--border)',
+                          }
+                  }
+                >
+                  {last5.trend === 'hot'
+                    ? '🔥 Hot Form'
+                    : last5.trend === 'cold'
+                      ? '❄️ Cold Stretch'
+                      : 'Steady Form'}
                 </span>
-              </div>
-              <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 4 }}>
-                {archetypeProfile.tagline}
-              </div>
-              <div className="row-wrap" style={{ marginTop: 7, gap: 4 }}>
-                <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600 }}>
-                  DNA Focus:
-                </span>
-                {archetypeProfile.signatureRatings.map((rk) => (
-                  <span key={rk} className="skill-badge" style={{ padding: '1px 5px' }}>
-                    {ratingLabelMap.get(rk) ?? rk}
-                  </span>
-                ))}
-              </div>
+              ) : (
+                <span className="badge archetype-badge">No games played</span>
+              )}
             </div>
 
-            {player.tid >= 0 && devStatus ? (
-              <div className="grid-2" style={{ gap: 8 }}>
-                <div
-                  style={{
-                    padding: '8px 10px',
-                    borderRadius: 'var(--radius)',
-                    border: '1px solid var(--border)',
-                    background: 'var(--bg-surface)',
-                  }}
-                >
-                  <div className="kpi-label">Playing-Time Tier</div>
-                  <div style={{ fontSize: 13, fontWeight: 700, marginTop: 2 }}>
-                    {devStatus.playingTimeTier}{' '}
-                    <span style={{ fontWeight: 500, color: 'var(--text-muted)', fontSize: 12 }}>
-                      ({devStatus.gp} GP)
-                    </span>
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    padding: '8px 10px',
-                    borderRadius: 'var(--radius)',
-                    border: '1px solid var(--border)',
-                    background: 'var(--bg-surface)',
-                  }}
-                >
-                  <div className="kpi-label">Performance Cushion</div>
-                  <div style={{ marginTop: 3 }}>
-                    <span
-                      className="badge"
-                      style={
-                        devStatus.cushionStatus === 'Boosted'
-                          ? {
-                              background: 'rgba(34, 197, 94, 0.16)',
-                              color: 'var(--accent-green)',
-                            }
-                          : devStatus.cushionStatus === 'Protected'
-                            ? {
-                                background: 'rgba(37, 99, 235, 0.15)',
-                                color: 'var(--accent-blue)',
-                              }
-                            : devStatus.cushionStatus === 'At Risk'
-                              ? {
-                                  background: 'rgba(220, 53, 69, 0.15)',
-                                  color: 'var(--accent-red)',
-                                }
-                              : {
-                                  background: 'var(--bg-surface-alt)',
-                                  color: 'var(--text-muted)',
-                                }
-                      }
-                    >
-                      {devStatus.cushionStatus}
-                    </span>
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    padding: '8px 10px',
-                    borderRadius: 'var(--radius)',
-                    border: '1px solid var(--border)',
-                    background: 'var(--bg-surface)',
-                  }}
-                >
-                  <div className="kpi-label">Focus Prospect</div>
-                  <div style={{ marginTop: 3 }}>
-                    {devStatus.isFocus ? (
-                      <span
-                        className="badge"
-                        style={{
-                          background: 'rgba(245, 158, 11, 0.18)',
-                          color: 'var(--accent-amber)',
-                          gap: 4,
-                        }}
-                      >
-                        <Sparkles size={11} />
-                        Active Focus Prospect
-                      </span>
-                    ) : (
-                      <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                        Standard Rotation
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    padding: '8px 10px',
-                    borderRadius: 'var(--radius)',
-                    border: '1px solid var(--border)',
-                    background: 'var(--bg-surface)',
-                  }}
-                >
-                  <div className="kpi-label">
-                    <span className="row-wrap" style={{ gap: 4 }}>
-                      <GraduationCap size={12} />
-                      Mentorship
-                    </span>
-                  </div>
-                  <div style={{ marginTop: 3, fontSize: 12.5 }}>
-                    {mentorPlayer ? (
-                      <div className="row-wrap" style={{ gap: 4 }}>
-                        <span style={{ color: 'var(--text-muted)' }}>Mentor:</span>
-                        <button
-                          type="button"
-                          className="player-link"
-                          data-pid={mentorPlayer.pid} onClick={() => onSelectPlayer(mentorPlayer.pid)}
-                        >
-                          {mentorPlayer.ign} ({mentorPlayer.role})
-                        </button>
-                      </div>
-                    ) : menteePlayers.length > 0 ? (
-                      <div className="row-wrap" style={{ gap: 4 }}>
-                        <span style={{ color: 'var(--text-muted)' }}>Mentee:</span>
-                        {menteePlayers.map((mentee, idx) => (
-                          <React.Fragment key={mentee.pid}>
-                            {idx > 0 && <span>,</span>}
-                            <button
-                              type="button"
-                              className="player-link"
-                              data-pid={mentee.pid} onClick={() => onSelectPlayer(mentee.pid)}
-                            >
-                              {mentee.ign} ({mentee.role})
-                            </button>
-                          </React.Fragment>
-                        ))}
-                      </div>
-                    ) : (
-                      <span style={{ color: 'var(--text-muted)' }}>Unpaired</span>
-                    )}
-                  </div>
-                </div>
-              </div>
+            {last5.gp === 0 ? (
+              <p className="page-subtitle">
+                Recent form trends and Last-5 game logs appear once {player.ign} plays matches.
+              </p>
             ) : (
-              <div
-                style={{
-                  padding: '8px 10px',
-                  borderRadius: 'var(--radius)',
-                  border: '1px solid var(--border)',
-                  background: 'var(--bg-surface-alt)',
-                  fontSize: 12.5,
-                  color: 'var(--text-muted)',
-                }}
-              >
-                {player.tid === -1
-                  ? 'Free Agent — sign to a roster to track live Playing-Time Tier, Focus status, and Mentorship.'
-                  : player.tid === -3
-                    ? 'Academy — develops off the roster. Manage academy players from the Roster page.'
-                    : 'Retired — offseason development and mentorship inactive.'}
+              <div className="stack" style={{ gap: 10 }}>
+                <div className="grid-4" style={{ gap: 8 }}>
+                  <div className="kpi-tile" style={{ background: 'var(--bg-surface-alt)' }}>
+                    <div className="kpi-label">Last {last5.gp} Record</div>
+                    <div
+                      className="kpi-val"
+                      style={{
+                        fontSize: 18,
+                        color:
+                          last5.wins > last5.losses
+                            ? 'var(--accent-green)'
+                            : last5.wins < last5.losses
+                              ? 'var(--accent-red)'
+                              : undefined,
+                      }}
+                    >
+                      {last5.wins}-{last5.losses}
+                    </div>
+                    <div className="kpi-sub">
+                      {last5.kills}/{last5.deaths}/{last5.assists} total K/D/A
+                    </div>
+                  </div>
+                  <div className="kpi-tile" style={{ background: 'var(--bg-surface-alt)' }}>
+                    <div className="kpi-label">Last {last5.gp} KDA</div>
+                    <div className="kpi-val" style={{ fontSize: 18 }}>
+                      {last5.kda.toFixed(2)}
+                    </div>
+                    <div className="kpi-sub">Avg MVP Score {last5.avgMvp.toFixed(1)}</div>
+                  </div>
+                  <div className="kpi-tile" style={{ background: 'var(--bg-surface-alt)' }}>
+                    <div className="kpi-label">Last {last5.gp} DPM &amp; CS/m</div>
+                    <div className="kpi-val" style={{ fontSize: 18 }}>
+                      {last5.avgDpm}{' '}
+                      <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 600 }}>
+                        / {last5.avgCsm.toFixed(1)}
+                      </span>
+                    </div>
+                    <div className="kpi-sub">Damage &amp; farming pace</div>
+                  </div>
+                  <div className="kpi-tile" style={{ background: 'var(--bg-surface-alt)' }}>
+                    <div className="kpi-label">Last {last5.gp} Avg GD@15</div>
+                    <div
+                      className="kpi-val"
+                      style={{
+                        fontSize: 18,
+                        color:
+                          last5.avgGd15 >= 0 ? 'var(--accent-green)' : 'var(--accent-red)',
+                      }}
+                    >
+                      {formatSigned(last5.avgGd15)}
+                    </div>
+                    <div className="kpi-sub">Early laning differential</div>
+                  </div>
+                </div>
+
+                <div className="row-wrap" style={{ gap: 6 }}>
+                  {last5.games.map((g) => (
+                    <span
+                      key={g.gid}
+                      className="badge"
+                      title={`S${g.season} Day ${g.day} • ${g.dpm} DPM • ${g.csm} CS/m • GD@15 ${formatSigned(g.gd15)}`}
+                      style={{
+                        padding: '4px 9px',
+                        fontSize: 11.5,
+                        background: g.won
+                          ? 'rgba(34, 197, 94, 0.14)'
+                          : 'rgba(220, 53, 69, 0.14)',
+                        border: `1px solid ${
+                          g.won ? 'rgba(34, 197, 94, 0.38)' : 'rgba(220, 53, 69, 0.38)'
+                        }`,
+                        color: 'var(--text-main)',
+                        gap: 5,
+                      }}
+                    >
+                      <strong style={{ color: g.won ? 'var(--accent-green)' : 'var(--accent-red)' }}>
+                        {g.won ? 'W' : 'L'}
+                      </strong>
+                      <span>
+                        {g.kills}/{g.deaths}/{g.assists}
+                      </span>
+                      <span style={{ fontWeight: 600 }}>{g.champName}</span>
+                      <span style={{ color: 'var(--text-muted)' }}>vs {g.oppAbbrev}</span>
+                    </span>
+                  ))}
+                </div>
               </div>
             )}
           </div>
 
-          {/* Right: 5-Year Projected OVR Preview & Mini-Table */}
-          <div
-            style={{
-              padding: '10px 12px',
-              borderRadius: 'var(--radius)',
-              background: 'var(--bg-surface-alt)',
-              border: '1px solid var(--border)',
-            }}
-          >
-            <div
-              className="row-wrap"
-              style={{ justifyContent: 'space-between', marginBottom: 8, gap: 6 }}
-            >
-              <strong style={{ fontSize: 13 }}>5-Year Projected OVR</strong>
-              <div className="row-wrap" style={{ fontSize: 11, fontWeight: 600, gap: 8 }}>
-                <span style={{ color: 'var(--accent-blue)' }}>● Expected</span>
-                <span style={{ color: 'var(--accent-green)' }}>--- Upside</span>
-              </div>
-            </div>
+          <ImpactCard state={state} player={player} />
+        </>
+      )}
 
-            {(() => {
-              const W = 320;
-              const H = 86;
-              const padL = 26;
-              const padR = 12;
-              const padT = 10;
-              const padB = 18;
-              const plotW = W - padL - padR;
-              const plotH = H - padT - padB;
-              const vals = projectedTrajectory.flatMap((pt) => [pt.expectedOvr, pt.upsideOvr]);
-              const minY = Math.max(0, Math.floor((Math.min(...vals) - 5) / 5) * 5);
-              const maxY = Math.max(minY + 10, Math.ceil((Math.max(...vals) + 5) / 5) * 5);
-              const xFor = (i: number) =>
-                padL + (i / Math.max(1, projectedTrajectory.length - 1)) * plotW;
-              const yFor = (v: number) =>
-                padT + plotH - ((v - minY) / Math.max(1, maxY - minY)) * plotH;
-              const expLine = projectedTrajectory
-                .map((pt, i) => `${xFor(i).toFixed(1)},${yFor(pt.expectedOvr).toFixed(1)}`)
-                .join(' ');
-              const upLine = projectedTrajectory
-                .map((pt, i) => `${xFor(i).toFixed(1)},${yFor(pt.upsideOvr).toFixed(1)}`)
-                .join(' ');
-
-              return (
-                <svg
-                  viewBox={`0 0 ${W} ${H}`}
-                  style={{ width: '100%', height: 'auto', display: 'block', marginBottom: 8 }}
-                  role="img"
-                  aria-label="5-year projected OVR trajectory"
-                >
-                  {[minY, maxY].map((tick) => (
-                    <g key={tick}>
-                      <line
-                        x1={padL}
-                        y1={yFor(tick)}
-                        x2={W - padR}
-                        y2={yFor(tick)}
-                        stroke="var(--border)"
-                        strokeDasharray="2 2"
-                      />
-                      <text
-                        x={padL - 4}
-                        y={yFor(tick) + 3}
-                        textAnchor="end"
-                        fontSize="9"
-                        fill="var(--text-muted)"
-                      >
-                        {tick}
-                      </text>
-                    </g>
-                  ))}
-                  <polyline
-                    fill="none"
-                    stroke="var(--accent-green)"
-                    strokeWidth="1.8"
-                    strokeDasharray="4 3"
-                    points={upLine}
-                  />
-                  <polyline
-                    fill="none"
-                    stroke="var(--accent-blue)"
-                    strokeWidth="2.2"
-                    points={expLine}
-                  />
-                  {projectedTrajectory.map((pt, i) => (
-                    <g key={pt.seasonOffset}>
-                      <circle cx={xFor(i)} cy={yFor(pt.upsideOvr)} r="2.5" fill="var(--accent-green)">
-                        <title>{`Age ${pt.age} Upside: ${pt.upsideOvr}`}</title>
-                      </circle>
-                      <circle cx={xFor(i)} cy={yFor(pt.expectedOvr)} r="3.2" fill="var(--accent-blue)">
-                        <title>{`Age ${pt.age} Expected: ${pt.expectedOvr}`}</title>
-                      </circle>
-                      <text
-                        x={xFor(i)}
-                        y={H - 4}
-                        textAnchor="middle"
-                        fontSize="9"
-                        fill="var(--text-muted)"
-                      >
-                        {pt.seasonOffset === 0 ? 'Now' : `+${pt.seasonOffset}y`}
-                      </text>
-                    </g>
-                  ))}
-                </svg>
-              );
-            })()}
-
-            <div className="table-wrap">
-              <table className="z-table" style={{ fontSize: 11.5 }}>
-                <thead>
-                  <tr>
-                    <th>Horizon</th>
-                    <th className="num">Age</th>
-                    <th className="num">Expected OVR</th>
-                    <th className="num">Upside OVR</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {projectedTrajectory.map((pt) => (
-                    <tr key={pt.seasonOffset}>
-                      <td style={{ fontWeight: 600 }}>
-                        {pt.seasonOffset === 0 ? 'Current' : `S${state.season + pt.seasonOffset}`}
-                      </td>
-                      <td className="num">{pt.age}</td>
-                      <td className="num" style={{ fontWeight: 700, color: 'var(--accent-blue)' }}>
-                        {pt.expectedOvr}
-                      </td>
-                      <td className="num" style={{ fontWeight: 700, color: 'var(--accent-green)' }}>
-                        {pt.upsideOvr}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 4-Group 15 Ratings Card */}
-      <div className="card">
-        <div className="card-title">
-          <span>Player Attributes (15 Ratings)</span>
-          <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 500 }}>
-            {prevRatings ? `YoY deltas vs S${prevRatings.season}` : 'Rookie Season'}
-          </span>
-        </div>
-        <div className="grid-4">
-          {RATING_GROUPS.map((grp) => (
-            <div
-              key={grp.title}
-              style={{
-                background: 'var(--bg-surface-alt)',
-                border: '1px solid var(--border)',
-                borderRadius: 'var(--radius)',
-                padding: 10,
-              }}
-            >
-              <div className="kpi-label" style={{ marginBottom: 8 }}>
-                {grp.title}
-              </div>
-              <div className="stack" style={{ gap: 8 }}>
-                {grp.keys.map(({ key, label }) => {
-                  const val = player.ratings[key];
-                  const delta = prevRatings ? val - prevRatings[key] : 0;
-                  const width = getRatingBarWidth(val);
-                  const isTranscendent = val > 100;
-                  return (
-                    <div key={key} className="rating-bar-wrap">
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          fontSize: 12.5,
-                        }}
-                      >
-                        <span>{label}</span>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                          {prevRatings && delta !== 0 && (
-                            <span
-                              style={{
-                                fontSize: 11,
-                                fontWeight: 700,
-                                color: delta > 0 ? 'var(--accent-green)' : 'var(--accent-red)',
-                              }}
-                            >
-                              ({formatSigned(delta)})
-                            </span>
-                          )}
-                          <span
-                            className={getRatingColor(val)}
-                            style={{
-                              color: getRatingHex(val),
-                              fontWeight: val >= 70 ? 800 : 600,
-                              fontVariantNumeric: 'tabular-nums',
-                            }}
-                          >
-                            {val}
-                          </span>
-                        </span>
-                      </div>
-                      <div
-                        className="rating-bar-track"
-                        style={
-                          isTranscendent
-                            ? { boxShadow: '0 0 8px rgba(168, 85, 247, 0.7)' }
-                            : undefined
-                        }
-                      >
-                        <div
-                          className="rating-bar-fill"
-                          style={{
-                            width: `${width}%`,
-                            background: isTranscendent
-                              ? 'linear-gradient(90deg, #7c3aed, #e879f9)'
-                              : getRatingHex(val),
-                          }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Top Champions Pool + Career Trajectory */}
-      <div className="grid-2">
-        <div className="card">
-          <div className="card-title">
-            <span>Top Champions Pool ({player.role})</span>
-            <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 500 }}>
-              Mastery 35–100
-            </span>
-          </div>
-          <div className="stack" style={{ gap: 8 }}>
-            {topChampions.map(({ champ, mastery, games }) => (
-              <div key={champ.id} className="rating-bar-wrap">
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    fontSize: 13,
-                  }}
-                >
-                  <span style={{ fontWeight: 600 }}>
-                    {champ.name}{' '}
-                    <span style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 400 }}>
-                      · {champ.champClass}
-                      {games > 0 ? ` · ${games}G` : ''}
-                    </span>
-                  </span>
-                  <span
-                    className={getRatingColor(mastery)}
-                    style={{ color: getRatingHex(mastery), fontWeight: 700 }}
-                  >
-                    {mastery}
-                  </span>
-                </div>
-                <div className="rating-bar-track">
-                  <div
-                    className="rating-bar-fill"
-                    style={{
-                      width: `${getRatingBarWidth(mastery)}%`,
-                      background: getRatingHex(mastery),
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {renderTrajectoryChart()}
-      </div>
-
-      <ImpactCard state={state} player={player} />
-
-      {/* Advanced Analytics (Season vs Career) Card */}
-      <div className="card">
-        <div className="card-title" style={{ flexWrap: 'wrap' }}>
-          <span className="row-wrap" style={{ gap: 7 }}>
-            <Activity size={16} color="var(--accent-blue)" />
-            <span>Advanced Analytics (Season vs Career)</span>
-          </span>
-          <span className="badge archetype-badge">
-            S{state.season}: {seasonAdv.gp} GP • Career: {careerAdv.gp} GP
-          </span>
-        </div>
-
-        {seasonAdv.gp === 0 && careerAdv.gp === 0 ? (
-          <p className="page-subtitle">
-            No recorded games yet. Impact and advanced stats appear once matches are played.
-          </p>
-        ) : (
-          <div className="stack" style={{ gap: 12 }}>
-            <div className="table-wrap">
-              <table className="z-table">
-                <thead>
-                  <tr>
-                    <th className="sticky-col">Advanced Metric</th>
-                    <th className="num">Season {state.season}</th>
-                    <th className="num">Career</th>
-                    <th className="sticky-col">Efficiency &amp; Impact</th>
-                    <th className="num">Season {state.season}</th>
-                    <th className="num">Career</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td className="sticky-col" style={{ fontWeight: 600 }}>
-                      Impact
-                    </td>
-                    <td className="num">{seasonImpact ? seasonImpact.impact.toFixed(1) : '—'}</td>
-                    <td className="num">{careerImpact ? careerImpact.impact.toFixed(1) : '—'}</td>
-                    <td className="sticky-col" style={{ fontWeight: 600 }}>
-                      DMG / Gold (affected by team)
-                    </td>
-                    <td className="num">{seasonAdv.gp > 0 ? seasonAdv.dmgPerGold.toFixed(2) : '—'}</td>
-                    <td className="num">{careerAdv.gp > 0 ? careerAdv.dmgPerGold.toFixed(2) : '—'}</td>
-                  </tr>
-                  <tr>
-                    <td className="sticky-col" style={{ fontWeight: 600 }}>
-                      Wins Added
-                    </td>
-                    <td className="num">{seasonImpact ? formatSigned(seasonImpact.winsAdded, 1) : '—'}</td>
-                    <td className="num">{careerImpact ? formatSigned(careerImpact.winsAdded, 1) : '—'}</td>
-                    <td className="sticky-col" style={{ fontWeight: 600 }}>
-                      Kill Share (affected by team)
-                    </td>
-                    <td className="num">{seasonAdv.gp > 0 ? formatPct(seasonAdv.killShare) : '—'}</td>
-                    <td className="num">{careerAdv.gp > 0 ? formatPct(careerAdv.killShare) : '—'}</td>
-                  </tr>
-                  <tr>
-                    <td className="sticky-col" style={{ fontWeight: 600 }}>
-                      Consistency
-                    </td>
-                    <td className="num">{seasonImpact ? formatPct(seasonImpact.consistency) : '—'}</td>
-                    <td className="num">{careerImpact ? formatPct(careerImpact.consistency) : '—'}</td>
-                    <td className="sticky-col" style={{ fontWeight: 600 }}>
-                      Solo Kills / G
-                    </td>
-                    <td className="num">{seasonAdv.gp > 0 ? seasonAdv.soloKillRate.toFixed(2) : '—'}</td>
-                    <td className="num">{careerAdv.gp > 0 ? careerAdv.soloKillRate.toFixed(2) : '—'}</td>
-                  </tr>
-                  <tr>
-                    <td className="sticky-col" style={{ fontWeight: 600 }}>
-                      Lane Rating
-                    </td>
-                    <td className="num">{seasonAdv.gp > 0 ? <span className={getRatingColor(seasonAdv.laneRating)}>{seasonAdv.laneRating.toFixed(1)}</span> : '—'}</td>
-                    <td className="num">{careerAdv.gp > 0 ? <span className={getRatingColor(careerAdv.laneRating)}>{careerAdv.laneRating.toFixed(1)}</span> : '—'}</td>
-                    <td className="sticky-col" style={{ fontWeight: 600 }}>
-                      First Blood %
-                    </td>
-                    <td className="num">{seasonAdv.gp > 0 ? formatPct(seasonAdv.firstBloodRate) : '—'}</td>
-                    <td className="num">{careerAdv.gp > 0 ? formatPct(careerAdv.firstBloodRate) : '—'}</td>
-                  </tr>
-                  <tr>
-                    <td className="sticky-col" style={{ fontWeight: 600 }}>
-                      Teamfight Rating
-                    </td>
-                    <td className="num">{seasonAdv.gp > 0 ? <span className={getRatingColor(seasonAdv.teamfightRating)}>{seasonAdv.teamfightRating.toFixed(1)}</span> : '—'}</td>
-                    <td className="num">{careerAdv.gp > 0 ? <span className={getRatingColor(careerAdv.teamfightRating)}>{careerAdv.teamfightRating.toFixed(1)}</span> : '—'}</td>
-                    <td className="sticky-col" />
-                    <td className="num" />
-                    <td className="num" />
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Season-by-Season Stats Table */}
-      <div className="card">
-        <div className="card-title" style={{ flexWrap: 'wrap' }}>
-          <span>Season-by-Season Stats</span>
-          <div className="row-wrap" style={{ gap: 4 }}>
-            <button
-              type="button"
-              className={`btn btn-sm ${statsMode === 'regular' ? 'btn-primary' : ''}`}
-              onClick={() => setStatsMode('regular')}
-            >
-              Regular Season
-            </button>
-            <button
-              type="button"
-              className={`btn btn-sm ${statsMode === 'playoffs' ? 'btn-primary' : ''}`}
-              onClick={() => setStatsMode('playoffs')}
-              disabled={!hasPlayoffStats && statsMode !== 'playoffs'}
-            >
-              Playoffs
-            </button>
-            <button
-              type="button"
-              className={`btn btn-sm ${statsMode === 'all' ? 'btn-primary' : ''}`}
-              onClick={() => setStatsMode('all')}
-            >
-              All
-            </button>
-          </div>
-        </div>
-
-        {filteredStats.length === 0 ? (
-          <p className="page-subtitle">
-            No {statsMode === 'playoffs' ? 'playoff' : 'recorded'} stats yet.
-          </p>
-        ) : (
-          <div className="table-wrap">
-            <table className="z-table">
-              <thead>
-                <tr>
-                  <th className="sticky-col">Season</th>
-                  {statsMode === 'all' && <th>Stage</th>}
-                  <th>Team</th>
-                  <th className="num">GP</th>
-                  <th className="num">W-L</th>
-                  <th className="num">K / D / A</th>
-                  <th className="num">KDA</th>
-                  <th className="num">DPM</th>
-                  <th className="num">DMG%</th>
-                  <th className="num">CS/m</th>
-                  <th className="num">GD@15</th>
-                  <th className="num">CSD@15</th>
-                  <th className="num">KP%</th>
-                  <th className="num">Vision</th>
-                  <th>Most Played Champs</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredStats.map((l, idx) => {
-                  const stTeam = teamMap.get(l.tid);
-                  const mins = l.minutes > 0 ? l.minutes : l.gp * 30;
-                  const kpg = (l.kills / l.gp).toFixed(1);
-                  const dpg = (l.deaths / l.gp).toFixed(1);
-                  const apg = (l.assists / l.gp).toFixed(1);
-                  const dpm = Math.round(l.damage / Math.max(1, mins));
-                  const dmgPct = l.damageShareSum / l.gp;
-                  const csm = (l.cs / Math.max(1, mins)).toFixed(1);
-                  const gd15 = l.goldDiff15 / l.gp;
-                  const csd15 = l.csDiff15 / l.gp;
-                  const kp = l.kpSum / l.gp;
-                  const vis = (l.visionScore / l.gp).toFixed(1);
-
-                  return (
-                    <tr key={`${l.season}-${l.tid}-${l.playoffs ? 'po' : 'reg'}-${idx}`}>
-                      <td className="sticky-col" style={{ fontWeight: 700 }}>
-                        S{l.season}
-                      </td>
-                      {statsMode === 'all' && (
-                        <td>
-                          <span className="badge archetype-badge">
-                            {l.playoffs ? 'Playoffs' : 'Reg'}
-                          </span>
-                        </td>
-                      )}
-                      <td>
-                        {stTeam ? (
-                          <button
-                            type="button"
-                            className="player-link"
-                            onClick={() => onSelectTeam(stTeam.tid)}
-                            style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                          >
-                            <span className="team-dot" style={{ background: stTeam.color }} />
-                            {stTeam.abbrev}
-                          </button>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td className="num">{l.gp}</td>
-                      <td className="num">
-                        {l.wins}-{l.losses}
-                      </td>
-                      <td className="num">
-                        {kpg} / {dpg} / {apg}
-                      </td>
-                      <td className="num" style={{ fontWeight: 700 }}>
-                        {formatKda(l.kills, l.deaths, l.assists)}
-                      </td>
-                      <td className="num">{dpm}</td>
-                      <td className="num">{formatPct(dmgPct)}</td>
-                      <td className="num">{csm}</td>
-                      <td
-                        className="num"
-                        style={{
-                          color: gd15 >= 0 ? 'var(--accent-green)' : 'var(--accent-red)',
-                        }}
-                      >
-                        {formatSigned(gd15, 0)}
-                      </td>
-                      <td
-                        className="num"
-                        style={{
-                          color: csd15 >= 0 ? 'var(--accent-green)' : 'var(--accent-red)',
-                        }}
-                      >
-                        {formatSigned(csd15, 1)}
-                      </td>
-                      <td className="num">{formatPct(kp)}</td>
-                      <td className="num">{vis}</td>
-                      <td>{formatTopChamps(l.champsPlayed)}</td>
-                    </tr>
-                  );
-                })}
-
-                {/* Career Totals Row */}
-                {careerTotals.gp > 0 && (
-                  <tr style={{ background: 'var(--bg-surface-alt)', fontWeight: 700 }}>
-                    <td className="sticky-col">Career Totals</td>
-                    {statsMode === 'all' && <td>All</td>}
-                    <td>—</td>
-                    <td className="num">{careerTotals.gp}</td>
-                    <td className="num">
-                      {careerTotals.wins}-{careerTotals.losses}
-                    </td>
-                    <td className="num">
-                      {(careerTotals.kills / careerTotals.gp).toFixed(1)} /{' '}
-                      {(careerTotals.deaths / careerTotals.gp).toFixed(1)} /{' '}
-                      {(careerTotals.assists / careerTotals.gp).toFixed(1)}
-                    </td>
-                    <td className="num">
-                      {formatKda(careerTotals.kills, careerTotals.deaths, careerTotals.assists)}
-                    </td>
-                    <td className="num">{Math.round(careerTotals.dpm)}</td>
-                    <td className="num">{formatPct(careerTotals.damageShare)}</td>
-                    <td className="num">{careerTotals.csm.toFixed(1)}</td>
-                    <td
-                      className="num"
-                      style={{
-                        color:
-                          careerTotals.avgGd15 >= 0
-                            ? 'var(--accent-green)'
-                            : 'var(--accent-red)',
-                      }}
-                    >
-                      {formatSigned(careerTotals.avgGd15, 0)}
-                    </td>
-                    <td
-                      className="num"
-                      style={{
-                        color:
-                          careerTotals.avgCsd15 >= 0
-                            ? 'var(--accent-green)'
-                            : 'var(--accent-red)',
-                      }}
-                    >
-                      {formatSigned(careerTotals.avgCsd15, 1)}
-                    </td>
-                    <td className="num">{formatPct(careerTotals.kp)}</td>
-                    <td className="num">
-                      {(careerTotals.visionScore / careerTotals.gp).toFixed(1)}
-                    </td>
-                    <td>—</td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {/* Awards Shelf & Storyline Timeline */}
-      <div className="grid-2">
-        <div className="card">
-          <div className="card-title">
-            <span className="row-wrap">
-              <Award size={16} />
-              Awards Shelf ({player.awards.length})
-            </span>
-          </div>
-          {groupedAwards.length === 0 ? (
-            <p className="page-subtitle">No league awards won yet.</p>
-          ) : (
-            <div className="row-wrap" style={{ gap: 8 }}>
-              {groupedAwards.map((g) => {
-                const lower = g.type.toLowerCase();
-                const isMajor =
-                  lower.includes('mvp') || lower.includes('champion');
-                return (
-                  <div
-                    key={g.type}
-                    className="badge"
-                    title={`Seasons: ${g.seasons.map((s) => `S${s}`).join(', ')}`}
-                    style={{
-                      padding: '5px 10px',
-                      fontSize: 12.5,
-                      background: isMajor
-                        ? 'rgba(245, 158, 11, 0.16)'
-                        : 'var(--bg-surface-alt)',
-                      border: `1px solid ${
-                        isMajor ? 'rgba(245, 158, 11, 0.45)' : 'var(--border-strong)'
-                      }`,
-                      color: isMajor ? 'var(--accent-amber)' : 'var(--text-main)',
-                      gap: 6,
-                    }}
-                  >
-                    <span>
-                      {g.count}x {g.type}
-                    </span>
-                    <span style={{ fontSize: 11, opacity: 0.8, fontWeight: 500 }}>
-                      ({g.seasons.map((s) => `S${s}`).join(', ')})
-                    </span>
-                  </div>
-                );
-              })}
+      {tab === 'growth' && (
+        <>
+          {change && (
+            <div className="card" style={{ fontSize: 13 }}>
+              <strong>
+                Last offseason: {change.oldOvr} → {change.newOvr} OVR.
+              </strong>
+              {change.mentorIgn && ` Mentored by ${change.mentorIgn}.`}
+              {change.breakthrough && ' A breakthrough.'}
+              {change.note && ` ${change.note}`}
             </div>
           )}
-        </div>
 
-        <div className="card">
-          <div className="card-title">
-            <span>Player Storyline Timeline ({storylineReversed.length})</span>
-          </div>
-          {storylineReversed.length === 0 ? (
-            <p className="page-subtitle">No storyline events recorded yet.</p>
-          ) : (
-            <div
-              className="stack"
-              style={{ gap: 8, maxHeight: 280, overflowY: 'auto', paddingRight: 4 }}
-            >
-              {storylineReversed.map((ev) => (
+          {/* 4-Group 15 Ratings Card */}
+          <div className="card">
+            <div className="card-title">
+              <span>Player Attributes (15 Ratings)</span>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 500 }}>
+                {prevRatings ? `YoY deltas vs S${prevRatings.season}` : 'Rookie Season'}
+              </span>
+            </div>
+            <div className="grid-4">
+              {RATING_GROUPS.map((grp) => (
                 <div
-                  key={ev.id}
+                  key={grp.title}
                   style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: 8,
-                    paddingBottom: 7,
-                    borderBottom: '1px solid var(--border)',
-                    fontSize: 12.5,
+                    background: 'var(--bg-surface-alt)',
+                    border: '1px solid var(--border)',
+                    borderRadius: 'var(--radius)',
+                    padding: 10,
                   }}
                 >
-                  <span
-                    className="badge archetype-badge"
-                    style={{ flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}
-                  >
-                    S{ev.season} D{ev.day}
-                  </span>
-                  <span
-                    className="badge"
-                    style={{
-                      flexShrink: 0,
-                      textTransform: 'uppercase',
-                      fontSize: 10,
-                      background:
-                        ev.type === 'award' || ev.type === 'championship'
-                          ? 'rgba(245, 158, 11, 0.16)'
-                          : ev.type === 'feat' || ev.type === 'breakout'
-                            ? 'rgba(34, 197, 94, 0.16)'
-                            : 'var(--bg-surface-alt)',
-                      color:
-                        ev.type === 'award' || ev.type === 'championship'
-                          ? 'var(--accent-amber)'
-                          : ev.type === 'feat' || ev.type === 'breakout'
-                            ? 'var(--accent-green)'
-                            : 'var(--text-muted)',
-                    }}
-                  >
-                    {ev.type}
-                  </span>
-                  <span>{ev.text}</span>
+                  <div className="kpi-label" style={{ marginBottom: 8 }}>
+                    {grp.title}
+                  </div>
+                  <div className="stack" style={{ gap: 8 }}>
+                    {grp.keys.map(({ key, label }) => {
+                      const val = player.ratings[key];
+                      const delta = prevRatings ? val - prevRatings[key] : 0;
+                      const width = getRatingBarWidth(val);
+                      const isTranscendent = val > 100;
+                      return (
+                        <div key={key} className="rating-bar-wrap">
+                          <div
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              fontSize: 12.5,
+                            }}
+                          >
+                            <span>{label}</span>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                              {prevRatings && delta !== 0 && (
+                                <span
+                                  style={{
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                    color: delta > 0 ? 'var(--accent-green)' : 'var(--accent-red)',
+                                  }}
+                                >
+                                  ({formatSigned(delta)})
+                                </span>
+                              )}
+                              <span
+                                className={getRatingColor(val)}
+                                style={{
+                                  color: getRatingHex(val),
+                                  fontWeight: val >= 70 ? 800 : 600,
+                                  fontVariantNumeric: 'tabular-nums',
+                                }}
+                              >
+                                {val}
+                              </span>
+                            </span>
+                          </div>
+                          <div
+                            className="rating-bar-track"
+                            style={
+                              isTranscendent
+                                ? { boxShadow: '0 0 8px rgba(168, 85, 247, 0.7)' }
+                                : undefined
+                            }
+                          >
+                            <div
+                              className="rating-bar-fill"
+                              style={{
+                                width: `${width}%`,
+                                background: isTranscendent
+                                  ? 'linear-gradient(90deg, #7c3aed, #e879f9)'
+                                  : getRatingHex(val),
+                              }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               ))}
             </div>
-          )}
-        </div>
-      </div>
+          </div>
+
+          {/* Archetype DNA & Development Status Card */}
+          <div className="card">
+            <div className="card-title" style={{ flexWrap: 'wrap' }}>
+              <span className="row-wrap" style={{ gap: 8 }}>
+                <Target size={16} color="var(--accent-blue)" />
+                <span>Archetype DNA &amp; Development Status</span>
+              </span>
+              <div className="row-wrap" style={{ gap: 6 }}>
+                <span className="badge archetype-badge">
+                  Peak Window: Ages {archetypeProfile.peakStart}–{archetypeProfile.peakEnd}
+                </span>
+                <span
+                  className="badge"
+                  style={
+                    inPeakWindow
+                      ? {
+                          background: 'rgba(34, 197, 94, 0.16)',
+                          color: 'var(--accent-green)',
+                          border: '1px solid rgba(34, 197, 94, 0.35)',
+                        }
+                      : {
+                          background: 'var(--bg-surface-alt)',
+                          color: 'var(--text-muted)',
+                          border: '1px solid var(--border)',
+                        }
+                  }
+                >
+                  {inPeakWindow
+                    ? 'In Peak Window'
+                    : player.age < archetypeProfile.peakStart
+                      ? 'Pre-Peak'
+                      : 'Post-Peak'}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid-2" style={{ gap: 14, alignItems: 'start' }}>
+              {/* Left: Archetype DNA + Live Development Status */}
+              <div className="stack" style={{ gap: 10 }}>
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 'var(--radius)',
+                    background: 'var(--bg-surface-alt)',
+                    border: '1px solid var(--border)',
+                  }}
+                >
+                  <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 6 }}>
+                    <strong style={{ fontSize: 13.5 }}>{archetypeProfile.label}</strong>
+                    <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                      Breakthrough +{Math.round(archetypeProfile.breakthroughBonus * 100)}%
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 4 }}>
+                    {archetypeProfile.tagline}
+                  </div>
+                  <div className="row-wrap" style={{ marginTop: 7, gap: 4 }}>
+                    <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600 }}>
+                      DNA Focus:
+                    </span>
+                    {archetypeProfile.signatureRatings.map((rk) => (
+                      <span key={rk} className="skill-badge" style={{ padding: '1px 5px' }}>
+                        {ratingLabelMap.get(rk) ?? rk}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                {player.tid >= 0 && devStatus ? (
+                  <div className="grid-2" style={{ gap: 8 }}>
+                    <div
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: 'var(--radius)',
+                        border: '1px solid var(--border)',
+                        background: 'var(--bg-surface)',
+                      }}
+                    >
+                      <div className="kpi-label">Playing-Time Tier</div>
+                      <div style={{ fontSize: 13, fontWeight: 700, marginTop: 2 }}>
+                        {devStatus.playingTimeTier}{' '}
+                        <span style={{ fontWeight: 500, color: 'var(--text-muted)', fontSize: 12 }}>
+                          ({devStatus.gp} GP)
+                        </span>
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: 'var(--radius)',
+                        border: '1px solid var(--border)',
+                        background: 'var(--bg-surface)',
+                      }}
+                    >
+                      <div className="kpi-label">Performance Cushion</div>
+                      <div style={{ marginTop: 3 }}>
+                        <span
+                          className="badge"
+                          style={
+                            devStatus.cushionStatus === 'Boosted'
+                              ? {
+                                  background: 'rgba(34, 197, 94, 0.16)',
+                                  color: 'var(--accent-green)',
+                                }
+                              : devStatus.cushionStatus === 'Protected'
+                                ? {
+                                    background: 'rgba(37, 99, 235, 0.15)',
+                                    color: 'var(--accent-blue)',
+                                  }
+                                : devStatus.cushionStatus === 'At Risk'
+                                  ? {
+                                      background: 'rgba(220, 53, 69, 0.15)',
+                                      color: 'var(--accent-red)',
+                                    }
+                                  : {
+                                      background: 'var(--bg-surface-alt)',
+                                      color: 'var(--text-muted)',
+                                    }
+                          }
+                        >
+                          {devStatus.cushionStatus}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: 'var(--radius)',
+                        border: '1px solid var(--border)',
+                        background: 'var(--bg-surface)',
+                      }}
+                    >
+                      <div className="kpi-label">Focus Prospect</div>
+                      <div style={{ marginTop: 3 }}>
+                        {devStatus.isFocus ? (
+                          <span
+                            className="badge"
+                            style={{
+                              background: 'rgba(245, 158, 11, 0.18)',
+                              color: 'var(--accent-amber)',
+                              gap: 4,
+                            }}
+                          >
+                            <Sparkles size={11} />
+                            Active Focus Prospect
+                          </span>
+                        ) : (
+                          <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                            Standard Rotation
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: 'var(--radius)',
+                        border: '1px solid var(--border)',
+                        background: 'var(--bg-surface)',
+                      }}
+                    >
+                      <div className="kpi-label">
+                        <span className="row-wrap" style={{ gap: 4 }}>
+                          <GraduationCap size={12} />
+                          Mentorship
+                        </span>
+                      </div>
+                      <div style={{ marginTop: 3, fontSize: 12.5 }}>
+                        {mentorPlayer ? (
+                          <div className="row-wrap" style={{ gap: 4 }}>
+                            <span style={{ color: 'var(--text-muted)' }}>Mentor:</span>
+                            <button
+                              type="button"
+                              className="player-link"
+                              data-pid={mentorPlayer.pid} onClick={() => onSelectPlayer(mentorPlayer.pid)}
+                            >
+                              {mentorPlayer.ign} ({mentorPlayer.role})
+                            </button>
+                          </div>
+                        ) : menteePlayers.length > 0 ? (
+                          <div className="row-wrap" style={{ gap: 4 }}>
+                            <span style={{ color: 'var(--text-muted)' }}>Mentee:</span>
+                            {menteePlayers.map((mentee, idx) => (
+                              <React.Fragment key={mentee.pid}>
+                                {idx > 0 && <span>,</span>}
+                                <button
+                                  type="button"
+                                  className="player-link"
+                                  data-pid={mentee.pid} onClick={() => onSelectPlayer(mentee.pid)}
+                                >
+                                  {mentee.ign} ({mentee.role})
+                                </button>
+                              </React.Fragment>
+                            ))}
+                          </div>
+                        ) : (
+                          <span style={{ color: 'var(--text-muted)' }}>Unpaired</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: 'var(--radius)',
+                      border: '1px solid var(--border)',
+                      background: 'var(--bg-surface-alt)',
+                      fontSize: 12.5,
+                      color: 'var(--text-muted)',
+                    }}
+                  >
+                    {player.tid === -1
+                      ? 'Free Agent — sign to a roster to track live Playing-Time Tier, Focus status, and Mentorship.'
+                      : player.tid === -3
+                        ? 'Academy — develops off the roster. Manage academy players from the Roster page.'
+                        : 'Retired — offseason development and mentorship inactive.'}
+                  </div>
+                )}
+              </div>
+
+              {/* Right: 5-Year Projected OVR Preview & Mini-Table */}
+              <div
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: 'var(--radius)',
+                  background: 'var(--bg-surface-alt)',
+                  border: '1px solid var(--border)',
+                }}
+              >
+                <div
+                  className="row-wrap"
+                  style={{ justifyContent: 'space-between', marginBottom: 8, gap: 6 }}
+                >
+                  <strong style={{ fontSize: 13 }}>5-Year Projected OVR</strong>
+                  <div className="row-wrap" style={{ fontSize: 11, fontWeight: 600, gap: 8 }}>
+                    <span style={{ color: 'var(--accent-blue)' }}>● Expected</span>
+                    <span style={{ color: 'var(--accent-green)' }}>--- Upside</span>
+                  </div>
+                </div>
+
+                {(() => {
+                  const W = 320;
+                  const H = 86;
+                  const padL = 26;
+                  const padR = 12;
+                  const padT = 10;
+                  const padB = 18;
+                  const plotW = W - padL - padR;
+                  const plotH = H - padT - padB;
+                  const vals = projectedTrajectory.flatMap((pt) => [pt.expectedOvr, pt.upsideOvr]);
+                  const minY = Math.max(0, Math.floor((Math.min(...vals) - 5) / 5) * 5);
+                  const maxY = Math.max(minY + 10, Math.ceil((Math.max(...vals) + 5) / 5) * 5);
+                  const xFor = (i: number) =>
+                    padL + (i / Math.max(1, projectedTrajectory.length - 1)) * plotW;
+                  const yFor = (v: number) =>
+                    padT + plotH - ((v - minY) / Math.max(1, maxY - minY)) * plotH;
+                  const expLine = projectedTrajectory
+                    .map((pt, i) => `${xFor(i).toFixed(1)},${yFor(pt.expectedOvr).toFixed(1)}`)
+                    .join(' ');
+                  const upLine = projectedTrajectory
+                    .map((pt, i) => `${xFor(i).toFixed(1)},${yFor(pt.upsideOvr).toFixed(1)}`)
+                    .join(' ');
+
+                  return (
+                    <svg
+                      viewBox={`0 0 ${W} ${H}`}
+                      style={{ width: '100%', height: 'auto', display: 'block', marginBottom: 8 }}
+                      role="img"
+                      aria-label="5-year projected OVR trajectory"
+                    >
+                      {[minY, maxY].map((tick) => (
+                        <g key={tick}>
+                          <line
+                            x1={padL}
+                            y1={yFor(tick)}
+                            x2={W - padR}
+                            y2={yFor(tick)}
+                            stroke="var(--border)"
+                            strokeDasharray="2 2"
+                          />
+                          <text
+                            x={padL - 4}
+                            y={yFor(tick) + 3}
+                            textAnchor="end"
+                            fontSize="9"
+                            fill="var(--text-muted)"
+                          >
+                            {tick}
+                          </text>
+                        </g>
+                      ))}
+                      <polyline
+                        fill="none"
+                        stroke="var(--accent-green)"
+                        strokeWidth="1.8"
+                        strokeDasharray="4 3"
+                        points={upLine}
+                      />
+                      <polyline
+                        fill="none"
+                        stroke="var(--accent-blue)"
+                        strokeWidth="2.2"
+                        points={expLine}
+                      />
+                      {projectedTrajectory.map((pt, i) => (
+                        <g key={pt.seasonOffset}>
+                          <circle cx={xFor(i)} cy={yFor(pt.upsideOvr)} r="2.5" fill="var(--accent-green)">
+                            <title>{`Age ${pt.age} Upside: ${pt.upsideOvr}`}</title>
+                          </circle>
+                          <circle cx={xFor(i)} cy={yFor(pt.expectedOvr)} r="3.2" fill="var(--accent-blue)">
+                            <title>{`Age ${pt.age} Expected: ${pt.expectedOvr}`}</title>
+                          </circle>
+                          <text
+                            x={xFor(i)}
+                            y={H - 4}
+                            textAnchor="middle"
+                            fontSize="9"
+                            fill="var(--text-muted)"
+                          >
+                            {pt.seasonOffset === 0 ? 'Now' : `+${pt.seasonOffset}y`}
+                          </text>
+                        </g>
+                      ))}
+                    </svg>
+                  );
+                })()}
+
+                <div className="table-wrap">
+                  <table className="z-table" style={{ fontSize: 11.5 }}>
+                    <thead>
+                      <tr>
+                        <th>Horizon</th>
+                        <th className="num">Age</th>
+                        <th className="num">Expected OVR</th>
+                        <th className="num">Upside OVR</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {projectedTrajectory.map((pt) => (
+                        <tr key={pt.seasonOffset}>
+                          <td style={{ fontWeight: 600 }}>
+                            {pt.seasonOffset === 0 ? 'Current' : `S${state.season + pt.seasonOffset}`}
+                          </td>
+                          <td className="num">{pt.age}</td>
+                          <td className="num" style={{ fontWeight: 700, color: 'var(--accent-blue)' }}>
+                            {pt.expectedOvr}
+                          </td>
+                          <td className="num" style={{ fontWeight: 700, color: 'var(--accent-green)' }}>
+                            {pt.upsideOvr}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {renderTrajectoryChart()}
+        </>
+      )}
+
+      {tab === 'stats' && (
+        <>
+          {/* Advanced Analytics (Season vs Career) Card */}
+          <div className="card">
+            <div className="card-title" style={{ flexWrap: 'wrap' }}>
+              <span className="row-wrap" style={{ gap: 7 }}>
+                <Activity size={16} color="var(--accent-blue)" />
+                <span>Advanced Analytics (Season vs Career)</span>
+              </span>
+              <span className="badge archetype-badge">
+                S{state.season}: {seasonAdv.gp} GP • Career: {careerAdv.gp} GP
+              </span>
+            </div>
+
+            {seasonAdv.gp === 0 && careerAdv.gp === 0 ? (
+              <p className="page-subtitle">
+                No recorded games yet. Impact and advanced stats appear once matches are played.
+              </p>
+            ) : (
+              <div className="stack" style={{ gap: 12 }}>
+                <div className="table-wrap">
+                  <table className="z-table">
+                    <thead>
+                      <tr>
+                        <th className="sticky-col">Advanced Metric</th>
+                        <th className="num">Season {state.season}</th>
+                        <th className="num">Career</th>
+                        <th className="sticky-col">Efficiency &amp; Impact</th>
+                        <th className="num">Season {state.season}</th>
+                        <th className="num">Career</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td className="sticky-col" style={{ fontWeight: 600 }}>
+                          Impact
+                        </td>
+                        <td className="num">{seasonImpact ? seasonImpact.impact.toFixed(1) : '—'}</td>
+                        <td className="num">{careerImpact ? careerImpact.impact.toFixed(1) : '—'}</td>
+                        <td className="sticky-col" style={{ fontWeight: 600 }}>
+                          DMG / Gold (affected by team)
+                        </td>
+                        <td className="num">{seasonAdv.gp > 0 ? seasonAdv.dmgPerGold.toFixed(2) : '—'}</td>
+                        <td className="num">{careerAdv.gp > 0 ? careerAdv.dmgPerGold.toFixed(2) : '—'}</td>
+                      </tr>
+                      <tr>
+                        <td className="sticky-col" style={{ fontWeight: 600 }}>
+                          Wins Added
+                        </td>
+                        <td className="num">{seasonImpact ? formatSigned(seasonImpact.winsAdded, 1) : '—'}</td>
+                        <td className="num">{careerImpact ? formatSigned(careerImpact.winsAdded, 1) : '—'}</td>
+                        <td className="sticky-col" style={{ fontWeight: 600 }}>
+                          Kill Share (affected by team)
+                        </td>
+                        <td className="num">{seasonAdv.gp > 0 ? formatPct(seasonAdv.killShare) : '—'}</td>
+                        <td className="num">{careerAdv.gp > 0 ? formatPct(careerAdv.killShare) : '—'}</td>
+                      </tr>
+                      <tr>
+                        <td className="sticky-col" style={{ fontWeight: 600 }}>
+                          Consistency
+                        </td>
+                        <td className="num">{seasonImpact ? formatPct(seasonImpact.consistency) : '—'}</td>
+                        <td className="num">{careerImpact ? formatPct(careerImpact.consistency) : '—'}</td>
+                        <td className="sticky-col" style={{ fontWeight: 600 }}>
+                          Solo Kills / G
+                        </td>
+                        <td className="num">{seasonAdv.gp > 0 ? seasonAdv.soloKillRate.toFixed(2) : '—'}</td>
+                        <td className="num">{careerAdv.gp > 0 ? careerAdv.soloKillRate.toFixed(2) : '—'}</td>
+                      </tr>
+                      <tr>
+                        <td className="sticky-col" style={{ fontWeight: 600 }}>
+                          Lane Rating
+                        </td>
+                        <td className="num">{seasonAdv.gp > 0 ? <span className={getRatingColor(seasonAdv.laneRating)}>{seasonAdv.laneRating.toFixed(1)}</span> : '—'}</td>
+                        <td className="num">{careerAdv.gp > 0 ? <span className={getRatingColor(careerAdv.laneRating)}>{careerAdv.laneRating.toFixed(1)}</span> : '—'}</td>
+                        <td className="sticky-col" style={{ fontWeight: 600 }}>
+                          First Blood %
+                        </td>
+                        <td className="num">{seasonAdv.gp > 0 ? formatPct(seasonAdv.firstBloodRate) : '—'}</td>
+                        <td className="num">{careerAdv.gp > 0 ? formatPct(careerAdv.firstBloodRate) : '—'}</td>
+                      </tr>
+                      <tr>
+                        <td className="sticky-col" style={{ fontWeight: 600 }}>
+                          Teamfight Rating
+                        </td>
+                        <td className="num">{seasonAdv.gp > 0 ? <span className={getRatingColor(seasonAdv.teamfightRating)}>{seasonAdv.teamfightRating.toFixed(1)}</span> : '—'}</td>
+                        <td className="num">{careerAdv.gp > 0 ? <span className={getRatingColor(careerAdv.teamfightRating)}>{careerAdv.teamfightRating.toFixed(1)}</span> : '—'}</td>
+                        <td className="sticky-col" />
+                        <td className="num" />
+                        <td className="num" />
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Season-by-Season Stats Table */}
+          <div className="card">
+            <div className="card-title" style={{ flexWrap: 'wrap' }}>
+              <span>Season-by-Season Stats</span>
+              <div className="row-wrap" style={{ gap: 4 }}>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${statsMode === 'regular' ? 'btn-primary' : ''}`}
+                  onClick={() => setStatsMode('regular')}
+                >
+                  Regular Season
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${statsMode === 'playoffs' ? 'btn-primary' : ''}`}
+                  onClick={() => setStatsMode('playoffs')}
+                  disabled={!hasPlayoffStats && statsMode !== 'playoffs'}
+                >
+                  Playoffs
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${statsMode === 'all' ? 'btn-primary' : ''}`}
+                  onClick={() => setStatsMode('all')}
+                >
+                  All
+                </button>
+              </div>
+            </div>
+
+            {filteredStats.length === 0 ? (
+              <p className="page-subtitle">
+                No {statsMode === 'playoffs' ? 'playoff' : 'recorded'} stats yet.
+              </p>
+            ) : (
+              <div className="table-wrap">
+                <table className="z-table">
+                  <thead>
+                    <tr>
+                      <th className="sticky-col">Season</th>
+                      {statsMode === 'all' && <th>Stage</th>}
+                      <th>Team</th>
+                      <th className="num">GP</th>
+                      <th className="num">W-L</th>
+                      <th className="num">K / D / A</th>
+                      <th className="num">KDA</th>
+                      <th className="num">DPM</th>
+                      <th className="num">DMG%</th>
+                      <th className="num">CS/m</th>
+                      <th className="num">GD@15</th>
+                      <th className="num">CSD@15</th>
+                      <th className="num">KP%</th>
+                      <th className="num">Vision</th>
+                      <th>Most Played Champs</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredStats.map((l, idx) => {
+                      const stTeam = teamMap.get(l.tid);
+                      const mins = l.minutes > 0 ? l.minutes : l.gp * 30;
+                      const kpg = (l.kills / l.gp).toFixed(1);
+                      const dpg = (l.deaths / l.gp).toFixed(1);
+                      const apg = (l.assists / l.gp).toFixed(1);
+                      const dpm = Math.round(l.damage / Math.max(1, mins));
+                      const dmgPct = l.damageShareSum / l.gp;
+                      const csm = (l.cs / Math.max(1, mins)).toFixed(1);
+                      const gd15 = l.goldDiff15 / l.gp;
+                      const csd15 = l.csDiff15 / l.gp;
+                      const kp = l.kpSum / l.gp;
+                      const vis = (l.visionScore / l.gp).toFixed(1);
+
+                      return (
+                        <tr key={`${l.season}-${l.tid}-${l.playoffs ? 'po' : 'reg'}-${idx}`}>
+                          <td className="sticky-col" style={{ fontWeight: 700 }}>
+                            S{l.season}
+                          </td>
+                          {statsMode === 'all' && (
+                            <td>
+                              <span className="badge archetype-badge">
+                                {l.playoffs ? 'Playoffs' : 'Reg'}
+                              </span>
+                            </td>
+                          )}
+                          <td>
+                            {stTeam ? (
+                              <button
+                                type="button"
+                                className="player-link"
+                                onClick={() => onSelectTeam(stTeam.tid)}
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                              >
+                                <span className="team-dot" style={{ background: stTeam.color }} />
+                                {stTeam.abbrev}
+                              </button>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          <td className="num">{l.gp}</td>
+                          <td className="num">
+                            {l.wins}-{l.losses}
+                          </td>
+                          <td className="num">
+                            {kpg} / {dpg} / {apg}
+                          </td>
+                          <td className="num" style={{ fontWeight: 700 }}>
+                            {formatKda(l.kills, l.deaths, l.assists)}
+                          </td>
+                          <td className="num">{dpm}</td>
+                          <td className="num">{formatPct(dmgPct)}</td>
+                          <td className="num">{csm}</td>
+                          <td
+                            className="num"
+                            style={{
+                              color: gd15 >= 0 ? 'var(--accent-green)' : 'var(--accent-red)',
+                            }}
+                          >
+                            {formatSigned(gd15, 0)}
+                          </td>
+                          <td
+                            className="num"
+                            style={{
+                              color: csd15 >= 0 ? 'var(--accent-green)' : 'var(--accent-red)',
+                            }}
+                          >
+                            {formatSigned(csd15, 1)}
+                          </td>
+                          <td className="num">{formatPct(kp)}</td>
+                          <td className="num">{vis}</td>
+                          <td>{formatTopChamps(l.champsPlayed)}</td>
+                        </tr>
+                      );
+                    })}
+
+                    {/* Career Totals Row */}
+                    {careerTotals.gp > 0 && (
+                      <tr style={{ background: 'var(--bg-surface-alt)', fontWeight: 700 }}>
+                        <td className="sticky-col">Career Totals</td>
+                        {statsMode === 'all' && <td>All</td>}
+                        <td>—</td>
+                        <td className="num">{careerTotals.gp}</td>
+                        <td className="num">
+                          {careerTotals.wins}-{careerTotals.losses}
+                        </td>
+                        <td className="num">
+                          {(careerTotals.kills / careerTotals.gp).toFixed(1)} /{' '}
+                          {(careerTotals.deaths / careerTotals.gp).toFixed(1)} /{' '}
+                          {(careerTotals.assists / careerTotals.gp).toFixed(1)}
+                        </td>
+                        <td className="num">
+                          {formatKda(careerTotals.kills, careerTotals.deaths, careerTotals.assists)}
+                        </td>
+                        <td className="num">{Math.round(careerTotals.dpm)}</td>
+                        <td className="num">{formatPct(careerTotals.damageShare)}</td>
+                        <td className="num">{careerTotals.csm.toFixed(1)}</td>
+                        <td
+                          className="num"
+                          style={{
+                            color:
+                              careerTotals.avgGd15 >= 0
+                                ? 'var(--accent-green)'
+                                : 'var(--accent-red)',
+                          }}
+                        >
+                          {formatSigned(careerTotals.avgGd15, 0)}
+                        </td>
+                        <td
+                          className="num"
+                          style={{
+                            color:
+                              careerTotals.avgCsd15 >= 0
+                                ? 'var(--accent-green)'
+                                : 'var(--accent-red)',
+                          }}
+                        >
+                          {formatSigned(careerTotals.avgCsd15, 1)}
+                        </td>
+                        <td className="num">{formatPct(careerTotals.kp)}</td>
+                        <td className="num">
+                          {(careerTotals.visionScore / careerTotals.gp).toFixed(1)}
+                        </td>
+                        <td>—</td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Top Champions Pool */}
+            <div className="card">
+              <div className="card-title">
+                <span>Top Champions Pool ({player.role})</span>
+                <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 500 }}>
+                  Mastery 35–100
+                </span>
+              </div>
+              <div className="stack" style={{ gap: 8 }}>
+                {topChampions.map(({ champ, mastery, games }) => (
+                  <div key={champ.id} className="rating-bar-wrap">
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        fontSize: 13,
+                      }}
+                    >
+                      <span style={{ fontWeight: 600 }}>
+                        {champ.name}{' '}
+                        <span style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 400 }}>
+                          · {champ.champClass}
+                          {games > 0 ? ` · ${games}G` : ''}
+                        </span>
+                      </span>
+                      <span
+                        className={getRatingColor(mastery)}
+                        style={{ color: getRatingHex(mastery), fontWeight: 700 }}
+                      >
+                        {mastery}
+                      </span>
+                    </div>
+                    <div className="rating-bar-track">
+                      <div
+                        className="rating-bar-fill"
+                        style={{
+                          width: `${getRatingBarWidth(mastery)}%`,
+                          background: getRatingHex(mastery),
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+        </>
+      )}
+
+      {tab === 'story' && (
+        <>
+          <PlayerStory state={state} player={player} onSelectPlayer={onSelectPlayer} />
+
+          {/* Awards Shelf & Storyline Timeline */}
+          <div className="grid-2">
+            <div className="card">
+              <div className="card-title">
+                <span className="row-wrap">
+                  <Award size={16} />
+                  Awards Shelf ({player.awards.length})
+                </span>
+              </div>
+              {groupedAwards.length === 0 ? (
+                <p className="page-subtitle">No league awards won yet.</p>
+              ) : (
+                <div className="row-wrap" style={{ gap: 8 }}>
+                  {groupedAwards.map((g) => {
+                    const lower = g.type.toLowerCase();
+                    const isMajor =
+                      lower.includes('mvp') || lower.includes('champion');
+                    return (
+                      <div
+                        key={g.type}
+                        className="badge"
+                        title={`Seasons: ${g.seasons.map((s) => `S${s}`).join(', ')}`}
+                        style={{
+                          padding: '5px 10px',
+                          fontSize: 12.5,
+                          background: isMajor
+                            ? 'rgba(245, 158, 11, 0.16)'
+                            : 'var(--bg-surface-alt)',
+                          border: `1px solid ${
+                            isMajor ? 'rgba(245, 158, 11, 0.45)' : 'var(--border-strong)'
+                          }`,
+                          color: isMajor ? 'var(--accent-amber)' : 'var(--text-main)',
+                          gap: 6,
+                        }}
+                      >
+                        <span>
+                          {g.count}x {g.type}
+                        </span>
+                        <span style={{ fontSize: 11, opacity: 0.8, fontWeight: 500 }}>
+                          ({g.seasons.map((s) => `S${s}`).join(', ')})
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="card">
+              <div className="card-title">
+                <span>Player Storyline Timeline ({storylineReversed.length})</span>
+              </div>
+              {storylineReversed.length === 0 ? (
+                <p className="page-subtitle">No storyline events recorded yet.</p>
+              ) : (
+                <div
+                  className="stack"
+                  style={{ gap: 8, maxHeight: 280, overflowY: 'auto', paddingRight: 4 }}
+                >
+                  {storylineReversed.map((ev) => (
+                    <div
+                      key={ev.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: 8,
+                        paddingBottom: 7,
+                        borderBottom: '1px solid var(--border)',
+                        fontSize: 12.5,
+                      }}
+                    >
+                      <span
+                        className="badge archetype-badge"
+                        style={{ flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}
+                      >
+                        S{ev.season} D{ev.day}
+                      </span>
+                      <span
+                        className="badge"
+                        style={{
+                          flexShrink: 0,
+                          textTransform: 'uppercase',
+                          fontSize: 10,
+                          background:
+                            ev.type === 'award' || ev.type === 'championship'
+                              ? 'rgba(245, 158, 11, 0.16)'
+                              : ev.type === 'feat' || ev.type === 'breakout'
+                                ? 'rgba(34, 197, 94, 0.16)'
+                                : 'var(--bg-surface-alt)',
+                          color:
+                            ev.type === 'award' || ev.type === 'championship'
+                              ? 'var(--accent-amber)'
+                              : ev.type === 'feat' || ev.type === 'breakout'
+                                ? 'var(--accent-green)'
+                                : 'var(--text-muted)',
+                        }}
+                      >
+                        {ev.type}
+                      </span>
+                      <span>{ev.text}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }
