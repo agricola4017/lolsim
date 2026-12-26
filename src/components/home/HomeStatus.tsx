@@ -6,12 +6,10 @@ import { clubGoals, goalsLine } from '../../engine/goals';
 import { QUALIFIER_PLACES } from '../../engine/qualifier';
 import { getStandings } from '../../engine/league';
 import { STYLE_NAMES } from '../../engine/meta';
-import { weather } from '../../engine/round2/extras';
 import { LeagueState } from '../../types';
 import { formatMoney, ordinal } from '../../utils/format';
+import { LockerRoom } from './LockerRoom';
 import { HeroProps, Logo, openClub, teamOf } from './shared';
-
-const UNHAPPY = 42;
 
 interface Line {
   label: string;
@@ -56,19 +54,6 @@ export function statusLines(state: LeagueState, onNavigate: HeroProps['onNavigat
   const race = playoffRace(state);
   if (race) lines.push({ label: 'Race', text: race, open: () => onNavigate('standings') });
 
-  const sky = weather(state);
-  if (sky) {
-    const roster = state.players.filter((p) => p.tid === team.tid);
-    const leaving = roster.filter((p) => p.tradeRequested);
-    const lowest = roster.sort((a, b) => (a.happiness ?? 65) - (b.happiness ?? 65))[0];
-    const worry = leaving.length
-      ? ` Wants a trade: ${leaving.map((p) => p.ign).join(', ')}.`
-      : (lowest.happiness ?? 65) < UNHAPPY && !sky.line.includes(lowest.ign)
-        ? ` ${lowest.ign} is unhappy.`
-        : '';
-    lines.push({ label: 'Mood', text: sky.line + worry, open: () => onNavigate('roster', team.tid) });
-  }
-
   lines.push({
     label: 'Club',
     text: [
@@ -87,7 +72,8 @@ export function statusLines(state: LeagueState, onNavigate: HeroProps['onNavigat
   return lines;
 }
 
-export const HomeStatus: React.FC<Pick<HeroProps, 'state' | 'onNavigate'>> = ({ state, onNavigate }) => {
+export const HomeStatus: React.FC<Pick<HeroProps, 'state' | 'onSelectPlayer' | 'onSelectGame' | 'onNavigate'>> = (props) => {
+  const { state, onNavigate } = props;
   const team = teamOf(state, state.userTid);
   const standings = getStandings(state);
   const rank = standings.findIndex((t) => t.tid === team.tid) + 1;
@@ -113,6 +99,7 @@ export const HomeStatus: React.FC<Pick<HeroProps, 'state' | 'onNavigate'>> = ({ 
         </span>
         <span aria-hidden="true">›</span>
       </button>
+      {!state.owner?.jobOffers && <LockerRoom {...props} />}
       {statusLines(state, onNavigate).map((line) => (
         <button key={line.label} type="button" className="home-row" onClick={line.open}>
           <span className="home-mark">{line.label}</span>

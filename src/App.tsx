@@ -74,12 +74,13 @@ import { QuickPlayerModal } from './components/QuickPlayerModal';
 import { Notices } from './components/Notices';
 import { SaveStatus } from './components/SaveStatus';
 import { PlayAction, PlayButton, usePlayDefault } from './components/PlayButton';
+import { markSeen } from './engine/explore';
 import { StageLine } from './components/home/StageStrip';
 import { WorldsTrophy } from './components/WorldsTrophy';
 import { wonWorlds } from './engine/worldsFinish';
 import { pendingQuestions, picksOpponent } from './engine/pendingQuestions';
 import { canSkipToFinal, finalName, simToFinal, simToMyMatch, waitingForMatch } from './engine/skips';
-import { landsOnHome } from './engine/stages';
+import { landsOnHome, stageDef } from './engine/stages';
 import { findGame } from './utils/matchLookup';
 import { getNewGames, getSimNotices, isUserGame, Notice } from './utils/notices';
 import { DashboardView } from './views/DashboardView';
@@ -395,6 +396,12 @@ export default function App({ boot }: { boot: BootResult }) {
       setLeagueSlots(listLeagueSlots());
     });
   }, [state, activeSlotId]);
+
+  // Pages opened in each part of the year, so Home can point at the rest
+  const seasonGroup = stageDef(state).group;
+  useEffect(() => {
+    markSeen(seasonGroup, view);
+  }, [seasonGroup, view]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -1473,6 +1480,7 @@ export default function App({ boot }: { boot: BootResult }) {
                 />
               }
               playbook={seriesCard}
+              onChange={change}
               questions={{
                 bid: state.buyoutBid && buyoutCard,
                 trade: (

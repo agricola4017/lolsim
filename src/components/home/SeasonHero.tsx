@@ -6,7 +6,7 @@ import { LastSeasonBadge } from '../LastSeasonBadge';
 import { Hero, HeroProps, Logo, PlayNow, teamOf } from './shared';
 
 /** The next match and how to play it. */
-export const SeasonHero: React.FC<HeroProps & { planRow?: React.ReactNode }> = ({ state, play, badge, planRow }) => {
+export const SeasonHero: React.FC<HeroProps & { planRow?: React.ReactNode }> = ({ state, play, badge, planRow, onNavigate }) => {
   const game = state.schedule.find((g) => !g.played && [g.blueTid, g.redTid].includes(state.userTid));
   const desk = useMemo(() => openAnalystDesk(state), [state]);
   if (!game) {
@@ -36,14 +36,14 @@ export const SeasonHero: React.FC<HeroProps & { planRow?: React.ReactNode }> = (
   const side = (tid: number) => {
     const team = teamOf(state, tid);
     return (
-      <div className="home-side">
+      <button type="button" className="home-side" aria-label={`${team.name}: see the roster`} onClick={() => onNavigate('roster', tid)}>
         <Logo team={team} size={30} />
         <strong>{team.name}</strong>
         <span className="preview-sub">
           {team.wins}-{team.losses} · OVR {calcTeamOvr(state.players, tid)}
         </span>
         <LastSeasonBadge state={state} tid={tid} />
-      </div>
+      </button>
     );
   };
 

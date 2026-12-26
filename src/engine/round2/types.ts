@@ -42,6 +42,30 @@ export interface Round2 {
   /** Museum cases already filled and paid for. */
   cases?: string[];
   visitor?: VisitorClub;
+
+  /** The last quick guess on Home, and [right, made] before it was decided. */
+  call?: QuickCallState;
+  callScore?: [number, number];
+}
+
+/** What a guess waits on: one match of the regular season, or a series. */
+export interface CallPick {
+  match?: string;
+  series?: string;
+}
+
+export interface QuickCallState {
+  key: string;
+  season: number;
+  choice: string;
+  label: string;
+  pick?: CallPick;
+  /** The guess was how many games the series takes. */
+  length?: boolean;
+  /** For questions answered on the spot. */
+  known?: { right: boolean; text: string };
+  view: string;
+  viewLabel: string;
 }
 
 export type PlaceId = 'seoul' | 'home' | 'beach' | 'mountain' | 'arena' | 'expo';
