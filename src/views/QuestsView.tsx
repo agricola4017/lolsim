@@ -1,12 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import {
   Award,
-  CheckCircle2,
   Film,
   Flame,
   GraduationCap,
   ShieldAlert,
-  Sparkles,
   Swords,
   Target,
   TrendingUp,
@@ -15,8 +13,9 @@ import {
   Users,
   Zap,
 } from 'lucide-react';
+import { useShowMore } from '../components/ShowMore';
+import { Term } from '../components/Term';
 import { PlayerAvatar } from '../components/PlayerAvatar';
-import { getNextOffseasonOdds } from '../engine/progression';
 import { formatTokenPieces, getTokens, PIECES_PER_TOKEN } from '../engine/quests';
 import {
   getTopPlayerRivalries,
@@ -26,12 +25,12 @@ import {
 } from '../engine/rivalries';
 import { LeagueState, QuestType, RivalryQuest, Role } from '../types';
 import { formatMoney, formatPct, formatSigned, getRatingColor } from '../utils/format';
-import { potMid, potText } from '../engine/scouting';
 
 export interface QuestsViewProps {
   state: LeagueState;
 
-  onSpendToken: (pid: number) => void;
+  /** Tokens are spent there, next to each player's odds. */
+  onOpenDevelopment: () => void;
   onSelectPlayer: (pid: number) => void;
   onSelectTeam: (tid: number) => void;
   onSelectGame?: (gid: number) => void;
@@ -141,9 +140,16 @@ function renderQuestIcon(type: QuestType) {
   }
 }
 
+type QuestTab = 'active' | 'rivalries' | 'trophies';
+const TABS: [QuestTab, string][] = [
+  ['active', 'Active'],
+  ['rivalries', 'Rivalries'],
+  ['trophies', 'Trophies'],
+];
+
 export const QuestsView: React.FC<QuestsViewProps> = ({
   state,
-  onSpendToken,
+  onOpenDevelopment,
   onSelectPlayer,
   onSelectTeam,
   onSelectGame,
@@ -176,30 +182,6 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
   const completedThisSeason = completedQuests.filter(
     (q) => q.completedSeason === state.season
   ).length;
-
-  const userRoster = useMemo(
-    () =>
-      state.players
-        .filter((p) => p.tid === state.userTid)
-        .sort((a, b) => a.rosterSlot - b.rosterSlot || b.ratings.ovr - a.ratings.ovr),
-    [state.players, state.userTid]
-  );
-
-  const [selectedBoostPid, setSelectedBoostPid] = useState<number | ''>(() => {
-    const firstEligible = userRoster.find((p) => !boostedSet.has(p.pid));
-    return firstEligible ? firstEligible.pid : '';
-  });
-
-  // Ensure selectedBoostPid stays valid when roster or boostedSet updates
-  const resolvedBoostPid = useMemo(() => {
-    if (
-      selectedBoostPid !== '' &&
-      userRoster.some((p) => p.pid === selectedBoostPid && !boostedSet.has(p.pid))
-    ) {
-      return selectedBoostPid;
-    }
-    return userRoster.find((p) => !boostedSet.has(p.pid))?.pid ?? '';
-  }, [selectedBoostPid, userRoster, boostedSet]);
 
   // Head-to-Head team rivalry ledger
   const teamH2HRows = useMemo(() => {
@@ -243,6 +225,13 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
   const topTeamRivalries = useMemo(() => getTopTeamRivalries(state, 12), [state]);
   const topPlayerRivalries = useMemo(() => getTopPlayerRivalries(state, 12), [state]);
 
+  const [tab, setTab] = useState<QuestTab>('active');
+  const lanes = useShowMore(topPlayerRivalries, 5);
+  const ledger = useShowMore(teamH2HRows, 6);
+  const nemeses = useShowMore(nemesisPlayers, 5);
+  const trophies = useShowMore(completedQuests, 12);
+  const feuds = useShowMore(topTeamRivalries, 4, (r) => r.tidA === state.userTid || r.tidB === state.userTid);
+
   return (
     <div className="stack">
       {/* Page Header */}
@@ -250,10 +239,10 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
         <div>
           <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Swords size={22} color="var(--accent-blue)" />
-            Rivalry Quests &amp; Momentum Hub
+            Quests &amp; Rivalries
           </h1>
           <p className="page-subtitle">
-            {userTeam?.name} · Earn cash, hype and pieces of a development token. Harder quests pay more, and rewards arrive as soon as a quest is done.
+            {userTeam?.name} · Earn cash, <Term of="hype">hype</Term> and pieces of a development token. Harder quests pay more, and rewards arrive as soon as a quest is done.
           </p>
         </div>
       </div>
@@ -280,7 +269,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
           <div className="kpi-sub">{PIECES_PER_TOKEN} pieces make one token</div>
         </div>
         <div className="kpi-tile">
-          <div className="kpi-label">Development Tokens</div>
+          <div className="kpi-label"><Term of="token">Growth Tokens</Term></div>
           <div
             className="kpi-val"
             style={{
@@ -301,162 +290,34 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
         </div>
       </div>
 
-      {/* Spend a development token */}
-      <div className="card">
-        <div className="card-title" style={{ flexWrap: 'wrap' }}>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-            <Zap size={16} color="var(--accent-amber)" />
-            Spend a Development Token
+      {tokens > 0 && (
+        <div className="card row-wrap" style={{ justifyContent: 'space-between', fontSize: 13 }}>
+          <span>
+            You have {tokens} <Term of="token">growth {tokens === 1 ? 'token' : 'tokens'}</Term> to use before the offseason.
           </span>
-          <div className="row-wrap">
-            <span
-              className="badge"
-              style={{
-                background: tokens > 0 ? 'rgba(245, 158, 11, 0.16)' : 'var(--bg-surface-alt)',
-                color: tokens > 0 ? 'var(--accent-amber)' : 'var(--text-muted)',
-                border: '1px solid var(--border-strong)',
-                padding: '3px 8px',
-                fontSize: 12,
-              }}
-            >
-              Available: {tokens} Token{tokens === 1 ? '' : 's'}
-            </span>
-            {userRoster.length > 0 && (
-              <div className="row-wrap" style={{ gap: 6 }}>
-                <select
-                  className="select"
-                  aria-label="Select player for a development token"
-                  value={resolvedBoostPid}
-                  onChange={(e) =>
-                    setSelectedBoostPid(e.target.value ? Number(e.target.value) : '')
-                  }
-                  disabled={tokens <= 0 || resolvedBoostPid === ''}
-                  style={{ minHeight: 30, padding: '3px 8px', fontSize: 12.5 }}
-                >
-                  {userRoster.map((p) => (
-                    <option key={p.pid} value={p.pid} disabled={boostedSet.has(p.pid)}>
-                      {p.ign} ({p.role} · {p.ratings.ovr} OVR){boostedSet.has(p.pid) ? ' ✓ Boosted' : ''}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-primary"
-                  disabled={tokens <= 0 || resolvedBoostPid === ''}
-                  onClick={() => {
-                    if (resolvedBoostPid !== '') onSpendToken(resolvedBoostPid);
-                  }}
-                >
-                  <Sparkles size={13} />
-                  Boost Selected
-                </button>
-              </div>
-            )}
-          </div>
+          <button type="button" className="btn btn-sm btn-primary" onClick={onOpenDevelopment}>
+            Choose a player
+          </button>
         </div>
+      )}
 
-        <p style={{ margin: '0 0 12px', fontSize: 12.5, color: 'var(--text-muted)' }}>
-          A token makes a gain more likely and a decline less likely in the Season {state.season + 1} offseason. It is not a guarantee. Each player can get one per season. Odds shown are for this offseason, with the season so far.
-        </p>
-
-        {userRoster.length === 0 ? (
-          <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>No players currently on roster.</div>
-        ) : (
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(225px, 1fr))',
-              gap: 10,
-            }}
+      <div className="tabs" role="tablist">
+        {TABS.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            className={`tab-btn ${tab === id ? 'active' : ''}`}
+            onClick={() => setTab(id)}
           >
-            {userRoster.map((p) => {
-              const isBoosted = boostedSet.has(p.pid);
-              const isStarter = p.rosterSlot < 5;
-              const odds = getNextOffseasonOdds(state, p);
-              return (
-                <div
-                  key={p.pid}
-                  style={{
-                    border: `1px solid ${isBoosted ? 'rgba(34, 160, 85, 0.55)' : 'var(--border)'}`,
-                    background: isBoosted ? 'var(--row-success)' : 'var(--bg-surface-alt)',
-                    borderRadius: 'var(--radius)',
-                    padding: '9px 10px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 8,
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                    <PlayerAvatar
-                      avatar={p.avatar}
-                      primaryColor={userTeam?.color}
-                      secondaryColor={userTeam?.secondaryColor}
-                      size={38}
-                    />
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-                        <span
-                          className="badge role-badge"
-                          style={{ background: ROLE_COLORS[p.role], fontSize: 10, minWidth: 28 }}
-                        >
-                          {p.role}
-                        </span>
-                        <button
-                          type="button"
-                          className="player-link"
-                          data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}
-                          style={{ fontSize: 13.5 }}
-                        >
-                          {p.ign}
-                        </button>
-                      </div>
-                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                        Age {p.age} · {isStarter ? 'Starter' : 'Bench'} ·{' '}
-                        <span className={getRatingColor(p.ratings.ovr)}>{p.ratings.ovr}</span>/
-                        <span className={getRatingColor(Math.round(potMid(state, p)))}>{potText(state, p)}</span>
-                      </div>
-                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                        Gain {Math.round(odds.gain * 100)}% · Decline {Math.round(odds.lose * 100)}%
-                      </div>
-                    </div>
-                  </div>
-
-                  {isBoosted ? (
-                    <div
-                      className="badge"
-                      style={{
-                        background: 'var(--accent-green)',
-                        color: '#fff',
-                        justifyContent: 'center',
-                        padding: '4px 8px',
-                        gap: 5,
-                        fontSize: 11.5,
-                      }}
-                    >
-                      <CheckCircle2 size={13} />
-                      Token used (S{state.season + 1})
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      disabled={tokens <= 0}
-                      onClick={() => onSpendToken(p.pid)}
-                      style={{ width: '100%' }}
-                    >
-                      <Zap size={12} />
-                      {tokens > 0 ? 'Use a Token' : 'No Tokens Available'}
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
+            {label}
+          </button>
+        ))}
       </div>
 
       {/* Active Rivalry & Milestone Quests */}
-      <div>
+      {tab === 'active' && <div>
         <div className="page-header" style={{ marginBottom: 10 }}>
           <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>
             Active Quests ({activeQuests.length})
@@ -636,10 +497,10 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
             })}
           </div>
         )}
-      </div>
+      </div>}
 
       {/* Deep Team Rivalries & Player Lane Nemeses */}
-      <div className="stack">
+      {tab === 'rivalries' && <div className="stack">
         <div className="page-header" style={{ marginBottom: 0 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 7 }}>
@@ -659,7 +520,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
           </div>
         ) : (
           <div className="grid-2">
-            {topTeamRivalries.map((r) => {
+            {feuds.shown.map((r) => {
               const teamA = teamMap.get(r.tidA);
               const teamB = teamMap.get(r.tidB);
               const tierInfo = RIVALRY_TIER_LABELS[r.tier];
@@ -813,6 +674,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
             })}
           </div>
         )}
+        {feuds.more}
 
         {/* Same-Role Lane Rivalries Table */}
         <div className="card">
@@ -844,7 +706,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {topPlayerRivalries.map((pr) => {
+                  {lanes.shown.map((pr) => {
                     const pA = playerMap.get(pr.pidA);
                     const pB = playerMap.get(pr.pidB);
                     if (!pA || !pB) return null;
@@ -950,11 +812,12 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
               </table>
             </div>
           )}
+          {lanes.more}
         </div>
-      </div>
+      </div>}
 
       {/* Head-to-Head Rivalry Ledger */}
-      <div className="grid-2">
+      {tab === 'rivalries' && <div className="grid-2">
         {/* All-Time Team H2H Records */}
         <div className="card">
           <div className="card-title">
@@ -978,7 +841,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {teamH2HRows.map(({ team, w, l, gp, diff, winPct, isPlayoffEliminator }) => {
+                {ledger.shown.map(({ team, w, l, gp, diff, winPct, isPlayoffEliminator }) => {
                   const isLosing = l > w;
                   const isWinning = w > l;
                   return (
@@ -1038,6 +901,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
               </tbody>
             </table>
           </div>
+          {ledger.more}
         </div>
 
         {/* Top Nemesis Players */}
@@ -1069,7 +933,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {nemesisPlayers.map(({ pid, lossesTo, player }, idx) => {
+                  {nemeses.shown.map(({ pid, lossesTo, player }, idx) => {
                     const pTeam = player.tid >= 0 ? teamMap.get(player.tid) : undefined;
                     return (
                       <tr key={pid} className={lossesTo >= 3 ? 'row-warning' : undefined}>
@@ -1129,11 +993,12 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
               </table>
             </div>
           )}
+          {nemeses.more}
         </div>
-      </div>
+      </div>}
 
       {/* Completed Quest Trophy Room */}
-      <div className="card">
+      {tab === 'trophies' && <div className="card">
         <div className="card-title">
           <span style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
             <Trophy size={16} color="var(--accent-amber)" />
@@ -1156,7 +1021,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
               gap: 10,
             }}
           >
-            {completedQuests.map((q) => {
+            {trophies.shown.map((q) => {
               const meta = QUEST_TYPE_META[q.type];
               return (
                 <div
@@ -1212,7 +1077,8 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
             })}
           </div>
         )}
-      </div>
+      {trophies.more}
+      </div>}
     </div>
   );
 };

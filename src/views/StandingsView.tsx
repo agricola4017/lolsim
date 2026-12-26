@@ -3,6 +3,7 @@ import { LastSeasonBadge } from '../components/LastSeasonBadge';
 import React, { useMemo, useState } from 'react';
 import { ArchetypeBadge } from '../components/ArchetypeBadge';
 import { ChevronDown, ChevronUp, GitCompare, Search } from 'lucide-react';
+import { useShowMore } from '../components/ShowMore';
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { TeamLogo } from '../components/TeamLogo';
 import { AdvancedMetrics, computeAdvancedMetrics } from '../engine/analytics';
@@ -496,6 +497,11 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
     });
     return rows;
   }, [state.players, teamMap, searchQuery, roleFilter, ratingsSort]);
+
+  const mine = ({ player }: { player: Player }) => player.tid === state.userTid;
+  const stats = useShowMore(playerStatRows, 25, mine);
+  const advanced = useShowMore(advPlayerStatRows, 25, mine);
+  const ratings = useShowMore(playerRatingRows, 25, mine);
 
   const toggleStandingsSort = (key: StandingsSortKey) => {
     setStandingsSort((prev) =>
@@ -1075,7 +1081,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                     </td>
                   </tr>
                 ) : (
-                  playerStatRows.map(({ player: p, team, teamAbbrev, agg, visionPerGame }) => {
+                  stats.shown.map(({ player: p, team, teamAbbrev, agg, visionPerGame }) => {
                     const isUser = p.tid === state.userTid;
                     const avgK = (agg.kills / agg.gp).toFixed(1);
                     const avgD = (agg.deaths / agg.gp).toFixed(1);
@@ -1187,6 +1193,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
               </tbody>
             </table>
           </div>
+          {stats.more}
         </div>
       )}
 
@@ -1262,7 +1269,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                     </td>
                   </tr>
                 ) : (
-                  advPlayerStatRows.map(({ player: p, team, teamAbbrev, adv, impact }) => {
+                  advanced.shown.map(({ player: p, team, teamAbbrev, adv, impact }) => {
                     const isUser = p.tid === state.userTid;
                     return (
                       <tr key={p.pid} className={isUser ? 'row-user' : undefined}>
@@ -1346,6 +1353,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
               </tbody>
             </table>
           </div>
+          {advanced.more}
         </div>
       )}
 
@@ -1412,7 +1420,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                     </td>
                   </tr>
                 ) : (
-                  playerRatingRows.map(({ player: p, team, mechanics }) => {
+                  ratings.shown.map(({ player: p, team, mechanics }) => {
                     const isUser = p.tid === state.userTid;
                     return (
                       <tr key={p.pid} className={isUser ? 'row-user' : undefined}>
@@ -1513,6 +1521,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
               </tbody>
             </table>
           </div>
+          {ratings.more}
         </div>
       )}
     </div>

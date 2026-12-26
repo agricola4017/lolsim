@@ -1,5 +1,6 @@
 import { GameTags } from '../components/GameTags';
 import { LastSeasonBadge } from '../components/LastSeasonBadge';
+import { useShowMore } from '../components/ShowMore';
 import { TeamLogo } from '../components/TeamLogo';
 import { AnalystOddsLine } from '../components/AnalystOddsLine';
 import { openAnalystDesk } from '../engine/analysts';
@@ -121,7 +122,14 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
     return rows;
   }, [state.games, state.playoffs, state.season, selectedTid]);
 
-  const rows = tab === 'regular' ? regularRows : playoffRows;
+  const allRows = tab === 'regular' ? regularRows : playoffRows;
+  // Open on the next day to play, with the days behind and the later ones folded away
+  const [showPast, setShowPast] = useState(false);
+  const next = allRows.find((r) => !r.played)?.dayOrOrder;
+  const pastRows = next === undefined ? [] : allRows.filter((r) => r.dayOrOrder < next);
+  const ahead = next === undefined ? [...allRows].reverse() : allRows.filter((r) => r.dayOrOrder >= next);
+  const { shown, more } = useShowMore(ahead, selectedTid === null ? 2 * (state.teams.length / 2) : 12);
+  const rows = showPast ? [...pastRows, ...shown] : shown;
   const desk = useMemo(() => openAnalystDesk(state), [state]);
 
   const canSimDay =
@@ -239,6 +247,12 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
           </div>
         </div>
       ) : (
+        <>
+        {pastRows.length > 0 && (
+          <button type="button" className="btn show-more" onClick={() => setShowPast(!showPast)}>
+            {showPast ? 'Hide the games already played' : `Show the ${pastRows.length} games already played`}
+          </button>
+        )}
         <div className="table-wrap">
           <table className="z-table">
             <thead>
@@ -325,6 +339,8 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             </tbody>
           </table>
         </div>
+        {more}
+        </>
       )}
     </div>
   );

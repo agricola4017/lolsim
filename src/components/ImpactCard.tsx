@@ -4,6 +4,7 @@ import { summarizeImpact } from '../engine/impact';
 import { getStandings } from '../engine/league';
 import { getKnownTraits, getRumor, SITUATION_LABELS } from '../engine/traits';
 import { LeagueState, Player, Situation } from '../types';
+import { Term } from './Term';
 
 const ordinal = (n: number) => {
   const tail = n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
@@ -37,7 +38,7 @@ export function ImpactCard({ state, player }: { state: LeagueState; player: Play
     return n >= 3 ? [{ situation: s, n, impact: total / n }] : [];
   });
 
-  const tile = (label: string, value: number | undefined, sub: string) => (
+  const tile = (label: React.ReactNode, value: number | undefined, sub: string) => (
     <div className="kpi-tile" style={{ background: 'var(--bg-surface-alt)' }}>
       <div className="kpi-label">{label}</div>
       <div className="kpi-val">{value === undefined ? '—' : value.toFixed(0)}</div>
@@ -66,7 +67,7 @@ export function ImpactCard({ state, player }: { state: LeagueState; player: Play
       </div>
 
       <div className="grid-4" style={{ gap: 10 }}>
-        {tile('Impact', season?.impact, career ? `Career ${career.impact.toFixed(0)} · 100 is average` : '100 is average for the role')}
+        {tile(<Term of="impact">Impact</Term>, season?.impact, career ? `Career ${career.impact.toFixed(0)} · 100 is average` : '100 is average for the role')}
         {tile('Laning', season?.laning, 'Against the lane opponent')}
         {tile('Fighting', season?.fighting, 'Damage and takedowns, minus deaths')}
         {tile('Vision', season?.vision, 'Ward and vision work')}

@@ -3,7 +3,6 @@ import {
   Award,
   ArrowLeftRight,
   BarChart3,
-  Bookmark,
   Building2,
   Calendar,
   ChevronLeft,
@@ -54,7 +53,7 @@ import {
   updateGodModeSettings,
 } from './engine/league';
 import { simRemainingWorlds, simWorldsGame, simWorldsSeries } from './engine/international';
-import { recordPuzzleReward } from './engine/puzzles';
+import { recordPuzzleReward, seasonsUntilPuzzles } from './engine/puzzles';
 import { addMissingClubs, declineClubs } from './engine/expansion';
 import { getTokens, spendDevMomentumToken } from './engine/quests';
 import {
@@ -108,7 +107,7 @@ import { TeamHistoryView } from './views/TeamHistoryView';
 import { PowerRankingsView } from './views/PowerRankingsView';
 import { SeasonStatsView } from './views/SeasonStatsView';
 import { DraftView } from './views/DraftView';
-import { draftPlayer } from './engine/draft';
+import { draftPlayer, isDraftOpen } from './engine/draft';
 import { TradeOfferCards } from './components/TradeOfferCards';
 import { acceptTradeOffer, declineTradeOffer } from './engine/tradeOffers';
 import { buyReport } from './engine/scouting';
@@ -137,6 +136,7 @@ import { PerksCard, SponsorCard } from './components/FrontOfficeCard';
 import { GamePlanRow } from './components/MatchPlanCard';
 import { AcademyPanel } from './components/AcademyPanel';
 import { ACADEMY_TID, academyProblem, callUp, callUpProblem, joinAcademy, releaseFromAcademy } from './engine/academy';
+import { TapTips } from './components/TapTips';
 import { PlayerAction } from './components/PlayerActions';
 import { PuzzlesView } from './views/PuzzlesView';
 import {
@@ -1009,17 +1009,27 @@ export default function App({ boot }: { boot: BootResult }) {
     }
   };
 
+  const draftOn = state.phase === 'FREE_AGENCY' && isDraftOpen(state);
+  /** The bottom bar's one changing button: the page this part of the season is about. */
+  const nowTab: { id: ViewId; label: string; icon: typeof Home } =
+    state.phase === 'PLAYOFFS' || state.phase === 'WORLDS'
+      ? { id: 'playoffs', label: state.phase === 'WORLDS' ? 'Worlds' : 'Playoffs', icon: Crown }
+      : state.phase === 'REGULAR_SEASON'
+        ? { id: 'trade', label: 'Trade', icon: ArrowLeftRight }
+        : draftOn
+          ? { id: 'draft', label: 'Draft', icon: ListOrdered }
+          : { id: 'free_agents', label: 'Sign', icon: UserPlus };
+
   const navItems: {
     section: string;
     items: { id: ViewId; label: string; icon: typeof Home; god?: boolean; badge?: number }[];
   }[] = [
     {
-      section: 'League',
+      section: 'Play',
       items: [
-        { id: 'dashboard', label: 'Home', icon: Home },
+        { id: 'dashboard', label: 'Home', icon: Home, badge: pending.length },
         { id: 'schedule', label: 'Schedule & Games', icon: Calendar },
         { id: 'playoffs', label: 'Playoffs & Worlds', icon: Crown },
-        { id: 'draft', label: 'Rookie Draft', icon: ListOrdered },
       ],
     },
     {
@@ -1031,21 +1041,21 @@ export default function App({ boot }: { boot: BootResult }) {
       ],
     },
     {
-      section: 'Team & Roster',
+      section: 'Team',
       items: [
-        { id: 'roster', label: 'Roster', icon: Users },
-        { id: 'club', label: 'Club', icon: Building2 },
+        { id: 'roster', label: 'Roster & Academy', icon: Users },
         { id: 'development', label: 'Development & Scrims', icon: TrendingUp },
-        { id: 'quests', label: 'Rivalries & Quests', icon: Flame },
-        { id: 'free_agents', label: 'Free Agents', icon: UserPlus },
-        { id: 'trade', label: 'Trade Machine', icon: ArrowLeftRight },
+        { id: 'club', label: 'Club', icon: Building2 },
+        { id: 'quests', label: 'Quests & Rivalries', icon: Flame },
       ],
     },
     {
-      section: 'Scouting',
+      section: 'Market',
       items: [
-        { id: 'compare', label: 'Compare Players', icon: GitCompare },
-        { id: 'watch_list', label: 'Flagged / Watch List', icon: Bookmark },
+        { id: 'free_agents', label: 'Free Agents', icon: UserPlus },
+        { id: 'trade', label: 'Trade Machine', icon: ArrowLeftRight },
+        { id: 'compare', label: 'Scouting', icon: GitCompare },
+        ...(draftOn ? [{ id: 'draft' as const, label: 'Rookie Draft', icon: ListOrdered }] : []),
       ],
     },
     {
@@ -1054,7 +1064,9 @@ export default function App({ boot }: { boot: BootResult }) {
         { id: 'awards', label: 'Awards & History', icon: Award },
         { id: 'team_history', label: 'Team Legends & History', icon: History },
         { id: 'lore', label: 'GOAT & Dream Matchups', icon: Swords },
-        { id: 'puzzles', label: 'History Puzzles & Trivia', icon: Puzzle },
+        ...(seasonsUntilPuzzles(state) <= 0
+          ? [{ id: 'puzzles' as const, label: 'History Puzzles & Trivia', icon: Puzzle }]
+          : []),
       ],
     },
     {
@@ -1530,6 +1542,7 @@ export default function App({ boot }: { boot: BootResult }) {
           {view === 'development' && (
             <DevelopmentView
               state={state}
+              onSpendToken={(pid) => setState((prev) => spendDevMomentumToken(prev, pid))}
               onSelectPlayer={openPlayer}
               onSetScrimFocus={(tid, focus) => setState((prev) => setTeamScrimFocus(prev, tid, focus))}
               onSetMentorPair={(tid, mentorPid, menteePid, lesson) =>
@@ -1604,12 +1617,30 @@ export default function App({ boot }: { boot: BootResult }) {
           {view === 'quests' && (
             <QuestsView
               state={state}
-
-              onSpendToken={(pid) => setState((prev) => spendDevMomentumToken(prev, pid))}
+              onOpenDevelopment={() => navigate('development')}
               onSelectPlayer={openPlayer}
               onSelectTeam={(tid) => navigate('roster', tid)}
               onSelectGame={(gid) => openGame(gid, false)}
             />
+          )}
+
+          {(view === 'compare' || view === 'watch_list') && (
+            <div className="tabs">
+              <button
+                type="button"
+                className={`tab-btn ${view === 'compare' ? 'active' : ''}`}
+                onClick={() => navigate('compare')}
+              >
+                Compare
+              </button>
+              <button
+                type="button"
+                className={`tab-btn ${view === 'watch_list' ? 'active' : ''}`}
+                onClick={() => navigate('watch_list')}
+              >
+                Watch List
+              </button>
+            </div>
           )}
 
           {(view === 'team_history' || view === 'watch_list') && (
@@ -1860,6 +1891,7 @@ export default function App({ boot }: { boot: BootResult }) {
       />
 
       {/* Mobile Bottom App Tab Bar */}
+      <TapTips />
       <nav className="mobile-bottom-nav" aria-label="Mobile Navigation">
         <button
           type="button"
@@ -1880,19 +1912,19 @@ export default function App({ boot }: { boot: BootResult }) {
         </button>
         <button
           type="button"
-          className={`mobile-bottom-btn ${view === 'playoffs' ? 'active' : ''}`}
-          onClick={() => navigate('playoffs')}
-        >
-          <Crown size={18} />
-          <span>{state.phase === 'WORLDS' ? 'Worlds' : 'Playoffs'}</span>
-        </button>
-        <button
-          type="button"
           className={`mobile-bottom-btn ${view === 'standings' ? 'active' : ''}`}
           onClick={() => navigate('standings')}
         >
           <Trophy size={18} />
-          <span>Stats</span>
+          <span>Standings</span>
+        </button>
+        <button
+          type="button"
+          className={`mobile-bottom-btn ${view === nowTab.id ? 'active' : ''}`}
+          onClick={() => navigate(nowTab.id)}
+        >
+          <nowTab.icon size={18} />
+          <span>{nowTab.label}</span>
         </button>
         <button
           type="button"

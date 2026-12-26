@@ -13,7 +13,9 @@ import {
   Sparkles,
   UserCheck,
 } from 'lucide-react';
+import { PlayerLine, playerMarks, PlayerNotes } from '../components/PlayerLine';
 import { PlayerAvatar } from '../components/PlayerAvatar';
+import { Term } from '../components/Term';
 import { TeamLogo } from '../components/TeamLogo';
 import { getStandings, getTeamPayroll } from '../engine/league';
 import { calcTeamOvr } from '../engine/ratings';
@@ -594,147 +596,49 @@ export const RosterView: React.FC<RosterViewProps> = ({
       isSecondaryRole,
       outOfRole,
       agg,
-      l5,
       isExpiring,
-      isMentor,
-      isMentee,
     } = getPlayerRowMeta(p, slotIdx, isStarter);
-    const rosterIdx = isStarter ? slotIdx : 5 + slotIdx;
+    const rosterIdx = slotIdx;
     const gd15Avg = agg.gp > 0 ? Math.round(agg.goldDiff15 / agg.gp) : 0;
 
     return (
-      <div
+      <PlayerLine
         key={p.pid}
-        className="card"
-        style={{
-          padding: 12,
-          borderColor: isUserTeam && isStarter ? 'var(--accent-blue)' : undefined,
-          backgroundColor: isUserTeam && isStarter ? 'var(--row-user)' : undefined,
-        }}
+        player={p}
+        slot={slotRole ?? 'BN'}
+        className={isUserTeam && isStarter ? 'mine' : ''}
+        marks={
+          <>
+            {outOfRole && (
+              <span
+                className={`player-mark ${isSecondaryRole ? 'amber' : 'red'}`}
+                title={`A ${p.role} by trade. Playing out of role costs ${isSecondaryRole ? '10%' : '28%'} here.`}
+              >
+                {p.role}
+              </span>
+            )}
+            {playerMarks(state, p)}
+          </>
+        }
+        sub={`${isStarter ? '' : `${p.role} · `}Age ${p.age} · ${formatMoney(p.contract.amount)} to S${p.contract.exp}`}
+        right={
+          <>
+            <strong>{p.ratings.ovr}</strong> <OvrDelta player={p} stat="ovr" />
+            <span className="preview-sub">{potText(state, p)}</span>
+          </>
+        }
       >
-        {/* Card Header: Avatar + IGN + Slot/Role + OVR/POT */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'flex-start',
-            justifyContent: 'space-between',
-            gap: 10,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-            <PlayerAvatar
-              avatar={p.avatar}
-              primaryColor={team.color}
-              secondaryColor={team.secondaryColor}
-              size={38}
-            />
-            <div style={{ minWidth: 0 }}>
-              <div className="row-wrap" style={{ gap: 5 }}>
-                {slotRole ? (
-                  <span
-                    className="badge role-badge"
-                    style={{ backgroundColor: ROLE_COLORS[slotRole] }}
-                  >
-                    {slotRole}
-                  </span>
-                ) : (
-                  <span className="badge archetype-badge">BN</span>
-                )}
-                <button
-                  type="button"
-                  className="player-link"
-                  style={{ fontSize: 14.5 }}
-                  data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}
-                >
-                  {p.ign}
-                </button>
-                {p.number !== undefined && <span className="preview-sub">#{p.number}</span>}
-                {outOfRole && (
-                  <span
-                    className="badge"
-                    style={{
-                      backgroundColor: isSecondaryRole
-                        ? 'rgba(245, 158, 11, 0.18)'
-                        : 'rgba(220, 53, 69, 0.16)',
-                      color: isSecondaryRole ? 'var(--accent-amber)' : 'var(--accent-red)',
-                    }}
-                  >
-                    Nat {p.role}
-                  </span>
-                )}
-              </div>
-              <div
-                className="row-wrap"
-                style={{ gap: 5, marginTop: 3, fontSize: 11.5, color: 'var(--text-muted)' }}
-              >
-                <span>Age {p.age}</span>
-                <span>•</span>
-                <span title="Years with team">YWT {p.yearsWithTeam}</span>
-                <span>•</span>
-                <ArchetypeBadge archetype={p.archetype} compact />
-                <span>•</span>
-                <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>
-                  {formatMoney(p.contract.amount)} &apos;{String(p.contract.exp).slice(-2)}
-                </span>
-                {isExpiring && (
-                  <span
-                    className="badge"
-                    style={{
-                      backgroundColor: 'rgba(245, 158, 11, 0.18)',
-                      color: 'var(--accent-amber)',
-                      fontSize: 9.5,
-                    }}
-                  >
-                    EXP
-                  </span>
-                )}
-                {isMentor && (
-                  <span
-                    className="badge"
-                    style={{
-                      background: 'rgba(37, 99, 235, 0.14)',
-                      color: 'var(--accent-blue)',
-                      fontSize: 9.5,
-                    }}
-                  >
-                    MENTOR
-                  </span>
-                )}
-                {isMentee && (
-                  <span
-                    className="badge"
-                    style={{
-                      background: 'rgba(34, 160, 85, 0.14)',
-                      color: 'var(--accent-green)',
-                      fontSize: 9.5,
-                    }}
-                  >
-                    MENTEE
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-            <div className="cell-inline">
-              <span
-                className={`ovr-pill${p.ratings.ovr > 100 ? ' ovr-transcendent' : ''}`}
-                style={getOvrPillStyle(p.ratings.ovr)}
-                title="Overall"
-              >
-                {p.ratings.ovr}
-              </span><OvrDelta player={p} stat="ovr" />
-              <span
-                className={`ovr-pill${potMid(state, p) > 100 ? ' ovr-transcendent' : ''}`}
-                style={getOvrPillStyle(Math.round(potMid(state, p)))}
-                title="Potential"
-              >
-                {potText(state, p)}
-              </span><OvrDelta player={p} stat="pot" />
-            </div>
-            <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>OVR / POT</span>
-          </div>
+        <PlayerNotes state={state} player={p} />
+        {outOfRole && (
+          <p style={{ margin: '0 0 8px', fontSize: 13 }}>
+            Out of role: a {p.role} playing {slotRole} is {isSecondaryRole ? '10%' : '28%'} weaker.
+          </p>
+        )}
+        <div className="row-wrap" style={{ gap: 6, fontSize: 12 }}>
+          <ArchetypeBadge archetype={p.archetype} compact />
+          <span className="preview-sub">
+            {p.yearsWithTeam} {p.yearsWithTeam === 1 ? 'year' : 'years'} with the team
+          </span>
         </div>
 
         {/* 3-Stat Strip */}
@@ -877,8 +781,11 @@ export const RosterView: React.FC<RosterViewProps> = ({
               Release
             </button>
           )}
+          <button type="button" className="btn" style={{ minHeight: 44 }} onClick={() => onSelectPlayer(p.pid)}>
+            Full page
+          </button>
         </div>
-      </div>
+      </PlayerLine>
     );
   };
 
@@ -945,9 +852,9 @@ export const RosterView: React.FC<RosterViewProps> = ({
       </div>
 
       {/* Team Summary Bar */}
-      <div className="grid-3">
+      <div className="grid-3 tight">
         <div className="kpi-tile">
-          <div className="kpi-label">Team OVR</div>
+          <div className="kpi-label"><Term of="teamOvr">Team OVR</Term></div>
           <div className="kpi-val" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span
               className={`ovr-pill${teamOvr > 100 ? ' ovr-transcendent' : ''}`}
@@ -1040,7 +947,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 <span className="desktop-only-hint">
                   Drag any player row onto another slot to swap starters &amp; bench
                 </span>
-                <span className="mobile-only-hint">Use the arrows to swap starters &amp; bench</span>
+                <span className="mobile-only-hint">Tap a player to move, compare or release them</span>
               </>
             ) : (
               'Read-only view (switch to your team or enable God Mode to edit)'
@@ -1111,7 +1018,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
           </div>
         </div>
 
-        <div className="mobile-only-cards" style={{ padding: 10 }}>
+        <div className="mobile-only-cards player-lines">
           {starters.map((p, idx) => renderMobileCard(p, idx, true))}
 
           {bench.length > 0 && (

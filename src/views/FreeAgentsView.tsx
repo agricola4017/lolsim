@@ -1,5 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { CheckCircle2, AlertCircle, Search, UserPlus, Scale } from 'lucide-react';
+import { PlayerLine } from '../components/PlayerLine';
+import { useShowMore } from '../components/ShowMore';
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { ArchetypeBadge } from '../components/ArchetypeBadge';
 import { FreeAgentCompare } from '../components/FreeAgentCompare';
@@ -144,6 +146,14 @@ export function FreeAgentsView({
     salaryCap,
   ]);
 
+  const { shown, more } = useShowMore(freeAgents, 15);
+  const weakest = state.players
+    .filter((p) => p.tid === state.userTid && p.rosterSlot < 5)
+    .sort((a, b) => a.ratings.ovr - b.ratings.ovr)[0];
+  const upgrades = weakest
+    ? state.players.filter((p) => p.tid === -1 && p.role === weakest.role && p.ratings.ovr > weakest.ratings.ovr).length
+    : 0;
+
   const handleSortHeader = (key: SortKey) => {
     if (sortBy === key) {
       setSortDesc((prev) => !prev);
@@ -206,7 +216,7 @@ export function FreeAgentsView({
 
       {/* Payroll vs Salary Cap KPI Summary */}
       <div className="grid-4">
-        <div className="kpi-tile">
+        <div className="kpi-tile desktop-only-table">
           <div className="kpi-label">Team Payroll</div>
           <div className="kpi-val">{formatMoney(payroll)}</div>
           <div className="kpi-sub">{userRosterCount} active contracts</div>
@@ -245,7 +255,7 @@ export function FreeAgentsView({
                 : 'No cap restrictions'}
           </div>
         </div>
-        <div className="kpi-tile">
+        <div className="kpi-tile desktop-only-table">
           <div className="kpi-label">Available Pool</div>
           <div className="kpi-val">
             {state.players.filter((p) => p.tid === -1).length}
@@ -376,13 +386,31 @@ export function FreeAgentsView({
       )}
 
       {state.settings.realBudget && (
-        <label className="row-wrap" style={{ gap: 8, fontSize: 12.5 }}>
+        <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 12.5 }}>
           <input type="checkbox" checked={bonusDeals} onChange={(e) => setBonusDeals(e.target.checked)} />
           <span>
             <strong>Offer bonus deals:</strong> 85% of the asking salary, plus 30% more if the player
             makes All-League, wins MVP or wins the title. Older players turn these down.
           </span>
         </label>
+      )}
+
+      {weakest && (
+        <div className="card row-wrap" style={{ justifyContent: 'space-between', fontSize: 13 }}>
+          <span>
+            Your weakest starter is <strong>{weakest.ign}</strong> ({weakest.role}, {weakest.ratings.ovr}).{' '}
+            {upgrades === 0 ? 'No free agent there is better.' : `${upgrades} free ${upgrades === 1 ? 'agent is' : 'agents are'} better.`}
+          </span>
+          {upgrades > 0 && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setRoleFilter(roleFilter === weakest.role ? 'ALL' : weakest.role)}
+            >
+              {roleFilter === weakest.role ? 'Show every role' : `Show ${weakest.role}`}
+            </button>
+          )}
+        </div>
       )}
 
       {/* Filter Bar */}
@@ -425,6 +453,10 @@ export function FreeAgentsView({
               ))}
             </select>
 
+          </div>
+          <details className="filters">
+            <summary className="btn btn-sm">Sort and filter</summary>
+            <div className="row-wrap" style={{ marginTop: 8 }}>
             <select
               className="select"
               value={archetypeFilter}
@@ -450,9 +482,6 @@ export function FreeAgentsView({
               />
               Affordable Only
             </label>
-          </div>
-
-          <div className="row-wrap">
             <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 700 }}>Sort:</span>
             <select
               className="select"
@@ -477,7 +506,8 @@ export function FreeAgentsView({
             >
               {sortDesc ? 'Desc ▼' : 'Asc ▲'}
             </button>
-          </div>
+            </div>
+          </details>
         </div>
       </div>
 
@@ -518,7 +548,7 @@ export function FreeAgentsView({
                   </td>
                 </tr>
               ) : (
-                freeAgents.map(({ player: p, demand, value, affordable }) => {
+                shown.map(({ player: p, demand, value, affordable }) => {
                   const hardCapBlocked = capType === 'hard' && !affordable;
                   return (
                     <tr key={p.pid}>
@@ -645,110 +675,29 @@ export function FreeAgentsView({
       </div>
 
       {/* Free Agents Stacked Cards (Mobile) */}
-      <div className="mobile-only-cards">
+      <div className="mobile-only-cards card player-lines">
         {freeAgents.length === 0 ? (
           <div className="card" style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>
             No free agents match the current filters.
           </div>
         ) : (
-          freeAgents.map(({ player: p, demand, value, affordable }) => {
+          shown.map(({ player: p, demand, value, affordable }) => {
             const hardCapBlocked = capType === 'hard' && !affordable;
             return (
-              <div key={p.pid} className="card" style={{ padding: 12 }}>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    justifyContent: 'space-between',
-                    gap: 10,
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                    <PlayerAvatar avatar={p.avatar} size={38} />
-                    <div style={{ minWidth: 0 }}>
-                      <div className="row-wrap" style={{ gap: 6 }}>
-                        <span className="badge role-badge" style={{ background: ROLE_BG[p.role] }}>
-                          {p.role}
-                        </span>
-                        <button
-                          className="player-link"
-                          style={{ fontSize: 14.5 }}
-                          data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}
-                        >
-                          {p.ign}
-                        </button>
-                        {onQuickScoutPlayer && (
-                          <button
-                            type="button"
-                            onClick={() => onQuickScoutPlayer(p.pid)}
-                            title={`Quick Scout ${p.ign}`}
-                            aria-label={`Quick Scout ${p.ign}`}
-                            style={{
-                              background: 'none',
-                              border: 'none',
-                              padding: '0 3px',
-                              cursor: 'pointer',
-                              fontSize: 14,
-                              lineHeight: 1,
-                              color: 'var(--accent-blue)',
-                              fontWeight: 700,
-                            }}
-                          >
-                            ⓘ
-                          </button>
-                        )}
-                        {p.godModeEdited && (
-                          <span className="badge god-badge" style={{ fontSize: 9 }}>
-                            GOD
-                          </span>
-                        )}
-                      </div>
-                      <div
-                        className="row-wrap"
-                        style={{ gap: 5, marginTop: 3, fontSize: 11.5, color: 'var(--text-muted)' }}
-                      >
-                        <span>Age {p.age}</span>
-                        <span>•</span>
-                        <span>{p.region}</span>
-                        <span>•</span>
-                        <ArchetypeBadge archetype={p.archetype} compact />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                    <div className="cell-inline" style={{ justifyContent: 'flex-end' }}>
-                      <span
-                        className={`ovr-pill ${p.ratings.ovr > 100 ? 'ovr-transcendent' : ''}`}
-                        style={getOvrPillStyle(p.ratings.ovr)}
-                        title="OVR"
-                      >
-                        {p.ratings.ovr}
-                      </span>
-                      <span
-                        className={`ovr-pill ${potMid(state, p) > 100 ? 'ovr-transcendent' : ''}`}
-                        style={getOvrPillStyle(Math.round(potMid(state, p)))}
-                        title="POT"
-                      >
-                        {potText(state, p)}
-                      </span>
-                    </div>
-                    <div
-                      style={{
-                        marginTop: 4,
-                        fontSize: 12.5,
-                        fontWeight: 700,
-                        fontVariantNumeric: 'tabular-nums',
-                        color: hardCapBlocked
-                          ? 'var(--accent-red)'
-                          : !affordable
-                            ? 'var(--accent-amber)'
-                            : 'var(--text-main)',
-                      }}
-                    >
-                      {formatMoney(demand.amount)} / {demand.years}yr
-                    </div>
-                  </div>
+              <PlayerLine
+                key={p.pid}
+                player={p}
+                sub={`Age ${p.age} · ${formatMoney(demand.amount)} for ${demand.years}yr${hardCapBlocked ? ' · over the cap' : ''}`}
+                right={
+                  <>
+                    <strong>{p.ratings.ovr}</strong>
+                    <span className="preview-sub">{potText(state, p)}</span>
+                  </>
+                }
+              >
+                <div className="row-wrap" style={{ gap: 6, fontSize: 12 }}>
+                  <ArchetypeBadge archetype={p.archetype} compact />
+                  <span className="preview-sub">{p.region}</span>
                 </div>
 
                 {/* Skills & Trade/FA Value Strip */}
@@ -814,11 +763,16 @@ export function FreeAgentsView({
                     Sign
                   </button>
                 </div>
-              </div>
+                <button type="button" className="btn" style={{ width: '100%', minHeight: 44, marginTop: 8 }} onClick={() => onSelectPlayer(p.pid)}>
+                  Full page
+                </button>
+              </PlayerLine>
             );
           })
         )}
       </div>
+
+      {more}
 
       {comparePid !== null && (
         <FreeAgentCompare

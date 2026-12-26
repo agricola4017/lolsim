@@ -17,6 +17,24 @@ interface Line {
   open: () => void;
 }
 
+const PLAYOFF_TEAMS = 6;
+
+/** Where you stand against the playoff line, from the middle of the season on. */
+function playoffRace(state: LeagueState): string | undefined {
+  const last = Math.max(0, ...state.schedule.map((g) => g.day));
+  if (state.phase !== 'REGULAR_SEASON' || state.day < last / 2) return undefined;
+  const standings = getStandings(state);
+  const rank = standings.findIndex((t) => t.tid === state.userTid) + 1;
+  const me = standings[rank - 1];
+  const inside = rank <= PLAYOFF_TEAMS;
+  const rival = standings[inside ? PLAYOFF_TEAMS : PLAYOFF_TEAMS - 1];
+  if (!me || !rival) return undefined;
+  const left = state.schedule.filter((g) => !g.played && (g.blueTid === me.tid || g.redTid === me.tid)).length;
+  const gap = inside ? me.wins - rival.wins : rival.wins - me.wins;
+  const wins = gap === 0 ? 'level on wins with' : `${gap} ${gap === 1 ? 'win' : 'wins'} ${inside ? 'ahead of' : 'behind'}`;
+  return `${inside ? 'In' : 'Out of'} the top ${PLAYOFF_TEAMS}, ${wins} ${rival.abbrev} in ${ordinal(inside ? PLAYOFF_TEAMS + 1 : PLAYOFF_TEAMS)}. ${left} to play.`;
+}
+
 /** How the club is doing: one line each, opening the page with the rest. */
 export function statusLines(state: LeagueState, onNavigate: HeroProps['onNavigate']): Line[] {
   if (state.settings.spectatorMode || state.owner?.jobOffers) return [];
@@ -25,6 +43,9 @@ export function statusLines(state: LeagueState, onNavigate: HeroProps['onNavigat
 
   const goals = clubGoals(state);
   if (goals.length > 0) lines.push({ label: 'Goals', text: goalsLine(goals), open: () => openClub(onNavigate, 'club-goals') });
+
+  const race = playoffRace(state);
+  if (race) lines.push({ label: 'Race', text: race, open: () => onNavigate('standings') });
 
   const sky = weather(state);
   if (sky) {

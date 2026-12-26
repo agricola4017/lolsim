@@ -8,6 +8,7 @@ import { getPlayerLastNStats } from '../engine/trends';
 import { aggregateStats, formatKda, formatMoney, formatSigned, getRoleColor } from '../utils/format';
 import { ArchetypeBadge } from './ArchetypeBadge';
 import { PlayerAction, PlayerActions } from './PlayerActions';
+import { Term } from './Term';
 import { PlayerAvatar } from './PlayerAvatar';
 import { potText } from '../engine/scouting';
 
@@ -110,7 +111,9 @@ export const QuickPlayerModal: React.FC<QuickPlayerModalProps> = ({
             <div style={{ fontWeight: 700, fontSize: 13 }}>{val}</div>
           </div>
           <div>
-            <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)' }}>IMPACT</div>
+            <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)' }}>
+              <Term of="impact">IMPACT</Term>
+            </div>
             <div style={{ fontWeight: 700, fontSize: 13 }}>
               {summarizeImpact(player.stats)?.impact.toFixed(0) ?? '—'}
             </div>

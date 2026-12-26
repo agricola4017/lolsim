@@ -11,6 +11,7 @@ import {
   Swords,
   Trophy,
 } from 'lucide-react';
+import { useShowMore } from '../components/ShowMore';
 import {
   BestSeasonEntry,
   buildLiveTeamSnapshots,
@@ -472,6 +473,9 @@ export const LoreAndDreamView: React.FC<LoreAndDreamViewProps> = ({
     });
   }, [bestTeamsRaw, teamSortKey, teamSortDir]);
 
+  const teams = useShowMore(sortedBestTeams, 10);
+  const legends = useShowMore(sortedGoat, 25);
+
   // Filtered & sorted Best Single Seasons list
   const sortedBestSeasons = useMemo(() => {
     const filtered = bestSeasonsRaw.filter((r) =>
@@ -508,6 +512,7 @@ export const LoreAndDreamView: React.FC<LoreAndDreamViewProps> = ({
       }
     });
   }, [bestSeasonsRaw, seasonRoleFilter, seasonSortKey, seasonSortDir]);
+  const seasons = useShowMore(sortedBestSeasons, 25);
 
   const blueSnap = useMemo(
     () => allMatchupSnapshots.find((s) => getSnapKey(s) === blueKey) ?? allMatchupSnapshots[0],
@@ -1029,7 +1034,7 @@ export const LoreAndDreamView: React.FC<LoreAndDreamViewProps> = ({
                     </tr>
                   </thead>
                   <tbody>
-                    {sortedGoat.map((entry) => {
+                    {legends.shown.map((entry) => {
                       const isTop3 = entry.rank <= 3;
                       const medalColor =
                         entry.rank === 1
@@ -1105,6 +1110,7 @@ export const LoreAndDreamView: React.FC<LoreAndDreamViewProps> = ({
                 </table>
               </div>
             )}
+            {legends.more}
           </div>
         </div>
       )}
@@ -1163,7 +1169,7 @@ export const LoreAndDreamView: React.FC<LoreAndDreamViewProps> = ({
                     </tr>
                   </thead>
                   <tbody>
-                    {sortedBestTeams.map(({ snap, rank }) => {
+                    {teams.shown.map(({ snap, rank }) => {
                       const canClickTeam = teamMap.has(snap.tid);
                       const orderedStarters = [...snap.starters]
                         .slice(0, 5)
@@ -1258,6 +1264,7 @@ export const LoreAndDreamView: React.FC<LoreAndDreamViewProps> = ({
                 </table>
               </div>
             )}
+            {teams.more}
           </div>
         </div>
       )}
@@ -1337,7 +1344,7 @@ export const LoreAndDreamView: React.FC<LoreAndDreamViewProps> = ({
                     </tr>
                   </thead>
                   <tbody>
-                    {sortedBestSeasons.map((row: BestSeasonEntry) => {
+                    {seasons.shown.map((row: BestSeasonEntry) => {
                       const tm = teamMap.get(row.tid);
                       return (
                         <tr
@@ -1420,6 +1427,7 @@ export const LoreAndDreamView: React.FC<LoreAndDreamViewProps> = ({
                 </table>
               </div>
             )}
+            {seasons.more}
           </div>
         </div>
       )}

@@ -24,9 +24,9 @@ export const PlayerActions: React.FC<{ pid: number; actions: PlayerAction[] }> =
             key={a.label}
             type="button"
             className={`btn btn-sm ${a.primary ? 'btn-primary' : ''}`}
-            disabled={Boolean(a.problem)}
+            aria-disabled={Boolean(a.problem)}
             title={a.problem}
-            onClick={() => (a.confirm ? setAsking(asking === a.label ? null : a.label) : a.run())}
+            onClick={() => a.problem ? undefined : (a.confirm ? setAsking(asking === a.label ? null : a.label) : a.run())}
           >
             {a.label}
           </button>
