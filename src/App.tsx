@@ -89,6 +89,7 @@ import { landsOnHome, stageDef } from './engine/stages';
 import { findGame } from './utils/matchLookup';
 import { getNewGames, getSimNotices, isUserGame, Notice } from './utils/notices';
 import { DashboardView } from './views/DashboardView';
+import { ClubFile } from './components/AroundLeague';
 import { RosterView } from './views/RosterView';
 import { StandingsView } from './views/StandingsView';
 import { PostseasonView } from './views/PostseasonView';
@@ -1607,6 +1608,7 @@ export default function App({ boot }: { boot: BootResult }) {
 
           {view === 'roster' && (
             <>
+            {selectedTid !== state.userTid && <ClubFile state={state} tid={selectedTid} onSelectPlayer={openPlayer} onChange={change} />}
             <RosterView
               state={state}
               selectedTid={selectedTid}
