@@ -149,6 +149,7 @@ import {
 } from './components/StoryCards';
 import { openCase } from './engine/mystery';
 import { originResult } from './engine/origin';
+import { GoalsCard } from './components/GoalsCard';
 import { ClubView } from './views/ClubView';
 import { SeasonEventsCard, SeasonQuestionCard } from './components/SeasonEventsCard';
 
@@ -1406,6 +1407,7 @@ export default function App({ boot }: { boot: BootResult }) {
               state={state}
               onNavigate={navigate}
               banners={<Banners state={state} />}
+              goals={<GoalsCard state={state} onOpenQuests={() => navigate('quests')} />}
               owner={ownerCard}
               sponsor={sponsorCard}
               perks={<PerksCard state={state} onBuy={(id) => setState((prev) => buyPerk(prev, prev.userTid, id))} />}

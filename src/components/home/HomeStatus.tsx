@@ -1,9 +1,9 @@
 import React from 'react';
 import { hasBudget, spendable, sponsorOffers } from '../../engine/budget';
 import { buyoutWindowOpen } from '../../engine/buyouts';
+import { clubGoals, goalsLine } from '../../engine/goals';
 import { getStandings } from '../../engine/league';
 import { STYLE_NAMES } from '../../engine/meta';
-import { canPromise, describeGoal, goalMet, promiseKept } from '../../engine/owner';
 import { weather } from '../../engine/round2/extras';
 import { LeagueState } from '../../types';
 import { formatMoney, ordinal } from '../../utils/format';
@@ -23,28 +23,8 @@ export function statusLines(state: LeagueState, onNavigate: HeroProps['onNavigat
   const team = teamOf(state, state.userTid);
   const lines: Line[] = [];
 
-  const meeting = state.owner?.meeting;
-  if (meeting?.season === state.season) {
-    const must = goalMet(state, meeting, meeting.imperative);
-    const others = [
-      goalMet(state, meeting, meeting.teamGoal),
-      goalMet(state, meeting, meeting.playerGoal),
-      ...meeting.promises.map((p) => promiseKept(state, p)),
-    ];
-    lines.push({
-      label: 'Owner',
-      text:
-        canPromise(state) || state.day === 0
-          ? `A must: ${describeGoal(state, meeting.imperative)}`
-          : `Must ${must === undefined ? 'open' : must ? 'on track' : 'behind'} · other goals ${others.filter(Boolean).length} of ${others.length}`,
-      open: () => openClub(onNavigate, 'club-owner'),
-    });
-  }
-
-  const quest = (state.quests ?? [])
-    .filter((q) => !q.completed && q.goal > 0)
-    .sort((a, b) => b.progress / b.goal - a.progress / a.goal)[0];
-  if (quest) lines.push({ label: 'Quest', text: `${quest.title}, ${quest.progress}/${quest.goal}`, open: () => onNavigate('quests') });
+  const goals = clubGoals(state);
+  if (goals.length > 0) lines.push({ label: 'Goals', text: goalsLine(goals), open: () => openClub(onNavigate, 'club-goals') });
 
   const sky = weather(state);
   if (sky) {
