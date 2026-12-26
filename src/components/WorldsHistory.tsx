@@ -102,6 +102,7 @@ export const WorldsHistory: React.FC<{
               <th>Worlds Champion</th>
               <th>Region</th>
               <th>Finals MVP</th>
+              <th>Worlds MVP</th>
               <th>PRL Best Finish</th>
               <th className="num">Bracket</th>
             </tr>
@@ -142,6 +143,7 @@ export const WorldsHistory: React.FC<{
                   </td>
                   <td>{champ ? <RegionPill region={champ.region} /> : '—'}</td>
                   <td style={{ fontWeight: 700 }}>{w.finalsMvpIgn ?? '—'}</td>
+                  <td style={{ fontWeight: 700 }}>{w.awards ? `${w.awards.mvp.ign} (${w.awards.mvp.abbrev})` : '—'}</td>
                   <td style={{ fontWeight: isPrlChamp ? 800 : 600, color: isPrlChamp ? 'var(--accent-green)' : undefined }}>
                     {prlFinish}
                   </td>
@@ -193,6 +195,14 @@ export const WorldsHistory: React.FC<{
               <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
                 Finals MVP: <strong style={{ color: 'var(--text-main)' }}>{w.finalsMvpIgn ?? '—'}</strong>
               </div>
+              {w.awards && (
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                  Worlds MVP:{' '}
+                  <strong style={{ color: 'var(--text-main)' }}>
+                    {w.awards.mvp.ign} ({w.awards.mvp.abbrev})
+                  </strong>
+                </div>
+              )}
               <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
                 PRL Best Finish:{' '}
                 <strong style={{ color: isPrlChamp ? 'var(--accent-green)' : 'var(--text-main)' }}>

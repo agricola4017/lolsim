@@ -1,6 +1,9 @@
 import { LeagueState } from '../../types';
 import { TRAITS } from '../traits';
 import { userActive } from '../memories';
+import { worldsPlace, worldsReward } from '../worldsFinish';
+import { isSwiss } from '../worldsFormat';
+import { starOf, worldsRevenge } from '../worldsStory';
 import { r2 } from './state';
 
 /** Everything the club's life has left behind, with empty cases for what hasn't happened yet. */
@@ -13,6 +16,28 @@ export interface Room {
 
 /** Hype for filling a case, paid once. */
 const CASE_HYPE = 0.01;
+
+/** Each finished Worlds the club played in. */
+function worldsTrips(state: LeagueState) {
+  return (state.worldsHistory ?? []).flatMap((w) => {
+    const me = w.participants.find((p) => p.tid === state.userTid);
+    const place = me && worldsPlace(w, me.id);
+    if (!me || !place) return [];
+    const beaten = w.series.flatMap((s) => {
+      const star = s.winnerId === me.id && w.participants.find((p) => p.star && [s.blueId, s.redId].includes(p.id));
+      return star ? [`${starOf(star)?.ign} (${star.abbrev})`] : [];
+    });
+    const awards = w.awards?.five.filter((a) => a.clubId === me.id).map((a) => a.ign) ?? [];
+    const revenge = worldsRevenge(state, w.season);
+    const moment = [
+      `${worldsReward(state, place, isSwiss(w)).label}.`,
+      beaten.length > 0 && `Beat ${[...new Set(beaten)].join(' and ')}.`,
+      awards.length > 0 && `All-Worlds: ${awards.join(', ')}.`,
+      revenge && `Settled the score with ${revenge}.`,
+    ];
+    return [{ season: w.season, place, revenge, moment: moment.filter(Boolean).join(' ') }];
+  });
+}
 
 export function museumRooms(state: LeagueState): Room[] {
   const tid = state.userTid;
@@ -31,6 +56,7 @@ export function museumRooms(state: LeagueState): Room[] {
   const famous = (state.r2?.famousPlays ?? []).filter((f) => f.tid === tid);
   const legacy = (state.r2?.legacyPlays ?? []).filter((l) => l.tid === tid);
   const roles = new Set(numbers.map((r) => player(r.pid)?.role)).size;
+  const trips = worldsTrips(state);
   const box = (id: string, label: string, filled: boolean) => ({ id, label, filled });
 
   return [
@@ -45,6 +71,17 @@ export function museumRooms(state: LeagueState): Room[] {
         box('titles3', 'Three trophies', titles.length >= 3),
         box('repeat', 'Back-to-back trophies', titles.some((a) => titles.some((b) => b.season === a.season - 1))),
         box('banner', 'A dynasty banner', banners.length > 0),
+      ],
+    },
+    {
+      name: 'Worlds',
+      exhibits: trips.map((t) => ({ key: `w${t.season}`, name: `Worlds ${t.season}`, moment: t.moment })),
+      cases: [
+        box('worlds', 'A first trip to Worlds', trips.length > 0),
+        box('worldsLast8', 'A place in the last eight', trips.some((t) => t.place <= 8)),
+        box('worldsFinal', 'A Worlds final', trips.some((t) => t.place <= 2)),
+        box('worldsTitle', 'A Worlds title', trips.some((t) => t.place === 1)),
+        box('worldsRevenge', 'The end of a club that once ended you', trips.some((t) => t.revenge)),
       ],
     },
     {

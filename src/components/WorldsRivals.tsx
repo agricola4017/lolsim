@@ -1,6 +1,7 @@
 import React from 'react';
 import { Trophy } from 'lucide-react';
-import { InternationalTeam, RivalPhase, Role, ROLES } from '../types';
+import { grudgeLine, starLine } from '../engine/worldsStory';
+import { InternationalTeam, LeagueState, RivalPhase, Role, ROLES } from '../types';
 import { getRatingColor } from '../utils/format';
 import { RegionPill } from './RegionPill';
 
@@ -27,7 +28,7 @@ export function avgStarterOvr(team: InternationalTeam): number {
 }
 
 /** The clubs of other leagues, with rosters and Worlds titles. */
-export const WorldsRivals: React.FC<{ rivals: InternationalTeam[] }> = ({ rivals }) => (
+export const WorldsRivals: React.FC<{ state: LeagueState; rivals: InternationalTeam[] }> = ({ state, rivals }) => (
   <div className="stack">
     <div className="card">
       <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
@@ -48,6 +49,7 @@ export const WorldsRivals: React.FC<{ rivals: InternationalTeam[] }> = ({ rivals
     <div className="grid-2">
       {rivals.map((team) => {
         const teamOvr = avgStarterOvr(team);
+        const lines = [starLine(state, team), state.settings.spectatorMode ? undefined : grudgeLine(state, team.id, 'past')].filter(Boolean);
         return (
           <div
             key={team.id}
@@ -108,6 +110,8 @@ export const WorldsRivals: React.FC<{ rivals: InternationalTeam[] }> = ({ rivals
               </div>
             </div>
 
+            {lines.length > 0 && <p style={{ margin: '0 0 10px', fontSize: 13 }}>{lines.join(' ')}</p>}
+
             <div className="table-wrap">
               <table className="z-table">
                 <thead>
@@ -134,6 +138,7 @@ export const WorldsRivals: React.FC<{ rivals: InternationalTeam[] }> = ({ rivals
                         </td>
                         <td className="sticky-col" style={{ fontWeight: 700 }}>
                           {p.ign}
+                          {team.star?.pid === p.pid && <span title="The club’s star"> ★</span>}
                         </td>
                         <td className="num">{p.age}</td>
                         <td className="num">

@@ -3,6 +3,7 @@ import { worldsReward } from '../../engine/worldsFinish';
 import { InternationalTeam } from '../../types';
 import { formatMoney } from '../../utils/format';
 import { RegionPill } from '../RegionPill';
+import { FoeLines } from '../WorldsAwardsCard';
 import { Hero, HeroProps, Logo, Matchup, PlayNow } from './shared';
 
 /** Worlds is drawn and nothing has been played: who is there, and who you meet first. */
@@ -28,6 +29,7 @@ export const WorldsDrawHero: React.FC<HeroProps> = ({ state, play, badge, onNavi
             <strong>You are at Worlds.</strong> First up:
           </p>
           <Matchup us={me} them={foe} score={[0, 0]} />
+          <FoeLines state={state} foe={foe} />
           <p>Three series wins put you in the quarterfinals. Three losses send you home.</p>
         </>
       ) : (

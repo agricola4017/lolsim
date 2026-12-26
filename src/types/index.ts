@@ -960,6 +960,8 @@ export interface InternationalTeam {
   worldsTitles: number;
   /** Where a visiting club is in its rise and fall, and the seasons left in it. */
   era?: { phase: RivalPhase; left: number };
+  /** The player the club is known for. Only the best few have one. */
+  star?: { pid: number; since: number };
   /** Introduction written when Worlds starts (missing in older saves) */
   blurb?: TeamBlurb;
 }
@@ -995,6 +997,23 @@ export interface WorldsSeries {
   final?: boolean;
 }
 
+export interface WorldsAward {
+  pid: number;
+  ign: string;
+  role: Role;
+  clubId: string;
+  abbrev: string;
+  /** Kills, deaths and assists a game. */
+  line: string;
+}
+
+export interface WorldsAwards {
+  mvp: WorldsAward;
+  /** The best in each role. */
+  five: WorldsAward[];
+  breakout?: WorldsAward;
+}
+
 export interface WorldsTournament {
   season: number;
   /** Sixteen clubs, Swiss rounds and then a knockout. Missing in the older eight-club brackets. */
@@ -1004,6 +1023,8 @@ export interface WorldsTournament {
   championId?: string;
   championName?: string;
   finalsMvpIgn?: string;
+  /** Given after the final. Missing in Worlds from before there were awards. */
+  awards?: WorldsAwards;
   completed: boolean;
   games: GameRecord[];
   /** How the league's second and third clubs got here. Missing in Worlds from before the qualifier. */

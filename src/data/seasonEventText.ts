@@ -151,9 +151,9 @@ export const TEXT = {
     story: (team: string, cash: number) => `A wealthy new owner has put $${cash}K into ${team} and wants to win now.`,
   },
   worldsStar: {
-    ask: (star: Player, bid: number) => ({
+    ask: (star: Player, bid: number, from?: string) => ({
       title: 'Worlds star on the market',
-      text: `${star.ign} (${ROLE_LABELS[star.role]}, ${star.region}, age ${star.age}, ${star.ratings.ovr} OVR) is a free agent. Other clubs will bid too. A bid needs the money free and a roster spot.`,
+      text: `${star.ign} (${ROLE_LABELS[star.role]}, ${star.region}, age ${star.age}, ${star.ratings.ovr} OVR) ${from ? `is leaving ${from}` : 'is a free agent'}. Other clubs will bid too. A bid needs the money free and a roster spot.`,
       choices: [
         { id: 'bid', label: `Bid $${bid}K a year` },
         { id: 'pass', label: 'Pass' },

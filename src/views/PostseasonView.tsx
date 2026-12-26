@@ -7,6 +7,7 @@ import { WorldsHistory } from '../components/WorldsHistory';
 import { WorldsPreview } from '../components/WorldsPreview';
 import { WorldsRivals } from '../components/WorldsRivals';
 import { WorldsStage } from '../components/WorldsStage';
+import { WorldsAwardsCard } from '../components/WorldsAwardsCard';
 import { WorldsTeamCards } from '../components/WorldsTeamCards';
 import { ensureInternationalRivals } from '../engine/international';
 import { currentRound, isSwiss, SWISS_ROUNDS } from '../engine/worldsFormat';
@@ -210,7 +211,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
         ))}
       </div>
 
-      {tab === 'rivals' && <WorldsRivals rivals={rivals} />}
+      {tab === 'rivals' && <WorldsRivals state={state} rivals={rivals} />}
       {tab === 'history' && (
         <WorldsHistory
           historyList={history}
@@ -246,6 +247,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
               onSelectTeam={onSelectTeam}
             />
           </div>
+          {worlds.awards && <WorldsAwardsCard awards={worlds.awards} />}
           <WorldsTeamCards worlds={worlds} userTid={state.userTid} onSelectTeam={onSelectTeam} />
           <button
             type="button"

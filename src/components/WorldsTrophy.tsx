@@ -1,10 +1,11 @@
 import React, { useEffect, useRef } from 'react';
 import { Trophy } from 'lucide-react';
 import { userWorldsRun } from '../engine/worldsFinish';
-import { LeagueState } from '../types';
+import { LeagueState, ROLES } from '../types';
 import { formatMoney } from '../utils/format';
 import { PlayerAvatar } from './PlayerAvatar';
 import { TeamLogo } from './TeamLogo';
+import { WorldsAwardsLine } from './WorldsAwardsCard';
 
 /** The whole screen, once, for winning Worlds. Contracts wait until you continue. */
 export const WorldsTrophy: React.FC<{ state: LeagueState; onClose: () => void }> = ({ state, onClose }) => {
@@ -52,11 +53,11 @@ export const WorldsTrophy: React.FC<{ state: LeagueState; onClose: () => void }>
           Beat {final.foe} {final.score} in the final. Finals MVP: <strong>{state.worlds?.finalsMvpIgn}</strong>
         </p>
         <div className="worlds-trophy-five">
-          {club.starters.map((p) => (
+          {club.starters.map((p, slot) => (
             <div key={p.pid}>
               <PlayerAvatar avatar={p.avatar} primaryColor={club.color} secondaryColor={club.secondaryColor} size={48} />
               <strong>{p.ign}</strong>
-              <span className="worlds-trophy-note">{p.role}</span>
+              <span className="worlds-trophy-note">{ROLES[slot]}</span>
             </div>
           ))}
         </div>
@@ -72,6 +73,7 @@ export const WorldsTrophy: React.FC<{ state: LeagueState; onClose: () => void }>
             </li>
           ))}
         </ul>
+        {state.worlds?.awards && <WorldsAwardsLine awards={state.worlds.awards} clubId={club.id} />}
         {prize > 0 && (
           <p>
             <strong>+{formatMoney(prize)}</strong> prize money, and more fans

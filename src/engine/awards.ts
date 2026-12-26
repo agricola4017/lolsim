@@ -767,7 +767,8 @@ export function evaluateHallOfFame(player: Player): { eligible: boolean; score: 
       t === 'title' ||
       t === 'worlds' ||
       t === 'worlds champion' ||
-      t === 'worlds finals mvp'
+      t === 'worlds finals mvp' ||
+      t === 'worlds mvp'
     ) {
       awardScore += 22;
     } else if (
@@ -794,6 +795,8 @@ export function evaluateHallOfFame(player: Player): { eligible: boolean; score: 
       t === '3rd team all-league'
     ) {
       awardScore += 5;
+    } else if (t === 'all-worlds') {
+      awardScore += 9;
     } else if (t === 'all_star' || t === 'allstar' || t === 'all-star') {
       awardScore += 3;
     } else if (t === 'roy' || t === 'rookie_of_the_year' || t === 'rookie of the year') {

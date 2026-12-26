@@ -4,6 +4,7 @@ import { withSeed } from '../../utils/seededRandom';
 import { MAX_AI_ROSTER } from '../aiStrategy';
 import { recordPromise } from '../frontOffice';
 import { calcContractDemand } from '../ratings';
+import { nextRivalPid, restlessStar } from '../rivalStars';
 import { Ctx, EventModule, starters } from './common';
 
 const EVERY = 3;
@@ -74,6 +75,39 @@ function sign(ctx: Ctx, userBid: boolean): void {
   ctx.story('worldsStar', TEXT.worldsStar.signed(star.ign, team.name, best.amount, covered && best.tid !== userTid), team.tid);
 }
 
+/** A star you may have met at Worlds, leaving their club for this league. Mutates: the club replaces them. */
+function starFromAbroad(state: LeagueState, ctx: Ctx): Player | undefined {
+  const found = restlessStar(state);
+  if (!found) return undefined;
+  const { club, star } = found;
+  const { minContract, maxContract } = state.settings;
+  const player: Player = { ...structuredClone(star), pid: state.nextPid++, tid: -1, rosterSlot: 5 };
+  player.contract = { amount: calcContractDemand(player, minContract, maxContract).amount, exp: state.season };
+  player.storyline = [
+    ...player.storyline,
+    { id: `abroad-${state.season}-${player.pid}`, season: state.season, day: state.day, type: 'signing', text: `Left ${club.name} after ${state.season - club.star!.since + 1} seasons as their star.`, pids: [player.pid] },
+  ];
+  const pid = nextRivalPid(state.internationalRivals!);
+  const slot = club.starters.indexOf(star);
+  club.starters[slot] = withSeed(Math.floor(ctx.roll('replacement') * 2 ** 31), () =>
+    ctx.tools.generatePlayer({
+      pid,
+      season: state.season,
+      role: ROLES[slot],
+      region: club.region,
+      age: 19,
+      targetOvr: star.ratings.ovr - 8,
+      tid: -1,
+      rosterSlot: slot,
+      champions: state.champions,
+      settings: state.settings,
+      usedIgns: new Set([...state.players, ...state.internationalRivals!.flatMap((r) => r.starters)].map((p) => p.ign.toLowerCase())),
+    })
+  );
+  delete club.star;
+  return player;
+}
+
 function makeStar(state: LeagueState, ctx: Ctx): Player {
   const regions: Region[] = ['KR', 'CN'];
   const player = withSeed(Math.floor(ctx.roll('star') * 2 ** 31), () =>
@@ -101,14 +135,15 @@ function makeStar(state: LeagueState, ctx: Ctx): Player {
 export function offerStar(ctx: Ctx): void {
   if ((ctx.state.season + ctx.se.seed) % EVERY !== 0 || ctx.se.done.includes('worldsStar')) return;
   ctx.se.done.push('worldsStar');
-  ctx.se.star = makeStar(ctx.state, ctx);
+  const from = restlessStar(ctx.state)?.club.name;
+  ctx.se.star = starFromAbroad(ctx.state, ctx) ?? makeStar(ctx.state, ctx);
   const star = ctx.se.star;
   const userTid = ctx.state.userTid;
   // Nobody to ask: the star still signs as free agency closes, like a bid would
   if (ctx.isAi(userTid) || !ctx.mayAsk('worldsStar')) return;
   ctx.ask({
     event: 'worldsStar',
-    ...TEXT.worldsStar.ask(star, bidFor(star.contract.amount)),
+    ...TEXT.worldsStar.ask(star, bidFor(star.contract.amount), from),
     fallback: 'pass',
   });
 }

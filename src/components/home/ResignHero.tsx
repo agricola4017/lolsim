@@ -1,10 +1,12 @@
 import React from 'react';
 import { Trophy } from 'lucide-react';
 import { originOpen } from '../../engine/origin';
-import { calcContractDemand } from '../../engine/ratings';
+import { askingPrice } from '../../engine/storyline';
+import { worldsPremium } from '../../engine/worldsAwards';
 import { potText } from '../../engine/scouting';
 import { formatMoney } from '../../utils/format';
 import { userWorldsRun } from '../../engine/worldsFinish';
+import { WorldsAwardsLine } from '../WorldsAwardsCard';
 import { Hero, HeroProps, LastMatch, PlayNow, PlayerName, showCard, teamOf } from './shared';
 
 /** The season in review, then who to keep. */
@@ -67,6 +69,7 @@ export const ResignHero: React.FC<HeroProps & { onResign: (pid: number) => void;
           <LastMatch state={state} games={worlds?.games ?? []} onSelectGame={onSelectGame} />
         </p>
       )}
+      {worlds?.awards && <WorldsAwardsLine awards={worlds.awards} />}
       {winners.length > 0 && <p className="preview-sub">{winners.join(' · ')}</p>}
       {!watching && (
         <div>
@@ -75,13 +78,14 @@ export const ResignHero: React.FC<HeroProps & { onResign: (pid: number) => void;
             {expiring.length > 0 && <span className="preview-sub"> Anyone you leave walks. {formatMoney(team.cash)} cash.</span>}
           </p>
           {expiring.map((p) => {
-            const ask = calcContractDemand(p, state.settings.minContract, state.settings.maxContract);
+            const ask = askingPrice(state, p);
             return (
               <div key={p.pid} className="home-row">
                 <span className="home-row-text">
                   <PlayerName pid={p.pid} ign={p.ign} onSelect={onSelectPlayer} />{' '}
                   <span className="preview-sub">
                     {p.role} · {p.age} · {p.ratings.ovr}/{potText(state, p)} · {formatMoney(ask.amount)} × {ask.years}yr
+                    {worldsPremium(state, p.pid) > 1 && ' · more after a great Worlds'}
                   </span>
                 </span>
                 <button type="button" className="btn btn-sm btn-primary" onClick={() => onResign(p.pid)}>

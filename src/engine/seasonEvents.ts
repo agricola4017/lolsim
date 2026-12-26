@@ -24,7 +24,7 @@ import { sponsorShoot } from './events/sponsorShoot';
 import { spoilers } from './events/spoilers';
 import { streakRuns } from './events/streakRuns';
 import { tiebreaker } from './events/tiebreaker';
-import { bookTravel, travelPlan } from './events/travelPlan';
+import { travelPlan } from './events/travelPlan';
 import { offerStar, settleStar, worldsStar } from './events/worldsStar';
 
 /**
@@ -260,7 +260,6 @@ export function beforePlayoffGame(state: LeagueState, series: PlayoffSeries, too
 export function eventsWorldsStart(state: LeagueState, tools: LeagueTools): void {
   const ctx = context(state, tools);
   lapse(ctx);
-  bookTravel(ctx);
 }
 
 /** Lapse the travel question and give early arrivals their edge in their first series. */
