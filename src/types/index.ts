@@ -1389,6 +1389,8 @@ export interface LeagueState {
   progressionHistory?: Record<number, ProgressionReportEntry[]>;
   quests?: RivalryQuest[];
   rivalryTracker?: RivalryTracker;
+  /** Ids of the clubs followed: `reg-<tid>` in your league, the rival's own id abroad. */
+  following?: string[];
   expansionDeclinedSeason?: number; // the coming season the user turned down adding clubs for
   rebalanceOffer?: boolean; // an older, inflated league still has a one-time rebalance on offer
   /** Growth tokens the user holds. */
