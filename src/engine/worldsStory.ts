@@ -110,3 +110,26 @@ export function pathTo(worlds: WorldsTournament, id: string): string {
     });
   return [`${wins}–${losses} in the Swiss rounds`, ...(beaten.length ? [`beat ${beaten.join(' and ')}`] : [])].join(', ');
 }
+
+/** The visiting club that went furthest among those the user met in the last knockout. */
+export function nemesisOf(state: LeagueState): string | undefined {
+  const last = state.worldsHistory?.[state.worldsHistory.length - 1];
+  if (!last || last.season !== state.season) return undefined;
+  const me = `reg-${state.userTid}`;
+  return [...last.series]
+    .filter((s) => s.winnerId && !isSwissRound(last, s) && [s.blueId, s.redId].includes(me))
+    .sort((a, b) => b.round - a.round)
+    .map((s) => (s.blueId === me ? s.redId : s.blueId))
+    .find((id) => id.startsWith('intl-'));
+}
+
+/** What a visiting club did last winter, such as "New: Vertex from Busan Vipers. Gone: Helix." */
+export function yearLines(club: InternationalTeam): string[] {
+  const { year } = club;
+  if (!year) return [];
+  const list = (moves: { ign: string; club?: string }[], word: string) => moves.map((m) => (m.club ? `${m.ign} ${word} ${m.club}` : m.ign)).join(', ');
+  return [
+    ...(year.joined.length ? [`New: ${list(year.joined, 'from')}.`] : []),
+    ...(year.left.length ? [`Gone: ${list(year.left, 'to')}.`] : []),
+  ];
+}

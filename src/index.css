@@ -902,25 +902,69 @@ textarea {
   color: var(--accent-blue);
 }
 
-/* Worlds team introductions */
-.worlds-intros {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
-  gap: 12px;
+/* Worlds team introductions, one block a league */
+.worlds-leagues {
+  columns: 380px;
+  column-gap: 16px;
+}
+.worlds-league {
+  margin-bottom: 14px;
+  break-inside: avoid;
+}
+.worlds-league h3 {
+  margin: 0 0 6px;
 }
 .worlds-intro {
-  padding: 12px;
+  margin-bottom: 6px;
+  padding: 0 12px;
   border: 1px solid var(--border);
-  border-top: 3px solid;
+  border-left: 4px solid;
   border-radius: var(--radius);
   background: var(--bg-surface-alt);
   font-size: 13px;
   line-height: 1.45;
 }
+.worlds-intro[open] {
+  padding-bottom: 12px;
+}
 .worlds-intro.user {
   background: var(--row-user);
 }
-.worlds-intro header,
+.worlds-intro summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 48px;
+  cursor: pointer;
+  list-style: none;
+}
+.worlds-intro summary::-webkit-details-marker {
+  display: none;
+}
+.worlds-intro summary::after {
+  content: '›';
+  color: var(--text-muted);
+}
+.worlds-intro[open] summary::after {
+  transform: rotate(90deg);
+}
+.worlds-intro-name {
+  flex: 1;
+  min-width: 0;
+}
+.worlds-intro-ovr {
+  font-size: 15px;
+  white-space: nowrap;
+}
+.ovr-up,
+.ovr-down {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent-green);
+}
+.ovr-down {
+  color: var(--accent-red);
+}
 .worlds-course {
   display: flex;
   align-items: center;

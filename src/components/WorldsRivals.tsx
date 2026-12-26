@@ -1,6 +1,6 @@
 import React from 'react';
 import { Trophy } from 'lucide-react';
-import { grudgeLine, starLine } from '../engine/worldsStory';
+import { grudgeLine, starLine, yearLines } from '../engine/worldsStory';
 import { InternationalTeam, LeagueState, RivalPhase, Role, ROLES } from '../types';
 import { getRatingColor } from '../utils/format';
 import { RegionPill } from './RegionPill';
@@ -27,6 +27,17 @@ export function avgStarterOvr(team: InternationalTeam): number {
   return Math.round(total / team.starters.length);
 }
 
+/** How far a club's rating has moved since last year, when that is worth a look. */
+export const OvrChange: React.FC<{ club: InternationalTeam }> = ({ club }) => {
+  const change = club.year ? avgStarterOvr(club) - Math.round(club.year.was) : 0;
+  if (change === 0) return null;
+  return (
+    <span className={change > 0 ? 'ovr-up' : 'ovr-down'} title="Since last year">
+      {change > 0 ? `+${change}` : `−${-change}`}
+    </span>
+  );
+};
+
 /** The clubs of other leagues, with rosters and Worlds titles. */
 export const WorldsRivals: React.FC<{ state: LeagueState; rivals: InternationalTeam[] }> = ({ state, rivals }) => (
   <div className="stack">
@@ -37,7 +48,7 @@ export const WorldsRivals: React.FC<{ state: LeagueState; rivals: InternationalT
             The clubs of other leagues
           </div>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
-            These twelve are at every Worlds. Each one rises, peaks, fades and rebuilds. A wildcard from another region joins them.
+            These twelve are at every Worlds. Every winter the ones on the way up buy from the ones on the way down. A wildcard from another region joins them.
           </div>
         </div>
         <span className="badge" style={{ background: 'var(--bg-surface-alt)', border: '1px solid var(--border)' }}>
@@ -49,7 +60,7 @@ export const WorldsRivals: React.FC<{ state: LeagueState; rivals: InternationalT
     <div className="grid-2">
       {rivals.map((team) => {
         const teamOvr = avgStarterOvr(team);
-        const lines = [starLine(state, team), state.settings.spectatorMode ? undefined : grudgeLine(state, team.id, 'past')].filter(Boolean);
+        const lines = [starLine(state, team), state.settings.spectatorMode ? undefined : grudgeLine(state, team.id, 'past'), ...yearLines(team)].filter(Boolean);
         return (
           <div
             key={team.id}
@@ -82,7 +93,7 @@ export const WorldsRivals: React.FC<{ state: LeagueState; rivals: InternationalT
                     </span>
                   )}
                   <span className="badge" style={{ background: 'var(--bg-surface-alt)', border: '1px solid var(--border)' }}>
-                    OVR <strong style={{ marginLeft: 4 }} className={getRatingColor(teamOvr)}>{teamOvr}</strong>
+                    OVR <strong style={{ marginLeft: 4 }} className={getRatingColor(teamOvr)}>{teamOvr}</strong>&nbsp;<OvrChange club={team} />
                   </span>
                 </div>
                 <div className="row-wrap" style={{ gap: 7, marginTop: 6 }}>
