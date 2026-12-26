@@ -42,6 +42,8 @@ export const ResultBanner: React.FC<{
     color = mine.won ? 'var(--accent-green)' : 'var(--accent-red)';
     headline = mine.won ? 'Victory' : 'Defeat';
   }
+  // Cards have their own box above
+  const why = game.why?.filter((line) => !game.cards?.some((card) => card.text === line.text)) ?? [];
   const series = getSeriesScore(state, game);
   const verdict = getGameVerdict(game);
   const mvp = [...game.blue.players, ...game.red.players].find((p) => p.pid === game.mvpPid);
@@ -123,19 +125,30 @@ export const ResultBanner: React.FC<{
           </span>
         ))}
       </div>
-      {(game.why?.length || (game.moved && game.moved[0] !== game.moved[1])) && (
+      {game.cards?.map((card) => (
+        <div key={card.name} className={`play-card play-result play-${card.grade}`}>
+          <span className="play-grade">{card.grade} card</span>
+          <span>{card.text}.</span>
+          <strong style={{ color: card.points > 0 ? 'var(--accent-green)' : 'var(--accent-red)' }}>
+            {card.points > 0 ? '+' : '−'}
+            {Math.abs(card.points)} win chance
+            {card.after && `, then ${card.after}`}
+          </strong>
+        </div>
+      ))}
+      {(why.length > 0 || (game.moved && game.moved[0] !== game.moved[1])) && (
         <div className="why">
           {game.moved && game.moved[0] !== game.moved[1] && (
             <p style={{ margin: 0 }}>
               You moved from {ordinal(game.moved[0])} to <strong>{ordinal(game.moved[1])}</strong>.
             </p>
           )}
-          {game.why && game.why.length > 0 && (
+          {why.length > 0 && (
             <>
               <p className="preview-sub" style={{ margin: 0 }}>
-                What shaped it, in points of win chance before the start
+                {game.cards ? 'What else shaped it' : 'What shaped it'}, in points of win chance before the start
               </p>
-              {game.why.map((line) => (
+              {why.map((line) => (
                 <p key={line.text} className="why-line">
                   <span>{line.text}</span>
                   <strong style={{ color: line.points > 0 ? 'var(--accent-green)' : 'var(--accent-red)' }}>

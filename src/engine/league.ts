@@ -80,7 +80,7 @@ import {
 } from './storyline';
 import { clearMatchPlan, counterEdge, notePlan, planFor } from './matchPlans';
 import { bestStyle, openMeta, patchMeta, teamEdge } from './meta';
-import { calledPlay, playEffects, spendPlay } from './round2/playbook';
+import { playEffects, spendPlay } from './round2/playbook';
 import { whyLines } from './why';
 import { extraEdge, onConclude, onNewSeason, onRetire, onRookies, onSeriesDone, onWorlds } from './round2/hooks';
 import { gmComesCalling, gmRefuses, namePatch, noteTrade } from './round2/upgrades';
@@ -1441,7 +1441,7 @@ function explain(state: LeagueState, game: GameRecord, blueFive: Player[], redFi
     playoffs: game.playoffs,
     seriesId: game.seriesId,
     plans: plans && (weBlue ? plans : [plans[1], plans[0]]),
-    play: game.seriesId ? calledPlay(state, game.seriesId, game.blue.tid, game.gameNumber ?? 1) : undefined,
+    play: game.seriesId ? playEffects(state, game.seriesId, game.blue.tid, game.gameNumber ?? 1) : undefined,
   });
 }
 

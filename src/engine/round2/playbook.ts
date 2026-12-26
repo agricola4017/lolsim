@@ -1,4 +1,4 @@
-import { GamePlan, LeagueState, Player } from '../../types';
+import { CardResult, GamePlan, LeagueState, Player } from '../../types';
 import { cloneState } from '../cloneState';
 import { noteSeriesPlan, planRight, SAFE_EDGE, seriesPlanEdge, seriesPlanOf } from '../decisions';
 import { duoIn } from '../duos';
@@ -6,21 +6,53 @@ import { EliminationSeries, offStyleChance, starPick, userSeries, usualStyle } f
 import { playerStyle, STYLE_NAMES, STYLES } from '../meta';
 import { isSwiss, SWISS_ROUNDS } from '../worldsFormat';
 import { hashText, r2, rollText } from './state';
-import { PlayCard } from './types';
+import { PlayCard, RunningPlay } from './types';
 
 /**
  * A series is played safe or bold, decided before its first game. The Worlds knockout is different: it
- * gets a hand of five plays for all of it. At most one is spent a game, and each is used once. Earned
- * plays are strong against one style. Basic plays are smaller and work against anything.
+ * gets a hand of three plays for all of it. At most one is spent a game, and each is used once. Rare
+ * and legendary plays have to be earned, are made for one style and can last past their game. Common
+ * ones are smaller and work against anything.
  */
 
-export const KNOCKOUT_HAND = 5;
+export const KNOCKOUT_HAND = 3;
 /** Plays the coach is willing to have spent by the end of each knockout round. */
-const COACH_PACE = [2, 3, KNOCKOUT_HAND];
-export const NAMED_RIGHT = 10;
-/** An earned play against the wrong style is worse than none. */
-export const NAMED_OTHER = -4;
-export const BASIC_POINTS = 3;
+const COACH_PACE = [1, 2, KNOCKOUT_HAND];
+
+interface GradeEffect {
+  /** Win chance points in the game it is spent on, against the style it is made for. */
+  right: number;
+  /** Against any other style. */
+  wrong: number;
+  /** Points in later games of the series, if it lands. */
+  later: number;
+  /** How many later games that lasts. */
+  games: number;
+}
+/** More games than a series has. */
+const WHOLE_SERIES = 9;
+const EARNED: Record<'rare' | 'legendary', GradeEffect> = {
+  rare: { right: 12, wrong: -4, later: 6, games: 1 },
+  legendary: { right: 15, wrong: -5, later: 6, games: WHOLE_SERIES },
+};
+/** A counter is one strong game. Working on one champion pays less, twice. */
+const COMMON: Record<'counter' | 'champion', GradeEffect> = {
+  counter: { right: 6, wrong: 6, later: 0, games: 0 },
+  champion: { right: 4, wrong: 4, later: 4, games: 1 },
+};
+const effectOf = (card: PlayCard): GradeEffect =>
+  card.grade === 'common' ? COMMON[card.kind === 'counter' ? 'counter' : 'champion'] : EARNED[card.grade];
+
+const laterText = ({ later, games }: GradeEffect) =>
+  games === 0 ? '' : games === 1 ? `+${later} in the next game` : `+${later} for the rest of the series`;
+
+/** What a card does, in points of win chance. */
+export function cardEffect(card: PlayCard): string {
+  const effect = effectOf(card);
+  const later = laterText(effect);
+  if (!card.beats) return `+${effect.right} against any style${later && `, then ${later}`}.`;
+  return `+${effect.right} if they play ${STYLE_NAMES[card.beats]}, then ${later}. −${-effect.wrong} if they don’t.`;
+}
 /** How often they keep their style after winning a game, and after losing one. */
 export const KEEP_AFTER_WIN = 0.6;
 export const KEEP_AFTER_LOSS = 0.4;
@@ -39,7 +71,7 @@ const bookKey = (state: LeagueState, seriesId: string) =>
   knockoutRound(state, seriesId) === undefined ? seriesId : `w-${state.season}-knockout`;
 
 function earned(id: string, kind: PlayCard['kind'], name: string, who: string, beats: GamePlan): PlayCard {
-  return { id, kind, name, beats, detail: `${who}. Strong into ${STYLE_NAMES[beats]}.` };
+  return { id, kind, grade: kind === 'signature' ? 'rare' : 'legendary', name, beats, detail: `${who}.` };
 }
 
 const champStyle = (state: LeagueState, champ: string, p: Player): GamePlan => {
@@ -71,16 +103,16 @@ export function ownedPlays(state: LeagueState, series = userSeries(state)): Play
   }
   const deny = starPick(state, series.them);
   if (deny) {
-    cards.push({ id: 'deny', kind: 'deny', name: `Deny ${deny.champ}`, champ: deny.champ, detail: `Ban ${deny.player.ign}’s best. Works against any style.` });
+    cards.push({ id: 'deny', kind: 'deny', grade: 'common', name: `Deny ${deny.champ}`, champ: deny.champ, detail: `Ban ${deny.player.ign}’s best champion.` });
   }
   const comfort = starPick(state, series.us);
   if (comfort) {
-    cards.push({ id: 'comfort', kind: 'comfort', name: `Protect ${comfort.champ}`, champ: comfort.champ, detail: `Keep ${comfort.player.ign} comfortable. Works against any style.` });
+    cards.push({ id: 'comfort', kind: 'comfort', grade: 'common', name: `Protect ${comfort.champ}`, champ: comfort.champ, detail: `Keep ${comfort.player.ign}’s best champion open.` });
   }
   // Enough prepared answers to fill a hand
   do {
     const n = cards.filter((c) => c.kind === 'counter').length;
-    cards.push({ id: n ? `counter${n + 1}` : 'counter', kind: 'counter', name: n ? `Counter ${n + 1}` : 'Counter', detail: 'A prepared answer. Works against any style.' });
+    cards.push({ id: n ? `counter${n + 1}` : 'counter', kind: 'counter', grade: 'common', name: n ? `Counter ${n + 1}` : 'Counter', detail: 'An answer your coach prepared.' });
   } while (cards.length < KNOCKOUT_HAND);
   return cards;
 }
@@ -121,13 +153,13 @@ export function currentBook(state: LeagueState, seriesId: string) {
   return book && book.season === state.season && book.seriesId === bookKey(state, seriesId) ? book : undefined;
 }
 
-/** The plays in hand. Until the user chooses, two earned ones and the basics. */
+/** The plays in hand. Until the user chooses, the two best earned ones and a common one. */
 export function handOf(state: LeagueState, series: EliminationSeries): string[] {
   const book = currentBook(state, series.id);
   // Once the knockout is under way the hand stays as it was dealt
   if (book) return book.hand;
   const owned = ownedPlays(state, series);
-  const earnedOnes = owned.filter((c) => c.beats);
+  const earnedOnes = [...owned.filter((c) => c.grade === 'legendary'), ...owned.filter((c) => c.grade === 'rare')];
   const mix = [...earnedOnes.slice(0, 2), ...owned.filter((c) => !c.beats), ...earnedOnes.slice(2)];
   return mix.slice(0, KNOCKOUT_HAND).map((c) => c.id);
 }
@@ -228,6 +260,8 @@ export interface PlayEffects {
   /** In the Worlds knockout the user's duo only fires when its play is spent. */
   noDuo: [boolean, boolean];
   playLine?: { side: 0 | 1; text: string };
+  /** Each card at work in this game, for the user to read afterwards. */
+  cards?: CardResult[];
   /** A bold plan outside the Worlds knockout, and what it won or lost over playing safe. */
   bold?: { right: boolean; points: number };
 }
@@ -253,22 +287,49 @@ export function playEffects(state: LeagueState, seriesId: string, blueTid: numbe
       ...(plan !== 'safe' && { bold: { right, points: ours - SAFE_EDGE } }),
     };
   }
+  const running = runningPlays(state, seriesId);
   const lands = card?.beats === theirs;
-  const points = !card ? 0 : card.beats ? (lands ? NAMED_RIGHT : NAMED_OTHER) : BASIC_POINTS;
+  const cards: CardResult[] = running.map((r) => ({
+    name: r.card.name,
+    grade: r.card.grade,
+    points: r.points,
+    text: `${r.card.name} was still working from an earlier game`,
+  }));
+  if (card) cards.unshift(resultOf(card, theirs, series.them.abbrev));
+  const points = cards.reduce((sum, c) => sum + c.points, 0);
+  const champs = (kind: PlayCard['kind']) =>
+    [...(card ? [card] : []), ...running.map((r) => r.card)].flatMap((c) => (c.kind === kind && c.champ ? [c.champ] : []));
   return {
     edge: weBlue ? [points, 0] : [0, points],
     plans: weBlue ? [undefined, theirs] : [theirs, undefined],
-    banned: card?.kind === 'deny' && card.champ ? [card.champ] : [],
-    kept: card?.kind === 'comfort' && card.champ ? [card.champ] : [],
+    banned: champs('deny'),
+    kept: champs('comfort'),
     noDuo: [weBlue, !weBlue],
+    ...(cards.length > 0 && { cards }),
     ...(card && lands && { playLine: { side: weBlue ? 0 : 1, text: `${card.name}! ${series.us.abbrev} saw it coming.` } }),
   };
 }
 
-/** The effects of the next game with the name of the play behind them. */
-export function calledPlay(state: LeagueState, seriesId: string, blueTid: number, gameNumber: number): (PlayEffects & { name?: string }) | undefined {
-  const effects = playEffects(state, seriesId, blueTid, gameNumber);
-  return effects && { ...effects, name: nextPlay(state, userSeries(state)!)?.name };
+/** Plays from earlier games of this series that still help. */
+export const runningPlays = (state: LeagueState, seriesId: string): RunningPlay[] =>
+  (currentBook(state, seriesId)?.running ?? []).filter((r) => r.seriesId === seriesId && r.left > 0);
+
+/** How a card spent on this game turned out. */
+function resultOf(card: PlayCard, theirs: GamePlan, foe: string): CardResult {
+  const effect = effectOf(card);
+  const right = !card.beats || card.beats === theirs;
+  const why = {
+    deny: `${foe} couldn’t pick ${card.champ}`,
+    comfort: `${card.champ} stayed open for you`,
+    counter: `Your prepared answer to ${foe} worked`,
+  };
+  const text = card.beats
+    ? right
+      ? `${card.name} landed: ${foe} played ${STYLE_NAMES[theirs]}, as you hoped`
+      : `${card.name} missed: ${foe} played ${STYLE_NAMES[theirs]}, not ${STYLE_NAMES[card.beats]}`
+    : why[card.kind as keyof typeof why];
+  const later = right ? laterText(effect) : '';
+  return { name: card.name, grade: card.grade, points: right ? effect.right : effect.wrong, text, ...(later && { after: later }) };
 }
 
 /** After a game of the series, the play that went into it is gone, or the plan is judged. Call before the game is counted. */
@@ -277,8 +338,15 @@ export function spendPlay(state: LeagueState, seriesId: string): void {
   if (!series || series.id !== seriesId) return;
   if (knockoutRound(state, seriesId) === undefined) return noteSeriesPlan(state, series, gameStyle(state, series, 1));
   const card = nextPlay(state, series);
+  const theirs = gameStyle(state, series, seriesGids(state, seriesId).length + 1);
   const book = openBook(state, series);
-  if (card) book.spent.push(card.id);
+  // Each game uses up one of what is still running, and a card that worked starts its own run
+  book.running = runningPlays(state, seriesId).map((r) => ({ ...r, left: r.left - 1 })).filter((r) => r.left > 0);
+  if (card) {
+    book.spent.push(card.id);
+    const { later, games } = effectOf(card);
+    if (games > 0 && (!card.beats || card.beats === theirs)) book.running.push({ card, seriesId, points: later, left: games });
+  }
   delete book.armed;
 }
 

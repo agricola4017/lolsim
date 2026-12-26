@@ -2132,3 +2132,14 @@ button.home-row { cursor: pointer; }
 .verdict-blue { color: var(--accent-blue); }
 .verdict-green { color: var(--accent-green); }
 .verdict-muted { color: var(--text-muted); }
+
+/* Playbook cards, by grade */
+.play-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.play-card { --grade: var(--text-muted); display: flex; flex-direction: column; gap: 3px; text-align: left; font: inherit; font-size: 13px; color: inherit; padding: 10px 12px; border: 1px solid var(--border); border-left: 4px solid var(--grade); border-radius: var(--radius); background: var(--bg-surface); }
+button.play-card { cursor: pointer; }
+.play-card:disabled { opacity: 0.55; cursor: default; }
+.play-card[aria-pressed='true'] { border-color: var(--grade); box-shadow: 0 0 0 1px var(--grade); }
+.play-rare { --grade: var(--accent-blue); }
+.play-legendary { --grade: var(--accent-amber); background: color-mix(in srgb, var(--accent-amber) 9%, var(--bg-surface)); }
+.play-grade { font-size: 11px; font-weight: 800; text-transform: capitalize; color: var(--grade); }
+.play-result { margin-top: 10px; }

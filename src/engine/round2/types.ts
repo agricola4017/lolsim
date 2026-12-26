@@ -3,7 +3,7 @@ import { GamePlan } from '../../types';
 /** Everything round 2 keeps in the save. One optional field, so older saves load unchanged. */
 export interface Round2 {
   /** The three plays brought to the current series, the one set for the next game, and those spent. */
-  playbook?: { season: number; seriesId: string; hand: string[]; armed?: string; spent: string[]; chosen?: boolean };
+  playbook?: { season: number; seriesId: string; hand: string[]; armed?: string; spent: string[]; chosen?: boolean; running?: RunningPlay[] };
   /** Plays of retired duos, per club, for a young pair to learn. */
   legacyPlays?: { tid: number; play: string; from: string; season: number }[];
   /** Famous wins that became plays of the user's club. */
@@ -80,11 +80,23 @@ export interface VisitorClub {
   plays: string[];
 }
 
+/** A play that keeps working in later games of the series it was spent in. */
+export interface RunningPlay {
+  card: PlayCard;
+  seriesId: string;
+  points: number;
+  /** Games it has left. */
+  left: number;
+}
+
 export type PlayKind = 'duo' | 'signature' | 'famous' | 'deny' | 'comfort' | 'counter';
+
+export type PlayGrade = 'common' | 'rare' | 'legendary';
 
 export interface PlayCard {
   id: string;
   kind: PlayKind;
+  grade: PlayGrade;
   name: string;
   detail: string;
   /** The style a named play is strong against. */

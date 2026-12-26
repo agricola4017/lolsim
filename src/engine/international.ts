@@ -14,7 +14,7 @@ import { academySeasonEnd } from './academy';
 import { cloneState } from './cloneState';
 import { styleOf, teamEdge, visitorEdge } from './meta';
 import { extraEdge } from './round2/hooks';
-import { calledPlay, playEffects, spendPlay } from './round2/playbook';
+import { playEffects, spendPlay } from './round2/playbook';
 import { whyLines } from './why';
 import { simulateGame } from './gameSim';
 import { ensureTeamStarters, eventTools, generatePlayer } from './league';
@@ -525,10 +525,11 @@ export function simWorldsGame(
       theirs: foe.starters.slice(0, 5),
       playoffs: true,
       seriesId: ser.id,
-      play: calledPlay(next, ser.id, blueTid, gameNum),
+      play: playEffects(next, ser.id, blueTid, gameNum),
       visitor: foe.tid === undefined ? (own === 0 ? redSide : blueSide) : undefined,
     });
   }
+  if (play?.cards) game.cards = play.cards;
   spendPlay(next, ser.id);
 
   worlds.games.push(game);

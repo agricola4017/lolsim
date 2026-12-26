@@ -3,7 +3,7 @@ import { LeagueState, Player, ROLES } from '../../types';
 import { withSeed } from '../../utils/seededRandom';
 import { userSeries } from '../elimination';
 import { SHELF_SIZE } from '../heirlooms';
-import { simRemainingWorlds } from '../international';
+import { simRemainingWorlds, simWorldsGame } from '../international';
 import { advancePhase, createNewLeague, simNextDay, simToPhaseEnd } from '../league';
 import { remember } from '../memories';
 import { chooseOrigin, originCard, startOrigin } from '../origin';
@@ -23,7 +23,8 @@ import {
   visit,
 } from '../round2/features';
 import { museumRooms } from '../round2/museum';
-import { armPlay, currentBook, handOf, knockoutRound, KNOCKOUT_HAND, nextPlay, ownedPlays, playEffects, togglePlay } from '../round2/playbook';
+import { PlayCard } from '../round2/types';
+import { armPlay, cardEffect, currentBook, handOf, knockoutRound, KNOCKOUT_HAND, nextPlay, ownedPlays, playEffects, runningPlays, togglePlay } from '../round2/playbook';
 import { childRemembers, lessonEdge, learnFromLoss, openSchools, noteLesson, placeBet, settleBet } from '../round2/upgrades';
 
 const mine = (s: LeagueState) => s.players.filter((p) => p.tid === s.userTid).sort((a, b) => a.rosterSlot - b.rosterSlot);
@@ -77,7 +78,36 @@ describe('Playbook', () => {
     const after = withSeed(4, () => simNextDay(s));
     const gids = after.worlds!.series.find((x) => x.id === series.id)!.gids.length;
     expect(gids).toBeGreaterThan(0);
-    expect(currentBook(after, series.id)!.spent).toHaveLength(Math.min(gids, KNOCKOUT_HAND));
+    expect(currentBook(after, series.id)!.spent.length).toBeLessThanOrEqual(1);
+  });
+
+  it('says what a card did, and lets one that landed keep working', () => {
+    const s = inKnockout();
+    const series = userSeries(s)!;
+    const open = (card: PlayCard) => {
+      const next = structuredClone(s);
+      next.r2 ??= {};
+      next.r2.playbook = { season: s.season, seriesId: `w-${s.season}-knockout`, hand: [card.id], spent: [], armed: card.id };
+      return next;
+    };
+    const card = ownedPlays(s, series).find((c) => c.kind === 'deny')!;
+    const after = withSeed(4, () => simWorldsGame(open(card), series.id).nextState);
+    const game = after.worlds!.games.at(-1)!;
+    expect(game.cards).toHaveLength(1);
+    expect(game.cards![0].points).toBeGreaterThan(0);
+    expect(runningPlays(after, series.id)).toHaveLength(1);
+
+    // It works once more without being spent again, then it is over
+    const saved = armPlay(after);
+    const again = withSeed(5, () => simWorldsGame(saved, series.id).nextState);
+    expect(again.worlds!.games.at(-1)!.cards![0].text).toContain('still working');
+    expect(runningPlays(again, series.id)).toHaveLength(0);
+  });
+
+  it('pays more for higher grades', () => {
+    const base: PlayCard = { id: 'x', kind: 'signature', grade: 'rare', name: 'X', detail: '', beats: 'lane' };
+    expect(cardEffect(base)).toContain('next game');
+    expect(cardEffect({ ...base, kind: 'duo', grade: 'legendary' })).toContain('rest of the series');
   });
 
   it('keeps the hand to its size', () => {
