@@ -1365,6 +1365,8 @@ export interface LeagueState {
   seasonPreviews?: SeasonPreview[];
   /** One per finished season, so past seasons stay readable. */
   seasonSummaries?: SeasonSummary[];
+  /** The long read on each finished Worlds, kept when the season ends while every match is still saved. */
+  worldsReports?: import('../engine/worldsReport').WorldsReport[];
   /** This offseason's rookie draft. */
   draft?: DraftState;
   /** Trades other teams are proposing to the user. They lapse after a match day. */

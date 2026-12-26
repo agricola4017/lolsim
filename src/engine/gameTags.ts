@@ -44,3 +44,36 @@ export function getGameTags(g: GameRecord): GameTag[] {
   }
   return tags.slice(0, 2);
 }
+
+export interface GameVerdict {
+  id: 'comeback' | 'stomp' | 'slog' | 'backforth' | 'close' | 'steady';
+  label: string;
+  desc: string;
+  tone: GameTag['tone'];
+}
+
+/** What kind of game it was. Every finished match gets exactly one. */
+export function getGameVerdict(g: GameRecord): GameVerdict {
+  const sign = g.winnerTid === g.blue.tid ? 1 : -1;
+  const lead = g.goldTimeline.map((p) => p.diff * sign);
+  const behind = Math.max(0, -Math.min(0, ...lead));
+  const peak = Math.max(0, ...lead);
+  const final = lead[lead.length - 1] ?? 0;
+  const minutes = Math.round(g.durationMin);
+  const k = (v: number) => `${(v / 1000).toFixed(1)}k`;
+  let swings = 0;
+  let side = 0;
+  for (const l of lead) {
+    if (Math.abs(l) < 800) continue;
+    if (side !== 0 && Math.sign(l) !== side) swings++;
+    side = Math.sign(l);
+  }
+  if (behind >= 3000) return { id: 'comeback', label: 'Comeback', desc: `The winners were ${k(behind)} gold down and turned it around`, tone: 'purple' };
+  if (behind <= 1000 && peak >= 9000 && g.durationMin <= 31) {
+    return { id: 'stomp', label: 'Stomp', desc: `One-way traffic: never really behind, and over in ${minutes} minutes`, tone: 'red' };
+  }
+  if (g.durationMin >= 36) return { id: 'slog', label: 'Slog', desc: `A long grind of ${minutes} minutes`, tone: 'amber' };
+  if (swings >= 2) return { id: 'backforth', label: 'Back and forth', desc: `The gold lead changed hands ${swings} times`, tone: 'blue' };
+  if (final <= 4000) return { id: 'close', label: 'Close game', desc: `Only ${k(Math.abs(final))} gold in it at the end`, tone: 'green' };
+  return { id: 'steady', label: 'Controlled win', desc: `The winners built a lead up to ${k(peak)} and held it`, tone: 'muted' };
+}

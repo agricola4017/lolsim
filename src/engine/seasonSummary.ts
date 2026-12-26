@@ -10,6 +10,7 @@ import {
 import { ANALYSTS, countRightPicks, getOddsFor } from './analysts';
 import { worldsPlace, worldsReward } from './worldsFinish';
 import { isSwiss } from './worldsFormat';
+import { buildWorldsReport } from './worldsReport';
 
 interface Side {
   tid: number;
@@ -18,7 +19,7 @@ interface Side {
 }
 
 /** Add up every player's matches. Averages are taken once all matches are in. */
-function playerLines(games: GameRecord[], sidesOf: (g: GameRecord) => Side[]): SeasonPlayerLine[] {
+export function playerLines(games: GameRecord[], sidesOf: (g: GameRecord) => Side[]): SeasonPlayerLine[] {
   const lines = new Map<number, SeasonPlayerLine & { minutes: number; cs: number }>();
   for (const game of games) {
     for (const { tid, team, box } of sidesOf(game)) {
@@ -235,4 +236,7 @@ export function saveSeasonSummary(state: LeagueState): void {
     ...(state.seasonSummaries ?? []).filter((s) => s.season !== state.season),
     buildSeasonSummary(state, state.season),
   ];
+  const worlds = worldsOf(state, state.season);
+  const report = worlds && buildWorldsReport(state, worlds, state.userTid, getSeasonSummary(state, state.season).players.regular);
+  if (report) state.worldsReports = [...(state.worldsReports ?? []).filter((r) => r.season !== report.season), report];
 }

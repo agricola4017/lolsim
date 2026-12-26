@@ -26,6 +26,7 @@ export const ResignHero: React.FC<HeroProps & { onResign: (pid: number) => void;
   onShowTrophy,
   onSelectPlayer,
   onSelectGame,
+  onNavigate,
 }) => {
   const team = teamOf(state, state.userTid);
   const watching = state.settings.spectatorMode;
@@ -80,6 +81,16 @@ export const ResignHero: React.FC<HeroProps & { onResign: (pid: number) => void;
       )}
       {worlds?.awards && <WorldsAwardsLine awards={worlds.awards} />}
       {winners.length > 0 && <p className="preview-sub">{winners.join(' · ')}</p>}
+      <div className="report-links">
+        {worlds?.completed && (
+          <button type="button" className="btn btn-primary" onClick={() => onNavigate('worlds_report')}>
+            Full Worlds review
+          </button>
+        )}
+        <button type="button" className="btn btn-primary" onClick={() => onNavigate('season_report')}>
+          Full season review
+        </button>
+      </div>
       {!watching && (
         <div>
           <p>
