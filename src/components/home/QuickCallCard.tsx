@@ -27,6 +27,7 @@ export const QuickCallCard: React.FC<Props> = ({ state, onSelectGame, onNavigate
       <button type="button" className="home-row" onClick={() => onNavigate(last.view)}>
         <span className="home-row-text">
           You said <strong>{last.label}</strong>. We’ll see.
+          {total > 0 && <span className="preview-sub"> {right} of {total} right so far</span>}
         </span>
         <span aria-hidden="true">›</span>
       </button>
@@ -45,10 +46,13 @@ export const QuickCallCard: React.FC<Props> = ({ state, onSelectGame, onNavigate
   }
   if (!call && !before) return null;
 
+  // Nothing to answer: one line is enough
+  if (!call) return <div className="card home-lines">{before}</div>;
+
   return (
     <div className="card home-lines">
       <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-        <strong style={{ fontSize: 13 }}>{call ? call.ask : 'Your call'}</strong>
+        <strong style={{ fontSize: 13 }}>{call.ask}</strong>
         {total > 0 && (
           <span className="preview-sub">
             {right} of {total} right
@@ -56,18 +60,16 @@ export const QuickCallCard: React.FC<Props> = ({ state, onSelectGame, onNavigate
         )}
       </div>
       {before}
-      {call && (
-        <div className="call-options">
-          {call.options.map((o) => {
-            const team = o.tid !== undefined ? state.teams.find((t) => t.tid === o.tid) : undefined;
-            return (
-              <button key={o.id} type="button" className="btn btn-sm" onClick={() => onChange((prev) => answerCall(prev, o.id))}>
-                {team && <Logo team={team} size={16} />} {o.label}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      <div className="call-options">
+        {call.options.map((o) => {
+          const team = o.tid !== undefined ? state.teams.find((t) => t.tid === o.tid) : undefined;
+          return (
+            <button key={o.id} type="button" className="btn btn-sm" onClick={() => onChange((prev) => answerCall(prev, o.id))}>
+              {team && <Logo team={team} size={16} />} {o.label}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 };
