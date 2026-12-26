@@ -248,7 +248,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
             />
           </div>
           {worlds.awards && <WorldsAwardsCard awards={worlds.awards} />}
-          <WorldsTeamCards worlds={worlds} userTid={state.userTid} onSelectTeam={onSelectTeam} />
+          <WorldsTeamCards state={state} worlds={worlds} userTid={state.userTid} onSelectTeam={onSelectTeam} />
           <button
             type="button"
             className="card playoffs-fold"

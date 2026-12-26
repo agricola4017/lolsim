@@ -58,13 +58,13 @@ describe('Rival stars', () => {
       let farewells = 0;
       for (let i = 0; i < 12; i++) {
         const stars = s.internationalRivals!.flatMap((r) => r.starters.filter((p) => p.pid === r.star?.pid));
-        const events = s.events.length;
+        const events = s.events.filter((e) => e.id.startsWith('rival-star-')).length;
         evolveInternationalRivals(s);
         s.season += 1;
         const now = new Set(s.internationalRivals!.flatMap((r) => r.starters.map((p) => p.pid)));
         const gone = stars.filter((p) => !now.has(p.pid));
         for (const p of gone) expect(p.age).toBeGreaterThanOrEqual(29);
-        expect(s.events.length - events).toBe(gone.length);
+        expect(s.events.filter((e) => e.id.startsWith('rival-star-')).length - events).toBe(gone.length);
         farewells += gone.length;
         expect(s.internationalRivals!.filter((r) => r.star).length).toBeGreaterThanOrEqual(RIVAL_STARS);
       }

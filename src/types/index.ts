@@ -973,6 +973,8 @@ export interface InternationalTeam {
   era?: { phase: RivalPhase; left: number };
   /** The player the club is known for. Only the best few have one. */
   star?: { pid: number; since: number };
+  /** What last winter changed: the rating before it, and who came and went. */
+  year?: { season: number; was: number; joined: { ign: string; club?: string }[]; left: { ign: string; club?: string }[] };
   /** Introduction written when Worlds starts (missing in older saves) */
   blurb?: TeamBlurb;
 }
@@ -1410,6 +1412,6 @@ export interface LeagueState {
   r2?: Round2;
   worldsHistory?: WorldsTournament[];
   internationalRivals?: InternationalTeam[];
-  /** How strong the league's best clubs were in each of the last few seasons, without the user's. */
-  leagueLevels?: number[];
+  /** Rating of the league's best club other than the user's, newest last. Visitors at Worlds are measured against it. */
+  leagueBests?: number[];
 }
