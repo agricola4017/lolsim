@@ -22,7 +22,7 @@ import { worldsEdge } from './seasonEvents';
 import { avgOvr, calcOvr, calcSkills, calcTeamOvr, getTeamStarters, limitRating, RATING_KEYS } from './ratings';
 import { addWorldsBlurbs } from './worldsBlurbs';
 import { isStar, nameStars, nextRivalPid } from './rivalStars';
-import { worldsHonours } from './worldsStory';
+import { nemesisOf, worldsHonours } from './worldsStory';
 import { giveWorldsAwards } from './worldsAwards';
 import { payWorlds } from './worldsFinish';
 import { advanceSwiss, currentRound, getWorldsFinal, isSwiss, keptGames } from './worldsFormat';
@@ -101,17 +101,18 @@ function shiftRatings(p: Player, delta: number): void {
 
 const ERA_ORDER: RivalPhase[] = ['rise', 'peak', 'fade', 'rebuild'];
 /** Shortest and longest stay in each, in seasons. */
-const ERA_YEARS: Record<RivalPhase, [number, number]> = { rise: [1, 2], peak: [2, 3], fade: [1, 2], rebuild: [1, 2] };
-/** Rating points a club is above or below its own standing in each. */
-const ERA_LIFT: Record<RivalPhase, number> = { rise: 0.5, peak: 3, fade: -0.5, rebuild: -3.5 };
-const FEWEST_AT_PEAK = 2;
+const ERA_YEARS: Record<RivalPhase, [number, number]> = { rise: [1, 2], peak: [1, 3], fade: [1, 1], rebuild: [1, 2] };
+/** Rating points a club is above or below the best of the user's league in each, before its own standing. */
+const ERA_LIFT: Record<RivalPhase, number> = { rise: -3, peak: 1.5, fade: -4.5, rebuild: -7 };
+/** How far one good or bad year can move a club either way. */
+const YEAR_SWING = 1.5;
+/** A club that fails at a rebuild or falls apart early skips a step. */
+const SURPRISE = 0.12;
+const FEWEST_AT_PEAK = 3;
 /** Seasons of the league's strength that visitors are measured against. */
-const LEVEL_YEARS = 5;
-/**
- * Rating points added to every visitor. At 1.5 a league with nobody in charge wins about half of its
- * Worlds. Raise it to make Worlds harder.
- */
-const VISITOR_LIFT = 2;
+const LEVEL_YEARS = 3;
+/** The best visitor the user met in the last knockout spends the winter getting ready for them. */
+const NEMESIS_LIFT = 1;
 
 const eraYears = (phase: RivalPhase) => {
   const [low, high] = ERA_YEARS[phase];
@@ -124,15 +125,20 @@ const firstEra = (index: number) => ({
   left: 1 + (index % 2),
 });
 
-/** Every club a year further on, never with fewer than two at their peak. */
-function turnEras(rivals: InternationalTeam[]): void {
+/** Every club a year further on, never with fewer than three at their peak. The nemesis stays there. */
+function turnEras(rivals: InternationalTeam[], nemesis?: string): void {
   for (const rival of rivals) {
     const era = rival.era!;
-    if (era.left > 1) {
+    if (rival.id === nemesis) {
+      rival.era = { phase: 'peak', left: Math.max(1, era.phase === 'peak' ? era.left - 1 : 1) };
+      continue;
+    }
+    if (era.left > 1 && Math.random() >= SURPRISE) {
       era.left -= 1;
       continue;
     }
-    const phase = ERA_ORDER[(ERA_ORDER.indexOf(era.phase) + 1) % ERA_ORDER.length];
+    const steps = Math.random() < SURPRISE ? 2 : 1;
+    const phase = ERA_ORDER[(ERA_ORDER.indexOf(era.phase) + steps) % ERA_ORDER.length];
     rival.era = { phase, left: eraYears(phase) };
   }
   const waiting = rivals
@@ -141,20 +147,19 @@ function turnEras(rivals: InternationalTeam[]): void {
   for (let n = rivals.length - waiting.length; n < FEWEST_AT_PEAK; n++) waiting.shift()!.era = { phase: 'peak', left: eraYears('peak') };
 }
 
-/** The league's three best clubs, without the user's: winning everything shouldn't make Worlds harder. */
-function leagueLevel(state: LeagueState): number {
-  const best = state.teams
-    .filter((t) => state.settings.spectatorMode || t.tid !== state.userTid)
-    .map((t) => calcTeamOvr(state.players, t.tid))
-    .sort((a, b) => b - a)
-    .slice(0, 3);
-  return best.reduce((sum, v) => sum + v, 0) / Math.max(1, best.length);
-}
+/** The league's best club other than the user's, so that winning everything doesn't make Worlds harder. */
+const leagueBest = (state: LeagueState): number =>
+  Math.max(
+    0,
+    ...state.teams
+      .filter((t) => state.settings.spectatorMode || t.tid !== state.userTid)
+      .map((t) => calcTeamOvr(state.players, t.tid))
+  );
 
-/** The rating a middling visitor plays at, from the last few seasons so one great year barely moves it. */
+/** The rating visitors are measured from, over the last few seasons so one great year barely moves it. */
 function worldsLevel(state: LeagueState): number {
-  const levels = state.leagueLevels?.length ? state.leagueLevels : [leagueLevel(state)];
-  return levels.reduce((sum, v) => sum + v, 0) / levels.length + VISITOR_LIFT;
+  const levels = state.leagueBests?.length ? state.leagueBests : [leagueBest(state)];
+  return levels.reduce((sum, v) => sum + v, 0) / levels.length;
 }
 
 /** News that a star abroad has retired, with what they won at Worlds. */
@@ -170,32 +175,42 @@ function sayFarewell(state: LeagueState, club: InternationalTeam, star: Player):
 }
 
 /**
- * Offseason for the visiting clubs: everyone ages a year, older players retire, a few leave, and
- * prospects replace them. Each club then trains toward a strength set by the league's best clubs and
- * its own era. Call before `season` advances.
+ * Offseason for the visiting clubs: everyone ages a year, older players retire, the clubs on their way
+ * up buy from those on their way down, and prospects fill the gaps. Each club then trains toward a
+ * strength set by the best of the user's league and its own era. Call before `season` advances.
  */
 export function evolveInternationalRivals(state: LeagueState): void {
   const rivals = ensureInternationalRivals(state);
   const nextSeason = state.season + 1;
-  state.leagueLevels = [...(state.leagueLevels ?? []), leagueLevel(state)].slice(-LEVEL_YEARS);
-  turnEras(rivals);
+  const nemesis = state.settings.spectatorMode ? undefined : nemesisOf(state);
+  const before = new Map(rivals.map((r) => [r.id, r.era!.phase]));
+  turnEras(rivals, nemesis);
   const level = worldsLevel(state);
   const usedIgns = ignsInUse(state, rivals);
   let nextPid = nextRivalPid(rivals);
+  const strength = new Map(
+    rivals.map((r) => {
+      const standing = INTERNATIONAL_PRESETS.find((p) => p.id === r.id)?.standing ?? 0;
+      const target = level + standing + ERA_LIFT[r.era!.phase] + (Math.random() * 2 - 1) * YEAR_SWING + (r.id === nemesis ? NEMESIS_LIFT : 0);
+      return [r.id, Math.max(50, Math.min(92, target))];
+    })
+  );
+  for (const rival of rivals) rival.year = { season: nextSeason, was: avgOvr(rival.starters), joined: [], left: [] };
 
+  trade(rivals);
   for (const rival of rivals) {
-    const standing = INTERNATIONAL_PRESETS.find((p) => p.id === rival.id)?.standing ?? 0;
-    const targetOvr = Math.max(50, Math.min(92, level + standing + ERA_LIFT[rival.era!.phase]));
+    const targetOvr = strength.get(rival.id)!;
     // A rebuilding club lets more of its team go
     const turnover = rival.era!.phase === 'rebuild' ? 0.3 : 0.08;
 
     rival.starters = rival.starters.map((p, slot) => {
       const age = p.age + 1;
-      // A star stays until the end
-      const leaves = age >= 30 || (!isStar(rival, p) && Math.random() < (age >= 27 ? 0.35 : turnover));
+      const isNew = rival.year!.joined.some((m) => m.ign === p.ign);
+      // A star stays until the end, unless someone buys them
+      const leaves = age >= 30 || (!isStar(rival, p) && !isNew && Math.random() < (age >= 27 ? 0.35 : turnover));
       if (leaves) {
         if (isStar(rival, p)) sayFarewell(state, rival, p);
-        return generatePlayer({
+        const rookie = generatePlayer({
           pid: nextPid++,
           season: nextSeason,
           role: ROLES[slot],
@@ -208,6 +223,9 @@ export function evolveInternationalRivals(state: LeagueState): void {
           settings: state.settings,
           usedIgns,
         });
+        rival.year!.left.push({ ign: p.ign });
+        rival.year!.joined.push({ ign: rookie.ign });
+        return rookie;
       }
       p.age = age;
       p.ratings = { ...p.ratings, season: nextSeason };
@@ -223,6 +241,76 @@ export function evolveInternationalRivals(state: LeagueState): void {
     }
   }
   nameStars(rivals, nextSeason);
+  tellYear(state, rivals, before, nemesis);
+}
+
+/** Players a club at its peak can buy in one winter, and one on the rise. */
+const BUYS: Partial<Record<RivalPhase, number>> = { peak: 2, rise: 1 };
+/** Players a club on the way down can lose to others in one winter. */
+const MOST_SOLD = 2;
+
+/**
+ * Clubs on the rise or at their peak take the best players of clubs on the way down, who get the
+ * player they replace. Mutates the clubs and writes each move in their year.
+ */
+function trade(rivals: InternationalTeam[]): void {
+  const phase = (r: InternationalTeam) => r.era!.phase;
+  const buyers = rivals.filter((r) => phase(r) === 'peak' || phase(r) === 'rise').sort((a, b) => Number(phase(b) === 'peak') - Number(phase(a) === 'peak'));
+  const sellers = rivals.filter((r) => phase(r) === 'fade' || phase(r) === 'rebuild');
+  const moved = new Set<number>();
+  for (const buyer of buyers) {
+    const wanted = Math.random() < 0.7 ? BUYS[phase(buyer)]! : BUYS[phase(buyer)]! - 1;
+    for (let n = 0; n < wanted; n++) {
+      const options = sellers
+        .filter((s) => s.year!.left.length < MOST_SOLD)
+        .flatMap((seller) =>
+          seller.starters.map((p, slot) => ({ seller, slot, p, gain: p.ratings.ovr - buyer.starters[slot].ratings.ovr }))
+        )
+        .filter((o) => o.gain > 0 && o.p.age < 28 && !moved.has(o.p.pid) && !moved.has(buyer.starters[o.slot].pid) && !isStar(buyer, buyer.starters[o.slot]))
+        .sort((a, b) => b.gain - a.gain);
+      const pick = options[0];
+      if (!pick) break;
+      const { seller, slot, p } = pick;
+      const out = buyer.starters[slot];
+      if (isStar(seller, p)) {
+        delete seller.star;
+        buyer.star ??= { pid: p.pid, since: buyer.year!.season };
+      }
+      buyer.starters[slot] = p;
+      seller.starters[slot] = out;
+      moved.add(p.pid).add(out.pid);
+      buyer.year!.joined.push({ ign: p.ign, club: seller.name });
+      buyer.year!.left.push({ ign: out.ign, club: seller.name });
+      seller.year!.left.push({ ign: p.ign, club: buyer.name });
+      seller.year!.joined.push({ ign: out.ign, club: buyer.name });
+    }
+  }
+}
+
+/** The winter's three biggest stories abroad, for the news. */
+function tellYear(state: LeagueState, rivals: InternationalTeam[], before: Map<string, RivalPhase>, nemesis?: string): void {
+  const stories = rivals
+    .map((r) => {
+      const now = avgOvr(r.starters);
+      const change = now - r.year!.was;
+      const buys = r.year!.joined.filter((m) => m.club);
+      const names = buys.map((m) => `${m.ign} from ${m.club}`).join(' and ');
+      const text =
+        r.id === nemesis
+          ? `${r.name} have spent the winter preparing for you${names && `, and signed ${names}`}.`
+          : r.era!.phase === 'peak' && before.get(r.id) !== 'peak'
+            ? `${r.name} are all in${names && `: they signed ${names}`}. They look like favourites abroad.`
+            : change <= -4
+              ? `${r.name} are starting over: ${r.year!.left.map((m) => m.ign).join(', ') || 'their form'} ${r.year!.left.length > 1 ? 'are' : 'is'} gone.`
+              : '';
+      return { r, text, size: Math.abs(change) + (r.id === nemesis ? 100 : 0) };
+    })
+    .filter((x) => x.text)
+    .sort((a, b) => b.size - a.size)
+    .slice(0, 3);
+  for (const { r, text } of stories) {
+    state.events.push({ id: `abroad-${state.season}-${r.id}`, season: state.season, day: state.day, type: 'league', text });
+  }
 }
 
 /** Past Worlds that keep their matches. Older ones keep only the final's, so saves stay small. */
@@ -265,6 +353,8 @@ export function buildWorldsTournament(
   thirdTid: number
 ): WorldsTournament {
   const rivals = ensureInternationalRivals(state).map((r) => structuredClone(r));
+  // Taken now, while every club is at full strength, and used for next year's visitors
+  state.leagueBests = [...(state.leagueBests ?? []), leagueBest(state)].slice(-LEVEL_YEARS);
   for (const league of new Set(INTERNATIONAL_PRESETS.map((p) => p.league))) {
     const ids = INTERNATIONAL_PRESETS.filter((p) => p.league === league).map((p) => p.id);
     rivals

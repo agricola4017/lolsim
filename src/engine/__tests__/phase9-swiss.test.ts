@@ -6,11 +6,13 @@ import { WorldsStage } from '../../components/WorldsStage';
 import { INTERNATIONAL_PRESETS } from '../../data/rivals';
 import { LeagueState, WorldsSeries } from '../../types';
 import { withSeed } from '../../utils/seededRandom';
-import { ensureInternationalRivals, evolveInternationalRivals, simRemainingWorlds, simWorldsRound } from '../international';
+import { buildWorldsTournament, ensureInternationalRivals, evolveInternationalRivals, simRemainingWorlds, simWorldsRound } from '../international';
 import { createNewLeague, simToPhaseEnd } from '../league';
 import { getSimNotices } from '../../utils/notices';
 import { simToMyMatch, waitingForMatch } from '../skips';
 import { userStillIn } from '../stages';
+import { avgOvr } from '../ratings';
+import { nemesisOf } from '../worldsStory';
 import { worldsPlace } from '../worldsFinish';
 import { getWorldsFinal, isKnockedOut, pairUp, SWISS_ROUNDS, swissQualifiers, swissRecord } from '../worldsFormat';
 
@@ -118,7 +120,7 @@ describe('Following a club through Worlds', () => {
 });
 
 describe('Rival clubs', () => {
-  it('rise and fall, with at least two at their peak', () => {
+  it('rise and fall, with at least three at their peak', () => {
     withSeed(6, () => {
       const s = createNewLeague();
       const phases = new Set<string>();
@@ -129,7 +131,7 @@ describe('Rival clubs', () => {
         s.season += 1;
         const rivals = s.internationalRivals!;
         expect(rivals).toHaveLength(INTERNATIONAL_PRESETS.length);
-        expect(rivals.filter((r) => r.era!.phase === 'peak').length).toBeGreaterThanOrEqual(2);
+        expect(rivals.filter((r) => r.era!.phase === 'peak').length).toBeGreaterThanOrEqual(3);
         for (const r of rivals) {
           phases.add(r.era!.phase);
           seen.set(r.id, (seen.get(r.id) ?? new Set()).add(r.era!.phase));
@@ -145,10 +147,58 @@ describe('Rival clubs', () => {
       withSeed(7, () => {
         const s = createNewLeague();
         for (const p of s.players) if (p.tid === s.userTid) p.ratings.ovr += boost;
-        evolveInternationalRivals(s);
-        return s.leagueLevels!;
+        buildWorldsTournament(s, 1, 2, 3);
+        return s.leagueBests!;
       });
     expect(levels(30)).toEqual(levels(0));
+  });
+
+  it('change every winter: clubs buy and sell, and the ratings follow', () => {
+    withSeed(12, () => {
+      const s = createNewLeague();
+      ensureInternationalRivals(s);
+      let kept = 0;
+      let moved = 0;
+      let bought = 0;
+      const years = 10;
+      for (let i = 0; i < years; i++) {
+        const before = structuredClone(s.internationalRivals!);
+        evolveInternationalRivals(s);
+        s.season += 1;
+        const now = s.internationalRivals!;
+        const pids = now.flatMap((r) => r.starters.map((p) => p.pid));
+        expect(new Set(pids).size).toBe(60);
+        for (const [k, r] of now.entries()) {
+          const old = new Set(before[k].starters.map((p) => p.pid));
+          kept += r.starters.filter((p) => old.has(p.pid)).length;
+          moved += Math.abs(avgOvr(r.starters) - avgOvr(before[k].starters));
+          bought += r.year!.joined.filter((m) => m.club).length;
+          expect(r.year!.joined).toHaveLength(r.year!.left.length);
+          if (r.star) expect(r.starters.some((p) => p.pid === r.star!.pid)).toBe(true);
+        }
+      }
+      const clubYears = years * 12;
+      expect(kept / clubYears).toBeLessThan(3.8);
+      expect(kept / clubYears).toBeGreaterThan(2.4);
+      expect(moved / clubYears).toBeGreaterThan(2.5);
+      expect(bought).toBeGreaterThan(years * 4);
+    });
+  });
+
+  it('send their best after the club that beat them, or that they beat, in the last knockout', () => {
+    const s = structuredClone(over);
+    const foe = 'intl-lpl-3';
+    s.season = s.worldsHistory![0].season;
+    s.userTid = 0;
+    s.worldsHistory![0].series.push({
+      id: 'w-x-sf1', round: 6, roundName: 'Worlds Semifinals', bestOf: 5, blueId: 'reg-0', redId: foe, blueWins: 3, redWins: 1, gids: [], winnerId: 'reg-0',
+    });
+    s.worldsHistory![0].series = s.worldsHistory![0].series.filter((x) => x.id === 'w-x-sf1' || ![x.blueId, x.redId].includes('reg-0'));
+    expect(nemesisOf(s)).toBe(foe);
+    withSeed(3, () => evolveInternationalRivals(s));
+    const club = s.internationalRivals!.find((r) => r.id === foe)!;
+    expect(club.era!.phase).toBe('peak');
+    expect(s.events.some((e) => e.text.includes(`${club.name} have spent the winter preparing for you`))).toBe(true);
   });
 
   it('join a save that only knew the first five, keeping those as they were', () => {
