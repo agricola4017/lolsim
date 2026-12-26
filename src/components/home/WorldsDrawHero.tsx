@@ -28,6 +28,7 @@ export const WorldsDrawHero: React.FC<HeroProps> = ({ state, play, badge, onNavi
             <strong>You are at Worlds.</strong> First up:
           </p>
           <Matchup us={me} them={foe} score={[0, 0]} />
+          <p>Three series wins put you in the quarterfinals. Three losses send you home.</p>
         </>
       ) : (
         !state.settings.spectatorMode && <p>You did not qualify for Worlds this year.</p>

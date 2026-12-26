@@ -3,7 +3,8 @@ import { userSeries } from '../../engine/elimination';
 import { canSkipToFinal, waitingForMatch } from '../../engine/skips';
 import { userStillIn } from '../../engine/stages';
 import { finishingOrder, QUALIFIER_PLACES } from '../../engine/qualifier';
-import { LeagueState } from '../../types';
+import { isSwissRound, SWISS_TARGET, swissRecord } from '../../engine/worldsFormat';
+import { LeagueState, WorldsSeries } from '../../types';
 import { Hero, HeroProps, Matchup, MatchupClub, PlayNow, stakesLine, teamOf } from './shared';
 
 /** A club out of the playoffs may still reach Worlds. */
@@ -17,6 +18,8 @@ function exitLine(state: LeagueState): string {
   if (state.phase === 'WORLDS') {
     const me = state.worlds?.participants.find((p) => p.tid === state.userTid)?.id;
     if (!me) return 'You did not qualify for Worlds.';
+    const { wins, losses } = swissRecord(state.worlds!, me);
+    if (losses >= SWISS_TARGET) return `Knocked out in the Swiss rounds, ${wins}–${losses}.`;
     const last = [...state.worlds!.series].reverse().find((s) => s.winnerId && s.winnerId !== me && (s.blueId === me || s.redId === me));
     const by = state.worlds!.participants.find((p) => p.id === last?.winnerId);
     return `Knocked out in ${last?.roundName ?? 'Worlds'}${by ? ` by ${by.name}` : ''}.`;
@@ -25,6 +28,21 @@ function exitLine(state: LeagueState): string {
     (s) => s.winnerTid !== undefined && s.winnerTid !== state.userTid && [s.highSeedTid, s.lowSeedTid].includes(state.userTid)
   );
   return lost ? `Knocked out in the ${lost.roundName} by ${teamOf(state, lost.winnerTid!).name}.` : 'You missed the playoffs.';
+}
+
+/** What winning and losing a Worlds series lead to. */
+function worldsStakes(state: LeagueState, s: WorldsSeries, me: string): { win: string; lose: string } {
+  if (isSwissRound(state.worlds!, s)) {
+    const { wins, losses } = swissRecord(state.worlds!, me);
+    return {
+      win: wins + 1 >= SWISS_TARGET ? 'you are in the quarterfinals' : `you move to ${wins + 1}–${losses}`,
+      lose: losses + 1 >= SWISS_TARGET ? 'your Worlds is over' : `you drop to ${wins}–${losses + 1}`,
+    };
+  }
+  return {
+    win: s.nextSeriesId ? 'you go through' : 'you are world champions',
+    lose: s.loserSeriesId ? 'you drop to the lower bracket' : 'your Worlds is over',
+  };
 }
 
 /** The playoffs or Worlds: the series in front of you, or how things stand once you are out. */
@@ -79,7 +97,7 @@ export const SeriesHero: React.FC<HeroProps & {
   let us = 0;
   let them = 0;
   let bestOf = 5;
-  let dropsDown = false;
+  let stakes = { win: 'you go through', lose: 'your playoffs are over' };
   let other: MatchupClub;
   if (worlds) {
     const s = state.worlds!.series.find((x) => x.id === series.id)!;
@@ -87,19 +105,18 @@ export const SeriesHero: React.FC<HeroProps & {
     other = state.worlds!.participants.find((p) => p.id === (s.blueId === me ? s.redId : s.blueId))!;
     [us, them] = s.blueId === me ? [s.blueWins, s.redWins] : [s.redWins, s.blueWins];
     bestOf = s.bestOf;
-    dropsDown = Boolean(s.loserSeriesId);
+    stakes = worldsStakes(state, s, me);
   } else {
     const s = state.playoffs.find((x) => x.id === series.id)!;
     [us, them] = s.highSeedTid === state.userTid ? [s.highWins, s.lowWins] : [s.lowWins, s.highWins];
     bestOf = s.bestOf;
     other = teamOf(state, series.them.tid);
   }
-  const lose = dropsDown ? 'you drop to the lower bracket' : worlds ? 'your Worlds is over' : 'your playoffs are over';
 
   return (
     <Hero title={series.name} sub={`Best of ${bestOf} · Game ${us + them + 1}`}>
       <Matchup us={teamOf(state, state.userTid)} them={other} score={[us, them]} />
-      <p>{stakesLine(us, them, bestOf, 'you go through', lose)}</p>
+      <p>{stakesLine(us, them, bestOf, stakes.win, stakes.lose)}</p>
       {planRow}
       <PlayNow play={play} badge={badge} dayLabel={`Play game ${us + them + 1}`} />
     </Hero>

@@ -1967,3 +1967,15 @@ button.home-row { cursor: pointer; }
 .draw-clubs { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .draw-club { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; }
 .draw-club.mine { color: var(--accent-blue); }
+.worlds-round-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-top: 8px; }
+.worlds-stage { background: radial-gradient(circle at 50% 0, #26437a, #0b1222 70%); color: #f4f7ff; border-radius: var(--radius); padding: 14px; }
+.worlds-stage header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
+.worlds-stage header strong { font-size: 20px; line-height: 1.2; }
+.worlds-stage header span, .worlds-stage footer { color: #b9c6e4; font-size: 12px; }
+.worlds-stage p { margin: 6px 0 0; font-size: 13px; }
+.worlds-stage ol { list-style: none; margin: 10px 0 6px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 0 18px; }
+.worlds-stage li { display: flex; align-items: center; gap: 7px; min-height: 28px; font-size: 13px; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
+.worlds-stage li.out { opacity: 0.6; }
+.worlds-stage li.mine { font-weight: 800; color: #ffd35a; }
+.worlds-stage-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.worlds-stage-mark { width: 14px; text-align: center; }

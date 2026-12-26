@@ -1,6 +1,6 @@
 import React from 'react';
 import { Trophy } from 'lucide-react';
-import { InternationalTeam, Role, ROLES } from '../types';
+import { InternationalTeam, RivalPhase, Role, ROLES } from '../types';
 import { getRatingColor } from '../utils/format';
 import { RegionPill } from './RegionPill';
 
@@ -12,27 +12,35 @@ const ROLE_BG: Record<Role, string> = {
   SUP: '#7c3aed',
 };
 
+/** Where a club is in its rise and fall. */
+export const ERA_TEXT: Record<RivalPhase, string> = {
+  rise: 'On the rise',
+  peak: 'At its peak',
+  fade: 'Fading',
+  rebuild: 'Rebuilding',
+};
+
 export function avgStarterOvr(team: InternationalTeam): number {
   if (team.starters.length === 0) return 0;
   const total = team.starters.reduce((acc, p) => acc + p.ratings.ovr, 0);
   return Math.round(total / team.starters.length);
 }
 
-/** The five international teams, with rosters and Worlds titles. */
+/** The clubs of other leagues, with rosters and Worlds titles. */
 export const WorldsRivals: React.FC<{ rivals: InternationalTeam[] }> = ({ rivals }) => (
   <div className="stack">
     <div className="card">
       <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
         <div>
           <div style={{ fontWeight: 800, fontSize: 15 }}>
-            Persistent International Powerhouses
+            The clubs of other leagues
           </div>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
-            The 5 global champions that represent LCK, LPL, LEC, and PCS every season at Worlds.
+            These twelve are at every Worlds. Each one rises, peaks, fades and rebuilds. A wildcard from another region joins them.
           </div>
         </div>
         <span className="badge" style={{ background: 'var(--bg-surface-alt)', border: '1px solid var(--border)' }}>
-          {rivals.length} Global Organizations
+          {rivals.length} clubs
         </span>
       </div>
     </div>
@@ -66,6 +74,11 @@ export const WorldsRivals: React.FC<{ rivals: InternationalTeam[] }> = ({ rivals
                   >
                     {team.seedLabel}
                   </span>
+                  {team.era && (
+                    <span className="badge" style={{ background: 'var(--bg-surface-alt)', border: '1px solid var(--border)' }}>
+                      {ERA_TEXT[team.era.phase]}
+                    </span>
+                  )}
                   <span className="badge" style={{ background: 'var(--bg-surface-alt)', border: '1px solid var(--border)' }}>
                     OVR <strong style={{ marginLeft: 4 }} className={getRatingColor(teamOvr)}>{teamOvr}</strong>
                   </span>

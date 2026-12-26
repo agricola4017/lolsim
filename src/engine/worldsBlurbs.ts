@@ -308,17 +308,18 @@ export function addWorldsBlurbs(state: LeagueState, participants: InternationalT
     const sides = simHomeSeason(state, p);
     const wins = sides.filter((s) => s.own.won).length;
     const league = p.seedLabel.split(' ')[0];
+    const wild = !p.seedLabel.includes('#');
     const streak = longestWinStreak(sides);
     const journey = [
       `Went ${wins}–${sides.length - wins} in the ${league}, then ${
-        seed === 1 ? 'won the title' : 'lost the final'
+        wild ? 'came through the last qualifier' : ['won the title', 'lost the final'][seed - 1] ?? 'reached the semifinals'
       }.`,
       streak >= 4 ? `Its longest winning streak was ${streak} games.` : undefined,
       past,
     ];
     p.blurb = {
       record: `${wins}–${sides.length - wins}`,
-      placing: `${league} ${seed === 1 ? 'champion' : 'runner-up'}`,
+      placing: wild ? `${league}, wildcard` : `${league} ${['champion', 'runner-up'][seed - 1] ?? 'semifinalist'}`,
       journey: journey.filter(Boolean).join(' '),
       stars: getStars(p.starters, sides),
       playstyle: describePlaystyle(sides, leagueStyles.length > 0 ? leagueStyles : [getStyle(sides)]),

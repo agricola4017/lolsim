@@ -8,6 +8,8 @@ import {
   WorldsTournament,
 } from '../types';
 import { ANALYSTS, countRightPicks, getOddsFor } from './analysts';
+import { worldsPlace, worldsReward } from './worldsFinish';
+import { isSwiss } from './worldsFormat';
 
 interface Side {
   tid: number;
@@ -150,9 +152,7 @@ export function buildSeasonSummary(state: LeagueState, season: number): SeasonSu
     ? undefined
     : !userWorlds
       ? 'Did not qualify'
-      : worlds.championId === userWorlds.id
-        ? 'World champions'
-        : 'Qualified, did not win';
+      : worldsReward(state, worldsPlace(worlds, userWorlds.id) ?? Infinity, isSwiss(worlds)).label;
 
   const preview = state.seasonPreviews?.find((p) => p.season === season);
   const graded = preview?.record ?? countRightPicks(games);

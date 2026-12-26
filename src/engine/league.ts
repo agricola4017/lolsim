@@ -1587,7 +1587,7 @@ function startWorlds(state: LeagueState): void {
     season: state.season,
     day: state.day,
     type: 'playoffs',
-    text: `WORLDS ${state.season} BEGINS! Top 3 PRL teams battle LCK, LPL, LEC, and PCS champions in an 8-team double-elimination bracket!`,
+    text: `WORLDS ${state.season} BEGINS! Sixteen clubs play five Swiss rounds, and the best eight go on to a knockout.`,
   });
 }
 

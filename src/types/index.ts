@@ -942,9 +942,13 @@ export interface InternationalTeam {
   /** Everyone on the roster when Worlds began (regional teams only; missing in older saves) */
   rosterPids?: number[];
   worldsTitles: number;
+  /** Where a visiting club is in its rise and fall, and the seasons left in it. */
+  era?: { phase: RivalPhase; left: number };
   /** Introduction written when Worlds starts (missing in older saves) */
   blurb?: TeamBlurb;
 }
+
+export type RivalPhase = 'rise' | 'peak' | 'fade' | 'rebuild';
 
 export interface TeamBlurb {
   record: string;
@@ -956,7 +960,7 @@ export interface TeamBlurb {
 
 export interface WorldsSeries {
   id: string;
-  round: number; // play order. The final is the series with no nextSeriesId, not a fixed round
+  round: number; // play order. In the 16-club format 0 to 4 are the Swiss rounds and 5 to 7 the knockout
   roundName: string;
   bestOf: number;
   blueId: string; // '' if TBD
@@ -971,10 +975,14 @@ export interface WorldsSeries {
   /** Where the loser drops to. Missing in the lower bracket, the final and older single-elimination saves. */
   loserSeriesId?: string;
   loserSlot?: 'blue' | 'red';
+  /** Decides Worlds. Older saves mark it only by having no nextSeriesId. */
+  final?: boolean;
 }
 
 export interface WorldsTournament {
   season: number;
+  /** Sixteen clubs, Swiss rounds and then a knockout. Missing in the older eight-club brackets. */
+  format?: 'swiss';
   participants: InternationalTeam[];
   series: WorldsSeries[];
   championId?: string;
@@ -1347,4 +1355,6 @@ export interface LeagueState {
   r2?: Round2;
   worldsHistory?: WorldsTournament[];
   internationalRivals?: InternationalTeam[];
+  /** How strong the league's best clubs were in each of the last few seasons, without the user's. */
+  leagueLevels?: number[];
 }

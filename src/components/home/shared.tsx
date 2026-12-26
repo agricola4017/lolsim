@@ -45,6 +45,7 @@ export const Matchup: React.FC<{ us: MatchupClub; them: MatchupClub; score: [num
 /** What the next game of a series decides. `win` and `lose` say what follows the series. */
 export function stakesLine(us: number, them: number, bestOf: number, win: string, lose: string): string {
   const need = Math.ceil(bestOf / 2);
+  if (bestOf === 1) return `One game: win and ${win}, lose and ${lose}.`;
   if (them === need - 1) return us === need - 1 ? `Deciding game: win and ${win}, lose and ${lose}.` : `Lose this one and ${lose}.`;
   if (us === need - 1) return `Match point: win and ${win}.`;
   return `First to ${need}. Lose the series and ${lose}.`;

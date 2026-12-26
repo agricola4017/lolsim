@@ -53,7 +53,7 @@ import {
   toggleFocusProspect,
   updateGodModeSettings,
 } from './engine/league';
-import { simRemainingWorlds, simWorldsGame, simWorldsSeries } from './engine/international';
+import { simRemainingWorlds, simWorldsGame, simWorldsRound, simWorldsSeries } from './engine/international';
 import { recordPuzzleReward } from './engine/puzzles';
 import { addMissingClubs, declineClubs } from './engine/expansion';
 import { spendDevMomentumToken } from './engine/quests';
@@ -769,9 +769,8 @@ export default function App({ boot }: { boot: BootResult }) {
       return `${state.qualifier?.series.filter((s) => s.winnerTid === undefined).length ?? 0} series left`;
     }
     if (state.phase === 'WORLDS') {
-      const remainingSeries =
-        state.worlds?.series.filter((s) => !s.winnerId).length ?? 0;
-      return `${remainingSeries} series left`;
+      const open = state.worlds?.series.find((s) => !s.winnerId && s.blueId && s.redId);
+      return open?.roundName.replace(/^Worlds /, '') ?? 'Worlds';
     }
     if (state.phase === 'PRESEASON') {
       return `${2 * (state.teams.length - 1)}d season ready`;
@@ -861,7 +860,13 @@ export default function App({ boot }: { boot: BootResult }) {
       case 'WORLDS_QUALIFIER':
         return [day, live, ...skips(), rest('Sim to Worlds', 'To Worlds'), season];
       case 'WORLDS':
-        return [day, live, ...skips(), season];
+        return [
+          day,
+          live,
+          { id: 'round', label: 'Play the whole round', short: 'Round', run: () => finishSim(simWorldsRound(state)) },
+          ...skips(),
+          season,
+        ];
       case 'RESIGNING':
         return [
           { id: 'next', label: 'Move on to free agency', short: 'Next', run: handleAdvancePhase },
@@ -1609,6 +1614,7 @@ export default function App({ boot }: { boot: BootResult }) {
                 finishSim(simWorldsGame(state, seriesId).nextState, { live })
               }
               onSimWorldsSeries={(seriesId) => finishSim(simWorldsSeries(state, seriesId))}
+              onSimWorldsRound={() => finishSim(simWorldsRound(state))}
               onSimRemainingWorlds={() => finishSim(simRemainingWorlds(state))}
               onSelectGame={(gid) => openGame(gid, false)}
               onSelectPlayer={openPlayer}

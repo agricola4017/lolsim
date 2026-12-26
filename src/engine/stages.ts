@@ -1,5 +1,6 @@
 import { LeagueState } from '../types';
 import { qualifierStatus } from './qualifier';
+import { isKnockedOut } from './worldsFormat';
 import { windowOpen } from './worldsPrep';
 
 /**
@@ -113,10 +114,7 @@ export function userStillIn(state: LeagueState): boolean {
   if (state.phase === 'WORLDS') {
     const me = state.worlds?.participants.find((p) => p.tid === tid)?.id;
     if (!me) return false;
-    // A loss with nowhere to drop to ends the run
-    return !state.worlds!.series.some(
-      (s) => s.winnerId && s.winnerId !== me && (s.blueId === me || s.redId === me) && !s.loserSeriesId
-    );
+    return !isKnockedOut(state.worlds!, me);
   }
   return true;
 }

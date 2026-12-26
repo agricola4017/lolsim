@@ -1,6 +1,7 @@
 import React from 'react';
 import { History, Trophy } from 'lucide-react';
 import { getWorldsFinal } from '../engine/international';
+import { isSwissRound } from '../engine/worldsFormat';
 import { Region, WorldsTournament } from '../types';
 import { RegionPill } from './RegionPill';
 
@@ -19,10 +20,11 @@ function describeLeagueBest(w: WorldsTournament): string {
 
   // Everyone else went out in the series that had nowhere further to drop
   const exits = w.series.flatMap((s) => {
-    if (!s.winnerId || s.loserSeriesId) return [];
+    if (!s.winnerId || s.loserSeriesId || isSwissRound(w, s)) return [];
     const loser = league.get(s.winnerId === s.blueId ? s.redId : s.blueId);
     return loser ? [{ round: s.round, roundName: s.roundName, abbrev: loser.abbrev }] : [];
   });
+  if (exits.length === 0 && league.size > 0) return `Swiss rounds (${[...league.values()].map((p) => p.abbrev).join(', ')})`;
   const last = Math.max(...exits.map((e) => e.round));
   const best = exits.filter((e) => e.round === last);
   if (best.length === 0) return '—';
