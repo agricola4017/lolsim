@@ -17,7 +17,7 @@ export function getLastSeasonFinish(state: LeagueState, tid: number): { label: s
     : h.playoffResult === 'Finals' ? '#a78bfa'
     : h.playoffResult === 'Missed Playoffs' ? 'var(--text-muted)'
     : 'var(--accent-blue)';
-  return { label: h.playoffResult === 'Champion' ? '?? Champs' : h.playoffResult, record: `${h.wins}-${h.losses}`, tone };
+  return { label: h.playoffResult === 'Champion' ? 'Champs' : h.playoffResult, record: `${h.wins}-${h.losses}`, tone };
 }
 
 export const LastSeasonBadge: React.FC<{ state: LeagueState; tid: number }> = ({ state, tid }) => {

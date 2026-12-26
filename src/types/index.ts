@@ -829,6 +829,18 @@ export interface SeasonAwards {
   allStarRed: AwardRecipient[];
 }
 
+/** The regular season's awards, fixed when it ends so playoff games can't change them. */
+export interface RegularAwards
+  extends Pick<
+    SeasonAwards,
+    | 'season' | 'mvp' | 'outstanding' | 'mvpBallots' | 'controversial' | 'roy' | 'mip'
+    | 'allLeagueFirst' | 'allLeagueSecond' | 'allLeagueThird' | 'allStarBlue' | 'allStarRed'
+  > {
+  mvpRace: AwardRecipient[];
+  /** Players who feel they were passed over. */
+  snubbed: number[];
+}
+
 export interface TimelineEvent {
   id: string;
   season: number;
@@ -1219,6 +1231,7 @@ export interface LeagueState {
   games: GameRecord[];
   playoffs: PlayoffSeries[];
   awards: SeasonAwards[];
+  regularAwards?: RegularAwards;
   events: TimelineEvent[];
   nextPid: number;
   nextGid: number;

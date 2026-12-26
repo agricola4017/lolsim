@@ -73,13 +73,13 @@ import { playEffects, spendPlay } from './round2/playbook';
 import { extraEdge, onConclude, onNewSeason, onRetire, onRookies, onSeriesDone, onWorlds } from './round2/hooks';
 import { gmComesCalling, gmRefuses, namePatch, noteTrade } from './round2/upgrades';
 import { fadeSignatures } from './signatures';
-import { checkStylePromise, openOwnerMeeting, settleBeforeFreeAgency, writeReport } from './owner';
+import { checkStylePromise, openOwnerMeeting, settleBeforeFreeAgency, settleIntoClub, writeReport } from './owner';
 import { hireAiSpecialists, reportSpecialist } from './specialists';
 import { bonusTerms, likesBonus, payBonuses } from './contracts';
 import { buyAiPerks, judgePromises, paySeasonIncome, recordPromise } from './frontOffice';
 import { runTradeWindow, TRADE_DAYS, tradeInterest } from './tradeOffers';
 import { contestRookie, isDraftOpen, runDraft, startDraft } from './draft';
-import { applyAwardEffects, holdMidseason, computeSeasonAwards, detectGameFeats, evaluateHallOfFame } from './awards';
+import { applyAwardEffects, holdMidseason, computeRegularAwards, computeSeasonAwards, detectGameFeats, evaluateHallOfFame } from './awards';
 import { simulateGame } from './gameSim';
 import {
   buildWorldsTournament,
@@ -1537,6 +1537,7 @@ export function simNextDay(state: LeagueState): LeagueState {
       eventsRegularEnd(next, eventTools);
       settleAnalystQuest(next, getStandings(next).findIndex((t) => t.tid === next.userTid) + 1);
       next.playoffs = buildPlayoffBracket(next);
+      next.regularAwards = computeRegularAwards(next);
       next.phase = 'PLAYOFFS';
       next.events.push({
         id: `po-start-${next.season}`,
@@ -1621,6 +1622,7 @@ export function simNextDay(state: LeagueState): LeagueState {
       eventsRegularEnd(next, eventTools);
       settleAnalystQuest(next, getStandings(next).findIndex((t) => t.tid === next.userTid) + 1);
       next.playoffs = buildPlayoffBracket(next);
+      next.regularAwards = computeRegularAwards(next);
       next.phase = 'PLAYOFFS';
       next.events.push({
         id: `po-start-${next.season}`,
@@ -1902,6 +1904,8 @@ export function advancePhase(state: LeagueState): LeagueState {
   const next = cloneState(state);
 
   if (next.phase === 'PRESEASON') {
+    // A sacked manager who never chose gets the first club on offer
+    if (next.owner?.jobOffers) settleIntoClub(next, next.owner.jobOffers[0].tid);
     // Make sure user and AI teams have valid 5-man rosters
     runAiOffseasonSignings(next);
     for (const t of next.teams) {

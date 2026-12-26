@@ -78,7 +78,7 @@ const OriginRunCard: React.FC<Props> = ({ state, onChange }) => {
   );
 };
 
-const EveningCard: React.FC<Props> = ({ state, onChange, onSelectPlayer }) => {
+export const EveningCard: React.FC<Props> = ({ state, onChange, onSelectPlayer }) => {
   const evening = state.evening;
   if (!evening || state.phase !== 'REGULAR_SEASON') return null;
   return (
@@ -105,7 +105,7 @@ const EveningCard: React.FC<Props> = ({ state, onChange, onSelectPlayer }) => {
   );
 };
 
-const MysteryCard: React.FC<Props> = ({ state, onChange, onSelectPlayer }) => {
+export const MysteryCard: React.FC<Props> = ({ state, onChange, onSelectPlayer }) => {
   const mystery = openCase(state);
   if (!mystery) return null;
   const info = MYSTERIES[mystery.kind];
@@ -290,11 +290,12 @@ const NumbersCard: React.FC<Props> = ({ state, onChange }) => {
   );
 };
 
-export const StoryCards: React.FC<Props> = (props) => (
+/** `hide` leaves out cards Home is showing elsewhere. */
+export const StoryCards: React.FC<Props & { hide?: ('evening' | 'mystery')[] }> = ({ hide = [], ...props }) => (
   <>
     <OriginRunCard {...props} />
-    <MysteryCard {...props} />
-    <EveningCard {...props} />
+    {!hide.includes('mystery') && <MysteryCard {...props} />}
+    {!hide.includes('evening') && <EveningCard {...props} />}
     <ComebackCard {...props} />
     <OffseasonNews {...props} />
     <NumbersCard {...props} />

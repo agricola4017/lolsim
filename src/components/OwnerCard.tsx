@@ -16,37 +16,16 @@ interface Props {
   state: LeagueState;
   onPromise: (picks: number[]) => void;
   onPatience: () => void;
-  onTakeJob: (tid: number) => void;
 }
 
 /** The owner's demands, the promises on offer, how they stand, and the last report card. */
-export const OwnerCard: React.FC<Props> = ({ state, onPromise, onPatience, onTakeJob }) => {
+export const OwnerCard: React.FC<Props> = ({ state, onPromise, onPatience }) => {
   const [picks, setPicks] = useState<number[]>([]);
   const owner = state.owner;
   if (!owner || state.settings.spectatorMode) return null;
 
-  if (owner.jobOffers) {
-    return (
-      <div className="card">
-        <div className="card-title">You have been let go</div>
-        <p className="preview-sub">Your record comes with you. Three clubs will take you on.</p>
-        <ul className="preview-list">
-          {owner.jobOffers.map((offer) => {
-            const team = state.teams.find((t) => t.tid === offer.tid)!;
-            return (
-              <li key={offer.tid}>
-                <strong>{team.name}</strong>
-                <span className="preview-sub">{OWNER_NAMES[offer.type]}</span>
-                <button type="button" className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={() => onTakeJob(offer.tid)}>
-                  Take the job
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-    );
-  }
+  // The job offers are on Home's own screen
+  if (owner.jobOffers) return null;
 
   const meeting = owner.meeting;
   const current = meeting?.season === state.season ? meeting : undefined;

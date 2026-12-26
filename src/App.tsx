@@ -32,8 +32,6 @@ import {
   autoSortTeamRoster,
   createNewLeague,
   executeTrade,
-  getStandings,
-  getTeamPayroll,
   godModeAutoPlaySeasons,
   godModeBulkAddFreeAgents,
   godModeBulkRelease,
@@ -78,10 +76,13 @@ import { exportTextFile, toFileSlug } from './utils/exportFile';
 import { LeagueUpgradeCards } from './components/LeagueUpgradeCards';
 import { TeamLogo } from './components/TeamLogo';
 import { QuickPlayerModal } from './components/QuickPlayerModal';
-import { CelebrationModalData, CelebrationOverlay } from './components/CelebrationOverlay';
 import { Notices } from './components/Notices';
 import { SaveStatus } from './components/SaveStatus';
-import { PlayAction, PlayButton } from './components/PlayButton';
+import { PlayAction, PlayButton, usePlayDefault } from './components/PlayButton';
+import { StageLine } from './components/home/StageStrip';
+import { pendingQuestions } from './engine/pendingQuestions';
+import { canSkipToFinal, simToFinal, simToMyMatch, waitingForMatch } from './engine/skips';
+import { landsOnHome } from './engine/stages';
 import { findGame } from './utils/matchLookup';
 import { getNewGames, getSimNotices, isUserGame, Notice } from './utils/notices';
 import { DashboardView } from './views/DashboardView';
@@ -104,7 +105,7 @@ import { TeamHistoryView } from './views/TeamHistoryView';
 import { PowerRankingsView } from './views/PowerRankingsView';
 import { SeasonStatsView } from './views/SeasonStatsView';
 import { DraftView } from './views/DraftView';
-import { draftPlayer, userPick } from './engine/draft';
+import { draftPlayer } from './engine/draft';
 import { TradeOfferCards } from './components/TradeOfferCards';
 import { acceptTradeOffer, declineTradeOffer } from './engine/tradeOffers';
 import { buyReport } from './engine/scouting';
@@ -130,11 +131,11 @@ import { WorldKind } from './types';
 import { answerBudgetOffer, chooseSponsor } from './engine/budget';
 import { buyPerk, getStarPromise, PROMISE_TEXT } from './engine/frontOffice';
 import { FrontOfficeCard } from './components/FrontOfficeCard';
-import { MatchPlanCard } from './components/MatchPlanCard';
+import { GamePlanRow } from './components/MatchPlanCard';
 import { AcademyPanel } from './components/AcademyPanel';
 import { callUp, joinAcademy, releaseFromAcademy } from './engine/academy';
 import { PuzzlesView } from './views/PuzzlesView';
-import { StoryCards } from './components/StoryCards';
+import { EveningCard, MysteryCard, StoryCards } from './components/StoryCards';
 import { SeasonEventsCard, SeasonQuestionCard } from './components/SeasonEventsCard';
 
 type ViewId =
@@ -286,8 +287,7 @@ export default function App({ boot }: { boot: BootResult }) {
     prev: LeagueState;
     next: LeagueState;
   } | null>(null);
-  const [celebrationModal, setCelebrationModal] = useState<CelebrationModalData | null>(null);
-  const [resignModalOpen, setResignModalOpen] = useState(false);
+  const [mainAction, chooseMainAction] = usePlayDefault();
   const [quickScoutPid, setQuickScoutPid] = useState<number | null>(null);
   const [tickerCollapsed, setTickerCollapsed] = useState<boolean>(
     () => localStorage.getItem('lolsim_ticker_collapsed') === '1'
@@ -447,8 +447,9 @@ export default function App({ boot }: { boot: BootResult }) {
   };
 
   /**
-   * Celebrate a new phase and open the page that goes with it, or open the user's match after a
-   * single day. With `stay`, only celebrate. Returns the match it opened.
+   * Play shows you what that press did; everything else leaves you alone. A press into a new stage
+   * lands on Home, and a single day with a match of yours opens it. Returns the match it opened.
+   * With `stay`, nothing moves.
    */
   const handleSimResultNavigation = useCallback(
     (
@@ -456,84 +457,11 @@ export default function App({ boot }: { boot: BootResult }) {
       next: LeagueState,
       { openUserGame = false, stay = false }: { openUserGame?: boolean; stay?: boolean }
     ): number | undefined => {
-      const ordinal = (n: number) =>
-        n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`;
-
-      if (prev.phase !== 'PLAYOFFS' && next.phase === 'PLAYOFFS') {
-        const standings = getStandings(next);
-        const rank = standings.findIndex((t) => t.tid === next.userTid) + 1;
-        const myTeam = standings[rank - 1];
-        const qualified = rank >= 1 && rank <= 6;
-        setCelebrationModal({
-          kind: 'playoff_qual',
-          title: `Season ${next.season} Regular Season Complete!`,
-          subtitle: qualified
-            ? `You finished ${ordinal(rank)} (${myTeam.wins}-${myTeam.losses}) — Qualified as #${rank} Seed!`
-            : `You finished ${ordinal(rank)} (${myTeam?.wins ?? 0}-${myTeam?.losses ?? 0}) — Missed Playoffs`,
-          detail:
-            rank <= 2
-              ? 'Top-2 finish! You earned a First-Round Bye straight into the Semifinals.'
-              : qualified
-                ? 'Your squad punched its ticket to the Best-of-5 Quarterfinals!'
-                : 'Your season ended early—follow the bracket in Spectator Mode or sim ahead to the offseason.',
-          qualified,
-          accentColor: qualified ? '#22a055' : '#d97706',
-          actionLabel: 'Open Playoffs Bracket',
-          onAction: () => pushRoute({ view: 'playoffs' }),
-        });
-        if (!stay) pushRoute({ view: 'playoffs' });
-        return undefined;
-      }
-
-      if (prev.phase !== 'WORLDS' && next.phase === 'WORLDS') {
-        const latestAwd = next.awards[next.awards.length - 1];
-        const champ = next.teams.find((t) => t.tid === latestAwd?.championTid);
-        const userWonTitle = latestAwd?.championTid === next.userTid;
-        const userInWorlds = next.worlds?.participants.some((p) => p.tid === next.userTid);
-        setCelebrationModal({
-          kind: 'champion',
-          title: userWonTitle
-            ? `SEASON ${next.season} CHAMPIONS!`
-            : `${champ?.name ?? 'Champion'} Wins Season ${next.season}!`,
-          subtitle: userInWorlds
-            ? `You Qualified for Worlds ${next.season}!`
-            : `Worlds ${next.season} 8-Team Bracket Is Set`,
-          detail: latestAwd?.finalsMvp
-            ? `Finals MVP: ${latestAwd.finalsMvp.ign}. Now the Top 3 PRL teams take on LCK, LPL, LEC, and PCS champions!`
-            : 'Top 3 regional teams advance to the 8-team Worlds, where every team gets a second chance!',
-          qualified: Boolean(userWonTitle || userInWorlds),
-          accentColor: userWonTitle ? '#eab308' : '#2563eb',
-          actionLabel: 'Open Worlds Bracket',
-          onAction: () => pushRoute({ view: 'playoffs' }),
-        });
-        if (!stay) pushRoute({ view: 'playoffs' });
-        return undefined;
-      }
-
       if (stay) return undefined;
-
-      if (prev.phase === 'RESIGNING' && next.phase === 'FREE_AGENCY' && userPick(next)) {
-        pushRoute({ view: 'draft' });
+      if (landsOnHome(prev, next)) {
+        pushRoute({ view: 'dashboard' });
         return undefined;
       }
-
-      // A season's first day opens on the analysts' picks
-      if (prev.phase === 'PRESEASON' && next.phase === 'REGULAR_SEASON') {
-        pushRoute({ view: 'season_preview' });
-        return undefined;
-      }
-
-      if (prev.phase !== 'RESIGNING' && next.phase === 'RESIGNING') {
-        const expiring = next.players.filter(
-          (p) => p.tid === next.userTid && p.contract.exp <= next.season
-        );
-        if (expiring.length > 0 && !next.settings.spectatorMode) {
-          setResignModalOpen(true);
-        }
-        pushRoute({ view: 'season_stats' });
-        return undefined;
-      }
-
       const userGame = openUserGame
         ? getNewGames(prev, next).reverse().find((g) => isUserGame(next, g))
         : undefined;
@@ -551,6 +479,8 @@ export default function App({ boot }: { boot: BootResult }) {
     (next: LeagueState, opts: { live?: boolean; openUserGame?: boolean } = {}) => {
       setState(next);
       setPlayMenuOpen(false);
+      // A sacked manager who never chose has just been given a club
+      if (next.userTid !== state.userTid) setSelectedTid(next.userTid);
       if (opts.live) {
         const games = getNewGames(state, next).reverse();
         const target = games.find((g) => isUserGame(next, g)) ?? games[0];
@@ -640,7 +570,7 @@ export default function App({ boot }: { boot: BootResult }) {
         return;
       }
 
-      const popupOpen = resignModalOpen || celebrationModal !== null || quickScoutPid !== null;
+      const popupOpen = table !== null || quickScoutPid !== null;
       const allowed = canQuickSim({ phase: state.phase, repeat: e.repeat, popupOpen });
 
       if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 's') {
@@ -666,8 +596,7 @@ export default function App({ boot }: { boot: BootResult }) {
     handleSimNextDay,
     handleSimDays,
     state.phase,
-    resignModalOpen,
-    celebrationModal,
+    table,
     quickScoutPid,
   ]);
 
@@ -727,7 +656,7 @@ export default function App({ boot }: { boot: BootResult }) {
     setSelectedPid(fresh.players[0]?.pid ?? 1);
     setSelectedGid(null);
     setComparePids([]);
-    pushRoute({ view: 'season_preview' });
+    pushRoute({ view: 'dashboard' });
   };
 
   /** True if the current league is safely saved, or the user agrees to lose what isn't. */
@@ -777,7 +706,7 @@ export default function App({ boot }: { boot: BootResult }) {
     setSelectedPid(fresh.players[0]?.pid ?? 1);
     setSelectedGid(null);
     setComparePids([]);
-    pushRoute({ view: 'season_preview' });
+    pushRoute({ view: 'dashboard' });
     return true;
   };
 
@@ -842,6 +771,14 @@ export default function App({ boot }: { boot: BootResult }) {
 
   /** What the Play button can do in this phase. The first action is the fallback default. */
   const getPlayActions = (): PlayAction[] => {
+    const skips = (): PlayAction[] => [
+      ...(waitingForMatch(state)
+        ? [{ id: 'next_match', label: 'To my next match', short: 'My match', run: () => finishSim(simToMyMatch(state)) }]
+        : []),
+      ...(canSkipToFinal(state)
+        ? [{ id: 'final', label: 'Skip to the final', short: 'To final', run: () => finishSim(simToFinal(state)) }]
+        : []),
+    ];
     const season: PlayAction = {
       id: 'season',
       label: 'Sim to season end',
@@ -886,9 +823,9 @@ export default function App({ boot }: { boot: BootResult }) {
           season,
         ];
       case 'PLAYOFFS':
-        return [day, live, rest('Sim to Worlds', 'To Worlds'), season];
+        return [day, live, ...skips(), rest('Sim to Worlds', 'To Worlds'), season];
       case 'WORLDS':
-        return [day, live, season];
+        return [day, live, ...skips(), season];
       case 'RESIGNING':
         return [
           { id: 'next', label: 'Move on to free agency', short: 'Next', run: handleAdvancePhase },
@@ -905,6 +842,23 @@ export default function App({ boot }: { boot: BootResult }) {
     }
   };
 
+  const resignPlayer = (pid: number) => {
+    if (tableNeeded(state, pid)) return setTable({ pid });
+    if (!acceptsPromise(pid)) return;
+    const res = signFreeAgent(state, state.userTid, pid);
+    if (!res.ok) return showToast('info', 'Not re-signed', res.error ?? '', '#dc3545');
+    setState(res.state);
+    const signed = res.state.players.find((p) => p.pid === pid);
+    if (signed) {
+      showToast(
+        'signing',
+        `RE-SIGNED: ${signed.ign}!`,
+        `Locked in through S${signed.contract.exp} ($${signed.contract.amount}K/yr)`,
+        userTeam.color
+      );
+    }
+  };
+
   const getPlayLinks = (): { label: string; run: () => void }[] => {
     if (state.phase === 'PLAYOFFS') {
       return [{ label: 'Open playoffs bracket', run: () => navigate('playoffs') }];
@@ -913,11 +867,7 @@ export default function App({ boot }: { boot: BootResult }) {
       return [{ label: 'Open Worlds bracket', run: () => navigate('playoffs') }];
     }
     if (state.phase === 'RESIGNING') {
-      const openResign = () => {
-        setResignModalOpen(true);
-        setPlayMenuOpen(false);
-      };
-      return [{ label: 'Re-sign expiring players', run: openResign }];
+      return [{ label: 'Re-sign expiring players', run: () => navigate('dashboard') }];
     }
     if (state.phase === 'FREE_AGENCY') {
       return [{ label: 'Browse free agents', run: () => navigate('free_agents') }];
@@ -941,6 +891,10 @@ export default function App({ boot }: { boot: BootResult }) {
       : state.playoffs.some((s) => s.gids.includes(spoilerGame.gid))
         ? 'PLAYOFFS'
         : 'WORLDS';
+
+  const playActions = getPlayActions();
+  const main = mainAction(playActions);
+  const pending = pendingQuestions(state);
 
   const scrollTicker = (dir: -1 | 1) => {
     if (tickerRef.current) {
@@ -1024,7 +978,9 @@ export default function App({ boot }: { boot: BootResult }) {
         {/* Classic ZenGM Play Dropdown */}
         <div className="play-menu-wrap" ref={playMenuRef}>
           <PlayButton
-            actions={getPlayActions()}
+            actions={playActions}
+            main={main}
+            onChooseDefault={chooseMainAction}
             links={getPlayLinks()}
             menuLabel={
               state.phase === 'RESIGNING'
@@ -1072,6 +1028,8 @@ export default function App({ boot }: { boot: BootResult }) {
         >
           {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
         </button>
+
+        {view !== 'dashboard' && <StageLine state={spoilerGame ? { ...state, phase: shownPhase } : state} />}
       </header>
 
       {/* Mobile Sidebar Backdrop */}
@@ -1305,37 +1263,21 @@ export default function App({ boot }: { boot: BootResult }) {
           {view === 'dashboard' && (
             <DashboardView
               state={state}
+              play={main}
+              badge={pending.length}
+              pending={pending}
               onSelectPlayer={openPlayer}
               onSelectGame={(gid) => openGame(gid, false)}
               onNavigate={navigate}
-              onSimNextDay={handleSimNextDay}
-              onAdvancePhase={handleAdvancePhase}
-              leagueNews={
-                <>
-                  <Round2Cards state={state} onChange={(change) => setState((prev) => change(prev))} onSelectPlayer={openPlayer} />
-                  <SeasonEventsCard state={state} />
-                </>
-              }
-              upgradeCards={
-                <>
-                <TradeOfferCards
-                  state={state}
-                  onSelectPlayer={openPlayer}
-                  onAccept={(id) => {
-                    if (!keepsWord(state.tradeOffers?.find((o) => o.id === id)?.wants ?? [])) return { ok: false };
-                    const res = acceptTradeOffer(state, id);
-                    if (res.ok) setState(res.state);
-                    return { ok: res.ok, error: res.error };
-                  }}
-                  onDecline={(id) => setState((prev) => declineTradeOffer(prev, id))}
-                  onCounter={(tid) => {
-                    setCounterTid(tid);
-                    pushRoute({ view: 'trade' });
-                  }}
-                />
-                <SeasonQuestionCard state={state} onChange={(change) => setState((prev) => change(prev))} />
-                <PlaybookCard state={state} onChange={(change) => setState((prev) => change(prev))} />
-                <MatchPlanCard
+              onSkipToFinal={() => finishSim(simToFinal(state))}
+              onToMyMatch={() => finishSim(simToMyMatch(state))}
+              onResign={resignPlayer}
+              onTakeJob={(tid) => {
+                setState((prev) => acceptJob(prev, tid));
+                setSelectedTid(tid);
+              }}
+              planRow={
+                <GamePlanRow
                   state={state}
                   onChoose={(plan) =>
                     setState((prev) => ({
@@ -1350,7 +1292,29 @@ export default function App({ boot }: { boot: BootResult }) {
                     }))
                   }
                 />
-                <BuyoutCard
+              }
+              cards={{
+                trade: (
+                  <TradeOfferCards
+                  state={state}
+                  onSelectPlayer={openPlayer}
+                  onAccept={(id) => {
+                    if (!keepsWord(state.tradeOffers?.find((o) => o.id === id)?.wants ?? [])) return { ok: false };
+                    const res = acceptTradeOffer(state, id);
+                    if (res.ok) setState(res.state);
+                    return { ok: res.ok, error: res.error };
+                  }}
+                  onDecline={(id) => setState((prev) => declineTradeOffer(prev, id))}
+                  onCounter={(tid) => {
+                    setCounterTid(tid);
+                    pushRoute({ view: 'trade' });
+                  }}
+                />
+                ),
+                seasonQuestion: <SeasonQuestionCard state={state} onChange={(change) => setState((prev) => change(prev))} />,
+                playbook: <PlaybookCard state={state} onChange={(change) => setState((prev) => change(prev))} />,
+                buyout: (
+                  <BuyoutCard
                   state={state}
                   onBuy={(pid) => setState((prev) => buyOut(prev, prev.userTid, pid, tidyRoster))}
                   onAnswerBid={(accept) => {
@@ -1359,32 +1323,46 @@ export default function App({ boot }: { boot: BootResult }) {
                   }}
                   onSelectPlayer={openPlayer}
                 />
-                <StoryCards state={state} onChange={(change) => setState((prev) => change(prev))} onSelectPlayer={openPlayer} />
-                <CareerCards
+                ),
+                evening: <EveningCard state={state} onChange={(change) => setState((prev) => change(prev))} onSelectPlayer={openPlayer} />,
+                mystery: <MysteryCard state={state} onChange={(change) => setState((prev) => change(prev))} onSelectPlayer={openPlayer} />,
+                stories: (
+                  <StoryCards
+                    hide={['evening', 'mystery']}
+                    state={state}
+                    onChange={(change) => setState((prev) => change(prev))}
+                    onSelectPlayer={openPlayer}
+                  />
+                ),
+                career: (
+                  <CareerCards
                   state={state}
                   onAnswer={(choice) => setState((prev) => answerChapter(prev, choice))}
                   onSelectPlayer={openPlayer}
                 />
-                <MetaCard state={state} />
-                <OwnerCard
-                  state={state}
-                  onPromise={(picks) => setState((prev) => makePromises(prev, picks))}
-                  onPatience={() => setState((prev) => askPatience(prev))}
-                  onTakeJob={(tid) => {
-                    setState((prev) => acceptJob(prev, tid));
-                    setSelectedTid(tid);
-                  }}
-                />
-                <SpecialistCard
-                  state={state}
-                  onHire={(id) => setState((prev) => hireSpecialist(prev, prev.userTid, id))}
-                />
-                <FrontOfficeCard
-                  state={state}
-                  onBuy={(id) => setState((prev) => buyPerk(prev, prev.userTid, id))}
-                  onSponsor={(id) => setState((prev) => chooseSponsor(prev, prev.userTid, id))}
-                />
-                <LeagueUpgradeCards
+                ),
+                round2: <Round2Cards state={state} onChange={(change) => setState((prev) => change(prev))} onSelectPlayer={openPlayer} />,
+                seasonEvents: <SeasonEventsCard state={state} />,
+                meta: <MetaCard state={state} />,
+                owner: (
+                  <OwnerCard
+                    state={state}
+                    onPromise={(picks) => setState((prev) => makePromises(prev, picks))}
+                    onPatience={() => setState((prev) => askPatience(prev))}
+                  />
+                ),
+                specialist: (
+                  <SpecialistCard state={state} onHire={(id) => setState((prev) => hireSpecialist(prev, prev.userTid, id))} />
+                ),
+                office: (
+                  <FrontOfficeCard
+                    state={state}
+                    onBuy={(id) => setState((prev) => buyPerk(prev, prev.userTid, id))}
+                    onSponsor={(id) => setState((prev) => chooseSponsor(prev, prev.userTid, id))}
+                  />
+                ),
+                upgrades: (
+                  <LeagueUpgradeCards
                   state={state}
                   onAddClubs={(pids) => setState((prev) => addMissingClubs(prev, pids))}
                   onDeclineClubs={() => setState(declineClubs)}
@@ -1396,8 +1374,8 @@ export default function App({ boot }: { boot: BootResult }) {
                     }))
                   }
                 />
-                </>
-              }
+                ),
+              }}
             />
           )}
 
@@ -1421,12 +1399,7 @@ export default function App({ boot }: { boot: BootResult }) {
                 keepsWord([pid]) &&
                 setState((prev) => releasePlayer(prev, pid, prev.settings.enabled ? true : undefined))
               }
-              onResignPlayer={(pid) => {
-                if (tableNeeded(state, pid)) return setTable({ pid });
-                if (!acceptsPromise(pid)) return;
-                const res = signFreeAgent(state, state.userTid, pid);
-                if (res.ok) setState(res.state);
-              }}
+              onResignPlayer={resignPlayer}
               onAutoSortRoster={(tid) => setState((prev) => autoSortTeamRoster(prev, tid))}
               onNavigate={navigate}
             />
@@ -1725,6 +1698,7 @@ export default function App({ boot }: { boot: BootResult }) {
               onAutoPlaySeasons={(count) => {
                 const next = godModeAutoPlaySeasons(state, count);
                 setState(next);
+                setSelectedTid(next.userTid);
                 showToast(
                   'info',
                   `Auto-Played ${count} Season${count > 1 ? 's' : ''}!`,
@@ -1737,7 +1711,7 @@ export default function App({ boot }: { boot: BootResult }) {
         </main>
       </div>
 
-      {/* Animated Signing Toasts, Season End / Qualification Celebrations & Re-Sign Contracts Event */}
+      {/* Signing toasts and the kitchen table */}
       {table && (
         <KitchenTable
           state={state}
@@ -1759,39 +1733,6 @@ export default function App({ boot }: { boot: BootResult }) {
         onDismiss={dismissNotice}
         onOpenGame={(gid) => openGame(gid, false)}
       />
-      <CelebrationOverlay
-        modal={celebrationModal}
-        onDismissModal={() => setCelebrationModal(null)}
-        resignModalOpen={resignModalOpen}
-        expiringPlayers={state.players.filter(
-          (p) => p.tid === state.userTid && p.contract.exp <= state.season
-        )}
-        userTeam={userTeam}
-        minContract={state.settings.minContract}
-        maxContract={state.settings.maxContract}
-        payroll={getTeamPayroll(state, state.userTid)}
-        salaryCap={state.settings.salaryCap}
-        onResignPlayer={(pid) => {
-          if (tableNeeded(state, pid)) return setTable({ pid });
-          if (!acceptsPromise(pid)) return;
-                const res = signFreeAgent(state, state.userTid, pid);
-          if (res.ok) {
-            setState(res.state);
-            const signed = res.state.players.find((p) => p.pid === pid);
-            if (signed) {
-              showToast(
-                'signing',
-                `RE-SIGNED: ${signed.ign}!`,
-                `Locked in through S${signed.contract.exp} ($${signed.contract.amount}K/yr)`,
-                userTeam.color
-              );
-            }
-          }
-        }}
-        onProceedToFA={handleAdvancePhase}
-        onCloseResignModal={() => setResignModalOpen(false)}
-      />
-
       {/* BBGM-style Quick-Peek Player Scout Modal */}
       <QuickPlayerModal
         state={state}
@@ -1811,6 +1752,7 @@ export default function App({ boot }: { boot: BootResult }) {
         >
           <Home size={18} />
           <span>Home</span>
+          {pending.length > 0 && <span className="nav-badge nav-badge-corner">{pending.length}</span>}
         </button>
         <button
           type="button"

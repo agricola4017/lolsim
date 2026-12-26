@@ -10,6 +10,8 @@ interface Props {
   onSetManualBench: (manual: boolean) => void;
 }
 
+/** A compact row for Home's main card: the choice, without the surrounding card. */
+
 const PLANS: [GamePlan | undefined, string, string][] = [
   [undefined, 'Coach’s call', 'Plays to your strongest suit.'],
   ['lane', 'Lane', 'Stronger laning, weaker teamfights.'],
@@ -18,7 +20,7 @@ const PLANS: [GamePlan | undefined, string, string][] = [
 ];
 
 /** The next match, what is riding on it, and how to play it. */
-export const MatchPlanCard: React.FC<Props> = ({ state, onChoose, onSetManualBench }) => {
+export const GamePlanRow: React.FC<Props> = ({ state, onChoose, onSetManualBench }) => {
   const team = state.teams.find((t) => t.tid === state.userTid);
   if (!team || state.settings.spectatorMode) return null;
 
@@ -45,18 +47,31 @@ export const MatchPlanCard: React.FC<Props> = ({ state, onChoose, onSetManualBen
   const grudges = stakes.revengePlayers.map((p) => p.ign).join(', ');
   const chosen = PLANS.find(([id]) => id === team.gamePlan) ?? PLANS[0];
 
-  return (
-    <div className="card">
-      <div className="card-title">
-        <span>Game plan vs {rival?.abbrev}</span>
-        <span className="preview-sub">
-          {stakes.heat >= 60 ? 'Heated rivalry' : stakes.heat >= 30 ? 'A rivalry is brewing' : 'No history yet'}
-          {grudges ? ` · ${grudges} against a former team` : ''}
-        </span>
+  const note = [
+    stakes.heat >= 60 ? 'Heated rivalry' : stakes.heat >= 30 ? 'A rivalry is brewing' : '',
+    grudges ? `${grudges} against a former team` : '',
+  ].filter(Boolean).join(' · ');
+
+  if (state.phase === 'PLAYOFFS') {
+    return series ? (
+      <div className="home-plan">
+        <label className="row-wrap" style={{ gap: 6, fontSize: 13 }}>
+          <input type="checkbox" checked={!team.manualBench} onChange={(e) => onSetManualBench(!e.target.checked)} />
+          Coaches substitute tired players
+        </label>
+        <div className="preview-sub">
+          Freshness:{' '}
+          {getTeamStarters(state.players, team.tid)
+            .map((p) => `${p.ign} ${Math.round(freshness(p, matchesInSeries(state, series, p.pid)) * 100)}%`)
+            .join(' · ')}
+        </div>
       </div>
-      {state.phase !== 'PLAYOFFS' && (
-      <>
-      <div className="row-wrap" style={{ gap: 6 }}>
+    ) : null;
+  }
+
+  return (
+    <div className="home-plan">
+      <div className="row-wrap" style={{ gap: 4 }} role="group" aria-label={`Game plan vs ${rival?.abbrev}`}>
         {PLANS.map(([id, label]) => (
           <button
             key={label}
@@ -69,27 +84,10 @@ export const MatchPlanCard: React.FC<Props> = ({ state, onChoose, onSetManualBen
           </button>
         ))}
       </div>
-      <p className="preview-sub">{chosen[2]} Stays until you change it.</p>
-      </>
-      )}
-      {state.phase === 'PLAYOFFS' && series && (
-        <>
-          <label className="row-wrap" style={{ gap: 6, fontSize: 13 }}>
-            <input
-              type="checkbox"
-              checked={!team.manualBench}
-              onChange={(e) => onSetManualBench(!e.target.checked)}
-            />
-            Coaches substitute tired players
-          </label>
-          <p className="preview-sub">
-            Freshness for the next match:{' '}
-            {getTeamStarters(state.players, team.tid)
-              .map((p) => `${p.ign} ${Math.round(freshness(p, matchesInSeries(state, series, p.pid)) * 100)}%`)
-              .join(' · ')}
-          </p>
-        </>
-      )}
+      <div className="preview-sub">
+        {chosen[2]}
+        {note && ` ${note}.`}
+      </div>
     </div>
   );
 };

@@ -143,7 +143,7 @@ export function getSimNotices(prev: LeagueState, next: LeagueState, shownGid?: n
       id: offers[0].id,
       kind: 'trade',
       title: offers.length === 1 ? 'Trade offer' : `${offers.length} trade offers`,
-      subtitle: `From ${from}. Answer on the dashboard before the next match day.`,
+      subtitle: `From ${from}. Answer on Home before the next match day.`,
     });
   }
 

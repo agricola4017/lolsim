@@ -1883,3 +1883,51 @@ button.notice-body:hover {
   .player-editor .input, .player-editor .select { min-height: 44px; }
 }
 .confirm-button .btn-danger:hover:not(:disabled) { background: var(--accent-red); }
+
+/* Home: the season */
+.home-slot:empty { display: none; }
+.home-status { display: flex; align-items: center; gap: 8px; }
+.home-slot, #home-now { scroll-margin-top: calc(var(--topbar-total-h) + 8px); }
+.home-strip { min-height: 40px; }
+.home-segments { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; margin-bottom: 3px; }
+.home-segments span { border-top: 4px solid var(--border-strong); padding-top: 2px; font-size: 10px; text-align: center; color: var(--text-muted); overflow: hidden; white-space: nowrap; }
+.home-segments span.done { border-top-color: var(--accent-green); }
+.home-segments span.now { border-top-color: var(--accent-blue); color: var(--accent-blue); font-weight: 800; }
+.stage-line { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
+.stage-line span { background: rgba(255, 255, 255, 0.18); }
+.stage-line span.done { background: var(--accent-green); }
+.stage-line span.now { background: var(--accent-blue); }
+.home-now { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-top: 3px solid var(--accent-blue); }
+.home-now h2 { margin: 0; font-size: 18px; line-height: 1.25; }
+.home-now p { margin: 0; font-size: 13px; }
+.home-now p.preview-sub { font-size: 12px; }
+.home-now .preview-sub { overflow-wrap: anywhere; }
+.home-now summary { cursor: pointer; font-size: 13px; padding: 2px 0; }
+.home-facts { display: flex; flex-direction: column; gap: 3px; }
+.home-play { width: 100%; min-height: 44px; font-size: 15px; }
+.home-matchup { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; text-align: center; }
+.home-side { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; }
+.home-score { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.home-plan { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px solid var(--border); }
+.home-plan .btn { flex: 1 1 auto; }
+.home-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px; padding: 4px 0; border: 0; border-bottom: 1px solid var(--border); background: none; color: var(--text-main); font: inherit; font-size: 13px; text-align: left; }
+button.home-row { cursor: pointer; }
+.home-row-text { flex: 1; min-width: 0; }
+.home-mark { width: 58px; flex-shrink: 0; font-size: 10.5px; font-weight: 800; text-transform: uppercase; color: var(--text-muted); }
+.home-mark.matters { color: var(--accent-amber); }
+.home-mark.done { color: var(--accent-green); }
+.home-award { display: flex; gap: 8px; font-size: 13px; padding: 1px 0; }
+.home-award > .preview-sub { width: 98px; flex-shrink: 0; }
+.home-champion { position: relative; overflow: hidden; border: 2px solid; border-radius: var(--radius); padding: 12px 8px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px; }
+.home-champion h2 { font-size: 22px; font-weight: 900; }
+.home-question > summary { cursor: pointer; padding: 10px 14px; border: 1px solid var(--border); border-left: 3px solid var(--accent-amber); border-radius: var(--radius); background: var(--bg-surface); font-size: 13px; font-weight: 700; }
+.home-question[open] > summary { margin-bottom: 8px; }
+.home-flash > * { animation: homeFlash 1.6s ease-out; }
+@keyframes homeFlash { 0%, 40% { box-shadow: 0 0 0 3px var(--accent-amber); } 100% { box-shadow: var(--shadow-sm); } }
+.nav-badge { min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--accent-red); color: #fff; font-size: 11px; font-weight: 800; line-height: 17px; text-align: center; }
+.nav-badge-corner { position: absolute; top: 3px; left: calc(50% + 5px); }
+.mobile-bottom-btn { position: relative; }
+@media (prefers-reduced-motion: reduce) {
+  .lolsim-confetti-wrap { display: none; }
+  .home-flash > * { animation: none; }
+}

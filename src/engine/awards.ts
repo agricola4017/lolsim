@@ -6,6 +6,7 @@ import {
   Player,
   PlayerStatsLine,
   PlayoffSeries,
+  RegularAwards,
   Role,
   ROLES,
   SeasonAwards,
@@ -517,6 +518,56 @@ function computeSeriesTeamMvp(
   return best?.recipient;
 }
 
+/** Narrow MVP losers, and anyone just short of the All-League teams. */
+function findSnubbed(
+  vote: Pick<SeasonAwards, 'mvp' | 'mvpBallots' | 'controversial'>,
+  byRole: Record<Role, AwardRecipient[]>
+): number[] {
+  const snubbed = new Set<number>();
+  if (vote.controversial) {
+    const points = new Map<number, number>();
+    for (const b of vote.mvpBallots ?? []) {
+      b.picks.forEach((pid, i) => points.set(pid, (points.get(pid) ?? 0) + BALLOT_POINTS[i]));
+    }
+    const runnerUp = [...points.entries()].sort((a, b) => b[1] - a[1]).find(([pid]) => pid !== vote.mvp?.pid);
+    if (runnerUp) snubbed.add(runnerUp[0]);
+  }
+  for (const role of ROLES) {
+    const [, , third, fourth] = byRole[role];
+    if (third && fourth && third.score - fourth.score <= CLOSE_VOTE) snubbed.add(fourth.pid);
+  }
+  return [...snubbed];
+}
+
+/** Everything decided by the regular season. Call when it ends. */
+export function computeRegularAwards(state: LeagueState): RegularAwards {
+  const races = computeLiveAwardRaces(state);
+  const teamAt = (place: number) => ROLES.flatMap((role) => races.allLeagueByRole[role]?.[place] ?? []);
+  // The All-Stars were named halfway through
+  const { allStarBlue, allStarRed } =
+    state.midseason?.season === state.season ? state.midseason : pickAllStars(races.allLeagueByRole);
+  const vote = { mvp: races.mvpRace[0], mvpBallots: races.mvpBallots, controversial: races.controversial };
+  return {
+    season: state.season,
+    ...vote,
+    outstanding: races.outstanding,
+    roy: races.royRace[0],
+    mip: races.mipRace[0],
+    allLeagueFirst: teamAt(0),
+    allLeagueSecond: teamAt(1),
+    allLeagueThird: teamAt(2),
+    allStarBlue,
+    allStarRed,
+    mvpRace: races.mvpRace,
+    snubbed: findSnubbed(vote, races.allLeagueByRole),
+  };
+}
+
+/** The frozen awards, or for an older save without them, worked out now. */
+export function regularAwardsFor(state: LeagueState): RegularAwards {
+  return state.regularAwards?.season === state.season ? state.regularAwards : computeRegularAwards(state);
+}
+
 /**
  * Produce official end-of-season awards, All-League 1st/2nd/3rd teams,
  * All-Star Blue/Red rosters, Finals MVP, and Semifinals MVPs.
@@ -526,26 +577,10 @@ export function computeSeasonAwards(
   championTid: number,
   runnerUpTid: number
 ): SeasonAwards {
-  const races = computeLiveAwardRaces(state);
-
-  const mvp = races.mvpRace[0];
-  const roy = races.royRace[0];
-  const mip = races.mipRace[0];
-
-  const allLeagueFirst: AwardRecipient[] = [];
-  const allLeagueSecond: AwardRecipient[] = [];
-  const allLeagueThird: AwardRecipient[] = [];
-
-  for (const role of ROLES) {
-    const rolePool = races.allLeagueByRole[role] ?? [];
-    if (rolePool[0]) allLeagueFirst.push(rolePool[0]);
-    if (rolePool[1]) allLeagueSecond.push(rolePool[1]);
-    if (rolePool[2]) allLeagueThird.push(rolePool[2]);
-  }
-
-  // The All-Stars were named halfway through
-  const { allStarBlue, allStarRed } =
-    state.midseason?.season === state.season ? state.midseason : pickAllStars(races.allLeagueByRole);
+  const {
+    mvp, outstanding, mvpBallots, controversial, roy, mip,
+    allLeagueFirst, allLeagueSecond, allLeagueThird, allStarBlue, allStarRed,
+  } = regularAwardsFor(state);
 
   // Finals MVP: top performer on championTid in Finals series games
   let finalsMvp: AwardRecipient | undefined;
@@ -624,9 +659,9 @@ export function computeSeasonAwards(
     championTid,
     runnerUpTid,
     mvp,
-    outstanding: races.outstanding,
-    mvpBallots: races.mvpBallots,
-    controversial: races.controversial,
+    outstanding,
+    mvpBallots,
+    controversial,
     finalsMvp,
     semifinalsMvps,
     roy,
@@ -653,21 +688,11 @@ export function applyAwardEffects(state: LeagueState, awards: SeasonAwards): Tim
   const allStars = ids([...awards.allStarBlue, ...awards.allStarRed]);
   const top = new Set([awards.mvp?.pid, awards.outstanding?.pid]);
 
-  // Snubbed: a narrow MVP loser, and anyone just short of the All-League teams
-  const snubbed = new Set<number>();
-  if (awards.controversial) {
-    const points = new Map<number, number>();
-    for (const b of awards.mvpBallots ?? []) {
-      b.picks.forEach((pid, i) => points.set(pid, (points.get(pid) ?? 0) + BALLOT_POINTS[i]));
-    }
-    const second_ = [...points.entries()].sort((a, b) => b[1] - a[1]).find(([pid]) => pid !== awards.mvp?.pid);
-    if (second_) snubbed.add(second_[0]);
-  }
-  const races = computeLiveAwardRaces(state);
-  for (const role of ROLES) {
-    const [, , third, fourth] = races.allLeagueByRole[role];
-    if (third && fourth && third.score - fourth.score <= CLOSE_VOTE) snubbed.add(fourth.pid);
-  }
+  const snubbed = new Set(
+    state.regularAwards?.season === awards.season
+      ? state.regularAwards.snubbed
+      : findSnubbed(awards, computeLiveAwardRaces(state).allLeagueByRole)
+  );
 
   const bottom = new Set(
     [...state.teams]

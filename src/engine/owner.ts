@@ -11,6 +11,8 @@ import {
 } from '../types';
 import { hasBudget, spendable } from './budget';
 import { cloneState } from './cloneState';
+import { openChapter } from './dynasty';
+import { createEmptyRivalryTracker, refreshFranchiseQuests } from './quests';
 import { STAR_OVR } from './frontOffice';
 import { seasonPerformance } from './impact';
 import { STYLE_NAMES, styleOf } from './meta';
@@ -119,12 +121,9 @@ function buildMeeting(state: LeagueState, type: OwnerType, patience: number): Ow
 /** Hold the season's meeting if there isn't one. Mutates the state. */
 export function openOwnerMeeting(state: LeagueState): void {
   if (!managed(state)) return;
-  let owner = (state.owner ??= { type: ownerTypeOf(state.season, state.userTid), security: START_SECURITY, reports: [] });
-  if (owner.jobOffers) {
-    takeJob(state, owner.jobOffers[0].tid);
-    // The new club has a new owner
-    owner = state.owner!;
-  }
+  const owner = (state.owner ??= { type: ownerTypeOf(state.season, state.userTid), security: START_SECURITY, reports: [] });
+  // A sacked manager has no meeting until they have a club
+  if (owner.jobOffers) return;
   if (owner.meeting?.season === state.season) return;
   owner.meeting = buildMeeting(state, owner.type, owner.patience ?? 0);
 }
@@ -406,10 +405,28 @@ export function takeJob(state: LeagueState, tid: number): void {
   state.owner = { type: offer.type, security: START_SECURITY, reports: state.owner!.reports };
 }
 
+/**
+ * Take a job and set up the new club: its owner, its players' careers and its own quests. What
+ * belonged to the old club is cleared. Mutates the state.
+ */
+export function settleIntoClub(state: LeagueState, tid: number): void {
+  if (!state.owner?.jobOffers?.some((o) => o.tid === tid)) return;
+  takeJob(state, tid);
+  state.quests = (state.quests ?? []).filter((q) => q.completed);
+  state.rivalryTracker = createEmptyRivalryTracker();
+  state.boostedPids = [];
+  state.tradeOffers = [];
+  delete state.buyoutBid;
+  delete state.comebackOffer;
+  openOwnerMeeting(state);
+  openChapter(state);
+  refreshFranchiseQuests(state);
+}
+
 export function acceptJob(state: LeagueState, tid: number): LeagueState {
+  if (!state.owner?.jobOffers?.some((o) => o.tid === tid)) return state;
   const next = cloneState(state);
-  takeJob(next, tid);
-  if (next.phase === 'PRESEASON') openOwnerMeeting(next);
+  settleIntoClub(next, tid);
   return next;
 }
 
