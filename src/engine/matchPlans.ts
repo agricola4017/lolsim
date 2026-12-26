@@ -10,10 +10,12 @@ import { rollText } from './round2/state';
  */
 
 /** Win chance points for the side whose plan beats the other's. */
-export const COUNTER_EDGE = 6;
+export const COUNTER_EDGE = 8;
 /** Added to the chance a rival prepares for your plan, for each match running you have called it. */
-const READ_PER_REPEAT = 0.2;
+const READ_PER_REPEAT = 0.12;
 const MAX_REPEATS = 3;
+/** However well they have read you, no plan is likelier than this, so calling against it stays a bet. */
+const MOST_SURE = 0.55;
 
 export const BEATS: Record<GamePlan, GamePlan> = { lane: 'objectives', objectives: 'fight', fight: 'lane' };
 export const beatenBy = (plan: GamePlan): GamePlan => STYLES.find((s) => BEATS[s] === plan)!;
@@ -37,6 +39,11 @@ export function planOdds(state: LeagueState, team: Team, against: Team): Record<
   for (const plan of STYLES) {
     odds[plan] = (1 - read) * (plan === usual ? stick : (1 - stick) / 2);
     if (habit && plan === beatenBy(habit.plan)) odds[plan] += read;
+  }
+  const top = STYLES.find((plan) => odds[plan] > MOST_SURE);
+  if (top) {
+    const spare = (odds[top] - MOST_SURE) / 2;
+    for (const plan of STYLES) odds[plan] = plan === top ? MOST_SURE : odds[plan] + spare;
   }
   return odds;
 }

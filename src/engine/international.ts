@@ -32,8 +32,8 @@ export { getWorldsFinal } from './worldsFormat';
 
 /** A visiting club's five, around one rating. */
 function makeFive(state: LeagueState, preset: RivalPreset, season: number, strength: number, firstPid: number, usedIgns: Set<string>): Player[] {
-  return ROLES.map((role, slot) =>
-    generatePlayer({
+  return ROLES.map((role, slot) => ({
+    ...generatePlayer({
       pid: firstPid + slot,
       season,
       role,
@@ -46,8 +46,9 @@ function makeFive(state: LeagueState, preset: RivalPreset, season: number, stren
       champions: state.champions,
       settings: state.settings,
       usedIgns,
-    })
-  );
+    }),
+    yearsWithTeam: (firstPid + slot) % 4,
+  }));
 }
 
 const makeRival = (preset: RivalPreset, starters: Player[]): InternationalTeam => ({
@@ -228,6 +229,7 @@ export function evolveInternationalRivals(state: LeagueState): void {
         return rookie;
       }
       p.age = age;
+      p.yearsWithTeam = isNew ? 0 : p.yearsWithTeam + 1;
       p.ratings = { ...p.ratings, season: nextSeason };
       return p;
     });

@@ -22,7 +22,7 @@ export const NAMED_RIGHT = 10;
 export const NAMED_OTHER = -4;
 export const BASIC_POINTS = 3;
 /** How often they keep their style after winning a game, and after losing one. */
-export const KEEP_AFTER_WIN = 0.7;
+export const KEEP_AFTER_WIN = 0.6;
 export const KEEP_AFTER_LOSS = 0.4;
 /** The value of the armed play when the user is saving them all. */
 const SAVE = 'save';

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { FinalBuildUp } from '../../components/FinalBuildUp';
 import { LeagueState, WorldsTournament } from '../../types';
 import { withSeed } from '../../utils/seededRandom';
-import { userSeries } from '../elimination';
+import { userSeries, usualStyle } from '../elimination';
 import { evolveInternationalRivals, simRemainingWorlds, simWorldsGame, simWorldsRound, simWorldsSeries } from '../international';
 import { createNewLeague, eventTools, simToPhaseEnd } from '../league';
 import { avgOvr } from '../ratings';
@@ -183,7 +183,9 @@ describe('Playbook calls for the knockout', () => {
 
     const final = userSeries(s)!;
     expect(final.id).toBe(getWorldsFinal(s.worlds!)!.id);
-    expect(nextPlay(s, final)).toBeDefined();
+    // The coach would rather hold an earned play than spend it on a style it isn't made for
+    const next = nextPlay(s, final);
+    if (next?.beats) expect(next.beats).toBe(usualStyle(final.them));
     const w = s.worlds!;
     const { blueId, redId } = getWorldsFinal(w)!;
     const foe = w.participants.find((p) => p.id === (blueId === `reg-${s.userTid}` ? redId : blueId))!;

@@ -18,6 +18,7 @@ import { RATING_PER_EDGE } from './meta';
 import { SIGNATURE_BOOST } from './signatures';
 import { TEAM_TRAIT_CAP, TRAIT_SIZE, TRAITS } from './traits';
 import { duoIn } from './duos';
+import { averageBonus, veteranBonus } from './veterancy';
 import { estimateLiveWinChance, LiveSnapshot } from './odds';
 import { effectiveRating, getRoleFitMultiplier, normRating } from './ratings';
 
@@ -75,7 +76,6 @@ interface SimTeamState {
   barons: number;
   baronUntil: number;
   elderUntil: number;
-  synergyBonus: number;
   strength: number; // average lane, fight and macro power before the game starts
   /** Rating points each player gets from the meta. */
   metaMod?: number;
@@ -166,7 +166,7 @@ function applyForm(ts: SimTeamState, matchSituations: Set<Situation>, minute: nu
   ts.players.forEach((sp, i) => {
     const streak = sp.player.streak ? (sp.player.streak.hot ? STREAK_SIZE : -STREAK_SIZE) : 0;
     const signature = sp.player.signature?.champ === sp.champ.name ? SIGNATURE_BOOST : 0;
-    sp.mod = streak + traitMods[i] * scale + signature + (ts.metaMod ?? 0);
+    sp.mod = streak + traitMods[i] * scale + signature + veteranBonus(sp.player) + (ts.metaMod ?? 0);
     sp.laningPower = Math.max(1, sp.base.laning + sp.mod);
     sp.fightPower = Math.max(1, sp.base.fight + sp.mod);
     sp.macroPower = Math.max(1, sp.base.macro + sp.mod);
@@ -346,11 +346,6 @@ function createTeamState(
   bans: string[],
   plan?: GamePlan
 ): SimTeamState {
-  // Roster continuity synergy (Years With Team, subtle 0..+4% bonus)
-  const avgYwt =
-    starters.reduce((sum, p) => sum + Math.min(5, p.yearsWithTeam), 0) / Math.max(1, starters.length);
-  const synergyBonus = 1 + avgYwt * 0.008;
-
   const simPlayers: SimPlayerState[] = starters.map((p, slot) => {
     const role = ROLES[slot];
     const champ = picks[slot];
@@ -480,12 +475,10 @@ function createTeamState(
     barons: 0,
     baronUntil: 0,
     elderUntil: 0,
-    synergyBonus,
     situations: new Set<Situation>(),
     strength:
-      (synergyBonus *
-        simPlayers.reduce((sum, p) => sum + p.laningPower + p.fightPower + p.macroPower, 0)) /
-      15,
+      simPlayers.reduce((sum, p) => sum + p.laningPower + p.fightPower + p.macroPower, 0) / 15 +
+      averageBonus(starters),
   };
 }
 
@@ -513,7 +506,6 @@ function teamStagePower(ts: SimTeamState, minute: number, mode: 'lane' | 'fight'
   }
   if (aliveCount === 0) return 5;
   const buffMult =
-    ts.synergyBonus *
     (1 + ts.dragons * 0.03) *
     (ts.baronUntil > minute ? 1.15 : 1.0) *
     (ts.elderUntil > minute ? 1.22 : 1.0);

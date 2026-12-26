@@ -5,6 +5,7 @@ import { BEATS, counterEdge } from './matchPlans';
 import { Edge, RATING_PER_EDGE, STYLE_NAMES, playerStyle, teamEdge } from './meta';
 import { OVR_SCALE } from './odds';
 import type { PlayEffects } from './round2/playbook';
+import { averageBonus } from './veterancy';
 import { lessonEdge } from './round2/upgrades';
 
 /**
@@ -75,6 +76,9 @@ export function whyLines(state: LeagueState, sides: MatchSides): WhyLine[] {
       gapPoints(gap)
     );
   }
+
+  const together = (averageBonus(ours) - averageBonus(theirs)) / RATING_PER_EDGE;
+  add(together > 0 ? 'Your five have been at the club longer than theirs' : `${foe}’s five have been together longer than yours`, together);
 
   const [plan, theirPlan] = sides.plans ?? [];
   if (plan && theirPlan) {
