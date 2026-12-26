@@ -228,7 +228,7 @@ describe('Small upgrades and long shots', () => {
   it('reads the weather, the museum and a friend’s club', () => {
     const s = league(1);
     expect(weather(s)).toBeDefined();
-    expect(museumRooms(s).map((r) => r.name)).toHaveLength(6);
+    expect(museumRooms(s).map((r) => r.name)).toHaveLength(7);
     const club = parseClub(exportClub(s))!;
     expect(club.players).toHaveLength(5);
     expect(parseClub('not a club')).toBeUndefined();

@@ -699,24 +699,15 @@ describe('Season events: playoffs and Worlds', () => {
     expect(teamOf(s, final.highSeedTid).hype).toBe(1);
   });
 
-  it('Travel plan: flying early costs cash and gives a point in the first series; normal is the default', () => {
+  it('Travel plan: no longer asked, since the roster window is how a club prepares', () => {
     const s = withSeed(5, () => toWorlds(playoffs()));
-    expect(s.phase).toBe('WORLDS');
-    const entry = s.worlds!.participants.find((p) => p.tid !== undefined)!;
-    s.userTid = entry.tid!;
+    s.userTid = s.worlds!.participants.find((p) => p.tid !== undefined)!.tid!;
     only(s);
-    teamOf(s, s.userTid).cash = 500;
+    const cash = teamOf(s, s.userTid).cash;
     eventsWorldsStart(s, eventTools);
-    expect(openQuestion(s)?.fallback).toBe('normal');
-    const early = answer(s, 'early');
-    expect(teamOf(early, s.userTid).cash).toBe(400);
-    expect(early.seasonEvents!.edges.some((e) => e.tid === s.userTid && e.worlds)).toBe(true);
-    const series = early.worlds!.series.find((x) => [x.blueId, x.redId].includes(entry.id))!;
-    const played = withSeed(1, () => simWorldsGame(early, series.id).nextState);
-    expect(eventEdge(played, s.userTid, -1, series.id)).toBe(1);
-    const skipped = withSeed(1, () => simRemainingWorlds(s));
-    expect(skipped.seasonEvents!.queue).toEqual([]);
-    expect(teamOf(skipped, s.userTid).cash).toBeGreaterThanOrEqual(500);
+    expect(openQuestion(s)).toBeUndefined();
+    expect(s.seasonEvents!.edges.some((e) => e.worlds)).toBe(false);
+    expect(teamOf(s, s.userTid).cash).toBe(cash);
   });
 });
 

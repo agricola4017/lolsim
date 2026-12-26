@@ -3,8 +3,10 @@ import { userSeries } from '../../engine/elimination';
 import { canSkipToFinal, waitingForMatch } from '../../engine/skips';
 import { userStillIn } from '../../engine/stages';
 import { finishingOrder, QUALIFIER_PLACES } from '../../engine/qualifier';
-import { isSwissRound, SWISS_TARGET, swissRecord } from '../../engine/worldsFormat';
-import { LeagueState, WorldsSeries } from '../../types';
+import { getWorldsFinal, isSwissRound, SWISS_TARGET, swissRecord } from '../../engine/worldsFormat';
+import { InternationalTeam, LeagueState, WorldsSeries } from '../../types';
+import { FinalBuildUp } from '../FinalBuildUp';
+import { FoeLines } from '../WorldsAwardsCard';
 import { Hero, HeroProps, Matchup, MatchupClub, PlayNow, stakesLine, teamOf } from './shared';
 
 /** A club out of the playoffs may still reach Worlds. */
@@ -99,10 +101,14 @@ export const SeriesHero: React.FC<HeroProps & {
   let bestOf = 5;
   let stakes = { win: 'you go through', lose: 'your playoffs are over' };
   let other: MatchupClub;
+  let foe: InternationalTeam | undefined;
+  let final = false;
   if (worlds) {
     const s = state.worlds!.series.find((x) => x.id === series.id)!;
     const me = state.worlds!.participants.find((p) => p.tid === state.userTid)!.id;
-    other = state.worlds!.participants.find((p) => p.id === (s.blueId === me ? s.redId : s.blueId))!;
+    foe = state.worlds!.participants.find((p) => p.id === (s.blueId === me ? s.redId : s.blueId))!;
+    other = foe;
+    final = getWorldsFinal(state.worlds!)?.id === s.id;
     [us, them] = s.blueId === me ? [s.blueWins, s.redWins] : [s.redWins, s.blueWins];
     bestOf = s.bestOf;
     stakes = worldsStakes(state, s, me);
@@ -117,6 +123,7 @@ export const SeriesHero: React.FC<HeroProps & {
     <Hero title={series.name} sub={`Best of ${bestOf} · Game ${us + them + 1}`}>
       <Matchup us={teamOf(state, state.userTid)} them={other} score={[us, them]} />
       <p>{stakesLine(us, them, bestOf, stakes.win, stakes.lose)}</p>
+      {foe && (final ? <FinalBuildUp state={state} foe={foe} /> : <FoeLines state={state} foe={foe} />)}
       {planRow}
       <PlayNow play={play} badge={badge} dayLabel={`Play game ${us + them + 1}`} />
     </Hero>

@@ -19,6 +19,9 @@ import { ensureTeamStarters, eventTools, generatePlayer } from './league';
 import { worldsEdge } from './seasonEvents';
 import { avgOvr, calcOvr, calcSkills, calcTeamOvr, getTeamStarters, limitRating, RATING_KEYS } from './ratings';
 import { addWorldsBlurbs } from './worldsBlurbs';
+import { isStar, nameStars, nextRivalPid } from './rivalStars';
+import { worldsHonours } from './worldsStory';
+import { giveWorldsAwards } from './worldsAwards';
 import { payWorlds } from './worldsFinish';
 import { advanceSwiss, currentRound, getWorldsFinal, isSwiss, keptGames } from './worldsFormat';
 
@@ -60,9 +63,6 @@ const makeRival = (preset: RivalPreset, starters: Player[]): InternationalTeam =
   worldsTitles: 0,
 });
 
-const FIRST_RIVAL_PID = 800_000;
-const nextRivalPid = (rivals: InternationalTeam[]) =>
-  Math.max(FIRST_RIVAL_PID - 1, ...rivals.flatMap((r) => r.starters.map((p) => p.pid))) + 1;
 const ignsInUse = (state: LeagueState, rivals: InternationalTeam[]) =>
   new Set([...state.players, ...rivals.flatMap((r) => r.starters)].map((p) => p.ign.toLowerCase()));
 
@@ -80,6 +80,7 @@ export function ensureInternationalRivals(state: LeagueState): InternationalTeam
     }
     rival.era ??= firstEra(i);
   });
+  if (!rivals.some((r) => r.star)) nameStars(rivals, state.season);
   return rivals;
 }
 
@@ -154,6 +155,18 @@ function worldsLevel(state: LeagueState): number {
   return levels.reduce((sum, v) => sum + v, 0) / levels.length + VISITOR_LIFT;
 }
 
+/** News that a star abroad has retired, with what they won at Worlds. */
+function sayFarewell(state: LeagueState, club: InternationalTeam, star: Player): void {
+  const honours = worldsHonours(state, star.pid);
+  state.events.push({
+    id: `rival-star-${state.season}-${star.pid}`,
+    season: state.season,
+    day: state.day,
+    type: 'league',
+    text: `${star.ign} of ${club.name} has retired at ${star.age + 1}${honours && `: ${honours}`}.`,
+  });
+}
+
 /**
  * Offseason for the visiting clubs: everyone ages a year, older players retire, a few leave, and
  * prospects replace them. Each club then trains toward a strength set by the league's best clubs and
@@ -176,8 +189,10 @@ export function evolveInternationalRivals(state: LeagueState): void {
 
     rival.starters = rival.starters.map((p, slot) => {
       const age = p.age + 1;
-      const leaves = age >= 30 || Math.random() < (age >= 27 ? 0.35 : turnover);
+      // A star stays until the end
+      const leaves = age >= 30 || (!isStar(rival, p) && Math.random() < (age >= 27 ? 0.35 : turnover));
       if (leaves) {
+        if (isStar(rival, p)) sayFarewell(state, rival, p);
         return generatePlayer({
           pid: nextPid++,
           season: nextSeason,
@@ -205,10 +220,17 @@ export function evolveInternationalRivals(state: LeagueState): void {
       p.ratingsHistory.push({ ...p.ratings });
     }
   }
+  nameStars(rivals, nextSeason);
 }
 
 /** Past Worlds that keep their matches. Older ones keep only the final's, so saves stay small. */
 const FULL_WORLDS_KEPT = 3;
+
+/** A club at an old Worlds, without its players' careers. */
+const slimClub = (club: InternationalTeam): InternationalTeam => ({
+  ...club,
+  starters: club.starters.map((p) => ({ ...p, stats: [], storyline: [], ratingsHistory: [], champMastery: {} })),
+});
 
 function trimOldWorlds(history: WorldsTournament[], userTid: number): WorldsTournament[] {
   return history.map((w, i) => {
@@ -217,7 +239,7 @@ function trimOldWorlds(history: WorldsTournament[], userTid: number): WorldsTour
     if (!isSwiss(w) && !w.series.some((s) => s.loserSeriesId)) return w;
     if (!isOld) return i === history.length - 1 ? { ...w, games: keptGames(w, userTid) } : w;
     const finalGids = new Set(getWorldsFinal(w)?.gids);
-    return { ...w, games: w.games.filter((g) => finalGids.has(g.gid)) };
+    return { ...w, participants: w.participants.map(slimClub), games: w.games.filter((g) => finalGids.has(g.gid)) };
   });
 }
 
@@ -516,6 +538,7 @@ export function simWorldsGame(
         tids: winP.tid !== undefined ? [winP.tid] : undefined,
       });
 
+      giveWorldsAwards(next, worlds);
       payWorlds(next, worlds);
       next.worldsHistory = trimOldWorlds([...(next.worldsHistory ?? []), structuredClone(worlds)], next.userTid);
       next.phase = 'RESIGNING';
