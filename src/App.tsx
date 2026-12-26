@@ -153,11 +153,12 @@ import {
   MysteryCard,
   NumbersCard,
   OffseasonNews,
-  OriginRunCard,
   ShelfCard,
 } from './components/StoryCards';
 import { openCase } from './engine/mystery';
 import { originResult } from './engine/origin';
+import { OriginRunCard } from './components/OriginRun';
+import { RaisedMarker, RaisedRookies } from './components/RaisedRookies';
 import { GoalsCard } from './components/GoalsCard';
 import { ClubView } from './views/ClubView';
 import { SeasonEventsCard, SeasonQuestionCard } from './components/SeasonEventsCard';
@@ -1429,6 +1430,7 @@ export default function App({ boot }: { boot: BootResult }) {
 
         <main className="page-content">
           <MineMarker state={state} view={view} />
+          <RaisedMarker state={state} />
           {view === 'dashboard' && (
             <DashboardView
               state={state}
@@ -1563,6 +1565,7 @@ export default function App({ boot }: { boot: BootResult }) {
                   {state.evening?.result && <EveningCard {...story} />}
                   {openCase(state)?.result && <MysteryCard {...story} />}
                   {originResult(state) && <OriginRunCard {...story} />}
+                  <RaisedRookies state={state} onSelectPlayer={openPlayer} />
                   <Round2Cards {...story} only={['ghosts', 'scrim', 'trip', 'prophecy', 'bet']} />
                 </>
               }
@@ -1586,6 +1589,7 @@ export default function App({ boot }: { boot: BootResult }) {
               onAutoSortRoster={(tid) => setState((prev) => autoSortTeamRoster(prev, tid))}
               onNavigate={navigate}
             />
+            {selectedTid === state.userTid && <RaisedRookies state={state} onSelectPlayer={openPlayer} />}
             {selectedTid === state.userTid && (
               <AcademyPanel
                 state={state}

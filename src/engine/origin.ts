@@ -1,9 +1,10 @@
 import { REGION_COUNTRIES } from '../data/names';
 import { ORIGIN_CARDS, OriginCard, WISH_CARDS, WISH_TEXT } from '../data/originDeck';
-import { ChampionClass, LeagueState, OriginWish, Player, Region, Role, ROLES, TraitId } from '../types';
+import { ChampionClass, LeagueState, OriginArea, OriginBuild, OriginRun, OriginWish, Player, RatingKey, Region, Role, ROLES, TraitId } from '../types';
 import { withSeed } from '../utils/seededRandom';
 import { cloneState } from './cloneState';
 import { remember, userActive } from './memories';
+import { calcOvr, calcSkills, limitRating, RATING_KEYS } from './ratings';
 import { TRAITS } from './traits';
 
 /**
@@ -53,9 +54,29 @@ function findCard(state: LeagueState, id: string): OriginCard | undefined {
   return [...ORIGIN_CARDS, ...WISH_CARDS, ...historyCards(state)].find((c) => c.id === id);
 }
 
-/** Whether this offseason's run can still be played. */
-export const originOpen = (state: LeagueState) =>
-  userActive(state) && state.phase === 'RESIGNING' && !(state.originRun?.season === state.season && (state.originRun.skipped || state.originRun.picks.length >= state.originRun.cards.length));
+/** The parts of a player's game that can be shaped. Shaping moves points around and leaves OVR alone. */
+export const ORIGIN_AREAS: Record<OriginArea, { label: string; keys: RatingKey[] }> = {
+  laning: { label: 'Laning', keys: ['laning', 'lastHitting'] },
+  fights: { label: 'Teamfights', keys: ['teamFighting', 'positioning'] },
+  mechanics: { label: 'Mechanics', keys: ['skillShots', 'summonerSpells'] },
+  sense: { label: 'Game sense', keys: ['awareness', 'adaptability', 'leadership'] },
+  nerve: { label: 'Nerve', keys: ['consistency', 'fortitude', 'teamPlayer'] },
+};
+const SHAPE_SIZE = 8;
+export const ORIGIN_NAME_LIMIT = 14;
+
+const currentRun = (state: LeagueState): OriginRun | undefined =>
+  state.originRun?.season === state.season ? state.originRun : undefined;
+
+/** Whether this offseason's run can still be played or finished. */
+export const originOpen = (state: LeagueState) => {
+  const run = currentRun(state);
+  return (
+    userActive(state) &&
+    state.phase === 'RESIGNING' &&
+    !(run && (run.skipped || (run.picks.length >= run.cards.length && run.build?.done)))
+  );
+};
 
 function shuffle<T>(list: T[]): T[] {
   const out = [...list];
@@ -112,18 +133,33 @@ export interface OriginResult {
   story: string[];
 }
 
-/** What a finished run adds up to. */
-export function originResult(state: LeagueState): OriginResult | undefined {
-  const run = state.originRun;
-  if (!run || run.season !== state.season || run.skipped || run.picks.length < run.cards.length) return undefined;
+export interface OriginSheet {
+  roles: Partial<Record<Role, number>>;
+  champClass?: ChampionClass;
+  traits: TraitId[];
+  region?: Region;
+  wish?: OriginWish;
+  story: string[];
+}
+
+/** Traits in different situations only, strongest lean first. */
+function pickTraits(ids: TraitId[]): TraitId[] {
+  const traits: TraitId[] = [];
+  for (const id of ids) {
+    if (traits.length < 2 && !traits.some((t) => TRAITS[t].situation === TRAITS[id].situation)) traits.push(id);
+  }
+  return traits;
+}
+
+function tally(state: LeagueState, run: OriginRun) {
   const score = new Map<string, number>();
   let region: Region | undefined;
-  let wish: OriginWish = 'title';
+  let wish: OriginWish | undefined;
   const story: string[] = [];
-  run.cards.forEach((id, i) => {
-    const card = findCard(state, id);
+  run.picks.forEach((pick, i) => {
+    const card = findCard(state, run.cards[i]);
     if (!card) return;
-    const choice = card.choices[run.picks[i]];
+    const choice = card.choices[pick];
     story.push(`Age ${card.age}, ${card.time}: ${choice.label}`);
     for (const tag of choice.lean.split(' ')) {
       const [kind, value] = tag.split(':');
@@ -132,19 +168,132 @@ export function originResult(state: LeagueState): OriginResult | undefined {
       else score.set(tag, (score.get(tag) ?? 0) + 1);
     }
   });
-
   // Ties fall by the run's seed, so the same answers don't always make the same player
   const ranked = (kind: string) =>
     withSeed(run.seed + kind.charCodeAt(0), () =>
       shuffle([...score].filter(([tag]) => tag.startsWith(`${kind}:`))).sort((a, b) => b[1] - a[1])
     ).map(([tag]) => tag.slice(2));
+  return { score, ranked, region, wish, story };
+}
 
-  const role = (ranked('r')[0] as Role | undefined) ?? ROLES[run.seed % ROLES.length];
-  const traits: TraitId[] = [];
-  for (const id of ranked('t') as TraitId[]) {
-    if (traits.length < 2 && !traits.some((t) => TRAITS[t].situation === TRAITS[id].situation)) traits.push(id);
+/** What the answers so far lean towards. */
+export function originSheet(state: LeagueState): OriginSheet | undefined {
+  const run = currentRun(state);
+  if (!run || run.skipped) return undefined;
+  const { score, ranked, region, wish, story } = tally(state, run);
+  const roles: Partial<Record<Role, number>> = {};
+  for (const role of ROLES) if (score.has(`r:${role}`)) roles[role] = score.get(`r:${role}`);
+  return {
+    roles,
+    champClass: ranked('c')[0] as ChampionClass | undefined,
+    traits: pickTraits(ranked('t') as TraitId[]),
+    region,
+    wish,
+    story,
+  };
+}
+
+/** The roles the user can settle on: the two the answers lean to most. */
+export function originRoles(state: LeagueState): Role[] {
+  const run = currentRun(state);
+  if (!run || run.skipped) return [];
+  const leaned = tally(state, run).ranked('r') as Role[];
+  return leaned.length ? leaned.slice(0, 2) : [ROLES[run.seed % ROLES.length]];
+}
+
+/** What a finished run adds up to. */
+export function originResult(state: LeagueState): OriginResult | undefined {
+  const run = currentRun(state);
+  if (!run || run.skipped || run.picks.length < run.cards.length) return undefined;
+  const sheet = originSheet(state)!;
+  const options = originRoles(state);
+  const chosen = run.build?.role;
+  return {
+    role: chosen && options.includes(chosen) ? chosen : options[0],
+    champClass: sheet.champClass,
+    traits: sheet.traits,
+    region: sheet.region,
+    wish: sheet.wish ?? 'title',
+    story: sheet.story,
+  };
+}
+
+/** Three champions to start on. The first is the one the player would take if left alone. */
+export function originChampions(state: LeagueState) {
+  const run = currentRun(state);
+  const result = originResult(state);
+  if (!run || !result) return [];
+  const inRole = state.champions.filter((c) => c.primaryRole === result.role);
+  const favoured = inRole.filter((c) => c.champClass === result.champClass);
+  const pool = favoured.length ? favoured : inRole;
+  if (!pool.length) return [];
+  const first = pool[run.seed % pool.length];
+  const rest = withSeed(run.seed, () => [
+    ...shuffle(pool.filter((c) => c !== first)),
+    ...shuffle(inRole.filter((c) => !pool.includes(c))),
+  ]);
+  return [first, ...rest].slice(0, 3);
+}
+
+/** Why a name can't be used, if it can't. */
+export function originNameProblem(state: LeagueState, name: string): string | undefined {
+  const ign = name.trim().toLowerCase();
+  if (!ign) return undefined;
+  if (ign.length > ORIGIN_NAME_LIMIT) return `Keep it to ${ORIGIN_NAME_LIMIT} letters.`;
+  return state.players.some((p) => p.ign.toLowerCase() === ign) ? 'Someone already plays under that name.' : undefined;
+}
+
+/** Take back the last answer. */
+export function undoOrigin(state: LeagueState): LeagueState {
+  const run = currentRun(state);
+  if (!originOpen(state) || !run || run.picks.length === 0) return state;
+  const next = cloneState(state);
+  next.originRun!.picks.pop();
+  delete next.originRun!.build;
+  return next;
+}
+
+/** Once a run, trade the day on show for another from the same age. */
+export function swapOriginCard(state: LeagueState): LeagueState {
+  const run = currentRun(state);
+  const card = originCard(state);
+  if (!originOpen(state) || !run || !card || run.swapped) return state;
+  const spare = ORIGIN_CARDS.filter((c) => c.age === card.age && !run.cards.includes(c.id));
+  // Wish cards have no spares
+  if (!spare.length || WISH_CARDS.some((c) => c.id === card.id)) return state;
+  const next = cloneState(state);
+  next.originRun!.cards[run.picks.length] = withSeed(run.seed + run.picks.length, () => shuffle(spare)[0].id);
+  next.originRun!.swapped = true;
+  return next;
+}
+
+export function setOriginBuild(state: LeagueState, patch: OriginBuild): LeagueState {
+  if (!originOpen(state) || !originResult(state)) return state;
+  const next = cloneState(state);
+  const build: OriginBuild = { ...next.originRun!.build, ...patch };
+  // A champion belongs to a role, and one area can't be both
+  if (patch.role) delete build.champion;
+  if (patch.strength && build.weakness === patch.strength) delete build.weakness;
+  if (patch.weakness && build.strength === patch.weakness) delete build.strength;
+  next.originRun!.build = build;
+  return next;
+}
+
+/** Move rating points between areas, then settle the rest so OVR stays where it was. Mutates the player. */
+function shapeRatings(player: Player, strength?: OriginArea, weakness?: OriginArea): void {
+  if (!strength && !weakness) return;
+  const r = player.ratings;
+  const target = r.ovr;
+  const up = strength ? ORIGIN_AREAS[strength].keys : [];
+  const down = weakness ? ORIGIN_AREAS[weakness].keys : [];
+  for (const key of up) r[key] = limitRating(r[key] + SHAPE_SIZE);
+  for (const key of down) r[key] = limitRating(r[key] - SHAPE_SIZE);
+  const rest = RATING_KEYS.filter((k) => !up.includes(k) && !down.includes(k));
+  for (let i = 0; i < 400 && calcOvr(r, player.role) !== target; i++) {
+    const key = rest[i % rest.length];
+    r[key] = limitRating(r[key] + Math.sign(target - calcOvr(r, player.role)));
   }
-  return { role, champClass: ranked('c')[0] as ChampionClass | undefined, traits, region, wish, story };
+  r.ovr = calcOvr(r, player.role);
 }
 
 /** Builds a player for a role with the given rating and potential. */
@@ -170,10 +319,15 @@ export function applyOrigin(state: LeagueState, rookiePids: number[], make: Make
   kid.traits = result.traits.map((id) => ({ id, seen: 0 }));
   delete kid.rumor;
 
-  const inRole = state.champions.filter((c) => c.primaryRole === result.role);
-  const favoured = inRole.filter((c) => c.champClass === result.champClass);
-  const pool = favoured.length ? favoured : inRole;
-  const champion = pool[state.originRun!.seed % pool.length];
+  const build = state.originRun!.build ?? {};
+  const name = build.ign?.trim();
+  if (name && !originNameProblem(state, name)) kid.ign = name;
+  shapeRatings(kid, build.strength, build.weakness);
+  kid.skills = calcSkills(kid.ratings, kid.role);
+  kid.ratingsHistory = kid.ratingsHistory.map((h) => (h.season === kid.ratings.season ? { ...kid.ratings } : h));
+
+  const options = originChampions(state);
+  const champion = options.find((c) => c.id === build.champion) ?? options[0];
   if (champion) kid.champMastery[champion.id] = Math.max(kid.champMastery[champion.id] ?? 0, Math.min(95, kid.ratings.ovr + 20));
 
   const others = rookies.filter((p) => p.pid !== slot.pid);
@@ -184,6 +338,9 @@ export function applyOrigin(state: LeagueState, rookiePids: number[], make: Make
     wish: result.wish,
     friendPid: others.length ? others[state.originRun!.seed % others.length].pid : undefined,
     story: result.story,
+    debutOvr: kid.ratings.ovr,
+    strength: build.strength,
+    weakness: build.weakness,
   };
   kid.storyline = [
     {

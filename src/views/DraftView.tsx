@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { RaisedRookies } from '../components/RaisedRookies';
 import { ACADEMY_SIZE, academySalary, getAcademy, getProspects } from '../engine/academy';
 import { availableRookies, holdoutChance, isDraftOpen, isYouthRound, rookieSalary, userPick } from '../engine/draft';
 import { fitsCap } from '../engine/league';
-import { LeagueState, ROLES } from '../types';
+import { ARCHETYPE_LABELS, LeagueState, Player, Role, ROLES } from '../types';
 import { formatMoney, getRatingColor } from '../utils/format';
 import { potMid, potText } from '../engine/scouting';
 import { isUnseenProspect } from '../engine/origin';
@@ -14,7 +15,22 @@ interface Props {
   onSelectPlayer: (pid: number) => void;
 }
 
+type Sort = 'pot' | 'ovr' | 'age' | 'upgrade' | 'signs';
+
+const SORTS: { id: Sort; label: string }[] = [
+  { id: 'pot', label: 'Highest POT' },
+  { id: 'ovr', label: 'Highest OVR' },
+  { id: 'upgrade', label: 'Closest to your starter' },
+  { id: 'age', label: 'Youngest' },
+  { id: 'signs', label: 'Least likely to refuse' },
+];
+const POT_FLOORS = [0, 55, 65, 75];
+
 export const DraftView: React.FC<Props> = ({ state, onDraft, onReleaseKid, onSelectPlayer }) => {
+  const [role, setRole] = useState<Role | 'ALL'>('ALL');
+  const [sort, setSort] = useState<Sort>('pot');
+  const [minPot, setMinPot] = useState(0);
+  const [upgradesOnly, setUpgradesOnly] = useState(false);
   const draft = state.draft;
   if (!draft) {
     return (
@@ -41,6 +57,27 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onReleaseKid, onSel
       potMid(state, b) - potMid(state, a) ||
       b.ratings.ovr - a.ratings.ovr
   );
+  const starterFor = (p: Player) =>
+    state.players.find((o) => o.tid === state.userTid && o.rosterSlot === ROLES.indexOf(p.role));
+  const gap = (p: Player) => p.ratings.ovr - (starterFor(p)?.ratings.ovr ?? 0);
+  const refusal = (p: Player) => holdoutChance(state, state.userTid, p);
+  const order: Record<Sort, (a: Player, b: Player) => number> = {
+    pot: () => 0,
+    ovr: (a, b) => b.ratings.ovr - a.ratings.ovr,
+    upgrade: (a, b) => gap(b) - gap(a),
+    age: (a, b) => a.age - b.age,
+    signs: (a, b) => refusal(a) - refusal(b),
+  };
+  // Your own prospect has no ratings to filter or sort by, so only the role applies to them
+  const hidden = (p: Player) => isUnseenProspect(state, p);
+  const shown = rookies
+    .filter(
+      (p) =>
+        (role === 'ALL' || p.role === role) &&
+        (hidden(p) || (potMid(state, p) >= minPot && (!upgradesOnly || gap(p) > 0)))
+    )
+    .sort((a, b) => Number(hidden(b)) - Number(hidden(a)) || (hidden(a) ? 0 : order[sort](a, b)));
+  const filtered = role !== 'ALL' || minPot > 0 || upgradesOnly;
 
   return (
     <div className="stack">
@@ -97,6 +134,68 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onReleaseKid, onSel
         </div>
       )}
 
+      <RaisedRookies state={state} onSelectPlayer={onSelectPlayer} thisSeasonOnly />
+
+      {open && (
+        <div className="card">
+          <div className="row-wrap" role="group" aria-label="Role">
+            {(['ALL', ...ROLES] as const).map((r) => (
+              <button
+                key={r}
+                type="button"
+                className={`btn btn-sm ${role === r ? 'btn-primary' : ''}`}
+                aria-pressed={role === r}
+                onClick={() => setRole(r)}
+              >
+                {r === 'ALL' ? 'All' : r} {r === 'ALL' ? rookies.length : rookies.filter((p) => p.role === r).length}
+              </button>
+            ))}
+          </div>
+          <div className="row-wrap" style={{ marginTop: 8, fontSize: 13 }}>
+            <label>
+              Sort{' '}
+              <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+                {SORTS.filter((s) => !youth || s.id !== 'signs').map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              POT{' '}
+              <select value={minPot} onChange={(e) => setMinPot(Number(e.target.value))}>
+                {POT_FLOORS.map((f) => (
+                  <option key={f} value={f}>
+                    {f ? `${f}+` : 'Any'}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <input type="checkbox" checked={upgradesOnly} onChange={(e) => setUpgradesOnly(e.target.checked)} /> Beats my
+              starter now
+            </label>
+          </div>
+          {filtered && (
+            <p className="preview-sub" style={{ margin: '8px 0 0' }}>
+              Showing {shown.length} of {rookies.length}.{' '}
+              <button
+                type="button"
+                className="player-link"
+                onClick={() => {
+                  setRole('ALL');
+                  setMinPot(0);
+                  setUpgradesOnly(false);
+                }}
+              >
+                Clear filters
+              </button>
+            </p>
+          )}
+        </div>
+      )}
+
       {open && (
         <div className="table-wrap">
           <table className="z-table">
@@ -110,13 +209,12 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onReleaseKid, onSel
                 <th className="num">POT</th>
                 <th className="num">Your starter</th>
                 {!youth && <th className="num">May refuse</th>}
+                <th>Style</th>
               </tr>
             </thead>
             <tbody>
-              {rookies.map((p) => {
-                const starter = state.players.find(
-                  (o) => o.tid === state.userTid && o.rosterSlot === ROLES.indexOf(p.role)
-                );
+              {shown.map((p) => {
+                const starter = starterFor(p);
                 return (
                   <tr key={p.pid}>
                     <td className="sticky-col">
@@ -146,10 +244,16 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onReleaseKid, onSel
                       </>
                     )}
                     <td className="num">{starter ? starter.ratings.ovr : '—'}</td>
-                    {!youth && <td className="num">{Math.round(holdoutChance(state, state.userTid, p) * 100)}%</td>}
+                    {!youth && <td className="num">{Math.round(refusal(p) * 100)}%</td>}
+                    <td>{hidden(p) ? '?' : ARCHETYPE_LABELS[p.archetype]}</td>
                   </tr>
                 );
               })}
+              {shown.length === 0 && (
+                <tr>
+                  <td colSpan={youth ? 8 : 9}>Nobody left in this class matches those filters.</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

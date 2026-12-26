@@ -1,12 +1,10 @@
 import React from 'react';
-import { WISH_TEXT } from '../data/originDeck';
 import { knock } from '../engine/evenings';
 import { giveHeirloom } from '../engine/heirlooms';
 import { fitsCap, tidyRoster } from '../engine/league';
 import { answerComeback, comebackTerms } from '../engine/legacy';
 import { confront, MYSTERIES, openCase } from '../engine/mystery';
 import { canDare, daringAge, openGhosts, wearRetired } from '../engine/numbers';
-import { chooseOrigin, originCard, originOpen, originResult, skipOrigin, startOrigin } from '../engine/origin';
 import { TRAITS } from '../engine/traits';
 import { LeagueState, ROLE_LABELS } from '../types';
 import { formatMoney } from '../utils/format';
@@ -27,57 +25,6 @@ const Name: React.FC<{ state: LeagueState; pid: number; onSelectPlayer: (pid: nu
     {state.players.find((p) => p.pid === pid)?.ign}
   </button>
 );
-
-export const OriginRunCard: React.FC<Props> = ({ state, onChange }) => {
-  const run = state.originRun?.season === state.season ? state.originRun : undefined;
-  if (state.phase !== 'RESIGNING' || run?.skipped) return null;
-  const card = originCard(state);
-  const result = originResult(state);
-  if (!originOpen(state) && !result) return null;
-
-  return (
-    <div className="card">
-      <div className="card-title">Origin Run</div>
-      {!run && (
-        <>
-          <p style={{ margin: '0 0 8px', fontSize: 13 }}>
-            Live one prospect’s life from 12 to 17 before this year’s draft. Your choices change who they are, not how
-            good they are, and any club can take them.
-          </p>
-          <div className="row-wrap">
-            <button type="button" className="btn btn-sm btn-primary" onClick={() => onChange(startOrigin)}>
-              Begin
-            </button>
-            <button type="button" className="btn btn-sm" onClick={() => onChange(skipOrigin)}>
-              Skip this year
-            </button>
-          </div>
-        </>
-      )}
-      {run && card && (
-        <>
-          <p className="preview-sub" style={{ margin: 0 }}>
-            Card {run.picks.length + 1} of {run.cards.length} · Age {card.age}, {card.time}
-          </p>
-          <p style={{ margin: '4px 0 10px', fontSize: 14 }}>{card.scene}</p>
-          <div className="row-wrap">
-            {card.choices.map((choice, i) => (
-              <button key={choice.label} type="button" className="btn" onClick={() => onChange((s) => chooseOrigin(s, i as 0 | 1))}>
-                {choice.label}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-      {result && (
-        <p style={{ margin: 0, fontSize: 13 }}>
-          A {ROLE_LABELS[result.role]} prospect will be in this year’s draft. Their wish: {WISH_TEXT[result.wish].toLowerCase()}.
-          Finish re-signing to meet them.
-        </p>
-      )}
-    </div>
-  );
-};
 
 export const EveningCard: React.FC<Props> = ({ state, onChange, onSelectPlayer }) => {
   const evening = state.evening;

@@ -23,7 +23,7 @@ import { openLetters } from '../letters';
 import { feeling, memoryPrice, MEMORY_LIMIT, remember, wontTakeCall } from '../memories';
 import { retireNumber, wearRetired } from '../numbers';
 import { confront, facts, openMystery } from '../mystery';
-import { chooseOrigin, originCard, originResult, startOrigin } from '../origin';
+import { chooseOrigin, originCard, originResult, startOrigin, originChampions, originOpen, setOriginBuild, swapOriginCard, undoOrigin } from '../origin';
 import { playOtherTimelines } from '../timeline';
 import { ORIGIN_CARDS, WISH_CARDS } from '../../data/originDeck';
 
@@ -264,6 +264,35 @@ describe('Origin Run', () => {
     expect(next.draft!.pool).toContain(kid.pid);
     expect(next.draft!.pool).toHaveLength(ROOKIE_CLASS_SIZE);
     expect(new Set(next.players.map((p) => p.pid)).size).toBe(next.players.length);
+  }, 60_000);
+});
+
+describe('Origin Run, finishing', () => {
+  it('lets the user undo, swap a day, then name and shape the child without changing how good they are', () => {
+    const at = withSeed(3, () => playTo(playTo(createNewLeague(), 'REGULAR_SEASON'), 'RESIGNING'));
+    let s = startOrigin(at, 11);
+    s = chooseOrigin(s, 0);
+    expect(undoOrigin(s).originRun!.picks).toHaveLength(0);
+    const day = originCard(s)!.id;
+    s = swapOriginCard(s);
+    expect(originCard(s)!.id).not.toBe(day);
+    expect(swapOriginCard(s)).toBe(s);
+    while (originCard(s)) s = chooseOrigin(s, 0);
+    expect(originOpen(s)).toBe(true);
+
+    const plain = withSeed(4, () => advancePhase(s));
+    const champion = originChampions(s)[2];
+    s = setOriginBuild(s, { ign: 'Zephyrine', champion: champion.id, strength: 'laning', weakness: 'nerve', done: true });
+    expect(originOpen(s)).toBe(false);
+    const next = withSeed(4, () => advancePhase(s));
+    const kid = byPid(next, next.originRun!.pid!);
+    const before = byPid(plain, plain.originRun!.pid!);
+    expect(kid.ign).toBe('Zephyrine');
+    expect(kid.champMastery[champion.id]).toBeGreaterThan(0);
+    expect([kid.ratings.ovr, kid.ratings.pot]).toEqual([before.ratings.ovr, before.ratings.pot]);
+    expect(kid.ratings.laning).toBeGreaterThan(before.ratings.laning);
+    expect(kid.ratings.consistency).toBeLessThan(before.ratings.consistency);
+    expect(kid.origin!.debutOvr).toBe(kid.ratings.ovr);
   }, 60_000);
 });
 
