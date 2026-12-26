@@ -375,6 +375,23 @@ export interface PlayerOrigin {
   granted?: number;
   /** One line per card, in order. */
   story: string[];
+  /** Rating on the day they entered the draft. */
+  debutOvr?: number;
+  strength?: OriginArea;
+  weakness?: OriginArea;
+}
+
+export type OriginArea = 'laning' | 'fights' | 'mechanics' | 'sense' | 'nerve';
+
+/** What the user settles after the last card. */
+export interface OriginBuild {
+  ign?: string;
+  role?: Role;
+  /** Champion id. */
+  champion?: string;
+  strength?: OriginArea;
+  weakness?: OriginArea;
+  done?: boolean;
 }
 
 export interface Carrier {
@@ -456,6 +473,9 @@ export interface OriginRun {
   /** The rookie it produced, once the class has been made. */
   pid?: number;
   skipped?: boolean;
+  /** The one change of day has been used. */
+  swapped?: boolean;
+  build?: OriginBuild;
 }
 
 export type MentorLesson = 'skill' | 'flaw' | 'strength';

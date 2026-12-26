@@ -336,7 +336,8 @@ export function kidGrowsUp(state: LeagueState): void {
   const kid = kidReady(state);
   const p = state.players.find((x) => x.pid === state.originRun?.pid);
   if (!kid || !p?.origin || p.origin.season !== state.season) return;
-  if (!state.players.some((x) => x.ign === kid.name)) p.ign = kid.name;
+  // A name the user chose wins over the one from the crowd
+  if (!state.originRun!.build?.ign?.trim() && !state.players.some((x) => x.ign === kid.name)) p.ign = kid.name;
   p.origin.story = [...kid.moments.map((m) => `In the crowd, ${m}`), ...p.origin.story];
   say(state, `kid-${p.pid}`, `The kid who was always in your crowd is in this draft: ${p.ign}.`, [p.pid], 'feat');
   delete r2(state).crowdKid;
