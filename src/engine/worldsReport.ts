@@ -3,6 +3,7 @@ import { ordinal } from '../utils/format';
 import { championLines, ChampionLine, Record2 } from './seasonReport';
 import { playerLines } from './seasonSummary';
 import { worldsPlace, worldsReward } from './worldsFinish';
+import { pastMeetings, worldsRevenge, yearLines } from './worldsStory';
 import { isSwiss, isSwissRound, swissRecord } from './worldsFormat';
 
 /**
@@ -41,6 +42,8 @@ export interface WorldsRunSeries extends WorldsReportSeries {
   games: WorldsReportGame[];
   /** Games of the series that are no longer saved. */
   missing: number;
+  /** What you and this club had done to each other at earlier Worlds. */
+  history?: string;
 }
 
 export interface WorldsFieldTeam {
@@ -73,6 +76,8 @@ export interface WorldsReport {
   series: WorldsReportSeries[];
   regions: { region: string; clubs: number; best: number; series: Record2; games: Record2 }[];
   awards?: WorldsAwards;
+  /** What each visiting club changed the winter before, best finish first. */
+  winter?: { abbrev: string; name: string; was: number; now: number; lines: string[] }[];
   leaders: { label: string; rows: { pid: number; ign: string; team: string; value: string }[] }[];
   records: { label: string; value: number; ign: string; team: string; opponent: string; gid: number }[];
   champions: ChampionLine[];
@@ -129,7 +134,19 @@ export function buildWorldsReport(
     return { id: s.id, round: shortRound(s.roundName), knockout: knockout(s), a: abbrev(a), b: abbrev(b), score: winsOf(s, a), winner: abbrev(a), mvp: s.mvpIgn };
   };
 
+  const before = (foeId: string): string | undefined => {
+    if (userTid !== state.userTid) return undefined;
+    const met = pastMeetings(state, foeId).filter((m) => m.season < worlds.season);
+    if (met.length === 0) return undefined;
+    const ending = [...met].reverse().find((m) => m.final);
+    return (
+      `You had met ${met.length} ${met.length === 1 ? 'time' : 'times'} before and won ${met.filter((m) => m.won).length}.` +
+      (ending ? (ending.won ? ` You ended their ${ending.season} run.` : ` They ended your ${ending.season} run.`) : '')
+    );
+  };
+
   /** One series read from a club's side, game by game. */
+  const club = (id: string) => byId.get(id)?.tid === userTid;
   const runSeries = (s: WorldsSeries, id: string): WorldsRunSeries => {
     const foeId = s.blueId === id ? s.redId : s.blueId;
     const foe = byId.get(foeId);
@@ -143,6 +160,7 @@ export function buildWorldsReport(
       foeRegion: foe?.region ?? '',
       foeOvr: ovrOf(foeId),
       won: s.winnerId === id,
+      history: club(id) ? before(foeId) : undefined,
       missing: s.gids.length - played.length,
       games: played.map((g) => {
         const [us, them] = sidesOf(g).sort((x) => (x.id === id ? -1 : 1));
@@ -300,6 +318,14 @@ export function buildWorldsReport(
   } else {
     story.push('Your club did not qualify.');
   }
+  const revenge = userTid === state.userTid ? worldsRevenge(state, worlds.season) : undefined;
+  if (revenge) story.push(`You got your revenge: ${revenge}, who had ended an earlier run of yours, went home at your hands.`);
+  const winter = field.flatMap((t) => {
+    const rival = byId.get(t.id)!;
+    return rival.tid === undefined && rival.year?.season === worlds.season
+      ? [{ abbrev: t.abbrev, name: t.name, was: Math.round(rival.year.was), now: t.ovr, lines: yearLines(rival) }]
+      : [];
+  });
 
   return {
     season: worlds.season,
@@ -316,6 +342,7 @@ export function buildWorldsReport(
     series: series.map(lineFor),
     regions,
     awards: worlds.awards,
+    winter: winter.length ? winter : undefined,
     leaders,
     records,
     champions: championLines(games, (g) => [g.blue, g.red]),

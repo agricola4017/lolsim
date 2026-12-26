@@ -170,6 +170,22 @@ export const WorldsReportView: React.FC<Props> = ({ state, onSelectPlayer, onSel
             }))}
           />
         </div>
+        {report.winter && (
+          <div className="card">
+            <div className="card-title">
+              <span>What the visitors changed over the winter</span>
+              <span className="preview-sub">Rating of their five</span>
+            </div>
+            {report.winter.map((t) => (
+              <div key={t.abbrev} className="report-game">
+                <p>
+                  <strong>{t.name}</strong> {t.was} → <strong className={`pick-result ${t.now > t.was ? 'right' : t.now < t.was ? 'wrong' : ''}`}>{t.now}</strong>
+                </p>
+                <p className="preview-sub">{t.lines.join(' ') || 'Same five as before.'}</p>
+              </div>
+            ))}
+          </div>
+        )}
         <Results report={report} />
         {report.upsets.length > 0 && (
           <div className="card">
@@ -255,6 +271,7 @@ const RunCard: React.FC<{ s: WorldsRunSeries; link: (gid: number) => React.React
         {s.foeRegion} · {s.foeOvr} OVR{s.mvp ? ` · series MVP ${s.mvp}` : ''}
       </span>
     </p>
+    {s.history && <p className="preview-sub">{s.history}</p>}
     {s.games.map((g, i) => (
       <div key={g.gid} className="report-game">
         <p>

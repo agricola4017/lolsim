@@ -55,6 +55,16 @@ describe('Season and Worlds reviews', () => {
     expect(kept.partial).toBe(false);
   });
 
+  it('shows what visitors changed over the winter once there has been one', () => {
+    let s = later;
+    withSeed(52, () => {
+      while (s.phase !== 'RESIGNING') s = play(s);
+    });
+    const report = getWorldsReport(s, s.season)!;
+    expect(report.winter!.length).toBeGreaterThan(0);
+    expect(JSON.stringify(report)).not.toMatch(/NaN|undefined|\?\?\?/);
+  });
+
   it('renders both pages', () => {
     expect(renderToStaticMarkup(createElement(SeasonReportView, { state: ended, ...props }))).toContain(`Season ${first} review`);
     expect(renderToStaticMarkup(createElement(WorldsReportView, { state: ended, ...props }))).toContain(`Worlds ${first} review`);
