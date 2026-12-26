@@ -315,9 +315,7 @@ export function simulateDreamMatchup(
     losses: snap.losses,
     cash: 1500,
     hype: 0.7,
-    scrimFocus: 'balanced',
     mentorPairs: [],
-    focusPids: [],
     history: [],
   });
 

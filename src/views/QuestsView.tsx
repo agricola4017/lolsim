@@ -11,12 +11,11 @@ import {
   Trophy,
   UserPlus,
   Users,
-  Zap,
 } from 'lucide-react';
 import { useShowMore } from '../components/ShowMore';
 import { Term } from '../components/Term';
 import { PlayerAvatar } from '../components/PlayerAvatar';
-import { questCash, formatTokenPieces, getTokens, PIECES_PER_TOKEN } from '../engine/quests';
+import { questCash } from '../engine/quests';
 import {
   getTopPlayerRivalries,
   getTopTeamRivalries,
@@ -29,8 +28,6 @@ import { formatMoney, formatPct, formatSigned, getRatingColor } from '../utils/f
 export interface QuestsViewProps {
   state: LeagueState;
 
-  /** Tokens are spent there, next to each player's odds. */
-  onOpenDevelopment: () => void;
   onSelectPlayer: (pid: number) => void;
   onSelectTeam: (tid: number) => void;
   onSelectGame?: (gid: number) => void;
@@ -149,7 +146,6 @@ const TABS: [QuestTab, string][] = [
 
 export const QuestsView: React.FC<QuestsViewProps> = ({
   state,
-  onOpenDevelopment,
   onSelectPlayer,
   onSelectTeam,
   onSelectGame,
@@ -161,10 +157,6 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
   const teamMap = useMemo(() => new Map(state.teams.map((t) => [t.tid, t])), [state.teams]);
   const playerMap = useMemo(() => new Map(state.players.map((p) => [p.pid, p])), [state.players]);
 
-  const tokens = getTokens(state);
-  const loosePieces = (state.devTokenPieces ?? 0) % PIECES_PER_TOKEN;
-  const boostedSet = useMemo(() => new Set(state.boostedPids ?? []), [state.boostedPids]);
-
   const allQuests = state.quests ?? [];
 
   const { activeQuests, completedQuests } = useMemo(() => {
@@ -173,7 +165,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
     return {
       activeQuests: allQuests
         .filter((q) => !q.completed)
-        .sort((a, b) => ratio(b) - ratio(a) || b.reward.pieces - a.reward.pieces),
+        .sort((a, b) => ratio(b) - ratio(a) || b.reward.cashK - a.reward.cashK),
       completedQuests: allQuests
         .filter((q) => q.completed)
         .sort((a, b) => doneIn(b) - doneIn(a)),
@@ -242,7 +234,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
             Quests &amp; Rivalries
           </h1>
           <p className="page-subtitle">
-            {userTeam?.name} · Earn cash, <Term of="hype">hype</Term> and pieces of a development token. Harder quests pay more, and rewards arrive as soon as a quest is done.
+            {userTeam?.name} · Earn cash and <Term of="hype">hype</Term>. Harder quests pay more, and rewards arrive as soon as a quest is done.
           </p>
         </div>
       </div>
@@ -261,45 +253,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
           </div>
           <div className="kpi-sub">{completedThisSeason} this season</div>
         </div>
-        <div className="kpi-tile">
-          <div className="kpi-label">Token Pieces</div>
-          <div className="kpi-val">
-            {loosePieces} / {PIECES_PER_TOKEN}
-          </div>
-          <div className="kpi-sub">{PIECES_PER_TOKEN} pieces make one token</div>
-        </div>
-        <div className="kpi-tile">
-          <div className="kpi-label"><Term of="token">Growth Tokens</Term></div>
-          <div
-            className="kpi-val"
-            style={{
-              color: tokens > 0 ? 'var(--accent-amber)' : 'var(--text-muted)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-            }}
-          >
-            <Zap size={18} />
-            {tokens}
-          </div>
-          <div className="kpi-sub">
-            {boostedSet.size > 0
-              ? `${boostedSet.size} player${boostedSet.size > 1 ? 's' : ''} boosted for S${state.season + 1}`
-              : 'Better odds of a good offseason'}
-          </div>
-        </div>
       </div>
-
-      {tokens > 0 && (
-        <div className="card row-wrap" style={{ justifyContent: 'space-between', fontSize: 13 }}>
-          <span>
-            You have {tokens} <Term of="token">growth {tokens === 1 ? 'token' : 'tokens'}</Term> to use before the offseason.
-          </span>
-          <button type="button" className="btn btn-sm btn-primary" onClick={onOpenDevelopment}>
-            Choose a player
-          </button>
-        </div>
-      )}
 
       <div className="tabs" role="tablist">
         {TABS.map(([id, label]) => (
@@ -475,16 +429,6 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                         }}
                       >
                         +{Math.round(q.reward.hype * 100)}% Hype
-                      </span>
-                      <span
-                        className="badge"
-                        style={{
-                          background: 'rgba(245, 158, 11, 0.15)',
-                          color: 'var(--accent-amber)',
-                          border: '1px solid rgba(245, 158, 11, 0.35)',
-                        }}
-                      >
-                        {q.reward.pieces > 0 ? `+${formatTokenPieces(q.reward.pieces)}` : 'No token'}
                       </span>
                       <span className="badge archetype-badge" title="Trophy Badge">
                         🏅 {q.reward.badge}
@@ -1070,7 +1014,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                     {q.title}
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                    +{formatMoney(questCash(state, q))} · +{Math.round(q.reward.hype * 100)}% Hype{q.reward.pieces > 0 ? ` · +${formatTokenPieces(q.reward.pieces)}` : ''}
+                    +{formatMoney(questCash(state, q))} · +{Math.round(q.reward.hype * 100)}% Hype
                   </div>
                 </div>
               );

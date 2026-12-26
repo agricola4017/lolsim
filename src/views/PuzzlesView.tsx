@@ -12,7 +12,6 @@ import {
   Sparkles,
   Trophy,
   X,
-  Zap,
 } from 'lucide-react';
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import {
@@ -26,7 +25,6 @@ import {
   puzzleRewardKey,
   seasonsUntilPuzzles,
 } from '../engine/puzzles';
-import { formatTokenPieces, getTokens } from '../engine/quests';
 import { LeagueState, Player, Role } from '../types';
 import { formatMoney, getRatingColor } from '../utils/format';
 
@@ -34,9 +32,7 @@ export interface PuzzlesViewProps {
   state: LeagueState;
   onRecordPuzzleReward: (
     puzzleId: string,
-    points: number,
-    cashK: number,
-    pieces: number
+    points: number
   ) => void;
   onSelectPlayer: (pid: number) => void;
 }
@@ -169,7 +165,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
         setGridJustWon(true);
         if (!gridAlreadyRewarded) {
           setGridPaid(true);
-          onRecordPuzzleReward(gridPuzzle.id, 30, 150, 1);
+          onRecordPuzzleReward(gridPuzzle.id, 30);
         }
       }
     } else {
@@ -260,7 +256,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
 
     if (result.correct && !mysteryAlreadyRewarded) {
       setMysteryPaid(true);
-      onRecordPuzzleReward(mysteryPuzzleId, 25, 120, 1);
+      onRecordPuzzleReward(mysteryPuzzleId, 25);
     }
   };
 
@@ -284,7 +280,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
     setTriviaSelections((prev) => ({ ...prev, [qId]: optionIdx }));
     if (optionIdx === correctIdx && !claimedRewards.has(puzzleRewardKey(qId))) {
       setTriviaPaid((prev) => new Set(prev).add(qId));
-      onRecordPuzzleReward(qId, 10, 50, 0);
+      onRecordPuzzleReward(qId, 10);
     }
   };
 
@@ -327,7 +323,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
             League History Puzzles &amp; Lore Trivia
           </h1>
           <p className="page-subtitle">
-            Test your knowledge of your own save&apos;s champions, stars, and franchises to earn cash and pieces of a development token.
+            Test your knowledge of your own save&apos;s champions, stars, and franchises to earn Lore Points.
           </p>
         </div>
       </div>
@@ -383,26 +379,6 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
           <div className="kpi-sub">
             Lore Streak: {lore.streak}
           </div>
-        </div>
-
-        <div className="kpi-tile">
-          <div className="kpi-label">Development Tokens</div>
-          <div
-            className="kpi-val"
-            style={{
-              color:
-                getTokens(state) > 0
-                  ? 'var(--accent-amber)'
-                  : 'var(--text-muted)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-            }}
-          >
-            <Zap size={18} />
-            {formatTokenPieces(state.devTokenPieces ?? 0)}
-          </div>
-          <div className="kpi-sub">Spend in Rivalry &amp; Quests Hub</div>
         </div>
       </div>
 
@@ -475,7 +451,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
                   )}
                 </div>
                 <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-muted)', marginTop: 2 }}>
-                  Fill all 9 cells with players matching both row &amp; column criteria to earn +30 Lore Pts, +$150K Cash &amp; +¼ token. Pays once per season.
+                  Fill all 9 cells with players matching both row &amp; column criteria to earn +30 Lore Pts. Counts once per season.
                 </div>
               </div>
 
@@ -514,7 +490,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, color: 'var(--accent-green)' }}>
                   <Trophy size={18} />
                   {gridPaid
-                    ? 'Immaculate Grid Completed! +30 Lore Pts · +$150K Cash · +¼ token!'
+                    ? 'Immaculate Grid Completed! +30 Lore Pts!'
                     : "Immaculate Grid Completed! You already claimed this season's grid reward."}
                 </div>
                 <button type="button" className="btn btn-sm btn-success" onClick={handleNewGrid}>
@@ -943,7 +919,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
                   )}
                 </div>
                 <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-muted)', marginTop: 2 }}>
-                  Identify the mystery league player in 6 tries! Solve to earn +25 Lore Pts, +$120K Cash &amp; +¼ token. Pays once per season.
+                  Identify the mystery league player in 6 tries! Solve to earn +25 Lore Pts. Counts once per season.
                 </div>
               </div>
 
@@ -1090,7 +1066,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
                       }}
                     >
                       {mysteryWon
-                        ? `Solved in ${mysteryGuesses.length}/${MAX_MYSTERY_GUESSES} guesses! ${mysteryPaid ? '(+25 Lore Pts · +$120K · +¼ token)' : "(You already claimed this season's reward)"}`
+                        ? `Solved in ${mysteryGuesses.length}/${MAX_MYSTERY_GUESSES} guesses! ${mysteryPaid ? '(+25 Lore Pts)' : "(You already claimed this season's reward)"}`
                         : mysteryGaveUp
                           ? 'Mystery Legend Revealed'
                           : 'Out of Guesses! The Mystery Legend was:'}
@@ -1369,7 +1345,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
                             border: '1px solid var(--border)',
                           }}
                         >
-                          Q{qIdx + 1} · +10 Pts · +$50K
+                          Q{qIdx + 1} · +10 Pts
                         </span>
                         {previouslySolved && !isAnswered && (
                           <span
@@ -1453,7 +1429,7 @@ export const PuzzlesView: React.FC<PuzzlesViewProps> = ({
                           {isCorrect
                             ? previouslySolved
                               ? `Correct! (Reward already claimed) — ${q.explanation}`
-                              : `Correct! +10 Lore Pts & +$50K Cash — ${q.explanation}`
+                              : `Correct! +10 Lore Pts — ${q.explanation}`
                             : `Incorrect — ${q.explanation}`}
                         </div>
                       )}

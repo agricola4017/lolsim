@@ -3,7 +3,6 @@ import {
   PlayerArchetype,
   RatingKey,
   SkillBadge,
-  Team,
 } from '../types';
 import { summarizeImpact } from './impact';
 import { effectiveRating } from './ratings';
@@ -114,9 +113,6 @@ export const ARCHETYPE_PROFILES: Record<PlayerArchetype, ArchetypeProfile> = {
 /** A mentor must be at least this many years older than the player they teach. */
 export const MENTOR_AGE_GAP = 5;
 
-/** Focus prospects a team can have at once. */
-export const MAX_FOCUS_PROSPECTS = 1;
-
 export interface MentorCompatibility {
   score: number; // 0..100
   grade: 'S' | 'A' | 'B' | 'C';
@@ -126,7 +122,7 @@ export interface MentorCompatibility {
   reasons: string[];
 }
 
-/** About a quarter of a development token. A mentor is mostly for the lesson. */
+/** Small on purpose: a mentor is mostly for the lesson. */
 function mentorGainLift(score: number): number {
   return 0.02 + (score / 100) * 0.04;
 }
@@ -290,8 +286,6 @@ export interface YearOddsInput {
   mentorScore?: number;
   /** True when the player spent the year mentoring someone. */
   mentoring?: boolean;
-  focus?: boolean;
-  token?: boolean;
   /** True after narrowly missing an award this season. */
   snubbed?: boolean;
   /** God Mode dial for how much a good season protects an ageing player. */
@@ -305,7 +299,7 @@ export interface YearOdds {
 }
 
 /**
- * Work out the odds of each kind of year. Playing time, form, mentors, focus and tokens only move
+ * Work out the odds of each kind of year. Playing time, form, mentors and the club's choices only move
  * these odds; none of them adds OVR directly, so no boost guarantees a good year.
  */
 export function getYearOdds(input: YearOddsInput): YearOdds {
@@ -326,9 +320,7 @@ export function getYearOdds(input: YearOddsInput): YearOdds {
   // The very best have little left to learn
   shift -= Math.max(0, ovr - 68) * 0.007;
   shift += Math.min(1, form) * 0.05;
-  if (input.focus) shift += 0.09;
   if (input.mentorScore !== undefined) shift += mentorGainLift(input.mentorScore);
-  if (input.token) shift += 0.2;
   if (input.snubbed) shift += 0.05;
 
   // A lift comes out of both stalls and declines
@@ -345,8 +337,7 @@ export function getYearOdds(input: YearOddsInput): YearOdds {
 }
 
 /** Roll the kind of year from its odds. */
-export function rollYearKind(odds: YearOdds): YearKind {
-  const r = Math.random();
+export function rollYearKind(odds: YearOdds, r = Math.random()): YearKind {
   if (r < odds.gain * odds.leapShare) return 'leap';
   if (r < odds.gain) return 'growth';
   if (r < odds.gain + odds.lose) return 'regress';
@@ -366,8 +357,7 @@ export interface TrajectoryPoint {
  */
 export function projectPlayerTrajectory(
   player: Player,
-  hasMentor = false,
-  isFocus = false
+  hasMentor = false
 ): TrajectoryPoint[] {
   const pot = Math.max(player.ratings.pot, player.ratings.ovr);
   let curExp = player.ratings.ovr;
@@ -380,7 +370,7 @@ export function projectPlayerTrajectory(
   for (let yr = 1; yr <= 5; yr++) {
     const age = player.age + yr;
     // Focus and mentor pairs are set year by year, so only the next offseason counts them
-    const boosts = yr === 1 ? { focus: isFocus, mentorScore: hasMentor ? 70 : undefined } : {};
+    const boosts = yr === 1 ? { mentorScore: hasMentor ? 70 : undefined } : {};
     const oddsAt = (ovr: number) =>
       getYearOdds({ age, archetype: player.archetype, ovr, pot, ...boosts });
 
@@ -412,15 +402,13 @@ export function projectPlayerTrajectory(
  */
 export function getPlayerDevStatus(
   player: Player,
-  season: number,
-  team?: Team
+  season: number
 ): {
   gp: number;
   playingTimeTier: 'Heavy Reps' | 'Active Starter' | 'Rotation' | 'Benched';
   perfScore: number;
   cushionStatus: 'Protected' | 'Boosted' | 'Neutral' | 'At Risk';
   inPeakWindow: boolean;
-  isFocus: boolean;
 } {
   const lines = player.stats.filter((s) => s.season === season);
   const gp = lines.reduce((sum, s) => sum + s.gp, 0);
@@ -447,15 +435,12 @@ export function getPlayerDevStatus(
     cushionStatus = 'At Risk';
   }
 
-  const isFocus = Boolean(team?.focusPids?.includes(player.pid));
-
   return {
     gp,
     playingTimeTier,
     perfScore: Math.round(perfScore * 100) / 100,
     cushionStatus,
     inPeakWindow,
-    isFocus,
   };
 }
 

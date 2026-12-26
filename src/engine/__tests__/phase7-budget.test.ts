@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LeagueState } from '../../types';
 import { withSeed } from '../../utils/seededRandom';
-import { answerBudgetOffer, committedSalaries, sponsorOffers, chooseSponsor, spendable, STARTING_CASH } from '../budget';
+import { answerBudgetOffer, committedSalaries, spendable, STARTING_CASH } from '../budget';
 import { advancePhase, createNewLeague, godModeAutoPlaySeasons, signFreeAgent } from '../league';
 import { hydrateLeague } from '../storage';
 
@@ -29,13 +29,6 @@ describe('Real budget', () => {
     const result = signFreeAgent(s, s.userTid, agent.pid, 500, 1);
     expect(result.ok).toBe(false);
     expect(result.error).toContain('Not enough cash');
-  });
-
-  it('offers one safe sponsor and two with goals, chosen in the preseason', () => {
-    const s = createNewLeague();
-    const offers = sponsorOffers(s, s.userTid);
-    expect(offers.map((o) => Boolean(o.goal))).toEqual([false, true, true]);
-    expect(me(chooseSponsor(s, s.userTid, 'goal_b')).sponsor).toEqual({ season: s.season, id: 'goal_b' });
   });
 
   it('is only offered to an older league, and keeps its salaries covered when accepted', () => {

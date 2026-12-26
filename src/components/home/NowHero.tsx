@@ -19,6 +19,7 @@ export type NowProps = HeroProps & PrepActions & {
   onSkipToFinal: () => void;
   onToMyMatch: () => void;
   onResign: (pid: number) => void;
+  onCornerstone: (pid: number) => void;
   onShowTrophy: () => void;
   onTakeJob: (tid: number) => void;
 };

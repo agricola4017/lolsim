@@ -310,7 +310,7 @@ export function graduateAcademies(state: LeagueState): void {
 /** Whether a kid will join the roster when they turn 20, going by today's ratings. */
 export const willGraduate = goodEnough;
 
-/** Other clubs send promising bench teenagers down, choose a level and pick who gets extra training. */
+/** Other clubs send promising bench teenagers down and choose a level. */
 export function stockAiAcademies(state: LeagueState): void {
   for (const team of state.teams) {
     if (!isAi(state, team.tid)) continue;
@@ -324,10 +324,6 @@ export function stockAiAcademies(state: LeagueState): void {
     team.academyPlan = ([3, 2, 1] as const).find(
       (level) => level <= want && (level === 1 || canPayFor(state, team, ACADEMY_LEVELS[level].cost + AI_RESERVE))
     );
-    const [best] = state.players
-      .filter((p) => (p.tid === team.tid || p.academyTid === team.tid) && p.age <= 22 && p.ratings.pot - p.ratings.ovr >= 6)
-      .sort((a, b) => b.ratings.pot - a.ratings.pot);
-    if (best) team.focusPids = [best.pid];
   }
 }
 
@@ -459,7 +455,6 @@ function sellKid(state: LeagueState, kid: Player, buyer: Team): void {
   const fee = poachFee(state);
   buyer.cash -= fee;
   from.cash += fee;
-  from.focusPids = from.focusPids?.filter((pid) => pid !== kid.pid);
   kid.academyTid = buyer.tid;
   giveProDeal(state, kid, matchPay(state));
   report(state, 'sold', `${buyer.name} signed ${kid.ign} out of the ${from.name} academy for $${fee}K.`, [kid.pid], [buyer.tid, from.tid]);

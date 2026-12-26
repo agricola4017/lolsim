@@ -320,14 +320,12 @@ export function seasonsUntilPuzzles(state: LeagueState): number {
 }
 
 /**
- * Award Historian Points and franchise rewards (cash, hype, token pieces) for solving a puzzle.
+ * Award Historian Points for solving a puzzle.
  */
 export function recordPuzzleReward(
   state: LeagueState,
   puzzleId: string,
-  pointsEarned: number,
-  rewardCashK = 100,
-  rewardPieces = 0
+  pointsEarned: number
 ): LeagueState {
   if (seasonsUntilPuzzles(state) > 0) return state;
   const next = cloneState(state);
@@ -348,13 +346,6 @@ export function recordPuzzleReward(
   next.loreProgress.solvedPuzzleIds.push(puzzleId);
   next.loreProgress.points += pointsEarned;
   next.loreProgress.streak += 1;
-
-  const userTeam = next.teams.find((t) => t.tid === next.userTid);
-  if (userTeam && rewardCashK > 0) {
-    userTeam.cash += rewardCashK;
-    userTeam.hype = Math.min(1, Math.round((userTeam.hype + 0.03) * 100) / 100);
-  }
-  next.devTokenPieces = (next.devTokenPieces ?? 0) + rewardPieces;
 
   return next;
 }

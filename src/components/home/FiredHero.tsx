@@ -18,7 +18,7 @@ export const FiredHero: React.FC<HeroProps & { onTakeJob: (tid: number) => void 
       title="You have been let go"
       sub={
         report
-          ? `Season ${report.season} report card: ${report.grade} (${report.score}). Results ${report.results}/30, players ${report.players}/20, goals ${report.goals}/30, promises ${report.promises}/20.${report.imperativeMet ? '' : ' You missed the must.'}`
+          ? `Season ${report.season} report card: ${report.grade} (${report.score}). Results ${report.results}/30, players ${report.players}/20, goals ${report.goals}/30, ${report.aim ? 'season aim' : 'promises'} ${report.promises}/20.${report.imperativeMet ? '' : ' You missed the must.'}`
           : undefined
       }
     >

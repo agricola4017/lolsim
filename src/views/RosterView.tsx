@@ -5,10 +5,8 @@ import { ArchetypeBadge } from '../components/ArchetypeBadge';
 import {
   AlertTriangle,
   ArrowDown,
-  ArrowRight,
   ArrowUp,
   GitCompare,
-  GraduationCap,
   GripVertical,
   Sparkles,
   UserCheck,
@@ -28,10 +26,7 @@ import {
   Player,
   Role,
   ROLES,
-  ScrimFocus,
-  SCRIM_FOCUS_LABELS,
   SKILL_BADGE_INFO,
-  MentorLesson,
 } from '../types';
 import {
   aggregateStats,
@@ -48,9 +43,6 @@ export interface RosterViewProps {
   onSelectPlayer: (pid: number) => void;
   onComparePlayer: (pid: number) => void;
   onSwapSlots: (tid: number, pidA: number, pidB: number) => void;
-  onSetScrimFocus: (tid: number, focus: ScrimFocus) => void;
-  onSetMentorPair: (tid: number, mentorPid: number, menteePid: number, lesson?: MentorLesson) => void;
-  onRemoveMentorPair: (tid: number, menteePid: number) => void;
   onReleasePlayer: (pid: number) => void;
   onResignPlayer: (pid: number) => void;
   onAutoSortRoster?: (tid: number) => void;
@@ -880,7 +872,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
             </span>
           </div>
           <div className="kpi-sub">
-            Scrim Focus: {SCRIM_FOCUS_LABELS[team.scrimFocus].name}
+            {team.wins + team.losses > 0 ? `${Math.round((100 * team.wins) / (team.wins + team.losses))}% won` : 'No matches yet'}
           </div>
         </div>
 
@@ -1044,74 +1036,6 @@ export const RosterView: React.FC<RosterViewProps> = ({
             </div>
           )}
         </div>
-      </div>
-
-      {/* Sleek 1-line Coaching Status Strip */}
-      <div
-        className="card"
-        style={{
-          padding: '10px 14px',
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
-        }}
-      >
-        <div className="row-wrap" style={{ gap: 12, flex: '1 1 300px' }}>
-          <div className="row-wrap" style={{ gap: 6 }}>
-            <GraduationCap size={16} color="var(--accent-blue)" />
-            <strong style={{ fontSize: 13 }}>Coaching Status</strong>
-          </div>
-
-          <div className="row-wrap" style={{ gap: 8, fontSize: 12 }}>
-            <span
-              className="badge"
-              style={{
-                background: 'rgba(37, 99, 235, 0.12)',
-                color: 'var(--accent-blue)',
-                border: '1px solid rgba(37, 99, 235, 0.28)',
-                padding: '3px 8px',
-              }}
-              title={SCRIM_FOCUS_LABELS[team.scrimFocus].desc}
-            >
-              Scrim Focus: {SCRIM_FOCUS_LABELS[team.scrimFocus].name}
-            </span>
-
-            <span
-              className="badge archetype-badge"
-              style={{ padding: '3px 8px', color: 'var(--text-main)' }}
-            >
-              Mentor Pair: <strong>&nbsp;{team.mentorPairs.length > 0 ? 'Set' : 'None'}</strong>
-            </span>
-
-            <span
-              className="badge"
-              style={{
-                background:
-                  (team.focusPids?.length ?? 0) > 0
-                    ? 'rgba(245, 158, 11, 0.16)'
-                    : 'var(--bg-surface-alt)',
-                color:
-                  (team.focusPids?.length ?? 0) > 0
-                    ? 'var(--accent-amber)'
-                    : 'var(--text-muted)',
-                border: '1px solid var(--border)',
-                padding: '3px 8px',
-              }}
-            >
-              Focus Prospect: {team.focusPids?.length ? 'Set' : 'None'}
-            </span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          className="btn btn-sm btn-primary"
-          onClick={() => onNavigate?.('development')}
-        >
-          Open Development &amp; Scrims <ArrowRight size={13} />
-        </button>
       </div>
     </div>
   );

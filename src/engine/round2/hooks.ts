@@ -1,4 +1,5 @@
 import { LeagueState, Player, PlayoffSeries, ROLES, WorldsTournament } from '../../types';
+import { choiceEdge } from '../decisions';
 import { reverseSwept } from '../heirlooms';
 import { userActive } from '../memories';
 import { calcSkills } from '../ratings';
@@ -99,10 +100,11 @@ export function onNewSeason(state: LeagueState): void {
   delete r2(state).playbook;
 }
 
-/** What round 2 adds to each side's edge in a match. */
+/** What clubs' own choices, and the user's lessons from losing, add to each side's edge in a match. */
 export function extraEdge(state: LeagueState, blueTid: number, redTid: number): [number, number] {
-  if (!userActive(state) || (blueTid !== state.userTid && redTid !== state.userTid)) return [0, 0];
-  const other = blueTid === state.userTid ? redTid : blueTid;
-  const mine = lessonEdge(state, other);
-  return blueTid === state.userTid ? [mine, 0] : [0, mine];
+  const side = (tid: number, other: number) => {
+    const { now, hold } = choiceEdge(state, tid);
+    return now + hold + (tid === state.userTid && userActive(state) ? lessonEdge(state, other) : 0);
+  };
+  return [side(blueTid, redTid), side(redTid, blueTid)];
 }

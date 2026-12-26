@@ -5,8 +5,6 @@ import {
   godModeBulkAddFreeAgents,
   godModeBulkRelease,
   godModeEditPlayer,
-  setMentorPair,
-  setTeamScrimFocus,
   simNextDay,
   simPlayoffGame,
   simToPhaseEnd,
@@ -91,11 +89,6 @@ describe('LoLSim Core Engine', () => {
 
   it('simulates a full season through Playoffs, Awards, Interactive Progression, and into Season 2', () => {
     let state = createNewLeague();
-
-    // Configure interactive scrim focus & mentorship on user team
-    state = setTeamScrimFocus(state, 0, 'laning');
-    const roster = state.players.filter((p) => p.tid === 0);
-    state = setMentorPair(state, 0, roster[0].pid, roster[roster.length - 1].pid);
 
     // Sim full regular season
     state = simToPhaseEnd(state);

@@ -6,7 +6,7 @@ import {
   ARCHETYPE_PROFILES,
 } from '../archetypes';
 import { runOffseasonProgression } from '../progression';
-import { createNewLeague, toggleFocusProspect } from '../league';
+import { createNewLeague } from '../league';
 import { Player, LeagueState, Team } from '../../types';
 
 describe('Phase 2 Interactive Development & Archetype Engine', () => {
@@ -19,7 +19,6 @@ describe('Phase 2 Interactive Development & Archetype Engine', () => {
   beforeEach(() => {
     state = createNewLeague();
     team = state.teams[0];
-    team.focusPids = [];
     team.mentorPairs = [];
 
     // Create a high-IQ same-role veteran mentor (Age 28, High-IQ Old Head, Awareness/Leadership 88+)
@@ -187,7 +186,7 @@ describe('Phase 2 Interactive Development & Archetype Engine', () => {
 
   describe('2. projectPlayerTrajectory', () => {
     it('returns 6 points (current year + 5 future years) with finite values and upsideOvr >= expectedOvr', () => {
-      const trajectory = projectPlayerTrajectory(newbie, true, true);
+      const trajectory = projectPlayerTrajectory(newbie, true);
 
       expect(trajectory).toHaveLength(6);
       expect(trajectory[0].seasonOffset).toBe(0);
@@ -212,35 +211,17 @@ describe('Phase 2 Interactive Development & Archetype Engine', () => {
         },
       };
 
-      const trajectory = projectPlayerTrajectory(godPlayer, false, false);
+      const trajectory = projectPlayerTrajectory(godPlayer, false);
       expect(trajectory).toHaveLength(6);
       expect(trajectory[0].expectedOvr).toBe(108);
       expect(trajectory[5].expectedOvr).toBeGreaterThan(99);
     });
   });
 
-  describe('3. toggleFocusProspect', () => {
-    it('keeps one focus prospect per team, replaced by the newest choice', () => {
-      const p1 = newbie.pid;
-      const p2 = peer.pid;
-
-      let next = toggleFocusProspect(state, team.tid, p1);
-      expect(next.teams[0].focusPids).toEqual([p1]);
-
-      next = toggleFocusProspect(next, team.tid, p2);
-      expect(next.teams[0].focusPids).toEqual([p2]);
-
-      next = toggleFocusProspect(next, team.tid, p2);
-      expect(next.teams[0].focusPids).toEqual([]);
-    });
-  });
-
-  describe('4. Full offseason progression with Scrim Focus + Mentorship + Focus Prospects + Playing Time', () => {
+  describe('3. Full offseason progression with mentorship and playing time', () => {
     it('populates progressionHistory/report with detailed entries, preserves God Mode >100 ratings, and classifies dev status accurately', () => {
       newbie.age = 19; // inside exciting_newbie peak window (19..23)
-      team.scrimFocus = 'mechanics';
       team.mentorPairs = [{ mentorPid: veteran.pid, menteePid: newbie.pid }];
-      team.focusPids = [newbie.pid];
 
       // Give newbie some stats in regular season
       newbie.stats.push({
@@ -323,11 +304,10 @@ describe('Phase 2 Interactive Development & Archetype Engine', () => {
       state.players.push(godPlayer);
 
       // Verify getPlayerDevStatus
-      const devStatus = getPlayerDevStatus(newbie, state.season, team);
+      const devStatus = getPlayerDevStatus(newbie, state.season);
       expect(devStatus.gp).toBe(18);
       expect(devStatus.playingTimeTier).toBe('Heavy Reps');
       expect(devStatus.inPeakWindow).toBe(true);
-      expect(devStatus.isFocus).toBe(true);
 
       // Run offseason progression
       const { report } = runOffseasonProgression(state);
@@ -336,7 +316,6 @@ describe('Phase 2 Interactive Development & Archetype Engine', () => {
       const newbieReport = report.find((r) => r.pid === newbie.pid);
       expect(newbieReport).toBeDefined();
       expect(newbieReport?.mentorBoost).toBe(true);
-      expect(newbieReport?.focusBoost).toBe(true);
       expect(newbieReport?.topGains).toBeDefined();
 
       // Verify God Mode player ratings were preserved above 100 and didn't produce NaN or clamp to 100

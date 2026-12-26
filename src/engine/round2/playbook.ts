@@ -1,5 +1,6 @@
 import { GamePlan, LeagueState, Player } from '../../types';
 import { cloneState } from '../cloneState';
+import { noteSeriesPlan, SAFE_EDGE, seriesPlanEdge, seriesPlanOf } from '../decisions';
 import { duoIn } from '../duos';
 import { EliminationSeries, offStyleChance, starPick, userSeries, usualStyle } from '../elimination';
 import { playerStyle, STYLE_NAMES, STYLES } from '../meta';
@@ -8,12 +9,11 @@ import { hashText, r2 } from './state';
 import { PlayCard } from './types';
 
 /**
- * Plays are cards. A series gets a hand of three, at most one is spent a game, and each is used once.
- * Earned plays are strong against one style. Basic plays are smaller and work against anything.
- * The Worlds knockout is one long series here: five plays for all of it.
+ * A series is played safe or bold, decided before its first game. The Worlds knockout is different: it
+ * gets a hand of five plays for all of it. At most one is spent a game, and each is used once. Earned
+ * plays are strong against one style. Basic plays are smaller and work against anything.
  */
 
-export const HAND_SIZE = 3;
 export const KNOCKOUT_HAND = 5;
 /** Plays the coach is willing to have spent by the end of each knockout round. */
 const COACH_PACE = [2, 3, KNOCKOUT_HAND];
@@ -36,9 +36,6 @@ export function knockoutRound(state: LeagueState, seriesId: string): number | un
 /** The series a book is kept under. */
 const bookKey = (state: LeagueState, seriesId: string) =>
   knockoutRound(state, seriesId) === undefined ? seriesId : `w-${state.season}-knockout`;
-
-export const handSize = (state: LeagueState, seriesId: string) =>
-  knockoutRound(state, seriesId) === undefined ? HAND_SIZE : KNOCKOUT_HAND;
 
 function earned(id: string, kind: PlayCard['kind'], name: string, who: string, beats: GamePlan): PlayCard {
   return { id, kind, name, beats, detail: `${who}. Strong into ${STYLE_NAMES[beats]}.` };
@@ -83,7 +80,7 @@ export function ownedPlays(state: LeagueState, series = userSeries(state)): Play
   do {
     const n = cards.filter((c) => c.kind === 'counter').length;
     cards.push({ id: n ? `counter${n + 1}` : 'counter', kind: 'counter', name: n ? `Counter ${n + 1}` : 'Counter', detail: 'A prepared answer. Works against any style.' });
-  } while (cards.length < handSize(state, series.id));
+  } while (cards.length < KNOCKOUT_HAND);
   return cards;
 }
 
@@ -127,22 +124,23 @@ export function currentBook(state: LeagueState, seriesId: string) {
 export function handOf(state: LeagueState, series: EliminationSeries): string[] {
   const book = currentBook(state, series.id);
   // Once the knockout is under way the hand stays as it was dealt
-  if (book && (book.chosen || knockoutRound(state, series.id) !== undefined)) return book.hand;
-  return ownedPlays(state, series).slice(0, handSize(state, series.id)).map((c) => c.id);
+  if (book) return book.hand;
+  return ownedPlays(state, series).slice(0, KNOCKOUT_HAND).map((c) => c.id);
 }
 
 /**
- * The play that goes into the next game: the user's pick, otherwise the next from the left. In the
- * knockout the coach keeps some back for later rounds.
+ * The play that goes into the next game: the user's pick, otherwise the next from the left. The coach
+ * keeps some back for later rounds.
  */
 export function nextPlay(state: LeagueState, series: EliminationSeries): PlayCard | undefined {
+  const round = knockoutRound(state, series.id);
+  if (round === undefined) return undefined;
   const book = currentBook(state, series.id);
   if (book?.armed === SAVE) return undefined;
   const spent = book?.spent ?? [];
   const owned = ownedPlays(state, series).filter((c) => !spent.includes(c.id));
   if (book?.armed) return owned.find((c) => c.id === book.armed);
-  const round = knockoutRound(state, series.id);
-  if (round !== undefined && spent.length >= COACH_PACE[round]) return undefined;
+  if (spent.length >= COACH_PACE[round]) return undefined;
   const id = handOf(state, series).find((x) => owned.some((c) => c.id === x));
   return owned.find((c) => c.id === id);
 }
@@ -165,7 +163,7 @@ export function togglePlay(state: LeagueState, id: string): LeagueState {
     book.hand = book.hand.filter((x) => x !== id);
     if (book.armed === id) delete book.armed;
   } else {
-    if (book.hand.length >= handSize(state, series.id)) return state;
+    if (book.hand.length >= KNOCKOUT_HAND) return state;
     book.hand.push(id);
   }
   book.chosen = true;
@@ -188,9 +186,11 @@ export interface PlayEffects {
   plans: [GamePlan | undefined, GamePlan | undefined];
   banned: string[];
   kept: string[];
-  /** The user's duo only fires when its play is spent. */
+  /** In the Worlds knockout the user's duo only fires when its play is spent. */
   noDuo: [boolean, boolean];
   playLine?: { side: 0 | 1; text: string };
+  /** A bold plan outside the Worlds knockout, and what it won or lost over playing safe. */
+  bold?: { right: boolean; points: number };
 }
 
 /** What the series and the next play do to one game. Undefined for games without the user. */
@@ -199,9 +199,23 @@ export function playEffects(state: LeagueState, seriesId: string, blueTid: numbe
   if (!series || series.id !== seriesId) return undefined;
   const card = nextPlay(state, series);
   const theirs = gameStyle(state, series, gameNumber);
+  const weBlue = blueTid === series.us.tid;
+  if (knockoutRound(state, seriesId) === undefined) {
+    // Rivals always prepare the safe way
+    const plan = seriesPlanOf(state, seriesId);
+    const right = gameStyle(state, series, 1) === usualStyle(series.them);
+    const ours = seriesPlanEdge(plan, right);
+    return {
+      edge: weBlue ? [ours, SAFE_EDGE] : [SAFE_EDGE, ours],
+      plans: weBlue ? [undefined, theirs] : [theirs, undefined],
+      banned: [],
+      kept: [],
+      noDuo: [false, false],
+      ...(plan === 'bold' && { bold: { right, points: ours - SAFE_EDGE } }),
+    };
+  }
   const lands = card?.beats === theirs;
   const points = !card ? 0 : card.beats ? (lands ? NAMED_RIGHT : NAMED_OTHER) : BASIC_POINTS;
-  const weBlue = blueTid === series.us.tid;
   return {
     edge: weBlue ? [points, 0] : [0, points],
     plans: weBlue ? [undefined, theirs] : [theirs, undefined],
@@ -218,10 +232,11 @@ export function calledPlay(state: LeagueState, seriesId: string, blueTid: number
   return effects && { ...effects, name: nextPlay(state, userSeries(state)!)?.name };
 }
 
-/** After a game of the series, the play that went into it is gone. Call before the game is counted. */
+/** After a game of the series, the play that went into it is gone, or the plan is judged. Call before the game is counted. */
 export function spendPlay(state: LeagueState, seriesId: string): void {
   const series = userSeries(state);
   if (!series || series.id !== seriesId) return;
+  if (knockoutRound(state, seriesId) === undefined) return noteSeriesPlan(state, series, gameStyle(state, series, 1));
   const card = nextPlay(state, series);
   const book = openBook(state, series);
   if (card) book.spent.push(card.id);

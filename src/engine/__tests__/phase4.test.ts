@@ -140,12 +140,12 @@ describe('Phase 4 Comprehensive Engine Tests', () => {
     expect(trivia).toBeDefined();
 
     // Puzzles stay locked until five seasons are finished
-    expect(recordPuzzleReward(league, 'puzzle-test-1', 100, 50, 2)).toBe(league);
+    expect(recordPuzzleReward(league, 'puzzle-test-1', 100)).toBe(league);
     league.awards = Array.from({ length: 5 }, () => ({}) as (typeof league.awards)[number]);
-    const updatedLeague = recordPuzzleReward(league, 'puzzle-test-1', 100, 50, 2);
-    expect(updatedLeague.devTokenPieces).toBe(2);
-    const doubleUpdated = recordPuzzleReward(updatedLeague, 'puzzle-test-1', 100, 50, 2);
-    expect(doubleUpdated.devTokenPieces).toBe(2);
+    const updatedLeague = recordPuzzleReward(league, 'puzzle-test-1', 100);
+    expect(updatedLeague.loreProgress!.points).toBe(100);
+    const doubleUpdated = recordPuzzleReward(updatedLeague, 'puzzle-test-1', 100);
+    expect(doubleUpdated.loreProgress!.points).toBe(100);
   });
 
   it('6. Mirror-Era Dream Matchup Fix', () => {

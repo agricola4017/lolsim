@@ -78,10 +78,10 @@ describe('Match odds', () => {
 describe('Prove the Analysts Wrong', () => {
   const quest = fresh.quests!.find((q) => q.type === 'prove_wrong')!;
 
-  it('asks for a place above the preseason ranking and pays one token', () => {
+  it('asks for a place above the preseason ranking', () => {
     const { rank } = fresh.seasonPreviews![0].user;
     expect(quest.targetPlace).toBe(Math.max(1, rank - 2));
-    expect(quest.reward.pieces).toBe(4);
+    expect(quest.reward.cashK).toBe(390);
   });
 
   it('is settled once the regular season ends', () => {

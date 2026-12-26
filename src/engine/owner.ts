@@ -1,29 +1,34 @@
 import {
-  GamePlan,
   LeagueState,
   OwnerGoal,
   OwnerMeeting,
-  OwnerPromise,
   OwnerReport,
   OwnerType,
   Player,
-  PromiseKind,
+  SeasonAim,
 } from '../types';
 import { hasBudget, spendable } from './budget';
 import { cloneState } from './cloneState';
+import { BUILD_MAX_AGE, canPlanSeason, decisionsOf } from './decisions';
 import { openChapter } from './dynasty';
 import { createEmptyRivalryTracker, refreshFranchiseQuests } from './quests';
 import { STAR_OVR } from './frontOffice';
 import { seasonPerformance } from './impact';
-import { STYLE_NAMES, styleOf } from './meta';
 
 /**
- * The owner review: a short meeting each preseason, promises for extra budget, and a report card at
- * season end that moves job security. At zero, or after two F grades running, the manager is fired.
+ * The owner review: a short meeting each preseason, where the user sets the season's aim, and a report
+ * card at season end that moves job security. At zero, or after two F grades running, the manager is fired.
  */
 
 export const START_SECURITY = 60;
-export const MAX_PROMISES = 3;
+/** Paid at the season's end for making the playoffs. */
+export const COMPETE_CASH = 200;
+export const ALL_IN_CASH = 600;
+export const ALL_IN_DEBT = 1000;
+export const ALL_IN_SECURITY = 25;
+/** A Build season wants this many young players to grow by at least this much. */
+const GROWN_FOR_AIM = 2;
+const GROWN_BY = 2;
 
 export const OWNER_NAMES: Record<OwnerType, string> = {
   youth: 'Youth-minded owner',
@@ -32,15 +37,6 @@ export const OWNER_NAMES: Record<OwnerType, string> = {
   win_now: 'Win-now owner',
 };
 const OWNER_TYPES = Object.keys(OWNER_NAMES) as OwnerType[];
-
-export const PROMISE_TERMS: Record<PromiseKind, { cash: number; points: number; level: string }> = {
-  keep: { cash: 50, points: 5, level: 'Easy' },
-  starts: { cash: 50, points: 5, level: 'Easy' },
-  mentor: { cash: 100, points: 10, level: 'Medium' },
-  resign: { cash: 100, points: 10, level: 'Medium' },
-  style: { cash: 100, points: 10, level: 'Medium' },
-  final: { cash: 200, points: 20, level: 'Hard' },
-};
 
 const ownerTypeOf = (season: number, tid: number): OwnerType => OWNER_TYPES[(season + tid) % OWNER_TYPES.length];
 const rosterOf = (state: LeagueState, tid: number) => state.players.filter((p) => p.tid === tid);
@@ -105,17 +101,7 @@ function buildMeeting(state: LeagueState, type: OwnerType, patience: number): Ow
         ? { kind: 'two_allstars' }
         : { kind: 'bot_lane', value: botLaneImpact(state, tid, state.season - 1) };
 
-  const bench = [...roster].filter((p) => p.age <= 21).sort((a, b) => a.age - b.age)[0] ?? byOvr[5] ?? byOvr[4];
-  const expiring = byOvr.find((p) => p.contract.exp <= state.season);
-  const plan = styleOf(state.teams.find((t) => t.tid === tid)!);
-  const offers: OwnerPromise[] = [];
-  if (star) offers.push({ kind: 'keep', pid: star.pid });
-  if (bench) offers.push({ kind: 'starts', pid: bench.pid });
-  if (roster.some((p) => p.age <= 22) && roster.some((p) => p.age >= 24)) offers.push({ kind: 'mentor' });
-  if (expiring) offers.push({ kind: 'resign', pid: expiring.pid });
-  offers.push({ kind: 'style', style: plan }, { kind: 'final' });
-
-  return { season: state.season, type, expectedRank: rank, imperative, teamGoal, playerGoal, offers, promises: [] };
+  return { season: state.season, type, expectedRank: rank, imperative, teamGoal, playerGoal };
 }
 
 /** Hold the season's meeting if there isn't one. Mutates the state. */
@@ -128,67 +114,111 @@ export function openOwnerMeeting(state: LeagueState): void {
   owner.meeting = buildMeeting(state, owner.type, owner.patience ?? 0);
 }
 
-/** Promises can be made until the first match. */
-export function canPromise(state: LeagueState): boolean {
-  const meeting = state.owner?.meeting;
-  return (
-    managed(state) &&
-    meeting?.season === state.season &&
-    !meeting.agreed &&
-    (state.phase === 'PRESEASON' || (state.phase === 'REGULAR_SEASON' && state.day === 0))
-  );
+/** The season's aim can be set until the first match, once. */
+export const canChooseAim = (state: LeagueState): boolean =>
+  canPlanSeason(state) && state.owner?.meeting?.season === state.season && !state.owner.meeting.aim;
+
+export const AIMS: Record<SeasonAim, { name: string; gives: string; costs: string }> = {
+  build: {
+    name: 'Build',
+    gives: 'Players aged 22 and under are more likely to grow (+8 points). You are judged on their growth, not on results.',
+    costs: 'No extra money.',
+  },
+  compete: {
+    name: 'Compete',
+    gives: `$${COMPETE_CASH}K if you make the playoffs.`,
+    costs: 'You are judged on results.',
+  },
+  all_in: {
+    name: 'All-in',
+    gives: `$${ALL_IN_CASH}K to spend now.`,
+    costs: `You pay back $${ALL_IN_DEBT}K at the end of the season unless you reach the final. Missing the playoffs costs ${ALL_IN_SECURITY} job security.`,
+  },
+};
+
+/** Why an aim can't be chosen, or undefined if it can. */
+export function aimProblem(state: LeagueState, aim: SeasonAim): string | undefined {
+  if (!canChooseAim(state)) return 'The aim is set before the first match.';
+  if (aim === 'all_in' && state.owner!.allInFailed === state.season - 1) {
+    return 'Last season’s all-in fell short, so the owner won’t pay for another yet.';
+  }
+  return undefined;
 }
 
-/** Shake hands on up to three of the offers. Their budget is paid at once. */
-export function makePromises(state: LeagueState, picks: number[]): LeagueState {
-  if (!canPromise(state)) return state;
+/** Settle what the season is for. It can't be taken back, because the money may be spent. */
+export function chooseAim(state: LeagueState, aim: SeasonAim): LeagueState {
+  if (aimProblem(state, aim)) return state;
   const next = cloneState(state);
   const meeting = next.owner!.meeting!;
-  meeting.agreed = true;
-  meeting.promises = [...new Set(picks)].slice(0, MAX_PROMISES).flatMap((i) => meeting.offers[i] ?? []);
-  const team = next.teams.find((t) => t.tid === next.userTid)!;
-  team.cash += meeting.promises.reduce((n, p) => n + PROMISE_TERMS[p.kind].cash, 0);
+  meeting.aim = aim;
+  if (aim === 'all_in') next.teams.find((t) => t.tid === next.userTid)!.cash += ALL_IN_CASH;
+  // An owner who agreed to wait for youth doesn't also demand the playoffs
+  if (aim === 'build' && meeting.imperative.kind === 'playoffs') meeting.imperative = { kind: 'grow', value: GROWN_FOR_AIM };
   return next;
 }
 
-/** Ask for two seasons of patience: gentler reviews now, a tougher target in the second. */
-export function askPatience(state: LeagueState): LeagueState {
-  if (!canPromise(state) || state.owner!.patience || state.owner!.askedPatience) return state;
-  const next = cloneState(state);
-  next.owner!.patience = 3;
-  next.owner!.askedPatience = true;
-  return next;
-}
+const reachedFinal = (state: LeagueState) => ['Finals', 'Champion'].includes(resultOf(state));
 
-/** A style promise breaks as soon as the plan is changed during the season. Mutates the state. */
-export function checkStylePromise(state: LeagueState): void {
-  const meeting = state.owner?.meeting;
-  if (!meeting || meeting.season !== state.season || !managed(state)) return;
+/** Pay or collect what the season's aim promised, once the playoffs are over. Mutates the state. */
+export function settleAimMoney(state: LeagueState): void {
+  const owner = state.owner;
+  const meeting = owner?.meeting;
+  if (!owner || meeting?.season !== state.season || !managed(state) || owner.jobOffers) return;
   const team = state.teams.find((t) => t.tid === state.userTid)!;
-  const plan = styleOf(team);
-  for (const p of meeting.promises) {
-    if (p.kind === 'style' && plan !== p.style) p.broken = true;
+  const aim = meeting.aim ?? 'compete';
+  let text: string | undefined;
+  if (aim === 'compete' && !resultOf(state).startsWith('Missed')) {
+    team.cash += COMPETE_CASH;
+    text = `The owner paid $${COMPETE_CASH}K because you aimed to compete and made the playoffs.`;
+  } else if (aim === 'all_in' && !reachedFinal(state)) {
+    team.cash = Math.max(0, team.cash - ALL_IN_DEBT);
+    owner.allInFailed = state.season;
+    text = `You went all-in and didn’t reach the final, so $${ALL_IN_DEBT}K went back to the owner.`;
+  } else if (aim === 'all_in') {
+    text = 'You went all-in and reached the final, so there is nothing to pay back.';
   }
+  if (text) {
+    state.events.push({ id: `aim-${state.season}`, season: state.season, day: state.day, type: 'league', text, tids: [team.tid] });
+  }
+}
+
+/** Players aged 22 or under at the user's club, academy included, and how much each just grew. */
+function youthGrowth(state: LeagueState): number[] {
+  const report = state.progressionHistory?.[state.season + 1] ?? [];
+  const ours = new Set(state.players.filter((p) => p.tid === state.userTid || p.academyTid === state.userTid).map((p) => p.pid));
+  return report.filter((r) => ours.has(r.pid) && r.age <= BUILD_MAX_AGE + 1).map((r) => r.newOvr - r.oldOvr);
+}
+const grownCount = (state: LeagueState) => youthGrowth(state).filter((n) => n >= GROWN_BY).length;
+
+/** Points for the season's aim, and how it went in words. */
+function judgeAim(state: LeagueState, aim: SeasonAim): { points: number; text: string; good?: boolean } {
+  const result = resultOf(state);
+  const missed = result.startsWith('Missed');
+  if (aim === 'build') {
+    const n = grownCount(state);
+    return {
+      points: n >= GROWN_FOR_AIM ? 20 : n === 1 ? 10 : -10,
+      text: `${n === 0 ? 'None' : n} of your players aged 22 and under grew by ${GROWN_BY} OVR or more. The owner wanted ${GROWN_FOR_AIM}.`,
+      good: n >= GROWN_FOR_AIM,
+    };
+  }
+  if (aim === 'all_in') {
+    return {
+      points: reachedFinal(state) ? 20 : missed ? -20 : 0,
+      text: reachedFinal(state)
+        ? `You spent an extra $${ALL_IN_CASH}K, reached the final and owed nothing back.`
+        : `You spent an extra $${ALL_IN_CASH}K, missed the final and paid back $${ALL_IN_DEBT}K.${missed ? ` Missing the playoffs cost ${ALL_IN_SECURITY} job security.` : ''}`,
+      good: reachedFinal(state),
+    };
+  }
+  return {
+    points: reachedFinal(state) ? 20 : missed ? -10 : 10,
+    text: missed ? 'You missed the playoffs, so the owner paid nothing extra.' : `You made the playoffs and the owner paid $${COMPETE_CASH}K.`,
+    good: !missed,
+  };
 }
 
 const nameOf = (state: LeagueState, pid?: number) => state.players.find((p) => p.pid === pid)?.ign ?? 'a player';
-
-export function describePromise(state: LeagueState, p: OwnerPromise): string {
-  switch (p.kind) {
-    case 'keep':
-      return `Keep ${nameOf(state, p.pid)} all season`;
-    case 'starts':
-      return `Give ${nameOf(state, p.pid)} at least 11 starts`;
-    case 'mentor':
-      return 'Mentor a prospect successfully';
-    case 'resign':
-      return `Re-sign ${nameOf(state, p.pid)} before free agency`;
-    case 'style':
-      return `Play the ${STYLE_NAMES[p.style!]} game plan all year`;
-    case 'final':
-      return 'Reach the final';
-  }
-}
 
 export function describeGoal(state: LeagueState, goal: OwnerGoal): string {
   switch (goal.kind) {
@@ -210,6 +240,8 @@ export function describeGoal(state: LeagueState, goal: OwnerGoal): string {
       return 'Have two All-Stars';
     case 'bot_lane':
       return `Improve bot lane Impact on ${goal.value}`;
+    case 'grow':
+      return `Have ${goal.value} players aged 22 or under grow by ${GROWN_BY} OVR or more`;
   }
 }
 
@@ -271,32 +303,8 @@ export function goalMet(state: LeagueState, meeting: OwnerMeeting, goal: OwnerGo
     }
     case 'bot_lane':
       return botLaneImpact(state, tid, state.season) > goal.value!;
-  }
-}
-
-/** True, false, or undefined while it can't be told yet. A retired player excuses a promise. */
-export function promiseKept(state: LeagueState, p: OwnerPromise): boolean | undefined {
-  if (p.kept !== undefined) return p.kept;
-  const player = state.players.find((x) => x.pid === p.pid);
-  switch (p.kind) {
-    case 'keep':
-      return player?.tid === state.userTid ? true : false;
-    case 'starts': {
-      const games = player?.stats
-        .filter((s) => s.season === state.season && !s.playoffs)
-        .reduce((n, s) => n + s.gp, 0);
-      return (games ?? 0) >= 11 ? true : undefined;
-    }
-    case 'mentor':
-      return rosterOf(state, state.userTid).some((x) => x.lessonSeason === state.season) ? true : undefined;
-    case 'resign':
-      return player && player.tid === state.userTid && player.contract.exp > state.season ? true : undefined;
-    case 'style':
-      return p.broken ? false : undefined;
-    case 'final':
-      return state.teams.find((t) => t.tid === state.userTid)!.history.some((h) => h.season === state.season)
-        ? ['Finals', 'Champion'].includes(resultOf(state))
-        : undefined;
+    case 'grow':
+      return grownCount(state) >= goal.value!;
   }
 }
 
@@ -304,10 +312,7 @@ export function promiseKept(state: LeagueState, p: OwnerPromise): boolean | unde
 export function settleBeforeFreeAgency(state: LeagueState): void {
   const meeting = state.owner?.meeting;
   if (!meeting || meeting.season !== state.season || !managed(state)) return;
-  for (const p of meeting.promises) {
-    if (p.kind === 'mentor') continue; // lessons are rolled later in the offseason
-    p.kept = promiseKept(state, p) ?? p.kind === 'style';
-  }
+  if (meeting.imperative.kind === 'grow') return; // growth is rolled later in the offseason
   meeting.imperativeMet = goalMet(state, meeting, meeting.imperative);
 }
 
@@ -325,8 +330,11 @@ export function writeReport(state: LeagueState): void {
   const tid = state.userTid;
 
   const rank = finishRank(state, tid);
-  const results =
-    resultOf(state) === 'Champion' ? 30 : Math.max(0, Math.min(30, 18 + (meeting.expectedRank - rank) * 4));
+  const aim = meeting.aim ?? 'compete';
+  const youth = youthGrowth(state);
+  const results = aim === 'build'
+    ? Math.max(0, Math.min(30, Math.round(10 + (youth.reduce((n, g) => n + g, 0) / Math.max(1, youth.length)) * 5)))
+    : resultOf(state) === 'Champion' ? 30 : Math.max(0, Math.min(30, 18 + (meeting.expectedRank - rank) * 4));
 
   // Impact and growth of the players, whatever the record
   const lines = rosterOf(state, tid)
@@ -343,21 +351,16 @@ export function writeReport(state: LeagueState): void {
   const playerMet = goalMet(state, meeting, meeting.playerGoal);
   const goals = 10 * [imperativeMet, teamMet, playerMet].filter(Boolean).length;
 
-  let promiseSum = 0;
-  for (const p of meeting.promises) {
-    const excused = state.players.find((x) => x.pid === p.pid)?.tid === -2;
-    p.kept = promiseKept(state, p) ?? false;
-    if (excused && !p.kept) continue;
-    promiseSum += p.kept ? PROMISE_TERMS[p.kind].points : -PROMISE_TERMS[p.kind].points;
-  }
-  const promises = Math.max(-20, Math.min(20, promiseSum));
+  const verdict = judgeAim(state, aim);
+  decisionsOf(state).aim = { name: AIMS[aim].name, text: verdict.text, good: verdict.good };
 
   const patient = (owner.patience ?? 0) > 1;
-  let score = Math.max(0, results + players + goals + promises);
+  let score = Math.max(0, results + players + goals + verdict.points);
   if (!imperativeMet && !patient) score = Math.min(score, 54);
   const grade = gradeFor(score);
+  const gamble = aim === 'all_in' && resultOf(state).startsWith('Missed') ? ALL_IN_SECURITY : 0;
   const change = SECURITY_CHANGE[grade];
-  const security = Math.max(0, Math.min(100, owner.security + (patient && change < 0 ? Math.round(change / 2) : change)));
+  const security = Math.max(0, Math.min(100, owner.security + (patient && change < 0 ? Math.round(change / 2) : change) - gamble));
   const twoFails = grade === 'F' && owner.reports[owner.reports.length - 1]?.grade === 'F';
   const fired = !state.settings.disableFiring && (security <= 0 || twoFails);
 
@@ -370,7 +373,8 @@ export function writeReport(state: LeagueState): void {
     results,
     players,
     goals,
-    promises,
+    promises: verdict.points,
+    aim,
     score,
     grade,
     security,
@@ -414,7 +418,6 @@ export function settleIntoClub(state: LeagueState, tid: number): void {
   takeJob(state, tid);
   state.quests = (state.quests ?? []).filter((q) => q.completed);
   state.rivalryTracker = createEmptyRivalryTracker();
-  state.boostedPids = [];
   state.tradeOffers = [];
   delete state.buyoutBid;
   delete state.comebackOffer;
@@ -430,15 +433,9 @@ export function acceptJob(state: LeagueState, tid: number): LeagueState {
   return next;
 }
 
-/** Why letting these players go would break a promise, for a warning before it happens. */
-export function promisesAtRisk(state: LeagueState, pids: number[]): string[] {
+/** Which of the owner's demands letting these players go would break, for a warning before it happens. */
+export function demandsAtRisk(state: LeagueState, pids: number[]): string[] {
   const meeting = state.owner?.meeting;
   if (!meeting || meeting.season !== state.season || !managed(state)) return [];
-  const out = meeting.promises
-    .filter((p) => p.kept === undefined && p.pid !== undefined && pids.includes(p.pid))
-    .map((p) => describePromise(state, p));
-  if (meeting.imperative.kind === 'keep_star' && pids.includes(meeting.imperative.pid!)) {
-    out.push(describeGoal(state, meeting.imperative));
-  }
-  return out;
+  return meeting.imperative.kind === 'keep_star' && pids.includes(meeting.imperative.pid!) ? [describeGoal(state, meeting.imperative)] : [];
 }

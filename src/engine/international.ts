@@ -314,9 +314,7 @@ function toTempTeam(p: InternationalTeam, syntheticTid: number): Team {
     losses: 0,
     cash: 1500,
     hype: 0.85,
-    scrimFocus: 'balanced',
     mentorPairs: [],
-    focusPids: [],
     history: [],
   };
 }
@@ -397,7 +395,6 @@ export function simWorldsGame(
 
   next.day += 1;
   const [blueSide, redSide] = worldsEdges(next, [blueP, redP]);
-  const hired = (club: InternationalTeam) => next.teams.find((t) => t.tid === club.tid)?.specialist;
   const lessons = extraEdge(next, blueTid, redTid);
   const play = playEffects(next, ser.id, blueTid, gameNum);
   const travel = worldsEdge(next, ser.id, [blueP.tid, redP.tid], eventTools);
@@ -405,8 +402,8 @@ export function simWorldsGame(
     gid: next.nextGid++,
     season: next.season,
     day: next.day,
-    blueTeam: { ...toTempTeam(blueP, blueTid), style: blueSide.style, specialist: hired(blueP) },
-    redTeam: { ...toTempTeam(redP, redTid), style: redSide.style, specialist: hired(redP) },
+    blueTeam: { ...toTempTeam(blueP, blueTid), style: blueSide.style },
+    redTeam: { ...toTempTeam(redP, redTid), style: redSide.style },
     blueStarters: blueP.starters.slice(0, 5),
     redStarters: redP.starters.slice(0, 5),
     champions: next.champions,

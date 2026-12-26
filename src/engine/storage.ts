@@ -4,13 +4,13 @@ import { refreshAllTeamStrategies } from './aiStrategy';
 import { evaluateHallOfFame } from './awards';
 import { INTERNATIONAL_PRESETS } from './international';
 import { createNewLeague, rebalanceExistingLeagueRatings } from './league';
-import { MAX_FOCUS_PROSPECTS } from './archetypes';
 import { addSeasonPreview } from './analysts';
 import { openOwnerMeeting } from './owner';
 import { openMeta } from './meta';
 import { ensureTraits } from './traits';
 import { openAcademies, refreshProspects } from './academy';
-import { payQuestReward, PIECES_PER_TOKEN, refreshFranchiseQuests } from './quests';
+import { chooseStaffFromOldSave } from './decisions';
+import { payQuestReward, refreshFranchiseQuests } from './quests';
 import { assignNumbers } from './numbers';
 
 const LEGACY_DEFAULT_TEAM_NAMES = new Set([
@@ -92,12 +92,49 @@ export function findLeagueFileProblem(parsed: unknown): string | null {
   return null;
 }
 
+/** What clubs held before the season choices: focus players, perks and paid specialists. */
+interface OldClub {
+  focusPids?: number[];
+  perks?: { season: number; ids: string[] };
+}
+/** What a quarter of a growth token is worth now. */
+const PIECE_CASH = 25;
+/** Perks that would only have paid off this offseason are refunded. */
+const PERK_REFUND: Record<string, number> = { bootcamp: 400, psychologist: 300 };
+
+/**
+ * The season choices replaced tokens, focus players, perks and specialists. Players already being
+ * developed become the ones the staff work on, and what was saved up is paid out. Mutates the state.
+ */
+function retireOldBoosts(state: LeagueState): void {
+  const { boostedPids } = state as LeagueState & { boostedPids?: number[] };
+  const mine: LeagueState['teams'][number] & OldClub = state.teams.find((t) => t.tid === state.userTid)!;
+  if ((mine.focusPids || boostedPids) && !mine.choices) {
+    const wanted = [...(mine.focusPids ?? []), ...mine.mentorPairs.map((m) => m.menteePid), ...(boostedPids ?? [])];
+    chooseStaffFromOldSave(state, mine, wanted);
+  }
+  const perks = mine.perks?.season === state.season ? mine.perks.ids : [];
+  const paid = (state.devTokenPieces ?? 0) * PIECE_CASH + perks.reduce((n, id) => n + (PERK_REFUND[id] ?? 0), 0);
+  if (paid > 0) {
+    mine.cash += paid;
+    state.events.push({
+      id: `boosts-${state.season}`,
+      season: state.season,
+      day: state.day,
+      type: 'league',
+      text: `Growth tokens and perks are gone, so the club was paid $${paid}K for the ones you had. Each preseason you now choose what your staff work on instead.`,
+      tids: [mine.tid],
+    });
+  }
+  // Undefined fields are dropped when the league is saved
+  Object.assign(state, { devTokenPieces: undefined, boostedPids: undefined });
+  for (const t of state.teams) {
+    Object.assign(t, { focusPids: undefined, perks: undefined, scrimFocus: undefined, specialist: undefined, sponsor: undefined });
+  }
+}
+
 /** Fill in fields older saves lack and run version migrations. Mutates its argument. */
 export function hydrateLeague(parsed: LeagueState): LeagueState {
-  parsed.teams = parsed.teams.map((t) => ({
-    ...t,
-    focusPids: Array.isArray(t.focusPids) ? t.focusPids : [],
-  }));
   if (!parsed.progressionHistory) {
     parsed.progressionHistory =
       parsed.lastProgressionReport && parsed.lastProgressionReport.length > 0
@@ -109,7 +146,6 @@ export function hydrateLeague(parsed: LeagueState): LeagueState {
     parsed.rivalryTracker = { teamWinsVs: {}, teamLossesTo: {}, playerLossesTo: {} };
   }
 
-  if (!parsed.boostedPids) parsed.boostedPids = [];
   if (!parsed.historicalSnapshots) parsed.historicalSnapshots = [];
   if (!parsed.playoffHistory) parsed.playoffHistory = {};
   if (!parsed.worldsHistory) parsed.worldsHistory = [];
@@ -184,22 +220,16 @@ export function hydrateLeague(parsed: LeagueState): LeagueState {
 
   if ((migrated.version ?? 1) < 4) {
     // Tokens became quarter pieces; tokens already held or earned keep their full value
-    migrated.devTokenPieces = (migrated.devMomentumTokens ?? 0) * PIECES_PER_TOKEN;
+    migrated.devTokenPieces = (migrated.devMomentumTokens ?? 0) * 4;
     for (const q of migrated.quests ?? []) {
       const oldTokens = (q.reward as { devTokens?: number }).devTokens ?? 0;
       q.reward = {
         cashK: q.reward.cashK,
         hype: q.reward.hype,
         badge: q.reward.badge,
-        pieces: q.completed
-          ? oldTokens * PIECES_PER_TOKEN
-          : q.type === 'youth_breakthrough'
-            ? PIECES_PER_TOKEN
-            : oldTokens,
       };
+      if (q.completed && !q.claimed) migrated.devTokenPieces += oldTokens * 4;
     }
-    // Two focus slots became one; the first choice stays
-    for (const t of migrated.teams) t.focusPids = (t.focusPids ?? []).slice(0, MAX_FOCUS_PROSPECTS);
     // Older versions let ratings climb. Offer a rebalance once, and never force it.
     const starters = migrated.players.filter((p) => p.tid >= 0 && p.rosterSlot < 5);
     const avgStarter = starters.reduce((sum, p) => sum + p.ratings.ovr, 0) / starters.length;
@@ -207,7 +237,7 @@ export function hydrateLeague(parsed: LeagueState): LeagueState {
     migrated.version = 4;
   }
   delete migrated.devMomentumTokens;
-  if (migrated.devTokenPieces === undefined) migrated.devTokenPieces = 0;
+  retireOldBoosts(migrated);
   // Rewards used to wait for a click
   for (const q of migrated.quests ?? []) if (q.completed && !q.claimed) payQuestReward(migrated, q);
 

@@ -1,22 +1,23 @@
 import { LeagueState } from '../types';
 import { openKidOffer } from './academy';
-import { canChooseSponsor, hasBudget, offersBudget } from './budget';
+import { offersBudget } from './budget';
 import { buyoutWindowOpen } from './buyouts';
+import { canPlanSeason, choicesOf, midseasonOpen } from './decisions';
 import { userSeries } from './elimination';
 import { shouldOfferClubs } from './expansion';
 import { comebackTerms } from './legacy';
 import { openCase } from './mystery';
 import { originOpen } from './origin';
-import { canPromise } from './owner';
+import { canChooseAim } from './owner';
 import { offersCompetitive } from './rivalClubs';
 import { oldestGhost, prophecyOpen } from './round2/extras';
 import { scrimOpen, tripOpen, tripStop } from './round2/features';
-import { currentBook } from './round2/playbook';
+import { currentBook, knockoutRound } from './round2/playbook';
 import { openQuestion } from './seasonEvents';
 
 /** What is waiting on the user and would expire or matter if left alone. Playing is never blocked. */
 
-export type QuestionId = 'bid' | 'trade' | 'kid' | 'question' | 'promises' | 'sponsor' | 'playbook' | 'evening' | 'mystery' | ExtraId;
+export type QuestionId = 'bid' | 'trade' | 'kid' | 'question' | 'aim' | 'staff' | 'midseason' | 'plan' | 'playbook' | 'evening' | 'mystery' | ExtraId;
 
 /** Invitations that wait on the user but cost nothing to leave, so they are not counted. */
 type ExtraId = 'upgrade' | 'chapter' | 'comeback' | 'nickname' | 'night' | 'prophecy' | 'scrim' | 'trip' | 'origin';
@@ -45,12 +46,15 @@ export function pendingQuestions(state: LeagueState): PendingQuestion[] {
   const wanted = openKidOffer(state);
   if (wanted) add('kid', `${wanted.buyer.name} want ${wanted.kid.ign}`);
   // These close at the first match
-  if (canPromise(state)) {
-    if (!state.owner!.meeting!.agreed) add('promises', 'Your promises to the owner');
-  }
-  if (hasBudget(state) && canChooseSponsor(state) && team?.sponsor?.season !== state.season) add('sponsor', 'Choose a sponsor');
+  if (canChooseAim(state)) add('aim', 'What this season is for');
+  if (canPlanSeason(state) && !choicesOf(state, team)?.staff) add('staff', 'What your staff work on');
+  if (midseasonOpen(state)) add('midseason', 'Buy, sell or hold');
   const series = userSeries(state);
-  if (series && !series.started && !currentBook(state, series.id)) add('playbook', `Your Playbook vs ${series.them.abbrev}`);
+  if (series && !series.started) {
+    if (knockoutRound(state, series.id) === undefined) {
+      if (!state.decisions?.series.some((s) => s.id === series.id)) add('plan', `Safe or bold vs ${series.them.abbrev}`);
+    } else if (!currentBook(state, series.id)) add('playbook', `Your Playbook vs ${series.them.abbrev}`);
+  }
   if (state.phase === 'REGULAR_SEASON' && state.evening && !state.evening.result) add('evening', 'A free evening');
   const mystery = openCase(state);
   if (mystery && !mystery.result) add('mystery', 'Something is wrong in the team house');

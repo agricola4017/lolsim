@@ -23,14 +23,11 @@ import {
   Role,
   ROLES,
   ScheduleGame,
-  ScrimFocus,
   Team,
   TeamIconId,
   TimelineEvent,
-  MentorLesson,
   WorldKind,
 } from '../types';
-import { MAX_FOCUS_PROSPECTS, MENTOR_AGE_GAP } from './archetypes';
 import {
   calcTradeValue,
   computeTeamStrategy,
@@ -86,10 +83,11 @@ import { whyLines } from './why';
 import { extraEdge, onConclude, onNewSeason, onRetire, onRookies, onSeriesDone, onWorlds } from './round2/hooks';
 import { gmComesCalling, gmRefuses, namePatch, noteTrade } from './round2/upgrades';
 import { fadeSignatures } from './signatures';
-import { checkStylePromise, openOwnerMeeting, settleBeforeFreeAgency, settleIntoClub, writeReport } from './owner';
-import { hireAiSpecialists, reportSpecialist } from './specialists';
+import { openOwnerMeeting, settleAimMoney, settleBeforeFreeAgency, settleIntoClub, writeReport } from './owner';
 import { bonusTerms, likesBonus, payBonuses } from './contracts';
-import { buyAiPerks, judgePromises, paySeasonIncome, recordPromise } from './frontOffice';
+import { aiCornerstone, CORNERSTONE_YEARS, cornerstonePrice, makeCornerstone } from './cornerstone';
+import { isCornerstone, settleSeasonPlans, settleSquads, writeSeasonReview } from './decisions';
+import { judgePromises, paySeasonIncome, recordPromise } from './frontOffice';
 import { runTradeWindow, TRADE_DAYS, tradeInterest } from './tradeOffers';
 import { contestRookie, isDraftOpen, runDraft, startDraft } from './draft';
 import { applyAwardEffects, holdMidseason, computeRegularAwards, computeSeasonAwards, detectGameFeats, evaluateHallOfFame } from './awards';
@@ -561,9 +559,7 @@ export function createTeamFromPreset(preset: (typeof TEAM_PRESETS)[number], tid:
     icon: preset.icon,
     cash: STARTING_CASH,
     hype: preset.hype,
-    scrimFocus: 'balanced',
     mentorPairs: [],
-    focusPids: [],
     wins: 0,
     losses: 0,
     history: [],
@@ -735,8 +731,6 @@ function buildLeague(options?: NewLeagueOptions): LeagueState {
     progressionHistory: {},
     quests: [],
     rivalryTracker: createEmptyRivalryTracker(),
-    devTokenPieces: 0,
-    boostedPids: [],
     historicalSnapshots: [],
   };
 
@@ -746,11 +740,9 @@ function buildLeague(options?: NewLeagueOptions): LeagueState {
   storyTurn(initialState, makeLegendPlayer, tidyRoster);
   // A new league starts past the preseason, so the first wages are paid here
   paySalaries(initialState);
-  hireAiSpecialists(initialState);
   openOwnerMeeting(initialState);
   openChapter(initialState);
   openMeta(initialState);
-  buyAiPerks(initialState);
   addSeasonPreview(initialState);
   refreshFranchiseQuests(initialState);
   refreshAllTeamStrategies(initialState);
@@ -885,7 +877,7 @@ function recordGameStatsIntoState(state: LeagueState, game: GameRecord): void {
     }
   }
 
-  recordForm(state, game, playerMap, matchFoes(state, game.blue.tid, game.red.tid));
+  recordForm(game, playerMap, matchFoes(state, game.blue.tid, game.red.tid));
   rememberMatch(state, game, playerMap);
   recordBonds(state, game, playerMap);
 
@@ -1051,7 +1043,7 @@ export function tidyRoster(state: LeagueState, tid: number): void {
   assignNumbers(state, tid);
 }
 
-/** Drop mentor pairs and focus prospects who are no longer on the team. */
+/** Drop mentor pairs who are no longer on the team. */
 export function dropDepartedDevSlots(state: LeagueState, tid: number): void {
   const team = state.teams.find((t) => t.tid === tid);
   if (!team) return;
@@ -1059,7 +1051,6 @@ export function dropDepartedDevSlots(state: LeagueState, tid: number): void {
   team.mentorPairs = team.mentorPairs.filter(
     (pair) => onTeam.has(pair.mentorPid) && onTeam.has(pair.menteePid)
   );
-  team.focusPids = (team.focusPids ?? []).filter((id) => onTeam.has(id));
 }
 
 /**
@@ -1497,7 +1488,6 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
 
   state.events.push(...applyAwardEffects(state, seasonAwards));
   payBonuses(state, seasonAwards);
-  reportSpecialist(state);
   honourChampion(state, championTid);
   rememberTitle(state, championTid);
   findHeirlooms(state, championTid);
@@ -1566,6 +1556,7 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
   judgePromises(state);
   if (hasBudget(state)) payBudgetIncome(state);
   else paySeasonIncome(state);
+  settleAimMoney(state);
 }
 
 /** Close the roster window and draw up the qualifier. */
@@ -1642,6 +1633,7 @@ export function simNextDay(state: LeagueState): LeagueState {
     }
     next.day = targetDay;
     const todaysGames = next.schedule.filter((g) => g.day === targetDay && !g.played);
+    settleSeasonPlans(next);
     beforeMatchDay(next, targetDay, eventTools);
     // Fixed before the first match of the day, so results can't change them
     const desk = openAnalystDesk(next);
@@ -1694,7 +1686,6 @@ export function simNextDay(state: LeagueState): LeagueState {
     // Offers last one match day
     next.tradeOffers = [];
     delete next.buyoutBid;
-    checkStylePromise(next);
     openEvening(next);
     openMystery(next);
     if (targetDay === 11) runAiBuyouts(next, tidyRoster);
@@ -1713,6 +1704,7 @@ export function simNextDay(state: LeagueState): LeagueState {
     afterMatchDay(next, targetDay, eventTools);
 
     // Auto-transition to playoffs once regular season schedule finishes
+    if (next.schedule.every((g) => g.played)) settleSquads(next);
     if (next.schedule.every((g) => g.played)) {
       eventsRegularEnd(next, eventTools);
       settleAnalystQuest(next, getStandings(next).findIndex((t) => t.tid === next.userTid) + 1);
@@ -2018,7 +2010,6 @@ export function advancePhase(state: LeagueState): LeagueState {
     aiCallUps(next);
     payAcademies(next);
     paySalaries(next);
-    hireAiSpecialists(next);
     // Coach's call follows the roster the season starts with
     const own = next.teams.find((t) => t.tid === next.userTid);
     if (own) own.style = bestStyle(next, own.tid);
@@ -2095,6 +2086,8 @@ export function advancePhase(state: LeagueState): LeagueState {
 
       const demand = calcContractDemand(p, minContract, maxContract);
       demand.amount = Math.max(minContract, Math.round(demand.amount * homegrownPrice(p, p.tid)));
+      const corner = aiCornerstone(next, p);
+      if (corner) Object.assign(demand, { amount: cornerstonePrice(demand.amount, minContract), years: CORNERSTONE_YEARS });
       if (p.refusesTid === p.tid) {
         p.tid = -1;
         p.rosterSlot = 5;
@@ -2115,6 +2108,7 @@ export function advancePhase(state: LeagueState): LeagueState {
             : { amount: demand.amount };
         committed.set(p.tid, payroll + terms.amount);
         p.contract = { ...terms, exp: next.season + demand.years };
+        if (corner) makeCornerstone(next, p);
       } else {
         p.tid = -1;
         p.rosterSlot = 5;
@@ -2148,7 +2142,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     rivalsFinish(next);
     runAiOffseasonSignings(next);
 
-    // Run interactive offseason progression (Scrims, Mentors, Playing Time, Breakthroughs, Regression Cushion)
+    // Run interactive offseason progression (mentors, playing time, the club's choices, breakthroughs)
     const { report, events } = runOffseasonProgression(next);
     next.lastProgressionReport = report;
     next.progressionHistory = {
@@ -2202,7 +2196,7 @@ export function advancePhase(state: LeagueState): LeagueState {
       }
     }
 
-    // Clean invalid mentor pairs & focus prospects, and fill slots left by retirements
+    // Clean invalid mentor pairs, and fill slots left by retirements
     for (const t of next.teams) {
       t.mentorPairs = []; // pairs last one season
       dropDepartedDevSlots(next, t.tid);
@@ -2214,6 +2208,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     offerComeback(next, tidyRoster);
 
     writeReport(next);
+    writeSeasonReview(next);
     storyRetrospective(next);
 
     // Keep this season's stats before rosters and the calendar move on
@@ -2238,7 +2233,6 @@ export function advancePhase(state: LeagueState): LeagueState {
     eventsNewSeason(next);
     // Refresh franchise quests (check Youth Breakthrough completion & spawn new seasonal quests)
     refreshFranchiseQuests(next);
-    buyAiPerks(next);
 
     next.phase = 'PRESEASON';
     storyTurn(next, makeLegendPlayer, tidyRoster);
@@ -2251,7 +2245,7 @@ export function advancePhase(state: LeagueState): LeagueState {
       season: next.season,
       day: 0,
       type: 'league',
-      text: `Season ${next.season} Preseason has arrived! Review offseason progression, set mentors & scrim focus, then tip off the regular season.`,
+      text: `Season ${next.season} Preseason has arrived! Review offseason progression, set the season’s aim and your staff’s work, then play the first match.`,
     });
     return next;
   }
@@ -2277,111 +2271,6 @@ export function swapRosterSlots(
   const tmp = a.rosterSlot;
   a.rosterSlot = b.rosterSlot;
   b.rosterSlot = tmp;
-  return next;
-}
-
-export function setTeamScrimFocus(
-  state: LeagueState,
-  tid: number,
-  focus: ScrimFocus
-): LeagueState {
-  const next = cloneState(state);
-  const t = next.teams.find((x) => x.tid === tid);
-  if (!t) return state;
-  t.scrimFocus = focus;
-  return next;
-}
-
-/**
- * Why this team can't set a mentor pair right now, or null if it can. A team gets one pair a
- * season, chosen before its first game.
- */
-export function getMentorBlockReason(state: LeagueState, tid: number): string | null {
-  const beforeFirstGame =
-    state.phase === 'REGULAR_SEASON' && !state.schedule.some((g) => g.played);
-  if (state.phase !== 'PRESEASON' && !beforeFirstGame) {
-    return 'Mentor pairs are set in the preseason and locked once the season starts.';
-  }
-  const ages = state.players.filter((p) => p.tid === tid).map((p) => p.age);
-  if (ages.length < 2 || Math.max(...ages) - Math.min(...ages) < MENTOR_AGE_GAP) {
-    return `Nobody on this roster is ${MENTOR_AGE_GAP} or more years older than a teammate, so there is no possible mentor pair.`;
-  }
-  return null;
-}
-
-export function setMentorPair(
-  state: LeagueState,
-  tid: number,
-  mentorPid: number,
-  menteePid: number,
-  lesson?: MentorLesson
-): LeagueState {
-  if (mentorPid === menteePid) return state;
-  const next = cloneState(state);
-  const team = next.teams.find((t) => t.tid === tid);
-  const mentor = next.players.find((p) => p.pid === mentorPid && p.tid === tid);
-  const mentee = next.players.find((p) => p.pid === menteePid && p.tid === tid);
-  if (!team || !mentor || !mentee) return state;
-  if (getMentorBlockReason(state, tid) || mentor.age - mentee.age < MENTOR_AGE_GAP) return state;
-
-  // One pair per team, so a new choice replaces the old one
-  team.mentorPairs = [{ mentorPid, menteePid, ...(lesson && { lesson }) }];
-
-  if (!next.rivalryTracker) next.rivalryTracker = createEmptyRivalryTracker();
-  if (!next.rivalryTracker.mentorHistory) next.rivalryTracker.mentorHistory = [];
-  if (
-    !next.rivalryTracker.mentorHistory.some(
-      (m) => m.mentorPid === mentorPid && m.menteePid === menteePid
-    )
-  ) {
-    next.rivalryTracker.mentorHistory.push({ mentorPid, menteePid });
-  }
-
-  const ev: TimelineEvent = {
-    id: `mnt-${next.season}-${mentorPid}-${menteePid}`,
-    season: next.season,
-    day: next.day,
-    type: 'mentor',
-    text: `${mentor.ign} began mentoring ${mentee.ign} on ${team.name}.`,
-    pids: [mentorPid, menteePid],
-    tids: [tid],
-  };
-  mentee.storyline.push(ev);
-  return next;
-}
-
-export function removeMentorPair(
-  state: LeagueState,
-  tid: number,
-  menteePid: number
-): LeagueState {
-  const next = cloneState(state);
-  const team = next.teams.find((t) => t.tid === tid);
-  if (!team || getMentorBlockReason(state, tid)) return state;
-  team.mentorPairs = team.mentorPairs.filter((pair) => pair.menteePid !== menteePid);
-  return next;
-}
-
-/**
- * Toggle a team's Focus Prospect, on the roster or in the academy, who gets better odds of a good offseason.
- */
-export function toggleFocusProspect(
-  state: LeagueState,
-  tid: number,
-  pid: number
-): LeagueState {
-  const next = cloneState(state);
-  const team = next.teams.find((t) => t.tid === tid);
-  const player = next.players.find((p) => p.pid === pid && (p.tid === tid || p.academyTid === tid));
-  if (!team || !player) return state;
-
-  const current = team.focusPids ?? [];
-  if (current.includes(pid)) {
-    team.focusPids = current.filter((id) => id !== pid);
-  } else {
-    // Choosing a new player replaces the old one
-    team.focusPids = [...current, pid].slice(-MAX_FOCUS_PROSPECTS);
-  }
   return next;
 }
 
@@ -2515,6 +2404,7 @@ export function releasePlayer(
 
   const prevTid = player.tid;
   const team = next.teams.find((t) => t.tid === prevTid);
+  if (isCornerstone(next, player) && !next.settings.enabled) return state;
   const waivePenaltyFree = noPenalty ?? next.settings.noReleasePenalty;
 
   if (team && !waivePenaltyFree) {
@@ -2565,6 +2455,17 @@ export function evaluateTrade(
   }
   const aPlayers = state.players.filter((p) => aGivesPids.includes(p.pid) && p.tid === teamATid);
   const bPlayers = state.players.filter((p) => bGivesPids.includes(p.pid) && p.tid === teamBTid);
+
+  const cornerstone = [...aPlayers, ...bPlayers].find((p) => isCornerstone(state, p));
+  if (cornerstone && !state.settings.enabled) {
+    return {
+      accepted: false,
+      reason: `${cornerstone.ign} is a cornerstone and can’t be traded before season ${cornerstone.cornerstone!.until + 1}.`,
+      aValue: 0,
+      bValue: 0,
+      capOk: true,
+    };
+  }
 
   const partnerTeam = state.teams.find((t) => t.tid === teamBTid);
   const partnerStrategy = partnerTeam?.strategy ?? computeTeamStrategy(state, teamBTid);

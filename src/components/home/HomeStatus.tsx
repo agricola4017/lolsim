@@ -1,5 +1,6 @@
 import React from 'react';
-import { hasBudget, spendable, sponsorOffers } from '../../engine/budget';
+import { hasBudget, spendable } from '../../engine/budget';
+import { choicesOf } from '../../engine/decisions';
 import { buyoutWindowOpen } from '../../engine/buyouts';
 import { clubGoals, goalsLine } from '../../engine/goals';
 import { QUALIFIER_PLACES } from '../../engine/qualifier';
@@ -37,6 +38,13 @@ function playoffRace(state: LeagueState): string | undefined {
 }
 
 /** How the club is doing: one line each, opening the page with the rest. */
+/** What the staff are working on this season. */
+function staffWork(state: LeagueState): string | undefined {
+  const choices = choicesOf(state, teamOf(state, state.userTid));
+  if (!choices?.staff) return undefined;
+  return choices.staff === 'now' ? 'staff: win now' : `staff: growing ${choices.growPids?.length ?? 0}`;
+}
+
 export function statusLines(state: LeagueState, onNavigate: HeroProps['onNavigate']): Line[] {
   if (state.settings.spectatorMode || state.owner?.jobOffers) return [];
   const team = teamOf(state, state.userTid);
@@ -61,15 +69,11 @@ export function statusLines(state: LeagueState, onNavigate: HeroProps['onNavigat
     lines.push({ label: 'Mood', text: sky.line + worry, open: () => onNavigate('roster', team.tid) });
   }
 
-  const sponsor =
-    hasBudget(state) && team.sponsor?.season === state.season
-      ? sponsorOffers(state, team.tid).find((o) => o.id === team.sponsor!.id)?.name
-      : undefined;
   lines.push({
     label: 'Club',
     text: [
       hasBudget(state) ? `${formatMoney(spendable(state, team.tid))} to spend` : `${formatMoney(team.cash)} cash`,
-      sponsor,
+      staffWork(state),
       state.meta && `${STYLE_NAMES[state.meta.strong]} is strong`,
     ]
       .filter(Boolean)

@@ -103,7 +103,7 @@ describe('Competitive rivals', () => {
       const state = createNewLeague({ competitive });
       const team = state.teams[state.userTid];
       const before = team.cash;
-      payQuestReward(state, { id: 'q', title: 'Q', reward: { cashK: 200, hype: 0, pieces: 0, badge: 'b' } } as RivalryQuest);
+      payQuestReward(state, { id: 'q', title: 'Q', reward: { cashK: 200, hype: 0, badge: 'b' } } as RivalryQuest);
       return team.cash - before;
     };
     expect(paid(false)).toBe(200);

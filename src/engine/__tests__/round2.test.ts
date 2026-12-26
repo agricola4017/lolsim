@@ -23,7 +23,7 @@ import {
   visit,
 } from '../round2/features';
 import { museumRooms } from '../round2/museum';
-import { armPlay, currentBook, HAND_SIZE, handOf, nextPlay, ownedPlays, playEffects, togglePlay } from '../round2/playbook';
+import { armPlay, currentBook, handOf, knockoutRound, KNOCKOUT_HAND, nextPlay, ownedPlays, playEffects, togglePlay } from '../round2/playbook';
 import { childRemembers, lessonEdge, learnFromLoss, openSchools, noteLesson, placeBet, settleBet } from '../round2/upgrades';
 
 const mine = (s: LeagueState) => s.players.filter((p) => p.tid === s.userTid).sort((a, b) => a.rosterSlot - b.rosterSlot);
@@ -39,21 +39,28 @@ function playTo(state: LeagueState, phase: LeagueState['phase']): LeagueState {
   return s;
 }
 
-/** A league in the playoffs, with the user moved to a club that is in them. */
-function inPlayoffs(seed = 3): LeagueState {
-  const s = withSeed(seed, () => playTo(playTo(createNewLeague(), 'REGULAR_SEASON'), 'PLAYOFFS'));
-  const series = s.playoffs.find((x) => x.winnerTid === undefined && x.highSeedTid >= 0 && x.lowSeedTid >= 0)!;
-  s.userTid = series.highSeedTid;
-  return s;
+/** A league in the Worlds knockout, with the user moved to a club that is in it. */
+function inKnockout(seed = 3): LeagueState {
+  return withSeed(seed, () => {
+    let s = playTo(playTo(createNewLeague(), 'REGULAR_SEASON'), 'WORLDS');
+    const tidOf = (id?: string) => s.worlds!.participants.find((p) => p.id === id)?.tid;
+    for (let i = 0; i < 200; i++) {
+      const ready = s.worlds!.series.find((x) => knockoutRound(s, x.id) !== undefined && !x.winnerId && x.blueId && x.redId && !x.gids.length);
+      const tid = ready && (tidOf(ready.blueId) ?? tidOf(ready.redId));
+      if (tid !== undefined) return { ...s, userTid: tid };
+      s = simNextDay(s);
+    }
+    throw new Error('No league club reached the knockout');
+  });
 }
 
 describe('Playbook', () => {
-  it('deals three cards, spends one a game and never changes the other side by saving', () => {
-    const s = inPlayoffs();
+  it('deals a hand, spends one a game and never changes the other side by saving', () => {
+    const s = inKnockout();
     const series = userSeries(s)!;
     const owned = ownedPlays(s, series);
-    expect(owned.length).toBeGreaterThanOrEqual(HAND_SIZE);
-    expect(handOf(s, series)).toHaveLength(HAND_SIZE);
+    expect(owned.length).toBeGreaterThanOrEqual(KNOCKOUT_HAND);
+    expect(handOf(s, series)).toHaveLength(KNOCKOUT_HAND);
 
     const saved = armPlay(s);
     expect(nextPlay(saved, userSeries(saved)!)).toBeUndefined();
@@ -65,18 +72,18 @@ describe('Playbook', () => {
     expect(effects.edge[1]).toBe(0);
 
     const after = withSeed(4, () => simNextDay(s));
-    const gids = after.playoffs.find((x) => x.id === series.id)!.gids.length;
+    const gids = after.worlds!.series.find((x) => x.id === series.id)!.gids.length;
     expect(gids).toBeGreaterThan(0);
-    expect(currentBook(after, series.id)!.spent).toHaveLength(Math.min(gids, HAND_SIZE));
+    expect(currentBook(after, series.id)!.spent).toHaveLength(Math.min(gids, KNOCKOUT_HAND));
   });
 
-  it('keeps the hand at three', () => {
-    const s = inPlayoffs();
+  it('keeps the hand to its size', () => {
+    const s = inKnockout();
     const series = userSeries(s)!;
     const spare = ownedPlays(s, series).find((c) => !handOf(s, series).includes(c.id));
     if (spare) expect(togglePlay(s, spare.id)).toBe(s);
     const fewer = togglePlay(s, handOf(s, series)[0]);
-    expect(handOf(fewer, userSeries(fewer)!)).toHaveLength(HAND_SIZE - 1);
+    expect(handOf(fewer, userSeries(fewer)!)).toHaveLength(KNOCKOUT_HAND - 1);
   });
 });
 
@@ -153,11 +160,11 @@ describe('Kitchen Table', () => {
 });
 
 describe('Road Trip', () => {
-  it('turns a bootcamp into three stops', () => {
+  it('is open to staff who worked on growth, and has three stops', () => {
     let s = league(1);
     s.phase = 'FREE_AGENCY';
     s.draft = undefined;
-    s.teams.find((t) => t.tid === s.userTid)!.perks = { season: s.season, ids: ['bootcamp'] };
+    s.teams.find((t) => t.tid === s.userTid)!.choices = { season: s.season, staff: 'grow', growPids: [mine(s)[0].pid] };
     expect(tripOpen(s)).toBe(true);
     s = planTrip(s);
     for (let i = 0; i < 3; i++) s = visit(s, tripStop(s)![i % 2]);

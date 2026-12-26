@@ -1,12 +1,9 @@
 import React from 'react';
 import { academyLevel, getAcademy } from '../../engine/academy';
-import { canChooseSponsor, hasBudget } from '../../engine/budget';
-import { MAX_PERKS } from '../../engine/frontOffice';
-import { getMentorBlockReason } from '../../engine/league';
+import { choicesOf } from '../../engine/decisions';
 import { canDare } from '../../engine/numbers';
-import { canPromise } from '../../engine/owner';
+import { AIMS, canChooseAim } from '../../engine/owner';
 import { getTeamStarters } from '../../engine/ratings';
-import { specialistOf } from '../../engine/specialists';
 import { LeagueState, ROLES } from '../../types';
 import { Checklist, ChecklistRow, Hero, HeroProps, openAcademy, openClub, PlayNow, showCard, teamOf } from './shared';
 
@@ -17,27 +14,21 @@ export function setupRows(state: LeagueState, onNavigate: HeroProps['onNavigate'
   const rows: ChecklistRow[] = [];
   const meeting = state.owner?.meeting;
   if (meeting?.season === state.season) {
-    const asked = canPromise(state) && !meeting.agreed;
+    const asked = canChooseAim(state);
     rows.push({
-      label: 'Owner promises',
+      label: 'Season aim',
+      detail: meeting.aim ? AIMS[meeting.aim].name : asked ? 'Compete unless you choose' : undefined,
       status: asked ? 'matters' : 'done',
-      open: () => (asked ? showCard('q-promises') : openClub(onNavigate, 'club-owner')),
+      open: () => (asked ? showCard('q-aim') : openClub(onNavigate, 'club-owner')),
     });
   }
-  if (hasBudget(state)) {
-    const asked = team.sponsor?.season !== state.season && canChooseSponsor(state);
-    rows.push({
-      label: 'Sponsor',
-      detail: asked ? 'safe money unless you choose' : undefined,
-      status: asked ? 'matters' : 'done',
-      open: () => (asked ? showCard('q-sponsor') : openClub(onNavigate, 'club-sponsor')),
-    });
-    rows.push({
-      label: 'Specialist',
-      status: specialistOf(state, team) ? 'done' : 'optional',
-      open: () => openClub(onNavigate, 'club-specialist'),
-    });
-  }
+  const staff = choicesOf(state, team)?.staff;
+  rows.push({
+    label: 'Staff',
+    detail: staff ? (staff === 'now' ? 'Win now' : 'Grow') : 'your coach picks unless you do',
+    status: staff ? 'done' : 'matters',
+    open: () => (staff ? openClub(onNavigate, 'club-staff') : showCard('q-staff')),
+  });
   const starters = getTeamStarters(state.players, team.tid);
   const offRole = starters.filter((p, i) => p.role !== ROLES[i] && p.secondaryRole !== ROLES[i]).length;
   rows.push({
@@ -46,13 +37,6 @@ export function setupRows(state: LeagueState, onNavigate: HeroProps['onNavigate'
     status: starters.length < 5 || offRole ? 'matters' : 'done',
     open: () => onNavigate('roster', team.tid),
   });
-  if (team.mentorPairs.length > 0 || !getMentorBlockReason(state, team.tid)) {
-    rows.push({
-      label: 'Mentoring',
-      status: team.mentorPairs.length > 0 ? 'done' : 'optional',
-      open: () => onNavigate('development'),
-    });
-  }
   const kids = getAcademy(state, team.tid).length;
   rows.push({
     label: 'Academy',
@@ -60,14 +44,12 @@ export function setupRows(state: LeagueState, onNavigate: HeroProps['onNavigate'
     status: 'optional',
     open: () => openAcademy(onNavigate, team.tid),
   });
-  const perks = team.perks?.season === state.season ? team.perks.ids.length : 0;
-  rows.push({ label: 'Perks', status: perks >= MAX_PERKS ? 'done' : 'optional', open: () => openClub(onNavigate, 'club-perks') });
   if (canDare(state)) rows.push({ label: 'Retired numbers', status: 'optional', open: () => openClub(onNavigate, 'club-numbers') });
   return rows;
 }
 
 export const SetupHero: React.FC<HeroProps> = (props) => (
-  <Hero title={`Season ${props.state.season}: get ready`} sub="Everything here can be changed until the first match.">
+  <Hero title={`Season ${props.state.season}: get ready`} sub="Two choices shape the season. Set them before the first match.">
     <Checklist rows={setupRows(props.state, props.onNavigate)} />
     <PlayNow play={props.play} badge={props.badge} />
   </Hero>

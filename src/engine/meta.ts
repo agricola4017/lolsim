@@ -64,11 +64,7 @@ export function teamEdge(state: LeagueState, tid: number): Edge {
   const fit = Math.round(Math.min(5, fitCount(state, tid, style)) * FIT_POINTS * 10) / 10;
 
   const kept = team.styleRecord?.style === style;
-  let experience = kept ? team.styleRecord!.seasons : 0;
-  const specialist = team.specialist?.season === state.season ? team.specialist.kind : undefined;
-  if (specialist === 'meta_analyst' && !kept) experience += 1;
-  if (specialist === 'lane_coach' && meta.previousStrong && meta.previousStrong !== meta.strong) experience = 0;
-  experience = Math.min(MAX_EXPERIENCE, experience);
+  const experience = Math.min(MAX_EXPERIENCE, kept ? team.styleRecord!.seasons : 0);
   // Rivals have less on a team that has just changed how it plays
   const studied = -Math.min(MAX_STUDIED, (team.titlesStudied ?? 0) / (kept || !team.styleRecord ? 1 : 2));
 

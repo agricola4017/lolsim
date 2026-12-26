@@ -24,6 +24,7 @@ import {
   getPlayerDevStatus,
   projectPlayerTrajectory,
 } from '../engine/archetypes';
+import { choicesOf } from '../engine/decisions';
 import { calcPlayerValue, RATING_GROUPS } from '../engine/ratings';
 import {
   LeagueState,
@@ -222,7 +223,7 @@ function PlayerProfile({
   const inPeakWindow =
     player.age >= archetypeProfile.peakStart && player.age <= archetypeProfile.peakEnd;
   const devStatus =
-    player.tid >= 0 ? getPlayerDevStatus(player, state.season, team) : undefined;
+    player.tid >= 0 ? getPlayerDevStatus(player, state.season) : undefined;
 
   const mentorPairAsMentee = team?.mentorPairs.find((mp) => mp.menteePid === player.pid);
   const mentorPlayer = mentorPairAsMentee
@@ -235,10 +236,12 @@ function PlayerProfile({
         .filter((p): p is Player => Boolean(p))
     : [];
 
+  const clubChoices = choicesOf(state, team);
+  const staffPick = clubChoices?.staff === 'grow' && Boolean(clubChoices.growPids?.includes(player.pid));
+
   const projectedTrajectory = projectPlayerTrajectory(
     player,
-    Boolean(mentorPlayer),
-    Boolean(devStatus?.isFocus)
+    Boolean(mentorPlayer)
   );
 
   const ratingLabelMap = new Map<RatingKey, string>();
@@ -1148,9 +1151,9 @@ function PlayerProfile({
                         background: 'var(--bg-surface)',
                       }}
                     >
-                      <div className="kpi-label">Focus Prospect</div>
+                      <div className="kpi-label">Staff’s work</div>
                       <div style={{ marginTop: 3 }}>
-                        {devStatus.isFocus ? (
+                        {staffPick ? (
                           <span
                             className="badge"
                             style={{
@@ -1160,11 +1163,11 @@ function PlayerProfile({
                             }}
                           >
                             <Sparkles size={11} />
-                            Active Focus Prospect
+                            Working on them this season
                           </span>
                         ) : (
                           <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                            Standard Rotation
+                            Not one of the staff’s picks
                           </span>
                         )}
                       </div>

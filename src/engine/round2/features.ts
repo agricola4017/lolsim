@@ -85,7 +85,6 @@ export function playScrim(state: LeagueState): LeagueState {
     tid: -99,
     name: `${team.name}, all time`,
     abbrev: 'GHO',
-    scrimFocus: 'balanced',
     mentorPairs: [],
     history: [],
     gamePlan: undefined,
@@ -312,7 +311,7 @@ export function answerTable(
 // The Road Trip
 
 export const PLACES: Record<PlaceId, { name: string; detail: string }> = {
-  seoul: { name: 'Seoul', detail: 'Hard scrims: the bootcamp’s growth boost, but one starter comes home cold.' },
+  seoul: { name: 'Seoul', detail: 'Hard scrims: the players your staff worked on are more likely to grow (+5 points), but one starter comes home cold.' },
   home: { name: 'A player’s home town', detail: 'You meet the family, and they never forget it.' },
   beach: { name: 'The beach', detail: 'No practice. The two who talk least get to know each other.' },
   mountain: { name: 'A cabin in the mountains', detail: 'Sleep and long walks. Everyone comes back happier.' },
@@ -326,15 +325,15 @@ const STOPS: [PlaceId, PlaceId][] = [
   ['arena', 'expo'],
 ];
 
-/** A bootcamp becomes a trip, taken in free agency once the draft is over. */
+/** Staff who spent the year on growth take the players on a trip in free agency once the draft is over. */
 export function tripOpen(state: LeagueState): boolean {
-  const perks = userTeam(state).perks;
+  const choices = userTeam(state).choices;
   return Boolean(
     userActive(state) &&
       state.phase === 'FREE_AGENCY' &&
       !isDraftOpen(state) &&
-      perks?.season === state.season &&
-      perks.ids.includes('bootcamp') &&
+      choices?.season === state.season &&
+      choices.staff === 'grow' &&
       state.r2?.trip?.season !== state.season
   );
 }

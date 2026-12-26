@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Player } from '../../types';
 import { withSeed } from '../../utils/seededRandom';
 import { evaluateMentorCompatibility, getYearOdds } from '../archetypes';
-import { createNewLeague, setMentorPair } from '../league';
+import { createNewLeague } from '../league';
 import { applyLesson, chooseLesson, getLessonOptions, rollLesson } from '../mentoring';
 import { runOffseasonProgression } from '../progression';
 import { isTraitKnown } from '../traits';
@@ -70,22 +70,11 @@ describe('Mentoring lessons', () => {
     });
   });
 
-  it('use the lesson stored on the pair', () => {
-    const { s, mentor, mentee } = pair();
-    const next = setMentorPair(s, s.userTid, mentor.pid, mentee.pid, 'skill');
-    expect(next.teams[next.userTid].mentorPairs).toEqual([
-      { mentorPid: mentor.pid, menteePid: mentee.pid, lesson: 'skill' },
-    ]);
-  });
-
-  it('lift the odds of a gain by about a quarter of a token', () => {
+  it('lift the odds of a gain a little', () => {
     const { mentor, mentee } = pair();
     const base = { age: 20, archetype: 'lane_bully' as const, ovr: 48, pot: 70, gp: 22 };
-    const plain = getYearOdds(base).gain;
-    const token = getYearOdds({ ...base, token: true }).gain - plain;
-    const mentored =
-      getYearOdds({ ...base, mentorScore: evaluateMentorCompatibility(mentor, mentee).score }).gain - plain;
-    expect(mentored / token).toBeGreaterThan(0.15);
-    expect(mentored / token).toBeLessThan(0.35);
+    const lift = getYearOdds({ ...base, mentorScore: evaluateMentorCompatibility(mentor, mentee).score }).gain - getYearOdds(base).gain;
+    expect(lift).toBeGreaterThan(0.02);
+    expect(lift).toBeLessThan(0.12);
   });
 });

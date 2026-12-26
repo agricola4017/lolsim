@@ -10,12 +10,9 @@ import {
   RivalryTracker,
 } from '../types';
 import { MENTOR_AGE_GAP } from './archetypes';
-import { cloneState } from './cloneState';
 import { chanceOfWins, estimateWinChance } from './odds';
 import { calcTeamOvr } from './ratings';
 
-/** Quarter pieces that make up one development token. */
-export const PIECES_PER_TOKEN = 4;
 /** Nemesis quests that can be open at once. */
 const MAX_NEMESIS_QUESTS = 2;
 /** Open quests after which losses stop adding new rivalry quests. */
@@ -31,20 +28,8 @@ export function createEmptyRivalryTracker(): RivalryTracker {
   };
 }
 
-/** Whole tokens the user can spend right now. */
-export function getTokens(state: LeagueState): number {
-  return Math.floor((state.devTokenPieces ?? 0) / PIECES_PER_TOKEN);
-}
-
-/** Token pieces in words, such as "¼ token", "1 token" or "1½ tokens". */
-export function formatTokenPieces(pieces: number): string {
-  const whole = Math.floor(pieces / PIECES_PER_TOKEN);
-  const part = ['', '¼', '½', '¾'][pieces % PIECES_PER_TOKEN];
-  return `${whole > 0 || !part ? whole : ''}${part} token${pieces > PIECES_PER_TOKEN || pieces === 0 ? 's' : ''}`;
-}
-
-/** Harder quests pay more: a near-certain quest pays no token pieces, a long shot pays 1½ tokens. */
-export function piecesForChance(chance: number): number {
+/** How hard a quest is, from 0 for a near-certain one to 6 for a long shot. Harder quests pay more. */
+export function difficultyOf(chance: number): number {
   if (chance >= 0.6) return 0;
   if (chance >= 0.35) return 1;
   if (chance >= 0.15) return 2;
@@ -52,11 +37,10 @@ export function piecesForChance(chance: number): number {
   return 6;
 }
 
-function buildReward(pieces: number, badge: string): QuestReward {
+function buildReward(difficulty: number, badge: string): QuestReward {
   return {
-    cashK: 150 + pieces * 60,
-    hype: Math.round((0.05 + pieces * 0.015) * 100) / 100,
-    pieces,
+    cashK: 150 + difficulty * 60,
+    hype: Math.round((0.05 + difficulty * 0.015) * 100) / 100,
     badge,
   };
 }
@@ -76,20 +60,19 @@ export const questCash = (state: LeagueState, quest: RivalryQuest): number =>
 export function payQuestReward(state: LeagueState, quest: RivalryQuest, pids?: number[]): void {
   if (quest.claimed) return;
   quest.claimed = true;
-  const { hype, pieces } = quest.reward;
+  const { hype } = quest.reward;
   const cashK = questCash(state, quest);
   const team = state.teams.find((t) => t.tid === state.userTid);
   if (team) {
     team.cash += cashK;
     team.hype = Math.min(1, Math.round((team.hype + hype) * 100) / 100);
   }
-  state.devTokenPieces = (state.devTokenPieces ?? 0) + pieces;
   state.events.push({
     id: `qdone-${quest.id}-${state.season}-${state.day}`,
     season: state.season,
     day: state.day,
     type: 'league',
-    text: `QUEST COMPLETE: "${quest.title}". Earned $${cashK}K, +${Math.round(hype * 100)}% hype${pieces > 0 ? ` and ${formatTokenPieces(pieces)}` : ''}.`,
+    text: `QUEST COMPLETE: "${quest.title}". Earned $${cashK}K and ${Math.round(hype * 100)}% hype.`,
     pids,
     tids: [state.userTid],
   });
@@ -134,12 +117,12 @@ function offerBeatTeamQuest(
   state: LeagueState,
   tid: number,
   goal: number,
-  build: (pieces: number) => Omit<NewQuest, 'goal'>
+  build: (difficulty: number) => Omit<NewQuest, 'goal'>
 ): boolean {
   const games = gamesLeft(state, tid);
   if (games < goal) return false;
   const chance = chanceOfWins(winChanceVs(state, tid), games, goal);
-  addQuest(state, { ...build(piecesForChance(chance)), goal, chance });
+  addQuest(state, { ...build(difficultyOf(chance)), goal, chance });
   return true;
 }
 
@@ -147,13 +130,13 @@ function offerNemesis(state: LeagueState, player: Player, losses: number): boole
   if (player.tid < 0 || player.tid === state.userTid) return false;
   const open = openQuests(state, 'nemesis_player');
   if (open.length >= MAX_NEMESIS_QUESTS || open.some((q) => q.targetPid === player.pid)) return false;
-  return offerBeatTeamQuest(state, player.tid, 1, (pieces) => ({
+  return offerBeatTeamQuest(state, player.tid, 1, (difficulty) => ({
     key: `nemesis-${player.pid}`,
     type: 'nemesis_player',
     title: `Dethrone Nemesis: ${player.ign}`,
     description: `${player.ign} (${player.role}) has beaten your squad ${losses} times. Win a match against ${player.ign}'s team this season.`,
     targetPid: player.pid,
-    reward: buildReward(pieces, `Beat Nemesis ${player.ign}`),
+    reward: buildReward(difficulty, `Beat Nemesis ${player.ign}`),
   }));
 }
 
@@ -162,13 +145,13 @@ function offerBogey(state: LeagueState, tid: number, losses: number): boolean {
   if (!team || openQuests(state, 'bogey_team').some((q) => q.targetTid === tid)) return false;
   const goal = Math.min(2, gamesLeft(state, tid));
   if (goal === 0) return false;
-  return offerBeatTeamQuest(state, tid, goal, (pieces) => ({
+  return offerBeatTeamQuest(state, tid, goal, (difficulty) => ({
     key: `bogey-${tid}`,
     type: 'bogey_team',
     title: `Break the ${team.abbrev} Curse`,
     description: `${team.name} has beaten your franchise ${losses} times all-time. Beat them ${goal === 1 ? 'once' : 'twice'} this season.`,
     targetTid: tid,
-    reward: buildReward(pieces, `Slayed ${team.abbrev} Curse`),
+    reward: buildReward(difficulty, `Slayed ${team.abbrev} Curse`),
   }));
 }
 
@@ -379,13 +362,13 @@ function offerRivalryQuests(state: LeagueState): void {
   let extra = 0;
   const eliminator = rivals.find((t) => t.tid === tracker.lastPlayoffEliminatorTid);
   if (eliminator && tracker.lastPlayoffEliminatedSeason === season - 1) {
-    const offered = offerBeatTeamQuest(state, eliminator.tid, 2, (pieces) => ({
+    const offered = offerBeatTeamQuest(state, eliminator.tid, 2, (difficulty) => ({
       key: `porevenge-${eliminator.tid}`,
       type: 'playoff_revenge',
       title: `Playoff Revenge vs ${eliminator.name}`,
       description: `${eliminator.name} knocked you out of the Season ${season - 1} playoffs. Beat them twice this season.`,
       targetTid: eliminator.tid,
-      reward: buildReward(pieces, `Avenged S${season - 1} vs ${eliminator.abbrev}`),
+      reward: buildReward(difficulty, `Avenged S${season - 1} vs ${eliminator.abbrev}`),
     }));
     if (offered) {
       used.add(eliminator.tid);
@@ -422,13 +405,13 @@ function offerRivalryQuests(state: LeagueState): void {
     (t) => t && !used.has(t.tid)
   );
   if (giant) {
-    offerBeatTeamQuest(state, giant.tid, 1, (pieces) => ({
+    offerBeatTeamQuest(state, giant.tid, 1, (difficulty) => ({
       key: `giant-${giant.tid}`,
       type: 'giant_slayer',
       title: `S${season} Giant Slayer: Topple ${giant.abbrev}`,
       description: `Beat ${giant.name}, ${giant.tid === lastChampion ? 'the reigning champions' : 'one of the strongest teams in the league'}, this season.`,
       targetTid: giant.tid,
-      reward: buildReward(pieces, `S${season} Giant Slayer (${giant.abbrev})`),
+      reward: buildReward(difficulty, `S${season} Giant Slayer (${giant.abbrev})`),
     }));
   }
 }
@@ -457,7 +440,7 @@ function offerRosterQuests(state: LeagueState, roster: Player[]): void {
         key: 'torch',
         type: 'pass_torch',
         title: 'Pass the Torch',
-        description: `Pair a mentor with a teammate at least ${MENTOR_AGE_GAP} years younger, and have the mentee gain 2 or more OVR in the offseason.`,
+        description: `Have your staff work on growth, so a teammate at least ${MENTOR_AGE_GAP} years older mentors one of your young players, and have that player gain 2 or more OVR in the offseason.`,
         goal: 2,
         reward: buildReward(2, `S${season} Torchbearer`),
       });
@@ -514,25 +497,4 @@ function offerRosterQuests(state: LeagueState, roster: Player[]): void {
   for (let i = 0; i < offers.length && offered < ROSTER_QUESTS_PER_SEASON; i++) {
     if (offers[(i + season * 2) % offers.length]()) offered++;
   }
-}
-
-/** Spend one token on a player. It raises their odds of a good offseason, once per season. */
-export function spendDevMomentumToken(state: LeagueState, pid: number): LeagueState {
-  if (getTokens(state) < 1 || (state.boostedPids ?? []).includes(pid)) return state;
-  const next = cloneState(state);
-  const player = next.players.find((p) => p.pid === pid && p.tid === next.userTid);
-  if (!player) return state;
-
-  next.devTokenPieces = (next.devTokenPieces ?? 0) - PIECES_PER_TOKEN;
-  next.boostedPids = [...(next.boostedPids ?? []), pid];
-  player.storyline.push({
-    id: `tok-${next.season}-${next.day}-${pid}`,
-    season: next.season,
-    day: next.day,
-    type: 'breakout',
-    text: `Given a development token, raising the odds of a good Season ${next.season + 1} offseason.`,
-    pids: [pid],
-    tids: [next.userTid],
-  });
-  return next;
 }

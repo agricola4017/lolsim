@@ -1,5 +1,6 @@
 import React from 'react';
 import { moodOf } from '../engine/mood';
+import { choicesOf, isCornerstone } from '../engine/decisions';
 import { LeagueState, Player, Role } from '../types';
 
 const ROLE_COLORS: Record<Role, string> = {
@@ -65,8 +66,12 @@ function marksOf(state: LeagueState, p: Player): Mark[] {
   else if ((p.happiness ?? 65) < UNHAPPY) {
     marks.push({ word: 'unhappy', color: 'red', why: reason ? `Unhappy because ${reason}.` : 'Unhappy at the club.' });
   }
-  if (team.focusPids?.includes(p.pid)) {
-    marks.push({ word: 'focus', color: 'blue', why: 'The one player in focus training, for better odds this offseason.' });
+  if (isCornerstone(state, p)) {
+    marks.push({ word: 'cornerstone', color: 'amber', why: `Can’t be traded or released before season ${p.cornerstone!.until + 1}.` });
+  }
+  const choices = choicesOf(state, team);
+  if (choices?.staff === 'grow' && choices.growPids?.includes(p.pid)) {
+    marks.push({ word: 'staff pick', color: 'blue', why: 'The staff are working on this player, for much better odds this offseason.' });
   }
   if (team.mentorPairs.some((m) => m.mentorPid === p.pid)) {
     marks.push({ word: 'mentor', color: 'blue', why: 'Teaching a younger teammate.' });

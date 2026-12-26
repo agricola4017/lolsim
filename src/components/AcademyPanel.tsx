@@ -19,6 +19,7 @@ import {
   SEND_DOWN_MAX_AGE,
   willGraduate,
 } from '../engine/academy';
+import { choicesOf } from '../engine/decisions';
 import { potMid, potText } from '../engine/scouting';
 import { LeagueState, Player } from '../types';
 import { formatMoney } from '../utils/format';
@@ -27,7 +28,6 @@ interface Props {
   state: LeagueState;
   onLevel: (level: AcademyLevel) => void;
   onSignPro: (pid: number) => void;
-  onFocus: (pid: number) => void;
   onSendDown: (pid: number) => void;
   onCallUp: (pid: number) => void;
   onRelease: (pid: number) => void;
@@ -52,7 +52,6 @@ export const AcademyPanel: React.FC<Props> = ({
   state,
   onLevel,
   onSignPro,
-  onFocus,
   onSendDown,
   onCallUp,
   onRelease,
@@ -60,6 +59,7 @@ export const AcademyPanel: React.FC<Props> = ({
 }) => {
   const tid = state.userTid;
   const team = state.teams.find((t) => t.tid === tid);
+  const choices = choicesOf(state, team);
   if (state.settings.spectatorMode || !team) return null;
   const academy = getAcademy(state, tid);
   const bench = state.players.filter((p) => p.tid === tid && p.rosterSlot >= 5 && p.age <= SEND_DOWN_MAX_AGE);
@@ -102,7 +102,7 @@ export const AcademyPanel: React.FC<Props> = ({
         {academy.length === 0 && <li>Nobody is in the academy. Draft a kid in the second round this offseason.</li>}
         {academy.map((p) => {
           const grew = lastGrowth(p);
-          const focused = team.focusPids?.includes(p.pid);
+          const picked = choices?.staff === 'grow' && choices.growPids?.includes(p.pid);
           const early = p.age < CALL_UP_AGE;
           return (
             <li key={p.pid} style={{ flexWrap: 'wrap' }}>
@@ -116,6 +116,7 @@ export const AcademyPanel: React.FC<Props> = ({
                 </strong>
               )}
               <span className="preview-sub" style={{ flexBasis: '100%' }}>
+                {picked && 'Your staff are working on them this season. '}
                 {nextStep(state, p)}
               </span>
               <span className="row-wrap" style={{ gap: 6 }}>
@@ -123,7 +124,6 @@ export const AcademyPanel: React.FC<Props> = ({
                   !early &&
                   button(`Sign for ${PRO_YEARS} seasons`, () => onSignPro(p.pid), proDealProblem(state, p), true)}
                 {!early && button('Call up', () => onCallUp(p.pid), callUpProblem(state, p))}
-                {button(focused ? 'Stop training focus' : 'Focus training', () => onFocus(p.pid))}
                 {button('Release', () => onRelease(p.pid))}
               </span>
             </li>

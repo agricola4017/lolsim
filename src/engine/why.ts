@@ -1,4 +1,5 @@
 import { GamePlan, LeagueState, Player, WhyLine } from '../types';
+import { choiceEdge } from './decisions';
 import { STREAK_SIZE } from './form';
 import { Edge, RATING_PER_EDGE, STYLE_NAMES, playerStyle, teamEdge } from './meta';
 import type { PlayEffects } from './round2/playbook';
@@ -83,6 +84,13 @@ export function whyLines(state: LeagueState, sides: MatchSides): WhyLine[] {
     add(`${foe} have ${other.experience} ${other.experience === 1 ? 'season' : 'seasons'} of practice at ${STYLE_NAMES[other.style]}`, -other.experience);
     if (playoffs) add(`You have studied how ${foe} play`, -other.studied);
   }
+  const ourChoices = choiceEdge(state, state.userTid);
+  const theirChoices = choiceEdge(state, sides.foeTid);
+  const now = ourChoices.now - theirChoices.now;
+  const foeStaff = sides.visitor ? `${foe} spent months preparing for Worlds` : `${foe}’s staff are working to win now`;
+  add(now > 0 ? 'Your staff are working to win now' : foeStaff, now);
+  const hold = ourChoices.hold - theirChoices.hold;
+  add(hold > 0 ? 'You kept your squad together' : `${foe} kept their squad together`, hold);
   add(`You have learned from losing to ${foe}`, lessonEdge(state, sides.foeTid));
 
   const events = state.seasonEvents?.season === state.season ? state.seasonEvents.edges : [];
@@ -95,6 +103,11 @@ export function whyLines(state: LeagueState, sides: MatchSides): WhyLine[] {
     if (e.pid !== undefined && !player) continue;
     const text = EVENT_LINES[e.event]?.[own ? 0 : 1];
     if (text) add(text.replace('$', player?.ign ?? ''), own ? e.value : -e.value);
+  }
+
+  if (sides.play?.bold) {
+    const { right, points } = sides.play.bold;
+    add(right ? `You went bold and read ${foe} right` : `You went bold and read ${foe} wrong`, points);
   }
 
   if (sides.play?.name) {

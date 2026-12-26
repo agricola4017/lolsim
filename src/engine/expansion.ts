@@ -117,7 +117,6 @@ export function addMissingClubs(state: LeagueState, userProtected?: number[]): L
   for (const t of oldTeams) {
     const onTeam = new Set(rosterOf(t.tid).map((p) => p.pid));
     t.mentorPairs = t.mentorPairs.filter((m) => onTeam.has(m.mentorPid) && onTeam.has(m.menteePid));
-    t.focusPids = (t.focusPids ?? []).filter((pid) => onTeam.has(pid));
     if (t.tid === next.userTid) repairRosterSlots(next.players, t.tid);
     else autoSortTeamRosterInPlace(next.players, t.tid);
   }

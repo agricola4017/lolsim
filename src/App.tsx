@@ -40,22 +40,17 @@ import {
   godModeSwitchTeam,
   rebalanceExistingLeagueRatings,
   releasePlayer,
-  removeMentorPair,
-  setMentorPair,
-  setTeamScrimFocus,
   signFreeAgent,
   simDays,
   simNextDay,
   simPlayoffGame,
   simToPhaseEnd,
   swapRosterSlots,
-  toggleFocusProspect,
   updateGodModeSettings,
 } from './engine/league';
 import { simRemainingWorlds, simWorldsGame, simWorldsRound, simWorldsSeries } from './engine/international';
 import { recordPuzzleReward, seasonsUntilPuzzles } from './engine/puzzles';
 import { addMissingClubs, declineClubs } from './engine/expansion';
-import { getTokens, spendDevMomentumToken } from './engine/quests';
 import {
   BootResult,
   createNewSlotId,
@@ -109,7 +104,7 @@ import { SeasonStatsView } from './views/SeasonStatsView';
 import { DraftView } from './views/DraftView';
 import { draftPlayer, isDraftOpen } from './engine/draft';
 import { TradeOfferCards } from './components/TradeOfferCards';
-import { acceptTradeOffer, declineTradeOffer } from './engine/tradeOffers';
+import { acceptTradeOffer, declineTradeOffer, takeStance } from './engine/tradeOffers';
 import { buyReport } from './engine/scouting';
 import { PlaybookCard } from './components/round2/PlaybookCard';
 import { Round2Cards } from './components/round2/Round2Cards';
@@ -121,10 +116,13 @@ import { Banners, ChapterCard, Retirements } from './components/CareerCards';
 import { answerChapter } from './engine/dynasty';
 import { MetaCard } from './components/MetaCard';
 import { OwnerCard } from './components/OwnerCard';
-import { acceptJob, askPatience, makePromises, promisesAtRisk } from './engine/owner';
+import { acceptJob, chooseAim, demandsAtRisk } from './engine/owner';
+import { MidseasonCard, SeasonReviewCard, SeriesPlanCard, StaffCard } from './components/ChoiceCards';
+import { chooseStaff, isCornerstone, planSeries } from './engine/decisions';
+import { userSeries } from './engine/elimination';
+import { signCornerstone } from './engine/cornerstone';
+import { knockoutRound } from './engine/round2/playbook';
 import { BuyoutCard } from './components/BuyoutCard';
-import { SpecialistCard } from './components/SpecialistCard';
-import { hireSpecialist } from './engine/specialists';
 import { answerBid, buyOut, buyoutProblem } from './engine/buyouts';
 import { makeLegendPlayer, tidyRoster } from './engine/league';
 import { addLegend, addPowerhouse, startStory } from './engine/storyline';
@@ -132,9 +130,8 @@ import { StorylineTools } from './components/StorylineTools';
 import { ROLES, WorldKind } from './types';
 import { answerCompetitiveOffer } from './engine/rivalClubs';
 import { coachesPicks, setWorldsStyle, signForWorlds, toggleCamp, userPlace, windowOpen } from './engine/worldsPrep';
-import { answerBudgetOffer, chooseSponsor } from './engine/budget';
-import { buyPerk, getStarPromise, PROMISE_TEXT } from './engine/frontOffice';
-import { PerksCard, SponsorCard } from './components/FrontOfficeCard';
+import { answerBudgetOffer } from './engine/budget';
+import { getStarPromise, PROMISE_TEXT } from './engine/frontOffice';
 import { GamePlanRow } from './components/MatchPlanCard';
 import { AcademyPanel, KidOfferCard } from './components/AcademyPanel';
 import {
@@ -453,10 +450,10 @@ export default function App({ boot }: { boot: BootResult }) {
     );
   };
 
-  /** Warn before a move that would break a promise to the owner. */
+  /** Warn before a move that would go against what the owner asked for. */
   const keepsWord = (pids: number[]): boolean => {
-    const broken = promisesAtRisk(state, pids);
-    return broken.length === 0 || window.confirm(`This breaks your word to the owner: ${broken.join('; ')}.\n\nGo ahead?`);
+    const broken = demandsAtRisk(state, pids);
+    return broken.length === 0 || window.confirm(`This goes against what the owner asked: ${broken.join('; ')}.\n\nGo ahead?`);
   };
 
   const openPlayer = (pid: number) => {
@@ -895,13 +892,9 @@ export default function App({ boot }: { boot: BootResult }) {
     }
   };
 
-  const resignPlayer = (pid: number) => {
-    if (tableNeeded(state, pid)) return setTable({ pid });
-    if (!acceptsPromise(pid)) return;
-    const res = signFreeAgent(state, state.userTid, pid);
-    if (!res.ok) return showToast('info', 'Not re-signed', res.error ?? '', '#dc3545');
-    setState(res.state);
-    const signed = res.state.players.find((p) => p.pid === pid);
+  const announceSigning = (next: LeagueState, pid: number) => {
+    setState(next);
+    const signed = next.players.find((p) => p.pid === pid);
     if (signed) {
       showToast(
         'signing',
@@ -910,6 +903,21 @@ export default function App({ boot }: { boot: BootResult }) {
         userTeam.color
       );
     }
+  };
+
+  const keepAsCornerstone = (pid: number) => {
+    if (!acceptsPromise(pid)) return;
+    const res = signCornerstone(state, pid);
+    if (!res.ok) return showToast('info', 'Not re-signed', res.error ?? '', '#dc3545');
+    announceSigning(res.state, pid);
+  };
+
+  const resignPlayer = (pid: number) => {
+    if (tableNeeded(state, pid)) return setTable({ pid });
+    if (!acceptsPromise(pid)) return;
+    const res = signFreeAgent(state, state.userTid, pid);
+    if (!res.ok) return showToast('info', 'Not re-signed', res.error ?? '', '#dc3545');
+    announceSigning(res.state, pid);
   };
 
   const getPlayLinks = (): { label: string; run: () => void }[] => {
@@ -965,8 +973,6 @@ export default function App({ boot }: { boot: BootResult }) {
     };
     if (p.tid === tid) {
       const starter = state.players.find((x) => x.tid === tid && x.rosterSlot === ROLES.indexOf(p.role));
-      const focused = userTeam.focusPids?.includes(pid);
-      const boosted = state.boostedPids?.includes(pid);
       const list: PlayerAction[] = [];
       if (state.phase === 'RESIGNING' && p.contract.exp <= state.season) {
         list.push({ label: 'Re-sign', primary: true, run: () => resignPlayer(pid) });
@@ -974,18 +980,11 @@ export default function App({ boot }: { boot: BootResult }) {
       if (p.rosterSlot >= 5 && starter) {
         list.push({ label: `Start over ${starter.ign}`, run: () => setState((prev) => swapRosterSlots(prev, tid, pid, starter.pid)) });
       }
-      list.push({ label: focused ? 'Stop training focus' : 'Focus training', run: () => setState((prev) => toggleFocusProspect(prev, tid, pid)) });
-      list.push({ label: 'Mentoring', run: go('development') });
-      if (getTokens(state) >= 1 || boosted) {
-        list.push({
-          label: boosted ? 'Token used' : 'Use a growth token',
-          problem: boosted ? 'Already boosted for next season' : undefined,
-          run: () => setState((prev) => spendDevMomentumToken(prev, pid)),
-        });
-      }
+      list.push({ label: 'Growth', run: go('development') });
       list.push({
         label: 'Release',
         confirm: `Release ${p.ign}?`,
+        problem: isCornerstone(state, p) && !state.settings.enabled ? `Your cornerstone until the end of season ${p.cornerstone!.until}` : undefined,
         run: () => keepsWord([pid]) && setState((prev) => releasePlayer(prev, pid, prev.settings.enabled ? true : undefined)),
       });
       return list;
@@ -1016,16 +1015,21 @@ export default function App({ boot }: { boot: BootResult }) {
   // Cards that more than one page shows
   const change = (make: (prev: LeagueState) => LeagueState) => setState((prev) => make(prev));
   const story = { state, onChange: change, onSelectPlayer: openPlayer };
-  const ownerCard = (
-    <OwnerCard
+  const ownerCard = <OwnerCard state={state} onAim={(aim) => setState((prev) => chooseAim(prev, aim))} />;
+  const staffCard = (
+    <StaffCard
       state={state}
-      onPromise={(picks) => setState((prev) => makePromises(prev, picks))}
-      onPatience={() => setState((prev) => askPatience(prev))}
+      onChoose={(staff, pids) => setState((prev) => chooseStaff(prev, staff, pids))}
+      onSelectPlayer={openPlayer}
     />
   );
-  const sponsorCard = (
-    <SponsorCard state={state} onSponsor={(id) => setState((prev) => chooseSponsor(prev, prev.userTid, id))} />
-  );
+  const series = userSeries(state);
+  const seriesCard =
+    series && knockoutRound(state, series.id) === undefined ? (
+      <SeriesPlanCard state={state} onPlan={(plan) => setState((prev) => planSeries(prev, userSeries(prev)!, plan))} />
+    ) : (
+      <PlaybookCard state={state} onChange={change} />
+    );
   const buyoutCard = (
     <BuyoutCard
       state={state}
@@ -1083,7 +1087,7 @@ export default function App({ boot }: { boot: BootResult }) {
       section: 'Team',
       items: [
         { id: 'roster', label: 'Roster & Academy', icon: Users },
-        { id: 'development', label: 'Development & Scrims', icon: TrendingUp },
+        { id: 'development', label: 'Development', icon: TrendingUp },
         { id: 'club', label: 'Club', icon: Building2 },
         { id: 'quests', label: 'Quests & Rivalries', icon: Flame },
       ],
@@ -1434,6 +1438,7 @@ export default function App({ boot }: { boot: BootResult }) {
               onSkipToFinal={() => finishSim(simToFinal(state))}
               onToMyMatch={() => finishSim(simToMyMatch(state))}
               onResign={resignPlayer}
+              onCornerstone={keepAsCornerstone}
               onShowTrophy={() => setTrophyOpen(true)}
               onWindowSign={(pid) => {
                 if (!acceptsPromise(pid)) return;
@@ -1465,7 +1470,7 @@ export default function App({ boot }: { boot: BootResult }) {
                   }
                 />
               }
-              playbook={<PlaybookCard state={state} onChange={change} />}
+              playbook={seriesCard}
               questions={{
                 bid: state.buyoutBid && buyoutCard,
                 trade: (
@@ -1493,8 +1498,9 @@ export default function App({ boot }: { boot: BootResult }) {
                     onSelectPlayer={openPlayer}
                   />
                 ),
-                promises: ownerCard,
-                sponsor: sponsorCard,
+                aim: ownerCard,
+                staff: staffCard,
+                midseason: <MidseasonCard state={state} onAnswer={(answer) => setState((prev) => takeStance(prev, answer))} />,
                 evening: <EveningCard {...story} />,
                 mystery: <MysteryCard {...story} />,
                 chapter: (
@@ -1529,6 +1535,7 @@ export default function App({ boot }: { boot: BootResult }) {
               }}
               lately={
                 <>
+                  {state.phase === 'PRESEASON' && <SeasonReviewCard state={state} />}
                   <OffseasonNews state={state} onSelectPlayer={openPlayer} />
                   <Retirements state={state} onSelectPlayer={openPlayer} />
                   <SeasonEventsCard state={state} />
@@ -1544,11 +1551,8 @@ export default function App({ boot }: { boot: BootResult }) {
               banners={<Banners state={state} />}
               goals={<GoalsCard state={state} onOpenQuests={() => navigate('quests')} />}
               owner={ownerCard}
-              sponsor={sponsorCard}
-              perks={<PerksCard state={state} onBuy={(id) => setState((prev) => buyPerk(prev, prev.userTid, id))} />}
-              specialist={
-                <SpecialistCard state={state} onHire={(id) => setState((prev) => hireSpecialist(prev, prev.userTid, id))} />
-              }
+              staff={staffCard}
+              review={<SeasonReviewCard state={state} />}
               meta={<MetaCard state={state} />}
               shelf={<ShelfCard {...story} />}
               numbers={<NumbersCard {...story} />}
@@ -1572,13 +1576,6 @@ export default function App({ boot }: { boot: BootResult }) {
               onSelectPlayer={openPlayer}
               onComparePlayer={addComparePlayer}
               onSwapSlots={(tid, a, b) => setState((prev) => swapRosterSlots(prev, tid, a, b))}
-              onSetScrimFocus={(tid, focus) => setState((prev) => setTeamScrimFocus(prev, tid, focus))}
-              onSetMentorPair={(tid, mentorPid, menteePid, lesson) =>
-                setState((prev) => setMentorPair(prev, tid, mentorPid, menteePid, lesson))
-              }
-              onRemoveMentorPair={(tid, menteePid) =>
-                setState((prev) => removeMentorPair(prev, tid, menteePid))
-              }
               onReleasePlayer={(pid) =>
                 keepsWord([pid]) &&
                 setState((prev) => releasePlayer(prev, pid, prev.settings.enabled ? true : undefined))
@@ -1593,7 +1590,6 @@ export default function App({ boot }: { boot: BootResult }) {
                 onSelectPlayer={openPlayer}
                 onLevel={(level) => setState((prev) => setAcademyPlan(prev, prev.userTid, level))}
                 onSignPro={(pid) => setState((prev) => signProDeal(prev, pid))}
-                onFocus={(pid) => setState((prev) => toggleFocusProspect(prev, prev.userTid, pid))}
                 onSendDown={(pid) => setState((prev) => joinAcademy(prev, prev.userTid, pid))}
                 onCallUp={(pid) => setState((prev) => callUp(prev, pid))}
                 onRelease={(pid) => setState((prev) => releaseFromAcademy(prev, pid))}
@@ -1605,18 +1601,8 @@ export default function App({ boot }: { boot: BootResult }) {
           {view === 'development' && (
             <DevelopmentView
               state={state}
-              onSpendToken={(pid) => setState((prev) => spendDevMomentumToken(prev, pid))}
               onSelectPlayer={openPlayer}
-              onSetScrimFocus={(tid, focus) => setState((prev) => setTeamScrimFocus(prev, tid, focus))}
-              onSetMentorPair={(tid, mentorPid, menteePid, lesson) =>
-                setState((prev) => setMentorPair(prev, tid, mentorPid, menteePid, lesson))
-              }
-              onRemoveMentorPair={(tid, menteePid) =>
-                setState((prev) => removeMentorPair(prev, tid, menteePid))
-              }
-              onToggleFocusProspect={(tid, pid) =>
-                setState((prev) => toggleFocusProspect(prev, tid, pid))
-              }
+              staff={staffCard}
             />
           )}
 
@@ -1671,8 +1657,7 @@ export default function App({ boot }: { boot: BootResult }) {
           {view === 'puzzles' && (
             <PuzzlesView
               state={state}
-              onRecordPuzzleReward={(puzzleId, points, cashK, pieces) =>
-                setState((prev) => recordPuzzleReward(prev, puzzleId, points, cashK, pieces))
+              onRecordPuzzleReward={(puzzleId, points) => setState((prev) => recordPuzzleReward(prev, puzzleId, points))
               }
               onSelectPlayer={openPlayer}
             />
@@ -1681,7 +1666,6 @@ export default function App({ boot }: { boot: BootResult }) {
           {view === 'quests' && (
             <QuestsView
               state={state}
-              onOpenDevelopment={() => navigate('development')}
               onSelectPlayer={openPlayer}
               onSelectTeam={(tid) => navigate('roster', tid)}
               onSelectGame={(gid) => openGame(gid, false)}

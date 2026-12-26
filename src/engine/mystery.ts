@@ -14,8 +14,6 @@ const CLUES = 3;
 /** The match day it surfaces falls in this range. */
 const FIRST_DAY = 7;
 const DAY_SPREAD = 8;
-/** Matches a hot or cold run lasts afterwards. */
-const AFTERMATH = 4;
 
 export const MYSTERIES: Record<MysteryKind, { title: string; opening: string; question: string }> = {
   burnout: {
@@ -176,7 +174,6 @@ export function confront(state: LeagueState, pid?: number): LeagueState {
   const { kind, season } = mystery;
 
   if (accused.pid === culprit.pid) {
-    culprit.streak = { hot: true, left: AFTERMATH };
     culprit.happiness = Math.min(100, (culprit.happiness ?? 65) + 10);
     remember(next, culprit, { id: `case-${season}-${culprit.pid}`, good: true, weight: 3, text: `${CAUGHT[kind]} (${season}).` });
     mystery.result = `It was ${culprit.ign}. You talk for an hour, and ${culprit.ign} comes out of it ready to play.`;
@@ -185,7 +182,6 @@ export function confront(state: LeagueState, pid?: number): LeagueState {
 
   accused.happiness = Math.max(0, (accused.happiness ?? 65) - 12);
   remember(next, accused, { id: `case-${season}-${accused.pid}`, good: false, weight: 2, text: `${ACCUSED[kind]} (${season}). It wasn’t me.` });
-  culprit.streak = { hot: false, left: AFTERMATH };
   remember(next, culprit, { id: `case-${season}-${culprit.pid}`, good: false, weight: 2, text: `${UNHEARD[kind]} (${season}).` });
   mystery.result = `It wasn’t ${accused.ign}, and they won’t forget being asked. It was ${culprit.ign}, who is still struggling.`;
   return next;

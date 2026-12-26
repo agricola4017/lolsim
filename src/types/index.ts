@@ -248,6 +248,8 @@ export interface Player {
   country: string;
   archetype: PlayerArchetype;
   avatar: AvatarSpec;
+  /** The club's one long deal: no trade or release through season `until`. */
+  cornerstone?: { tid: number; until: number };
   tid: number; // >= 0 team id, -1 free agent, -2 retired, -3 academy
   rosterSlot: number; // 0..4 starter slots matching ROLES, >=5 bench
   contract: PlayerContract;
@@ -456,24 +458,42 @@ export interface OriginRun {
   skipped?: boolean;
 }
 
-export type ScrimFocus =
-  | 'balanced'
-  | 'laning'
-  | 'teamfighting'
-  | 'macro'
-  | 'mechanics'
-  | 'champion_pool';
-
-export const SCRIM_FOCUS_LABELS: Record<ScrimFocus, { name: string; desc: string }> = {
-  balanced: { name: 'Balanced Scrims', desc: 'Even growth across all attributes' },
-  laning: { name: 'Lane Dominance', desc: 'Boosts Laning, Last Hitting & early-game pressure' },
-  teamfighting: { name: '5v5 Teamfighting', desc: 'Boosts Team Fighting, Positioning & Team Player' },
-  macro: { name: 'Macro & Shotcalling', desc: 'Boosts Awareness, Leadership & Adaptability' },
-  mechanics: { name: 'Mechanical Sparring', desc: 'Boosts Skill Shots, Summoner Spells & Risk Taking' },
-  champion_pool: { name: 'Champion Pool Deepening', desc: 'Boosts Adaptability, Consistency & Champion Mastery' },
-};
-
 export type MentorLesson = 'skill' | 'flaw' | 'strength';
+
+/** The staff's work for a season: every match now, or a few players' growth. */
+export type StaffFocus = 'now' | 'grow';
+export type SeriesPlan = 'safe' | 'bold';
+/** A choice that can be thanked for a player's growth. */
+export type GrowthChoice = 'build' | 'grow';
+
+/** What a club chose for a season. */
+export interface ClubChoices {
+  season: number;
+  staff?: StaffFocus;
+  growPids?: number[];
+  /** True when nobody chose and the coach did. */
+  byCoach?: boolean;
+  /** The roster on opening day. */
+  squad?: number[];
+  /** Whether that roster was still together at the end of the regular season. */
+  held?: boolean;
+}
+
+/** The user's choices this season and what is known of their effects. */
+export interface SeasonDecisions {
+  season: number;
+  midseason?: 'buy' | 'sell' | 'hold';
+  series: { id: string; name: string; foe: string; plan: SeriesPlan; right?: boolean }[];
+  growth: { pid: number; ign: string; choice: GrowthChoice }[];
+  /** How the season aim turned out. */
+  aim?: { name: string; text: string; good?: boolean };
+}
+
+export interface SeasonReview {
+  season: number;
+  tid: number;
+  lines: { choice: string; text: string; good?: boolean }[];
+}
 
 export interface MentorPair {
   /** What the pair works on this season. Left out means the likeliest lesson. */
@@ -560,13 +580,11 @@ export interface Team {
   losses: number;
   cash: number; // in $K
   hype: number; // 0..1
-  scrimFocus: ScrimFocus;
   mentorPairs: MentorPair[];
   /** Season whose salaries have been paid. */
   paidSeason?: number;
   /** True once the owner has covered a shortfall, which happens only once. */
   bailedOut?: boolean;
-  sponsor?: { season: number; id: SponsorId };
   /** Season in which the club used its one buyout. */
   buyoutSeason?: number;
   /** The style the club plays when no game plan is set. */
@@ -575,14 +593,7 @@ export interface Team {
   styleRecord?: { style: GamePlan; seasons: number };
   /** Titles rivals have studied this team through. */
   titlesStudied?: number;
-  specialist?: {
-    season: number;
-    kind: SpecialistKind;
-    name: string;
-    /** Cold matches a Drill sergeant has spared the club. */
-    saved?: number;
-  };
-  focusPids?: number[]; // at most 1 focus prospect
+  choices?: ClubChoices;
   academyLevel?: 1 | 2 | 3;
   /** Academy level the club pays for each season. The real one moves a step a year toward it. */
   academyPlan?: 1 | 2 | 3;
@@ -594,8 +605,6 @@ export interface Team {
   strategy?: TeamStrategy;
   /** Season the current plan started. Teams keep a plan for its whole length. */
   planSince?: number;
-  /** Front office purchases, which last one season. */
-  perks?: { season: number; ids: PerkId[] };
   /** How to play matches. Unset leaves it to the coaches, who pick the roster's strongest suit. */
   gamePlan?: GamePlan;
   /** True when the user picks substitutes themselves during a series. */
@@ -747,16 +756,9 @@ export interface AwardRecipient {
   summary: string;
 }
 
-export type SpecialistKind =
-  | 'psychologist'
-  | 'lane_coach'
-  | 'meta_analyst'
-  | 'drill_sergeant'
-  | 'mentor_coach'
-  | 'closer';
-
 export type OwnerType = 'youth' | 'showman' | 'accountant' | 'win_now';
-export type PromiseKind = 'keep' | 'starts' | 'mentor' | 'resign' | 'style' | 'final';
+/** What the season is for: bring on youth, play it straight, or spend now to win now. */
+export type SeasonAim = 'build' | 'compete' | 'all_in';
 
 export interface OwnerGoal {
   kind:
@@ -768,18 +770,11 @@ export interface OwnerGoal {
     | 'hype'
     | 'rookie_impact'
     | 'two_allstars'
-    | 'bot_lane';
+    | 'bot_lane'
+    | 'grow';
   pid?: number;
   tid?: number;
   value?: number;
-}
-
-export interface OwnerPromise {
-  kind: PromiseKind;
-  pid?: number;
-  style?: GamePlan;
-  broken?: boolean;
-  kept?: boolean;
 }
 
 export interface OwnerMeeting {
@@ -789,9 +784,8 @@ export interface OwnerMeeting {
   imperative: OwnerGoal;
   teamGoal: OwnerGoal;
   playerGoal: OwnerGoal;
-  offers: OwnerPromise[];
-  promises: OwnerPromise[];
-  agreed?: boolean;
+  /** Unset until the user chooses. The season is then played as 'compete'. */
+  aim?: SeasonAim;
   imperativeMet?: boolean;
 }
 
@@ -801,7 +795,9 @@ export interface OwnerReport {
   results: number;
   players: number;
   goals: number;
+  /** Points for the season aim. Reports from before aims hold the owner promises here. */
   promises: number;
+  aim?: SeasonAim;
   score: number;
   grade: 'A' | 'B' | 'C' | 'D' | 'F';
   security: number;
@@ -818,7 +814,8 @@ export interface OwnerState {
   reports: OwnerReport[];
   /** Seasons of patience left, including the tougher last one. */
   patience?: number;
-  askedPatience?: boolean;
+  /** The last season an all-in fell short, after which the owner won't fund another at once. */
+  allInFailed?: number;
   /** Clubs on offer after a firing. */
   jobOffers?: { tid: number; type: OwnerType }[];
 }
@@ -837,9 +834,6 @@ export type DynastyTier = 'champion' | 'repeat' | 'dynasty' | 'reign';
 export type CareerChapter = 'prospect' | 'breakout' | 'star' | 'icon' | 'twilight';
 
 export type WorldKind = 'random' | 'storyline' | 'fixed';
-
-export type SponsorId = 'safe' | 'goal_a' | 'goal_b';
-export type SponsorGoal = 'rookie' | 'rival' | 'allstar' | 'playoffs';
 
 export interface AwardBallot {
   analyst: 'numbers' | 'star' | 'form' | 'historian' | 'loyalist';
@@ -1113,7 +1107,6 @@ export type QuestType =
 export interface QuestReward {
   cashK: number;
   hype: number;
-  pieces: number; // quarter tokens
   badge: string;
 }
 
@@ -1320,7 +1313,6 @@ export interface TradeOffer {
   day: number;
 }
 
-export type PerkId = 'bootcamp' | 'psychologist' | 'fan_event';
 export type GamePlan = 'lane' | 'fight' | 'objectives';
 
 export interface StarPromise {
@@ -1356,9 +1348,10 @@ export interface LeagueState {
   rivalryTracker?: RivalryTracker;
   expansionDeclinedSeason?: number; // the coming season the user turned down adding clubs for
   rebalanceOffer?: boolean; // an older, inflated league still has a one-time rebalance on offer
-  devTokenPieces?: number; // quarter tokens: 4 make one development token
+  devTokenPieces?: number; // quarter tokens in saves from before the season choices
   devMomentumTokens?: number; // whole tokens in saves from before version 4
-  boostedPids?: number[];
+  decisions?: SeasonDecisions;
+  seasonReviews?: SeasonReview[];
   historicalSnapshots?: HistoricalRosterSnapshot[];
   playoffHistory?: Record<number, PlayoffSeries[]>;
   loreProgress?: LoreProgress;

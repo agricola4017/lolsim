@@ -1,6 +1,7 @@
 import { LeagueState, Player, Team, TimelineEvent } from '../types';
 import { hasBudget, spendable } from './budget';
 import { cloneState } from './cloneState';
+import { isCornerstone } from './decisions';
 import { chargePremium } from './storyline';
 import { calcPlayerValue } from './ratings';
 import { inSchool } from './round2/upgrades';
@@ -44,6 +45,7 @@ export function buyoutProblem(state: LeagueState, tid: number, pid: number): str
   if (!buyer || !player || player.tid < 0 || player.tid === tid) return 'Not a player you can buy out.';
   if (!buyoutWindowOpen(state)) return 'Buyouts happen once a season, around game 11.';
   if (buyer.buyoutSeason === state.season) return 'You have used this season’s buyout.';
+  if (isCornerstone(state, player)) return `${player.ign} is their cornerstone and isn’t for sale.`;
   if (!wantsMove(state, player, buyer)) return `${player.ign} doesn’t want to move.`;
   if (spendable(state, tid) < buyoutFee(state, player)) return 'Not enough cash for the fee.';
   const { capType, salaryCap } = state.settings;
@@ -64,7 +66,6 @@ function complete(state: LeagueState, buyer: Team, player: Player, fee: number, 
   player.tradeRequested = false;
   chargePremium(state, player);
   seller.mentorPairs = seller.mentorPairs.filter((m) => m.mentorPid !== player.pid && m.menteePid !== player.pid);
-  seller.focusPids = (seller.focusPids ?? []).filter((id) => id !== player.pid);
   const tracker = state.rivalryTracker;
   if (tracker) {
     const former = (tracker.formerTeamMap ??= {});
@@ -142,7 +143,7 @@ export function runAiBuyouts(state: LeagueState, tidy: (s: LeagueState, tid: num
         const seller = state.teams.find((t) => t.tid === p.tid)!;
         return seller.strategy === 'rebuild_5y' || p.tradeRequested;
       })
-      .filter((p) => wantsMove(state, p, buyer))
+      .filter((p) => wantsMove(state, p, buyer) && !isCornerstone(state, p))
       // A school's graduates are wanted a little more than their ratings say
       .sort((a, b) => calcPlayerValue(b) * (inSchool(state, b.pid) ? 1.1 : 1) - calcPlayerValue(a) * (inSchool(state, a.pid) ? 1.1 : 1))[0];
     if (!target) continue;

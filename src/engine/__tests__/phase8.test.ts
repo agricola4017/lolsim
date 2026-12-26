@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LeagueState, Player } from '../../types';
 import { withSeed } from '../../utils/seededRandom';
 import { recordBonds, settleDuos, DUO_BOND } from '../duos';
-import { EVENING_DAYS, EVENING_GAIN, knock, openEvening } from '../evenings';
+import { EVENING_DAYS, knock, openEvening } from '../evenings';
 import { simulateGame } from '../gameSim';
 import { giveHeirloom } from '../heirlooms';
 import { goatPillars, goatScoreFor } from '../history';
@@ -176,18 +176,17 @@ describe('Numbers', () => {
 });
 
 describe('Free evenings', () => {
-  it('lifts one rating of the player visited, within potential', () => {
+  it('cheers the player visited and leaves their ratings alone', () => {
     const s = league();
     s.day = EVENING_DAYS[0];
     openEvening(s);
     expect(s.evening!.pids).toHaveLength(3);
     const pid = s.evening!.pids[0];
     const before = byPid(s, pid);
-    before.ratings.pot = 99;
     const next = knock(s, pid);
     const after = byPid(next, pid);
-    const total = (p: Player) => Object.entries(p.ratings).reduce((n, [k, v]) => (k === 'ovr' || k === 'pot' || k === 'season' ? n : n + v), 0);
-    expect(total(after) - total(before)).toBe(EVENING_GAIN);
+    expect(after.ratings).toEqual(before.ratings);
+    expect(after.happiness!).toBeGreaterThan(before.happiness ?? 65);
     expect(next.evening!.result).toBeTruthy();
     expect(knock(next, pid)).toBe(next);
   });
@@ -222,12 +221,12 @@ describe('Locker room mystery', () => {
     const s = withCase(2026);
     const { culprit, suspects } = s.mystery!;
     const right = confront(s, culprit);
-    expect(byPid(right, culprit).streak?.hot).toBe(true);
+    expect(byPid(right, culprit).happiness!).toBeGreaterThan(byPid(s, culprit).happiness ?? 65);
     expect(feeling(byPid(right, culprit), s.userTid)).toBeGreaterThan(0);
     const other = suspects.find((pid) => pid !== culprit)!;
     const wrong = confront(s, other);
     expect(feeling(byPid(wrong, other), s.userTid)).toBeLessThan(0);
-    expect(byPid(wrong, culprit).streak?.hot).toBe(false);
+    expect(feeling(byPid(wrong, culprit), s.userTid)).toBeLessThan(0);
     expect(confront(wrong, culprit)).toBe(wrong);
     const passed = confront(s);
     expect(passed.players).toEqual(s.players);

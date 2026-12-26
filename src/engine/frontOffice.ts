@@ -1,60 +1,5 @@
-import { LeagueState, PerkId, Player, StarPromise, Team } from '../types';
-import type { YearKind, YearOdds } from './archetypes';
-import { cloneState } from './cloneState';
+import { LeagueState, Player, StarPromise } from '../types';
 import { aggregateSeasonStats } from './awards';
-import { hasBudget, spendable } from './budget';
-
-export const PERKS: { id: PerkId; name: string; cost: number; effect: string }[] = [
-  { id: 'bootcamp', name: 'Bootcamp', cost: 400, effect: 'A quiet offseason is a little more likely to become a good one.' },
-  { id: 'psychologist', name: 'Sports psychologist', cost: 300, effect: 'Players are a little less likely to decline this offseason.' },
-  { id: 'fan_event', name: 'Fan event', cost: 200, effect: 'Raises your club’s hype.' },
-];
-export const MAX_PERKS = 2;
-
-const BOOTCAMP_SHIFT = 0.12; // share of stalls that become growth
-const PSYCH_SHIFT = 0.2; // share of declines that become stalls
-
-export function hasPerk(state: LeagueState, team: Team | undefined, id: PerkId): boolean {
-  // A bootcamp taken as a road trip only brings the growth boost if it went to Seoul
-  const trip = state.r2?.trip;
-  if (id === 'bootcamp' && team?.tid === state.userTid && trip?.season === state.season && trip.notes.length > 0 && !trip.seoul) return false;
-  return team?.perks?.season === state.season && team.perks.ids.includes(id);
-}
-
-/** Why a purchase isn't possible, or undefined if it is. */
-export function perkProblem(state: LeagueState, team: Team, id: PerkId): string | undefined {
-  const perk = PERKS.find((p) => p.id === id)!;
-  if (team.perks?.season === state.season && team.perks.ids.includes(id)) return 'Already bought this season.';
-  if (team.perks?.season === state.season && team.perks.ids.length >= MAX_PERKS) {
-    return `Only ${MAX_PERKS} a season.`;
-  }
-  const free = hasBudget(state) ? spendable(state, team.tid) : team.cash;
-  if (free < perk.cost) return 'Not enough cash.';
-  return undefined;
-}
-
-function buy(state: LeagueState, team: Team, id: PerkId): void {
-  if (perkProblem(state, team, id)) return;
-  team.cash -= PERKS.find((p) => p.id === id)!.cost;
-  const ids = team.perks?.season === state.season ? team.perks.ids : [];
-  team.perks = { season: state.season, ids: [...ids, id] };
-  if (id === 'fan_event') team.hype = Math.min(1, team.hype + 0.08);
-}
-
-export function buyPerk(state: LeagueState, tid: number, id: PerkId): LeagueState {
-  const next = cloneState(state);
-  const team = next.teams.find((t) => t.tid === tid);
-  if (team) buy(next, team, id);
-  return next;
-}
-
-/** Each AI team spends on the one thing its plan needs most. */
-export function buyAiPerks(state: LeagueState): void {
-  for (const team of state.teams) {
-    if (team.tid === state.userTid && !state.settings.spectatorMode) continue;
-    buy(state, team, team.strategy === 'win_now' && !hasBudget(state) ? 'psychologist' : team.strategy === 'rebuild_5y' ? 'bootcamp' : 'fan_event');
-  }
-}
 
 /** Sponsorship and prize money, paid once a season. */
 export function paySeasonIncome(state: LeagueState): void {
@@ -63,20 +8,6 @@ export function paySeasonIncome(state: LeagueState): void {
     const prize = finish === 'Champion' ? 300 : finish === 'Finals' ? 200 : finish?.startsWith('Missed') ? 0 : 100;
     team.cash += Math.round(150 + team.hype * 200 + prize);
   }
-}
-
-export function perkOdds(state: LeagueState, team: Team | undefined, odds: YearOdds): YearOdds {
-  // Stalling is whatever is left over, so only gain and decline are moved
-  const next = { ...odds };
-  if (hasPerk(state, team, 'bootcamp')) next.gain += (1 - odds.gain - odds.lose) * BOOTCAMP_SHIFT;
-  if (hasPerk(state, team, 'psychologist')) next.lose -= odds.lose * PSYCH_SHIFT;
-  return next;
-}
-
-export function perkKind(state: LeagueState, team: Team | undefined, kind: YearKind): YearKind {
-  if (kind === 'stall' && hasPerk(state, team, 'bootcamp') && Math.random() < BOOTCAMP_SHIFT) return 'growth';
-  if (kind === 'regress' && hasPerk(state, team, 'psychologist') && Math.random() < PSYCH_SHIFT) return 'stall';
-  return kind;
 }
 
 /** Players this good ask for something in return for signing. */

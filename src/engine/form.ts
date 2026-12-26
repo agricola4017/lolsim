@@ -1,7 +1,6 @@
-import { GameRecord, LeagueState, Player, PlayerStatsLine, Situation, Team } from '../types';
+import { GameRecord, LeagueState, Player, PlayerStatsLine, Situation } from '../types';
 import { summarizeImpact } from './impact';
 import { recordChampion } from './signatures';
-import { specialistOf } from './specialists';
 import { hasTrait, TRAITS } from './traits';
 
 /** Hot and cold streaks, plus the record a player builds up in each trait situation. */
@@ -13,11 +12,7 @@ export const STREAK_SIZE = 5;
 /** Matches kept for the hot and cold tags. */
 const RECENT_KEPT = 5;
 
-/** How many matches the Drill sergeant takes off a cold spell and a hot streak. */
-const DRILL_COLD = 2;
-const DRILL_HOT = 1;
-
-function advanceStreak(p: Player, teammates: Player[], drilled?: Team): void {
+function advanceStreak(p: Player, teammates: Player[]): void {
   if (p.streak) {
     p.streak.left -= 1;
     if (p.streak.left <= 0) delete p.streak;
@@ -30,27 +25,22 @@ function advanceStreak(p: Player, teammates: Player[], drilled?: Team): void {
     if (hasTrait(p, 'metronome')) length = 2;
     if (teammates.some((t) => t.pid !== p.pid && hasTrait(t, 'locker_room_glue'))) length -= 1;
   }
-  const left = Math.max(1, length - (drilled ? (hot ? DRILL_HOT : DRILL_COLD) : 0));
-  if (drilled && !hot) drilled.specialist!.saved = (drilled.specialist!.saved ?? 0) + Math.max(1, length) - left;
-  p.streak = { hot, left };
+  p.streak = { hot, left: Math.max(1, length) };
 }
 
 /** Update streaks, recent form and trait records after a match. `formerFoes` have faced old friends. */
 export function recordForm(
-  state: LeagueState,
   game: GameRecord,
   players: Map<number, Player>,
   formerFoes: Set<number>
 ): void {
   for (const box of [game.blue, game.red]) {
     const squad = box.players.flatMap((pb) => players.get(pb.pid) ?? []);
-    const club = state.teams.find((t) => t.tid === box.tid);
-    const drilled = specialistOf(state, club) === 'drill_sergeant' ? club : undefined;
     const situations = new Set<Situation>(box.situations ?? []);
     for (const pb of box.players) {
       const p = players.get(pb.pid);
       if (!p) continue;
-      advanceStreak(p, squad, drilled);
+      advanceStreak(p, squad);
       if (pb.impact === undefined) continue;
       recordChampion(p, pb.champName, pb.impact, game.season);
       p.recentImpact = [...(p.recentImpact ?? []), pb.impact].slice(-RECENT_KEPT);

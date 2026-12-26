@@ -1,30 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { LeagueState } from '../../types';
 import { withSeed } from '../../utils/seededRandom';
-import { buyPerk, getStarPromise, judgePromises, perkOdds, promisePenalty, recordPromise } from '../frontOffice';
+import { getStarPromise, judgePromises, promisePenalty, recordPromise } from '../frontOffice';
 import { createNewLeague, signFreeAgent } from '../league';
 
 const fresh = withSeed(91, () => createNewLeague());
 const me = (s: LeagueState) => s.teams.find((t) => t.tid === s.userTid)!;
-
-describe('Front office', () => {
-  it('charges for a purchase and allows two a season', () => {
-    const one = buyPerk(fresh, fresh.userTid, 'bootcamp');
-    expect(me(one).cash).toBe(me(fresh).cash - 400);
-    const three = buyPerk(buyPerk(one, one.userTid, 'psychologist'), one.userTid, 'fan_event');
-    expect(me(three).perks!.ids).toEqual(['bootcamp', 'psychologist']);
-    expect(me(three).focusPids).toEqual(me(fresh).focusPids);
-  });
-
-  it('raises the odds of a good year without creating new ones', () => {
-    const bought = buyPerk(fresh, fresh.userTid, 'bootcamp');
-    const odds = { gain: 0.5, lose: 0.2, leapShare: 0.1 };
-    const better = perkOdds(bought, me(bought), odds);
-    expect(better.gain).toBeGreaterThan(0.5);
-    expect(better.lose).toBe(0.2);
-    expect(better.gain + better.lose).toBeLessThan(1);
-  });
-});
 
 describe('Star promises', () => {
   const star = () => {

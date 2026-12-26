@@ -15,7 +15,6 @@ import {
 } from '../history';
 import {
   payQuestReward,
-  spendDevMomentumToken,
   refreshFranchiseQuests,
 } from '../quests';
 import { simulateGame } from '../gameSim';
@@ -177,34 +176,25 @@ describe('LoLSim Phase 3 Engine & Analytics Suite', () => {
     }
   });
 
-  it('5. Dynamic Rivalry Quests, Momentum Tokens & God Mode Rebalancing', () => {
+  it('5. Dynamic Rivalry Quests & God Mode Rebalancing', () => {
     const league = createNewLeague();
     refreshFranchiseQuests(league);
 
     expect(league.quests).toBeDefined();
     expect(league.quests!.length).toBeGreaterThan(0);
 
-    // A quest pays its token pieces once
+    // A quest pays once
     const sampleQuest = league.quests![0];
-    sampleQuest.reward = { cashK: 250, hype: 0.1, pieces: 6, badge: 'Test Badge' };
+    sampleQuest.reward = { cashK: 250, hype: 0.1, badge: 'Test Badge' };
+    const team = league.teams.find((t) => t.tid === league.userTid)!;
+    const before = team.cash;
     payQuestReward(league, sampleQuest);
     payQuestReward(league, sampleQuest);
-    const claimedState = league;
-    expect(claimedState.devTokenPieces).toBe(6);
-
-    // Test spending Dev Momentum Token via spendDevMomentumToken
-    const userStarter = claimedState.players.find(
-      (p) => p.tid === claimedState.userTid && p.rosterSlot < 5
-    )!;
-    const tokenSpent = spendDevMomentumToken(claimedState, userStarter.pid);
-    expect(tokenSpent.devTokenPieces).toBe(2);
-    expect(tokenSpent.boostedPids).toContain(userStarter.pid);
-    // Two pieces are not a whole token
-    expect(spendDevMomentumToken(tokenSpent, tokenSpent.players[1].pid)).toBe(tokenSpent);
+    expect(team.cash - before).toBe(125); // halved against tougher rivals
 
     // Test rebalanceExistingLeagueRatings safely shifts ratings while leaving >100 God Mode players untouched
-    const gmPlayer = tokenSpent.players.find((p) => p.tid === tokenSpent.userTid && p.rosterSlot === 4)!;
-    const edited = godModeEditPlayer(tokenSpent, gmPlayer.pid, {
+    const gmPlayer = league.players.find((p) => p.tid === league.userTid && p.rosterSlot === 4)!;
+    const edited = godModeEditPlayer(league, gmPlayer.pid, {
       ratings: { laning: 110, teamFighting: 105 },
     });
     expect(edited.players.find((p) => p.pid === gmPlayer.pid)?.ratings.laning).toBe(110);

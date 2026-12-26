@@ -1,5 +1,12 @@
 import React from 'react';
 import { Trophy } from 'lucide-react';
+import {
+  CORNERSTONE_DISCOUNT,
+  CORNERSTONE_LOCK,
+  CORNERSTONE_YEARS,
+  cornerstonePrice,
+  cornerstoneProblem,
+} from '../../engine/cornerstone';
 import { originOpen } from '../../engine/origin';
 import { worldsPremium } from '../../engine/worldsAwards';
 import { potText } from '../../engine/scouting';
@@ -10,11 +17,12 @@ import { WorldsAwardsLine } from '../WorldsAwardsCard';
 import { Hero, HeroProps, LastMatch, PlayNow, PlayerName, showCard, teamOf } from './shared';
 
 /** The season in review, then who to keep. */
-export const ResignHero: React.FC<HeroProps & { onResign: (pid: number) => void; onShowTrophy: () => void }> = ({
+export const ResignHero: React.FC<HeroProps & { onResign: (pid: number) => void; onCornerstone: (pid: number) => void; onShowTrophy: () => void }> = ({
   state,
   play,
   badge,
   onResign,
+  onCornerstone,
   onShowTrophy,
   onSelectPlayer,
   onSelectGame,
@@ -31,6 +39,7 @@ export const ResignHero: React.FC<HeroProps & { onResign: (pid: number) => void;
     : state.players
         .filter((p) => p.tid === state.userTid && p.contract.exp <= state.season)
         .sort((a, b) => b.ratings.ovr - a.ratings.ovr);
+  const builders = expiring.filter((p) => !cornerstoneProblem(state, p));
   const yours = [record?.playoffResult === 'Champion' ? 'league champions' : record?.playoffResult.toLowerCase(),
     run ? run.label.charAt(0).toLowerCase() + run.label.slice(1) : 'no Worlds']
     .filter(Boolean)
@@ -95,6 +104,29 @@ export const ResignHero: React.FC<HeroProps & { onResign: (pid: number) => void;
               </div>
             );
           })}
+          {builders.length > 0 && (
+            <details className="home-question">
+              <summary>Build around one of them: a cornerstone deal</summary>
+              <p style={{ fontSize: 13 }}>
+                {CORNERSTONE_YEARS} years at {Math.round(CORNERSTONE_DISCOUNT * 100)}% less, but you can’t trade or release them for{' '}
+                {CORNERSTONE_LOCK} seasons. You can have one at a time.
+              </p>
+              {builders.map((p) => (
+                <div key={p.pid} className="home-row">
+                  <span className="home-row-text">
+                    <strong>{p.ign}</strong>{' '}
+                    <span className="preview-sub">
+                      {p.role} · {p.age} · {p.ratings.ovr}/{potText(state, p)} ·{' '}
+                      {formatMoney(cornerstonePrice(askingPrice(state, p).amount, state.settings.minContract))} × {CORNERSTONE_YEARS}yr
+                    </span>
+                  </span>
+                  <button type="button" className="btn btn-sm" onClick={() => onCornerstone(p.pid)}>
+                    Build around
+                  </button>
+                </div>
+              ))}
+            </details>
+          )}
           {originOpen(state) && state.originRun?.season !== state.season && (
             <button type="button" className="home-row" onClick={() => showCard('q-origin')}>
               <span className="home-mark optional">Optional</span>

@@ -230,9 +230,7 @@ function simHomeMatches(state: LeagueState, rival: InternationalTeam): Side[] {
     losses: 0,
     cash: 0,
     hype: 0.5,
-    scrimFocus: 'balanced',
     mentorPairs: [],
-    focusPids: [],
     history: [],
   });
   const opponents = Array.from({ length: HOME_RIVALS }, (_, i) => ({

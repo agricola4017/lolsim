@@ -1,14 +1,13 @@
-import { LeagueState } from '../types';
+import { LeagueState, SeasonAim } from '../types';
 import { formatMoney } from '../utils/format';
-import { hasBudget, SPONSOR_GOALS, sponsorGoalMet, sponsorOffers } from './budget';
-import { describeGoal, describePromise, goalMet, promiseKept } from './owner';
-import { questCash, formatTokenPieces } from './quests';
+import { AIMS, describeGoal, goalMet } from './owner';
+import { questCash } from './quests';
 
-/** Everything the season asks of the club, in one list: the owner's must, goals, promises, sponsor and quests. */
+/** Everything the season asks of the club, in one list: the owner's must and goals, the season's aim and quests. */
 
 export interface Goal {
   id: string;
-  from: 'A must' | 'Owner' | 'Promise' | 'Sponsor' | 'Quest';
+  from: 'A must' | 'Owner' | 'Aim' | 'Quest';
   text: string;
   /** Undefined while it can't be told yet. */
   met?: boolean;
@@ -16,6 +15,12 @@ export interface Goal {
   progress?: [number, number];
   reward?: string;
 }
+
+const AIM_GOALS: Record<SeasonAim, string> = {
+  build: 'have two players aged 22 or under grow',
+  compete: 'make the playoffs',
+  all_in: 'reach the final',
+};
 
 export function clubGoals(state: LeagueState): Goal[] {
   if (state.settings.spectatorMode || state.owner?.jobOffers) return [];
@@ -30,24 +35,8 @@ export function clubGoals(state: LeagueState): Goal[] {
     goals.push({ id: 'must', from: 'A must', text: describeGoal(state, meeting.imperative), met: met(meeting.imperative) });
     goals.push({ id: 'team', from: 'Owner', text: describeGoal(state, meeting.teamGoal), met: met(meeting.teamGoal) });
     goals.push({ id: 'player', from: 'Owner', text: describeGoal(state, meeting.playerGoal), met: met(meeting.playerGoal) });
-    meeting.promises.forEach((p, i) =>
-      goals.push({ id: `promise-${i}`, from: 'Promise', text: describePromise(state, p), met: promiseKept(state, p) })
-    );
-  }
-
-  const offer =
-    hasBudget(state) && team.sponsor?.season === state.season
-      ? sponsorOffers(state, team.tid).find((o) => o.id === team.sponsor!.id)
-      : undefined;
-  if (offer?.goal) {
-    const rival = state.teams.find((t) => t.tid === offer.rivalTid);
-    goals.push({
-      id: 'sponsor',
-      from: 'Sponsor',
-      text: `${offer.name} pays more if ${SPONSOR_GOALS[offer.goal]}${rival ? ` (${rival.abbrev})` : ''}`,
-      met: sponsorGoalMet(state, team, offer) || undefined,
-      reward: formatMoney(offer.bonus),
-    });
+    const { aim } = meeting;
+    if (aim) goals.push({ id: 'aim', from: 'Aim', text: `${AIMS[aim].name}: ${AIM_GOALS[aim]}` });
   }
 
   const share = (q: { progress: number; goal: number }) => (q.goal > 0 ? q.progress / q.goal : 0);
@@ -57,7 +46,7 @@ export function clubGoals(state: LeagueState): Goal[] {
       from: 'Quest',
       text: q.title,
       progress: [q.progress, q.goal],
-      reward: `${formatMoney(questCash(state, q))}${q.reward.pieces > 0 ? ` and ${formatTokenPieces(q.reward.pieces)}` : ''}`,
+      reward: formatMoney(questCash(state, q)),
     });
   }
   return goals;

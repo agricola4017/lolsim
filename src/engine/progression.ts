@@ -1,13 +1,13 @@
 import { ACADEMY_LEVELS, academyLevel } from './academy';
-import { perkKind, perkOdds } from './frontOffice';
+import { decisionsOf, GROW_SHIFT, growthLifts, liftOdds, rollWithLifts } from './decisions';
 import {
   ARCHETYPE_LABELS,
+  GamePlan,
   LeagueState,
   Player,
   PlayerRatings,
   ProgressionReportEntry,
   RatingKey,
-  ScrimFocus,
   SkillBadge,
   Team,
   TimelineEvent,
@@ -29,7 +29,7 @@ import { fixedOvr, progressLegend, setOvr } from './storyline';
 import { inSchool, noteLesson } from './round2/upgrades';
 import { applyLesson, LessonResult, rollLesson } from './mentoring';
 import { hasTrait } from './traits';
-import { specialistOf } from './specialists';
+import { styleOf } from './meta';
 import { getWorldsFinal } from './international';
 import { undoCamp } from './worldsPrep';
 import {
@@ -56,13 +56,11 @@ const MECH_KEYS: RatingKey[] = [
   'summonerSpells',
 ];
 
-const SCRIM_BONUSES: Record<ScrimFocus, RatingKey[]> = {
-  balanced: [],
-  laning: ['laning', 'lastHitting', 'riskTaking'],
-  teamfighting: ['teamFighting', 'positioning', 'teamPlayer'],
-  macro: ['awareness', 'leadership', 'adaptability'],
-  mechanics: ['skillShots', 'summonerSpells', 'positioning'],
-  champion_pool: ['adaptability', 'consistency', 'awareness'],
+/** What a year of practising a style teaches. It shapes growth and adds none. */
+const STYLE_LESSONS: Record<GamePlan, RatingKey[]> = {
+  lane: ['laning', 'lastHitting', 'riskTaking'],
+  fight: ['teamFighting', 'positioning', 'teamPlayer'],
+  objectives: ['awareness', 'leadership', 'adaptability'],
 };
 
 const SKILL_TO_RATINGS: Record<SkillBadge, RatingKey[]> = {
@@ -102,7 +100,6 @@ function buildOddsInput(
   state: LeagueState,
   p: Player,
   reachedAge: number,
-  team: Team | undefined,
   mentor: Player | undefined,
   mentoring: boolean
 ): YearOddsInput {
@@ -120,8 +117,6 @@ function buildOddsInput(
     form: inAcademy ? 0.25 : form,
     mentorScore: mentor && evaluateMentorCompatibility(mentor, p).score,
     mentoring,
-    focus: Boolean(team?.focusPids?.includes(p.pid)),
-    token: Boolean(state.boostedPids?.includes(p.pid)),
     cushionMult: state.settings.regressionCushionMultiplier,
     snubbed: p.snubbedSeason === state.season,
   };
@@ -134,15 +129,16 @@ const EVENT_POT_RISE = 0.15;
 const STAGE_FRIGHT_CURE = 0.5;
 
 /** A player's odds for the coming offseason, from the season so far and the boosts they have now. */
-export function getNextOffseasonOdds(state: LeagueState, p: Player): YearOdds {
+export function getNextOffseasonOdds(state: LeagueState, p: Player, lifts = growthLifts(state, p)): YearOdds {
   const team = state.teams.find((t) => t.tid === p.tid);
   const mentorPid = team?.mentorPairs.find((m) => m.menteePid === p.pid)?.mentorPid;
   const mentor = state.players.find((x) => x.pid === mentorPid && x.tid === p.tid);
   const mentoring = Boolean(team?.mentorPairs.some((m) => m.mentorPid === p.pid));
-  const input = buildOddsInput(state, p, p.age + 1, team, mentor, mentoring);
+  const input = buildOddsInput(state, p, p.age + 1, mentor, mentoring);
   // Before the first game, assume an average year instead of an idle one
   if (state.phase === 'PRESEASON' || !state.schedule.some((g) => g.played)) input.gp = undefined;
-  const odds = perkOdds(state, team, getYearOdds(input));
+  const lift = lifts.reduce((sum, l) => sum + l.shift, 0);
+  const odds = { ...liftOdds(getYearOdds(input), lift) };
   // Someone at their POT can only gain if the POT itself rises
   if (p.ratings.pot - p.ratings.ovr <= 1) {
     const potRises =
@@ -150,6 +146,15 @@ export function getNextOffseasonOdds(state: LeagueState, p: Player): YearOdds {
     odds.gain = Math.min(odds.gain, potRises * (1 - odds.lose));
   }
   return odds;
+}
+
+/** A player's chance to grow without the staff's work and with it. */
+export function staffDifference(state: LeagueState, p: Player): [number, number] {
+  const others = growthLifts(state, p).filter((l) => l.choice !== 'grow');
+  return [
+    getNextOffseasonOdds(state, p, others).gain,
+    getNextOffseasonOdds(state, p, [...others, { choice: 'grow', shift: GROW_SHIFT }]).gain,
+  ];
 }
 
 /** Roll the OVR change for a kind of year. Gains lean toward the small end. */
@@ -200,10 +205,10 @@ export function findPotEvent(state: LeagueState, player: Player, kind: YearKind)
 /**
  * Run the offseason. For each player:
  * 1. Pick the kind of year (leap, growth, stall, regress) from age, archetype, playing time, form,
- *    mentor, focus and token. Those only move the odds.
+ *    mentor and the club's choices. Those only move the odds.
  * 2. Let POT rise if the player has reached it (rarely) or had a named event, then size the change.
  *    OVR never passes POT.
- * 3. Spread the change over the ratings, shaped by archetype, scrim focus and mentor skills, so the
+ * 3. Spread the change over the ratings, shaped by archetype, the club's style and mentor skills, so the
  *    new OVR lands on the chosen change.
  * God Mode ratings above 100 are preserved.
  */
@@ -218,7 +223,6 @@ export function runOffseasonProgression(state: LeagueState): {
   const nextSeason = state.season + 1;
   const teamMap = new Map<number, Team>(state.teams.map((t) => [t.tid, t]));
   const playerMap = new Map<number, Player>(state.players.map((p) => [p.pid, p]));
-  const boostedSet = new Set<number>(state.boostedPids ?? []);
 
   const menteeToMentor = new Map<number, Player>();
   const lessons = new Map<number, LessonResult>();
@@ -229,7 +233,7 @@ export function runOffseasonProgression(state: LeagueState): {
       const mentee = playerMap.get(pair.menteePid);
       if (mentor && mentee && mentor.tid === team.tid && mentee.tid === team.tid) {
         menteeToMentor.set(mentee.pid, mentor);
-        lessons.set(mentee.pid, rollLesson(mentor, mentee, pair.lesson, specialistOf(state, team) === 'mentor_coach', inSchool(state, mentor.pid)));
+        lessons.set(mentee.pid, rollLesson(mentor, mentee, pair.lesson, inSchool(state, mentor.pid)));
         const rolled = lessons.get(mentee.pid)!;
         if (rolled.skill || rolled.fixed || rolled.gained) {
           mentee.lessonSeason = state.season;
@@ -255,10 +259,7 @@ export function runOffseasonProgression(state: LeagueState): {
     const team = p.tid >= 0 ? teamMap.get(p.tid) : undefined;
     const mentor = menteeToMentor.get(p.pid);
     const profile = ARCHETYPE_PROFILES[p.archetype];
-    // Extra training reaches the academy too
-    const club = team ?? (p.academyTid === undefined ? undefined : teamMap.get(p.academyTid));
-    const isFocus = Boolean(club?.focusPids?.includes(p.pid));
-    const hasMomentumToken = boostedSet.has(p.pid);
+    const lifts = growthLifts(state, p);
 
     p.age += 1;
     if (p.tid >= 0) {
@@ -290,14 +291,14 @@ export function runOffseasonProgression(state: LeagueState): {
 
     const allowUncapped = RATING_KEYS.some((k) => p.ratings[k] > 100);
     const mentoring = mentorPids.has(p.pid);
-    const oddsInput = buildOddsInput(state, p, p.age, club, mentor, mentoring);
+    const oddsInput = buildOddsInput(state, p, p.age, mentor, mentoring);
     const { gp = 0, form = 0, mentorScore } = oddsInput;
     const mentorBoost = mentorScore !== undefined;
     const lesson = lessons.get(p.pid);
     const transferredSkill = lesson?.skill;
 
-    let kind = perkKind(state, team, rollYearKind(getYearOdds(oddsInput)));
-
+    const year = rollWithLifts(getYearOdds(oddsInput), lifts, rollYearKind);
+    let kind = year.kind;
 
     const potEvent = findPotEvent(state, p, kind);
     const reachedPot = oldPot - oldOvr <= 1;
@@ -329,7 +330,7 @@ export function runOffseasonProgression(state: LeagueState): {
 
     const performanceCushion = p.age >= 26 && form >= 0.25 && kind !== 'regress';
 
-    const scrimKeys = team ? SCRIM_BONUSES[team.scrimFocus] : [];
+    const styleKeys = team ? STYLE_LESSONS[styleOf(team)] : [];
     const skillTargetKeys = transferredSkill ? SKILL_TO_RATINGS[transferredSkill] : [];
 
     const nextRatings: PlayerRatings = {
@@ -344,8 +345,8 @@ export function runOffseasonProgression(state: LeagueState): {
       if (profile.signatureRatings.includes(key) && delta > 0) {
         delta *= 1.12;
       }
-      if (scrimKeys.includes(key)) {
-        delta += (isFocus ? 1.5 : 1.0) + Math.random() * 1.3;
+      if (styleKeys.includes(key)) {
+        delta += 1 + Math.random() * 1.3;
       }
       if (skillTargetKeys.includes(key)) {
         delta += 3.5 + Math.random() * 3.0;
@@ -428,16 +429,19 @@ export function runOffseasonProgression(state: LeagueState): {
       }
     }
 
-    const masteryDelta = (team?.scrimFocus === 'champion_pool' ? 4 : 1) + (isFocus ? 2 : 0);
     for (const cid of Object.keys(p.champMastery)) {
       const target = Math.min(99, effectiveRating(nextRatings.ovr) + 18);
       const cur = p.champMastery[cid];
       if (cur < target) {
-        p.champMastery[cid] = Math.min(99, Math.round(cur + masteryDelta + Math.random() * 2));
+        p.champMastery[cid] = Math.min(99, Math.round(cur + 1 + Math.random() * 2));
       }
     }
 
     const deltaOvr = nextRatings.ovr - oldOvr;
+    const thanksTo = deltaOvr > 0 && (kind === 'growth' || kind === 'leap') ? year.thanksTo : undefined;
+    if (thanksTo && (p.tid === state.userTid || p.academyTid === state.userTid)) {
+      decisionsOf(state).growth.push({ pid: p.pid, ign: p.ign, choice: thanksTo });
+    }
     const topGains = [...deltas]
       .filter((d) => d.delta > 0)
       .sort((a, b) => b.delta - a.delta)
@@ -464,10 +468,9 @@ export function runOffseasonProgression(state: LeagueState): {
         })
       );
     }
-    if (hasMomentumToken) notes.push('Token used');
     if (mentorBoost && mentor) notes.push(`Mentored by ${mentor.ign}`, ...lessonLines);
     if (mentoring && kind !== 'regress') notes.push('Stayed sharp by mentoring');
-    if (isFocus) notes.push('Focus Prospect');
+    if (thanksTo) notes.push(thanksTo === 'grow' ? 'Grew because the staff worked on them' : 'Grew because it was a Build season');
     if (performanceCushion) notes.push('Good season held off decline');
     if (newSkill) notes.push(`Unlocked ${newSkill}`);
     if (evolvedArchetype) notes.push(`Evolved into ${ARCHETYPE_LABELS[evolvedArchetype]}`);
@@ -490,7 +493,6 @@ export function runOffseasonProgression(state: LeagueState): {
         performanceCushion,
         yearKind: kind,
         potEvent: breakthrough ? potEvent : undefined,
-        focusBoost: isFocus,
         playingTimeGp: gp,
         topGains,
         topDrops,
@@ -546,9 +548,6 @@ export function runOffseasonProgression(state: LeagueState): {
     p.storyline.push(ev);
     events.push(ev);
   }
-
-  // Consume spent momentum tokens after offseason runs
-  state.boostedPids = [];
 
   report.sort((a, b) => b.newOvr - b.oldOvr - (a.newOvr - a.oldOvr));
   return { report, events };

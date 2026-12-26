@@ -80,7 +80,7 @@ export const Round2Cards: React.FC<Props & { only: Round2Part[] }> = ({ state, o
 
       {on('trip') && tripOpen(state) && (
         <Card title="Road Trip">
-          <p style={text}>Your bootcamp is a trip with three stops. You pick a place at each one.</p>
+          <p style={text}>Your staff take the players they work on, and the team, on a trip with three stops. You pick a place at each one.</p>
           <button type="button" className="btn btn-sm btn-primary" onClick={() => onChange(planTrip)}>
             Set off
           </button>

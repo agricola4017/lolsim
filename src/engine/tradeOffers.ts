@@ -1,6 +1,7 @@
 import { LeagueState, Player, Team, TradeOffer } from '../types';
 import { calcTradeValue } from './aiStrategy';
 import { cloneState } from './cloneState';
+import { answerMidseason } from './decisions';
 import { rumouredFirst } from './events/rumours';
 import { evaluateTrade, executeTrade } from './league';
 import { isCompetitive } from './rivalClubs';
@@ -24,13 +25,18 @@ const fairFor = (gets: Player, gives: Player, competitive: boolean) =>
  * A one-for-one swap in the same role that `team` wants and `otherTid` could reasonably take.
  * Same-role swaps leave both lineups complete.
  */
-function findSwap(state: LeagueState, team: Team, otherTid: number): [Player, Player] | undefined {
+function findSwap(
+  state: LeagueState,
+  team: Team,
+  otherTid: number,
+  suits: (give: Player, get: Player) => boolean = () => true
+): [Player, Player] | undefined {
   const mine = state.players.filter((p) => p.tid === team.tid);
   const theirs = state.players.filter((p) => p.tid === otherTid);
   const swaps: [Player, Player][] = [];
   for (const get of theirs) {
     for (const give of mine) {
-      if (give.role !== get.role || !suitsPlan(team, get, give) || !fairFor(give, get, isCompetitive(state))) continue;
+      if (give.role !== get.role || !suits(give, get) || !suitsPlan(team, get, give) || !fairFor(give, get, isCompetitive(state))) continue;
       // The proposer must itself be content with the price, by the same rule it uses on offers
       if (!evaluateTrade(state, otherTid, team.tid, [get.pid], [give.pid]).accepted) continue;
       swaps.push([give, get]);
@@ -51,29 +57,49 @@ export function tradeInterest(state: LeagueState): { fromTid: number; pid: numbe
 
 const shuffled = <T>(list: T[]) => [...list].sort(() => Math.random() - 0.5);
 
+/** What a swap must bring the user when they are buying or selling. */
+const STANCES = {
+  buy: (give: Player, get: Player) => give.ratings.ovr > get.ratings.ovr,
+  sell: (give: Player, get: Player) => give.age < get.age && give.ratings.pot > get.ratings.pot,
+};
+
+function offersFor(state: LeagueState, clubs: Team[], stance?: 'buy' | 'sell'): TradeOffer[] {
+  const offers: TradeOffer[] = [];
+  for (const team of clubs) {
+    if (offers.length >= MAX_OFFERS) break;
+    const swap = findSwap(state, team, state.userTid, stance && STANCES[stance]);
+    if (!swap) continue;
+    const [give, get] = swap;
+    if (offers.some((o) => o.wants.includes(get.pid))) continue;
+    offers.push({
+      id: `offer-${state.season}-${state.day}-${team.tid}`,
+      fromTid: team.tid,
+      gives: [give.pid],
+      wants: [get.pid],
+      season: state.season,
+      day: state.day,
+    });
+  }
+  return offers;
+}
+
+/** Tell the league the user is buying, selling or holding. Buyers and sellers hear offers at once. */
+export function takeStance(state: LeagueState, stance: 'buy' | 'sell' | 'hold'): LeagueState {
+  const next = answerMidseason(state, stance);
+  if (next === state) return state;
+  const clubs = shuffled(next.teams.filter((t) => t.tid !== next.userTid));
+  next.tradeOffers = stance === 'hold' ? [] : offersFor(next, clubs, stance);
+  return next;
+}
+
 /** Put offers to the user and let two AI teams deal with each other. Changes the state given. */
 export function runTradeWindow(state: LeagueState): void {
   const userActive = !state.settings.spectatorMode;
   const ai = shuffled(state.teams.filter((t) => !userActive || t.tid !== state.userTid));
 
   if (userActive) {
-    const offers: TradeOffer[] = [];
-    for (const team of rumouredFirst(state, ai)) {
-      if (offers.length >= MAX_OFFERS) break;
-      const swap = findSwap(state, team, state.userTid);
-      if (!swap) continue;
-      const [give, get] = swap;
-      if (offers.some((o) => o.wants.includes(get.pid))) continue;
-      offers.push({
-        id: `offer-${state.season}-${state.day}-${team.tid}`,
-        fromTid: team.tid,
-        gives: [give.pid],
-        wants: [get.pid],
-        season: state.season,
-        day: state.day,
-      });
-    }
-    state.tradeOffers = offers;
+    const stance = state.decisions?.season === state.season ? state.decisions.midseason : undefined;
+    state.tradeOffers = stance === 'hold' ? [] : offersFor(state, rumouredFirst(state, ai), stance);
   }
 
   // One deal a window between a rebuilding team and a contender

@@ -3,19 +3,18 @@ import { LeagueState, Player } from '../../types';
 import { withSeed } from '../../utils/seededRandom';
 import { getYearOdds, YEAR_ODDS_BY_AGE } from '../archetypes';
 import { cloneState } from '../cloneState';
+import { chooseStaff } from '../decisions';
 import { addMissingClubs, canAddClubs, defaultProtected } from '../expansion';
 import {
   addRookieClass,
   advancePhase,
   createNewLeague,
-  getMentorBlockReason,
-  setMentorPair,
   simNextDay,
   simToPhaseEnd,
 } from '../league';
 import { chanceOfWins } from '../odds';
 import { getNextOffseasonOdds, runOffseasonProgression } from '../progression';
-import { formatTokenPieces, piecesForChance, refreshFranchiseQuests } from '../quests';
+import { difficultyOf, refreshFranchiseQuests } from '../quests';
 import { hydrateLeague } from '../storage';
 
 const clone = <T,>(v: T): T => structuredClone(v);
@@ -92,8 +91,8 @@ describe('Growth', () => {
   it('boosts raise the odds without guaranteeing a gain', () => {
     const base = { age: 19, archetype: 'lane_bully' as const, ovr: 45, pot: 70, gp: 22 };
     const plain = getYearOdds(base);
-    const all = getYearOdds({ ...base, focus: true, mentorScore: 100, token: true, form: 1 });
-    for (const boost of [{ focus: true }, { mentorScore: 70 }, { token: true }]) {
+    const all = getYearOdds({ ...base, mentorScore: 100, form: 1 });
+    for (const boost of [{ mentorScore: 70 }, { form: 1 }]) {
       const o = getYearOdds({ ...base, ...boost });
       expect(o.gain).toBeGreaterThan(plain.gain);
       expect(o.lose).toBeLessThan(plain.lose);
@@ -156,37 +155,9 @@ describe('Rookie classes', () => {
   });
 });
 
-describe('Mentor pairs', () => {
-  const setup = () => {
-    const s = createNewLeague();
-    const roster = userRoster(s);
-    roster.forEach((p) => (p.age = 22));
-    roster[0].age = 27;
-    return { s, mentor: roster[0], young: roster[1], third: roster[2] };
-  };
-
-  it('need a five-year gap, allow one pair, and lock once games are played', () => {
-    const { s, mentor, young, third } = setup();
-    expect(getMentorBlockReason(s, s.userTid)).toBeNull();
-    expect(setMentorPair(s, s.userTid, young.pid, third.pid)).toBe(s);
-    let next = setMentorPair(s, s.userTid, mentor.pid, young.pid);
-    next = setMentorPair(next, next.userTid, mentor.pid, third.pid);
-    expect(next.teams[next.userTid].mentorPairs).toEqual([
-      { mentorPid: mentor.pid, menteePid: third.pid },
-    ]);
-    const played = simNextDay(next);
-    expect(getMentorBlockReason(played, played.userTid)).toContain('locked');
-    expect(setMentorPair(played, played.userTid, mentor.pid, young.pid)).toBe(played);
-
-    mentor.age = 25;
-    expect(getMentorBlockReason(s, s.userTid)).toContain('5 or more years older');
-  });
-});
-
-describe('Quests and tokens', () => {
+describe('Quests', () => {
   it('pays more for harder quests', () => {
-    expect([0.8, 0.5, 0.2, 0.08, 0.01].map(piecesForChance)).toEqual([0, 1, 2, 4, 6]);
-    expect([1, 4, 6, 0].map(formatTokenPieces)).toEqual(['¼ token', '1 token', '1½ tokens', '0 tokens']);
+    expect([0.8, 0.5, 0.2, 0.08, 0.01].map(difficultyOf)).toEqual([0, 1, 2, 4, 6]);
     expect(chanceOfWins(0.5, 2, 1)).toBeCloseTo(0.75);
     expect(chanceOfWins(0.5, 2, 2)).toBeCloseTo(0.25);
     expect(chanceOfWins(0.5, 1, 2)).toBe(0);
@@ -201,7 +172,6 @@ describe('Quests and tokens', () => {
       expect(s.quests!.filter((q) => !q.completed && q.type === 'nemesis_player').length).toBeLessThanOrEqual(2);
       const done = s.quests!.filter((q) => q.completed);
       expect(done.every((q) => q.claimed)).toBe(true);
-      expect(s.devTokenPieces).toBe(done.reduce((sum, q) => sum + q.reward.pieces, 0));
 
       s.season += 1;
       refreshFranchiseQuests(s);
@@ -225,7 +195,10 @@ describe('Quests and tokens', () => {
         s.quests = [];
         refreshFranchiseQuests(s);
       }
-      s = setMentorPair(s, s.userTid, vet.pid, rookie.pid);
+      // The staff pair the player they are bringing on with the only veteran old enough
+      for (const p of userRoster(s)) if (p.pid !== vet.pid && p.pid !== rookie.pid) p.age = 22;
+      s.players.find((p) => p.pid === rookie.pid)!.ratings.pot = 90;
+      s = chooseStaff(s, 'grow', [rookie.pid]);
       s = simNextDay(s);
       const quest = () => s.quests!.find((q) => q.type === 'sign_veteran')!;
       expect(quest().progress).toBe(quest().goal);
@@ -243,7 +216,9 @@ describe('Older saves', () => {
     delete s.devTokenPieces;
     s.devMomentumTokens = 3;
     const pids = userRoster(s).map((p) => p.pid);
-    s.teams[0].focusPids = [pids[0], pids[1]];
+    pids.slice(0, 2).forEach((pid) => Object.assign(s.players.find((p) => p.pid === pid)!, { age: 19 }));
+    s.players.filter((p) => pids.slice(0, 2).includes(p.pid)).forEach((p) => (p.ratings.pot = 95));
+    Object.assign(s.teams[0], { focusPids: [pids[0], pids[1]] });
     s.quests = [
       {
         ...s.quests![0], id: 'old-done', completed: true, claimed: false,
@@ -256,14 +231,19 @@ describe('Older saves', () => {
     return s;
   };
 
-  it('keep the full value of their tokens and one focus prospect', () => {
+  it('are paid for their tokens, and focus prospects become the staff’s picks', () => {
     const old = oldSave();
-    const first = old.teams[0].focusPids![0];
+    const cash = old.teams[0].cash;
+    const focus = (old.teams[0] as unknown as { focusPids: number[] }).focusPids;
     const s = hydrateLeague(old);
-    expect(s.devTokenPieces).toBe(16); // 3 held + 1 unclaimed, in quarters
+    const quest = s.quests!.find((q) => q.id === 'old-done')!;
+    expect(quest.claimed).toBe(true);
+    // Three whole tokens at $100K, and the waiting quest: its token, and half its cash against tougher rivals
+    expect(s.teams[0].cash).toBe(cash + 300 + 100 + 50);
+    expect(s.devTokenPieces).toBeUndefined();
     expect(s.devMomentumTokens).toBeUndefined();
-    expect(s.teams[0].focusPids).toEqual([first]);
-    expect(hydrateLeague(clone(s)).devTokenPieces).toBe(16);
+    expect(s.teams[0].choices).toMatchObject({ staff: 'grow', growPids: focus });
+    expect(hydrateLeague(clone(s)).teams[0].cash).toBe(cash + 450);
   });
 
   it('can add both clubs between seasons, with an expansion draft', () => {

@@ -209,11 +209,11 @@ describe('Questions waiting', () => {
   it('counts what closes at the first match, and nothing once it is answered or past', () => {
     const s = league(2);
     const ids = () => pendingQuestions(s).map((q) => q.id);
-    expect(ids()).toEqual(expect.arrayContaining(['promises', 'sponsor']));
-    s.owner!.meeting!.agreed = true;
-    s.teams[s.userTid].sponsor = { season: s.season, id: 'safe' };
-    expect(ids()).not.toContain('promises');
-    expect(ids()).not.toContain('sponsor');
+    expect(ids()).toEqual(expect.arrayContaining(['aim', 'staff']));
+    s.owner!.meeting!.aim = 'compete';
+    s.teams[s.userTid].choices = { season: s.season, staff: 'now' };
+    expect(ids()).not.toContain('aim');
+    expect(ids()).not.toContain('staff');
   });
 
   it('puts what lapses at the next match day first, and never blocks playing', () => {
@@ -222,7 +222,7 @@ describe('Questions waiting', () => {
     expect(pendingQuestions(s)[0].id).toBe('trade');
     const next = withSeed(2, () => simNextDay(s));
     expect(next.games.length).toBeGreaterThan(0);
-    expect(pendingQuestions(next).map((q) => q.id)).not.toContain('promises');
+    expect(pendingQuestions(next).map((q) => q.id)).not.toContain('aim');
   });
 
   it('asks invitations on Home after what is waiting, without counting them', () => {
@@ -253,15 +253,14 @@ describe('Questions waiting', () => {
 });
 
 describe('Goals', () => {
-  it('lists the must first, then goals, promises, sponsor and quests, and sums them up in a line', () => {
+  it('lists the must first, then goals, the aim and quests, and sums them up in a line', () => {
     const s = league(2);
     const meeting = s.owner!.meeting!;
-    meeting.promises = [{ ...meeting.offers[0] }];
+    meeting.aim = 'compete';
     s.settings.realBudget = true;
-    s.teams[s.userTid].sponsor = { season: s.season, id: 'goal_a' };
     const goals = clubGoals(s);
-    expect(goals.slice(0, 5).map((g) => g.from)).toEqual(['A must', 'Owner', 'Owner', 'Promise', 'Sponsor']);
-    expect(goals.slice(5).every((g) => g.from === 'Quest')).toBe(true);
+    expect(goals.slice(0, 4).map((g) => g.from)).toEqual(['A must', 'Owner', 'Owner', 'Aim']);
+    expect(goals.slice(4).every((g) => g.from === 'Quest')).toBe(true);
     // Nothing is on track by luck before a match
     expect(goals.slice(0, 3).every((g) => g.met === undefined)).toBe(true);
     s.teams[s.userTid].wins = 9;

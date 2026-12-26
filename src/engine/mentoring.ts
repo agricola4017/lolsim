@@ -14,8 +14,6 @@ export const LESSON_NAMES: Record<MentorLesson, string> = {
 
 /** A school teaches its skill more reliably. */
 const SCHOOL_SKILL_CHANCE = 0.5;
-/** Added by a mentor coach, for mentees under 22. */
-const MENTOR_COACH_LIFT = 0.15;
 
 export const LESSON_CHANCE = { skill: 0.35, flaw: 0.25, flawWithStrength: 0.4, strength: 0.15 };
 
@@ -104,13 +102,12 @@ export function rollLesson(
   mentor: Player,
   mentee: Player,
   wanted?: MentorLesson,
-  coached = false,
   school = false
 ): LessonResult {
   const lesson = chooseLesson(mentor, mentee, wanted);
   const option = getLessonOptions(mentor, mentee).find((o) => o.lesson === lesson);
   const base = lesson === 'skill' && school ? SCHOOL_SKILL_CHANCE : option?.chance ?? 0;
-  if (!lesson || !option || Math.random() >= base + (coached && mentee.age < 22 ? MENTOR_COACH_LIFT : 0)) return { lesson };
+  if (!lesson || !option || Math.random() >= base) return { lesson };
   if (lesson === 'skill') {
     return { lesson, skill: pick(mentor.skills.filter((sk) => !mentee.skills.includes(sk))) };
   }

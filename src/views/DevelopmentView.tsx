@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArchetypeBadge } from '../components/ArchetypeBadge';
 import {
-  AlertTriangle,
   Award,
   ChevronDown,
   ChevronUp,
@@ -10,26 +9,17 @@ import {
   Search,
   Shield,
   Sparkles,
-  Star,
-  Target,
-  Trash2,
   TrendingDown,
   TrendingUp,
-  UserPlus,
   Users,
-  Zap,
 } from 'lucide-react';
 import { PlayerLine, playerMarks, PlayerNotes } from '../components/PlayerLine';
 import { useShowMore } from '../components/ShowMore';
 import {
   ARCHETYPE_PROFILES,
-  evaluateMentorCompatibility,
   getPlayerDevStatus,
-  MENTOR_AGE_GAP,
   projectPlayerTrajectory,
 } from '../engine/archetypes';
-import { getMentorBlockReason } from '../engine/league';
-import { getTokens } from '../engine/quests';
 import { getNextOffseasonOdds } from '../engine/progression';
 import {
   ARCHETYPE_LABELS,
@@ -37,23 +27,16 @@ import {
   Player,
   ProgressionReportEntry,
   Role,
-  ScrimFocus,
-  SCRIM_FOCUS_LABELS,
   SKILL_BADGE_INFO,
-  MentorLesson,
 } from '../types';
-import { chooseLesson, getLessonOptions, LESSON_NAMES } from '../engine/mentoring';
 import { formatSigned } from '../utils/format';
-import { potMid, potText } from '../engine/scouting';
+import { potText } from '../engine/scouting';
 
 export interface DevelopmentViewProps {
   state: LeagueState;
   onSelectPlayer: (pid: number) => void;
-  onSetScrimFocus: (tid: number, focus: ScrimFocus) => void;
-  onSetMentorPair: (tid: number, mentorPid: number, menteePid: number, lesson?: MentorLesson) => void;
-  onRemoveMentorPair: (tid: number, menteePid: number) => void;
-  onToggleFocusProspect: (tid: number, pid: number) => void;
-  onSpendToken: (pid: number) => void;
+  /** The card where the user chooses the staff's work. */
+  staff: React.ReactNode;
 }
 
 type DevTab = 'scrims' | 'log';
@@ -79,38 +62,6 @@ const ROLE_COLORS: Record<Role, string> = {
   MID: '#2563eb',
   ADC: '#dc2626',
   SUP: '#7c3aed',
-};
-
-const SCRIM_KEYS = Object.keys(SCRIM_FOCUS_LABELS) as ScrimFocus[];
-
-const SCRIM_BOOST_DETAILS: Record<
-  ScrimFocus,
-  { attrs: string[]; tag: string }
-> = {
-  balanced: {
-    attrs: ['All Attributes (Balanced)'],
-    tag: 'Well-Rounded',
-  },
-  laning: {
-    attrs: ['Laning', 'Last Hitting', 'Risk Taking'],
-    tag: 'Early Pressure',
-  },
-  teamfighting: {
-    attrs: ['Team Fighting', 'Positioning', 'Team Player'],
-    tag: '5v5 Clutches',
-  },
-  macro: {
-    attrs: ['Awareness', 'Leadership', 'Adaptability'],
-    tag: 'Shotcalling',
-  },
-  mechanics: {
-    attrs: ['Skill Shots', 'Summoner Spells', 'Positioning'],
-    tag: 'Hands & Outplays',
-  },
-  champion_pool: {
-    attrs: ['Adaptability', 'Consistency', 'Awareness', 'Champ Mastery'],
-    tag: 'Draft Flex',
-  },
 };
 
 function getOvrPillStyle(val: number): React.CSSProperties | undefined {
@@ -148,35 +99,6 @@ function getOvrPillStyle(val: number): React.CSSProperties | undefined {
     color: 'var(--accent-red)',
     border: '1px solid rgba(220, 53, 69, 0.35)',
   };
-}
-
-function getGradeStyle(grade: 'S' | 'A' | 'B' | 'C'): React.CSSProperties {
-  switch (grade) {
-    case 'S':
-      return {
-        background: 'linear-gradient(135deg, #d97706, #f59e0b)',
-        color: '#fff',
-        border: '1px solid rgba(245, 158, 11, 0.8)',
-      };
-    case 'A':
-      return {
-        backgroundColor: 'rgba(34, 160, 85, 0.18)',
-        color: 'var(--accent-green)',
-        border: '1px solid rgba(34, 160, 85, 0.5)',
-      };
-    case 'B':
-      return {
-        backgroundColor: 'rgba(37, 99, 235, 0.16)',
-        color: 'var(--accent-blue)',
-        border: '1px solid rgba(37, 99, 235, 0.45)',
-      };
-    case 'C':
-      return {
-        backgroundColor: 'rgba(220, 53, 69, 0.14)',
-        color: 'var(--accent-red)',
-        border: '1px solid rgba(220, 53, 69, 0.35)',
-      };
-  }
 }
 
 function getPlayingTimeBadgeStyle(
@@ -239,7 +161,6 @@ function getCushionBadgeStyle(
 interface TrajectoryChartProps {
   player: Player;
   hasMentor: boolean;
-  isFocus: boolean;
 }
 
 /**
@@ -249,11 +170,10 @@ interface TrajectoryChartProps {
 const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
   player,
   hasMentor,
-  isFocus,
 }) => {
   const points = useMemo(
-    () => projectPlayerTrajectory(player, hasMentor, isFocus),
-    [player, hasMentor, isFocus]
+    () => projectPlayerTrajectory(player, hasMentor),
+    [player, hasMentor]
   );
 
   const width = 280;
@@ -458,17 +378,13 @@ const TrajectoryChart: React.FC<TrajectoryChartProps> = ({
 };
 
 /**
- * Development & Progression Hub featuring Scrim Focus, Veteran Mentorship Lab,
+ * Development & Progression Hub featuring the staff's plan,
  * 5-Year Trajectory Scouting Cards, and Multi-Season Offseason Progression Logs.
  */
 export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
   state,
   onSelectPlayer,
-  onSetScrimFocus,
-  onSetMentorPair,
-  onRemoveMentorPair,
-  onToggleFocusProspect,
-  onSpendToken,
+  staff,
 }) => {
   const [activeTab, setActiveTab] = useState<DevTab>('scrims');
   const [selectedTid, setSelectedTid] = useState<number>(state.userTid);
@@ -486,7 +402,6 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
   );
 
   const isUserTeam = team.tid === state.userTid;
-  const canEdit = isUserTeam || state.settings.enabled;
 
   const roster = useMemo(() => {
     return state.players
@@ -509,96 +424,6 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
     [state.teams]
   );
 
-  // Why mentoring isn't available right now (season under way, or no 5-year age gap)
-  const mentorBlockReason = useMemo(
-    () => getMentorBlockReason(state, team.tid),
-    [state, team.tid]
-  );
-
-  // Only players with a teammate at least 5 years younger can mentor, best teachers first
-  const mentorCandidates = useMemo(() => {
-    const youngest = Math.min(...roster.map((p) => p.age));
-    return roster
-      .filter((p) => p.age - youngest >= MENTOR_AGE_GAP)
-      .sort((a, b) => {
-        const aScore = a.ratings.awareness + a.ratings.leadership + a.age * 1.5;
-        const bScore = b.ratings.awareness + b.ratings.leadership + b.age * 1.5;
-        return bScore - aScore || b.ratings.ovr - a.ratings.ovr;
-      });
-  }, [roster]);
-
-  const [mentorPid, setMentorPid] = useState<number>(0);
-  const [menteePid, setMenteePid] = useState<number>(0);
-  const [wantedLesson, setWantedLesson] = useState<MentorLesson | undefined>(undefined);
-
-  const menteesFor = (mentor: Player | undefined) =>
-    mentor
-      ? roster
-          .filter((p) => mentor.age - p.age >= MENTOR_AGE_GAP)
-          .sort((a, b) => a.age - b.age || potMid(state, b) - potMid(state, a))
-      : [];
-  const menteeCandidates = menteesFor(roster.find((p) => p.pid === mentorPid));
-
-  // Keep the selection valid as the roster or the chosen mentor changes
-  useEffect(() => {
-    const mentor = mentorCandidates.find((p) => p.pid === mentorPid) ?? mentorCandidates[0];
-    const options = menteesFor(mentor);
-    const mentee = options.find((p) => p.pid === menteePid) ?? options[0];
-    setMentorPid(mentor?.pid ?? 0);
-    setMenteePid(mentee?.pid ?? 0);
-  }, [mentorPid, menteePid, mentorCandidates]);
-
-  const bestSuggestedPair = useMemo(() => {
-    let best: { mentorPid: number; menteePid: number; score: number; tie: number } | null = null;
-
-    for (const mentor of mentorCandidates) {
-      for (const mentee of menteesFor(mentor)) {
-        const compat = evaluateMentorCompatibility(mentor, mentee);
-        const tie =
-          compat.transferableSkills.length * 100 +
-          mentee.ratings.pot -
-          mentee.age * 2;
-        if (!best || compat.score > best.score || (compat.score === best.score && tie > best.tie)) {
-          best = { mentorPid: mentor.pid, menteePid: mentee.pid, score: compat.score, tie };
-        }
-      }
-    }
-    return best;
-  }, [mentorCandidates, roster]);
-
-  const selectedMentor = useMemo(
-    () => roster.find((p) => p.pid === mentorPid),
-    [roster, mentorPid]
-  );
-  const selectedMentee = useMemo(
-    () => roster.find((p) => p.pid === menteePid),
-    [roster, menteePid]
-  );
-
-  const liveCompatibility = useMemo(() => {
-    if (!selectedMentor || !selectedMentee || selectedMentor.pid === selectedMentee.pid) {
-      return null;
-    }
-    return evaluateMentorCompatibility(selectedMentor, selectedMentee);
-  }, [selectedMentor, selectedMentee]);
-
-  const lessonOptions =
-    selectedMentor && selectedMentee ? getLessonOptions(selectedMentor, selectedMentee) : [];
-  const lesson =
-    selectedMentor && selectedMentee
-      ? chooseLesson(selectedMentor, selectedMentee, wantedLesson)
-      : undefined;
-
-  const activePairExists = useMemo(() => {
-    if (!selectedMentor || !selectedMentee) return false;
-    return team.mentorPairs.some(
-      (pair) =>
-        pair.mentorPid === selectedMentor.pid &&
-        pair.menteePid === selectedMentee.pid &&
-        chooseLesson(selectedMentor, selectedMentee, pair.lesson) === lesson
-    );
-  }, [team.mentorPairs, selectedMentor, selectedMentee, lesson]);
-
   // Map active mentor relationships on this team for quick badges on player cards
   const menteeToMentor = useMemo(() => {
     const map = new Map<number, Player>();
@@ -620,12 +445,6 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
     }
     return map;
   }, [team.mentorPairs, roster]);
-
-  const focusPids = team.focusPids ?? [];
-  const focusCount = focusPids.length;
-
-  const tokens = getTokens(state);
-  const boosted = state.boostedPids ?? [];
 
   // =========================================================================
   // TAB 2: OFFSEASON PROGRESSION LOG STATE & LOGIC
@@ -814,9 +633,9 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
       {/* Page Header */}
       <div className="page-header">
         <div>
-          <h1 className="page-title">Development &amp; Progression Hub</h1>
+          <h1 className="page-title">Development</h1>
           <p className="page-subtitle">
-            Direct team scrim drills, pair veteran mentors with rising talent, scout 5-year OVR curves, and audit offseason growth.
+            What your staff work on, who is likely to grow next and how each offseason went.
           </p>
         </div>
 
@@ -877,7 +696,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
           onClick={() => setActiveTab('scrims')}
         >
           <Flame size={14} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 6 }} />
-          Scrims &amp; Mentorship
+          Who will grow
         </button>
         <button
           type="button"
@@ -905,518 +724,11 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
       </div>
 
       {/* ================================================================= */}
-      {/* TAB 1: SCRIMS & MENTORSHIP                                        */}
+      {/* TAB 1: WHO WILL GROW                                               */}
       {/* ================================================================= */}
       {activeTab === 'scrims' && (
         <div className="stack">
-          {/* Team Scrim Focus Card */}
-          <div className="card">
-            <div className="card-title">
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-                <Target size={16} color="var(--accent-blue)" />
-                Team Scrim Focus — {team.abbrev}
-              </span>
-              <span
-                className="badge"
-                style={{
-                  backgroundColor: 'rgba(37, 99, 235, 0.14)',
-                  color: 'var(--accent-blue)',
-                  border: '1px solid rgba(37, 99, 235, 0.3)',
-                }}
-              >
-                Active: {SCRIM_FOCUS_LABELS[team.scrimFocus].name}
-              </span>
-            </div>
-            <p style={{ margin: '0 0 10px', fontSize: 12.5, color: 'var(--text-muted)' }}>
-              Choose where your coaching staff allocates daily scrim blocks. Highlighted attributes receive bonus offseason progression across the roster.
-            </p>
-
-            <div className="grid-3">
-              {SCRIM_KEYS.map((focus) => {
-                const info = SCRIM_FOCUS_LABELS[focus];
-                const boost = SCRIM_BOOST_DETAILS[focus];
-                const isActive = team.scrimFocus === focus;
-                return (
-                  <button
-                    key={focus}
-                    type="button"
-                    disabled={!canEdit}
-                    onClick={() => onSetScrimFocus(team.tid, focus)}
-                    style={{
-                      textAlign: 'left',
-                      padding: '10px 12px',
-                      borderRadius: 'var(--radius)',
-                      border: isActive
-                        ? '2px solid var(--accent-blue)'
-                        : '1px solid var(--border-strong)',
-                      background: isActive
-                        ? 'var(--row-user)'
-                        : 'var(--bg-surface-alt)',
-                      cursor: canEdit ? 'pointer' : 'not-allowed',
-                      opacity: !canEdit && !isActive ? 0.72 : 1,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 6,
-                      transition: 'border-color 0.12s, background 0.12s',
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 6,
-                        width: '100%',
-                      }}
-                    >
-                      <span style={{ fontWeight: 800, fontSize: 13.5 }}>
-                        {info.name}
-                      </span>
-                      {isActive ? (
-                        <span
-                          className="badge"
-                          style={{
-                            backgroundColor: 'var(--accent-blue)',
-                            color: '#fff',
-                          }}
-                        >
-                          ACTIVE
-                        </span>
-                      ) : (
-                        <span
-                          className="badge"
-                          style={{
-                            backgroundColor: 'var(--bg-surface)',
-                            color: 'var(--text-muted)',
-                            border: '1px solid var(--border)',
-                          }}
-                        >
-                          {boost.tag}
-                        </span>
-                      )}
-                    </div>
-
-                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)', lineHeight: 1.35 }}>
-                      {info.desc}
-                    </div>
-
-                    <div className="row-wrap" style={{ gap: 4, marginTop: 'auto', paddingTop: 2 }}>
-                      {boost.attrs.map((attr) => (
-                        <span
-                          key={attr}
-                          className="badge"
-                          style={{
-                            fontSize: 10.5,
-                            backgroundColor: isActive
-                              ? 'rgba(37, 99, 235, 0.18)'
-                              : 'var(--bg-surface)',
-                            color: isActive
-                              ? 'var(--accent-blue)'
-                              : 'var(--text-main)',
-                            border: isActive
-                              ? '1px solid rgba(37, 99, 235, 0.4)'
-                              : '1px solid var(--border)',
-                          }}
-                        >
-                          +{attr}
-                        </span>
-                      ))}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Veteran Mentorship Lab Card */}
-          <div className="card">
-            <div className="card-title">
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-                <GraduationCap size={17} color="var(--accent-green)" />
-                Veteran Mentorship Lab
-              </span>
-              <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>
-                One pair a season
-              </span>
-            </div>
-            <p style={{ margin: '0 0 10px', fontSize: 12.5, color: 'var(--text-muted)' }}>
-              The mentor must be at least {MENTOR_AGE_GAP} years older. The mentee gets better odds
-              of a gain, and the mentor is about a quarter less likely to decline.
-            </p>
-
-              <div className={mentorBlockReason ? 'stack' : 'grid-2'}>
-                {/* Left: Selector & Live Compatibility Preview */}
-                {mentorBlockReason ? (
-                  <div
-                    style={{
-                      padding: '9px 11px',
-                      borderRadius: 'var(--radius)',
-                      border: '1px solid var(--border)',
-                      background: 'var(--bg-surface-alt)',
-                      fontSize: 12.5,
-                    }}
-                  >
-                    {mentorBlockReason}
-                  </div>
-                ) : (
-                <div className="stack" style={{ gap: 10 }}>
-                  <div className="grid-2" style={{ gap: 10 }}>
-                    <div>
-                      <label
-                        htmlFor="mentor-select"
-                        style={{
-                          display: 'block',
-                          fontSize: 11.5,
-                          fontWeight: 700,
-                          color: 'var(--text-muted)',
-                          marginBottom: 4,
-                        }}
-                      >
-                        SELECT MENTOR (EXPERIENCED FIRST)
-                      </label>
-                      <select
-                        id="mentor-select"
-                        className="select"
-                        style={{ width: '100%' }}
-                        value={mentorPid}
-                        onChange={(e) => setMentorPid(Number(e.target.value))}
-                      >
-                        {mentorCandidates.map((p) => (
-                          <option key={p.pid} value={p.pid}>
-                            {p.ign} ({p.role} • {p.age}y • {p.ratings.ovr} OVR • IQ{' '}
-                            {p.ratings.awareness}/Ldr {p.ratings.leadership})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="mentee-select"
-                        style={{
-                          display: 'block',
-                          fontSize: 11.5,
-                          fontWeight: 700,
-                          color: 'var(--text-muted)',
-                          marginBottom: 4,
-                        }}
-                      >
-                        SELECT MENTEE
-                      </label>
-                      <select
-                        id="mentee-select"
-                        className="select"
-                        style={{ width: '100%' }}
-                        value={menteePid}
-                        onChange={(e) => setMenteePid(Number(e.target.value))}
-                      >
-                        {menteeCandidates.map((p) => (
-                          <option key={p.pid} value={p.pid}>
-                            {p.ign} ({p.role} • {p.age}y • {p.ratings.ovr}/{potText(state, p)})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Live Compatibility Preview Box */}
-                  {liveCompatibility &&
-                    selectedMentor &&
-                    selectedMentee && (
-                      <div
-                        style={{
-                          padding: 12,
-                          borderRadius: 'var(--radius)',
-                          border: '1px solid var(--border-strong)',
-                          background: 'var(--bg-surface-alt)',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 9,
-                        }}
-                      >
-                        <div
-                          className="row-wrap"
-                          style={{ justifyContent: 'space-between' }}
-                        >
-                          <div className="row-wrap" style={{ gap: 8 }}>
-                            <span
-                              className="badge"
-                              style={{
-                                ...getGradeStyle(liveCompatibility.grade),
-                                fontSize: 14,
-                                padding: '3px 9px',
-                                fontWeight: 800,
-                              }}
-                            >
-                              Grade {liveCompatibility.grade}
-                            </span>
-                            <div>
-                              <div style={{ fontWeight: 800, fontSize: 13 }}>
-                                {selectedMentor.ign} → {selectedMentee.ign}
-                              </div>
-                              <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                                Compatibility Score: <strong>{liveCompatibility.score}/100</strong>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="row-wrap" style={{ gap: 6 }}>
-
-                            <span
-                              className="badge"
-                              style={{
-                                backgroundColor: 'rgba(34, 160, 85, 0.16)',
-                                color: 'var(--accent-green)',
-                                border: '1px solid rgba(34, 160, 85, 0.4)',
-                              }}
-                            >
-                              +{Math.round(liveCompatibility.gainLift * 100)} points chance of a gain
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Compatibility progress bar */}
-                        <div className="rating-bar-track" style={{ height: 6 }}>
-                          <div
-                            className="rating-bar-fill"
-                            style={{
-                              width: `${liveCompatibility.score}%`,
-                              background:
-                                liveCompatibility.score >= 82
-                                  ? 'var(--accent-amber)'
-                                  : liveCompatibility.score >= 68
-                                    ? 'var(--accent-green)'
-                                    : liveCompatibility.score >= 52
-                                      ? 'var(--accent-blue)'
-                                      : 'var(--accent-red)',
-                            }}
-                          />
-                        </div>
-
-                        {/* Compatibility reasons */}
-                        {liveCompatibility.reasons.length > 0 && (
-                          <div className="row-wrap" style={{ gap: 5 }}>
-                            {liveCompatibility.reasons.map((reason) => (
-                              <span
-                                key={reason}
-                                className="badge"
-                                style={{
-                                  backgroundColor: 'var(--bg-surface)',
-                                  border: '1px solid var(--border)',
-                                  color: 'var(--text-main)',
-                                  fontWeight: 600,
-                                }}
-                              >
-                                {reason}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-
-                        {/* This season's lesson */}
-                        <div>
-                          <div
-                            style={{
-                              fontSize: 11,
-                              fontWeight: 700,
-                              color: 'var(--text-muted)',
-                              textTransform: 'uppercase',
-                              marginBottom: 4,
-                            }}
-                          >
-                            This season&apos;s lesson
-                          </div>
-                          <div className="stack" style={{ gap: 6 }}>
-                            {lessonOptions.map((option) => (
-                              <label
-                                key={option.lesson}
-                                className="row-wrap"
-                                style={{ gap: 8, fontSize: 12.5, opacity: option.available ? 1 : 0.55 }}
-                              >
-                                <input
-                                  type="radio"
-                                  name="mentor-lesson"
-                                  checked={lesson === option.lesson}
-                                  disabled={!option.available || !canEdit}
-                                  onChange={() => setWantedLesson(option.lesson)}
-                                />
-                                <strong>{option.name}</strong>
-                                {option.available && <span>{Math.round(option.chance * 100)}% chance</span>}
-                                <span style={{ color: 'var(--text-muted)' }}>{option.detail}</span>
-                              </label>
-                            ))}
-                          </div>
-                          <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 6 }}>
-                            When the season ends you also learn one of {selectedMentee.ign}&apos;s hidden
-                            traits, if any are left.
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                  <div className="row-wrap" style={{ gap: 8 }}>
-                    <button
-                      type="button"
-                      className="btn btn-success"
-                      disabled={
-                        !canEdit ||
-                        !selectedMentor ||
-                        !selectedMentee ||
-                        selectedMentor.pid === selectedMentee.pid ||
-                        activePairExists
-                      }
-                      onClick={() => {
-                        if (selectedMentor && selectedMentee) {
-                          onSetMentorPair(
-                            team.tid,
-                            selectedMentor.pid,
-                            selectedMentee.pid,
-                            lesson
-                          );
-                        }
-                      }}
-                    >
-                      <UserPlus size={15} />
-                      {activePairExists
-                        ? 'Already Paired'
-                        : team.mentorPairs.length > 0
-                          ? 'Replace Current Pair'
-                          : 'Pair Mentor & Mentee'}
-                    </button>
-
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      disabled={!bestSuggestedPair}
-                      title={
-                        bestSuggestedPair
-                          ? 'Select the pair with the highest compatibility'
-                          : 'No possible pair on this roster'
-                      }
-                      onClick={() => {
-                        if (bestSuggestedPair) {
-                          setMentorPid(bestSuggestedPair.mentorPid);
-                          setMenteePid(bestSuggestedPair.menteePid);
-                        }
-                      }}
-                    >
-                      <Sparkles size={15} />
-                      Suggest Best Pair
-                    </button>
-                  </div>
-                </div>
-                )}
-
-                {/* Right: Active Mentor Pairs */}
-                <div className="stack" style={{ gap: 8 }}>
-                  <div
-                    style={{
-                      fontSize: 11.5,
-                      fontWeight: 700,
-                      color: 'var(--text-muted)',
-                      textTransform: 'uppercase',
-                    }}
-                  >
-                    This Season&apos;s Pair
-                  </div>
-
-                  {team.mentorPairs.length === 0 ? (
-                    <div
-                      style={{
-                        padding: 16,
-                        borderRadius: 'var(--radius)',
-                        border: '1px dashed var(--border-strong)',
-                        background: 'var(--bg-surface-alt)',
-                        color: 'var(--text-muted)',
-                        fontSize: 12.5,
-                      }}
-                    >
-                      No mentor pair on {team.abbrev} this season.
-                    </div>
-                  ) : (
-                    <div className="stack" style={{ gap: 8 }}>
-                      {team.mentorPairs.map((pair) => {
-                        const mentor = playerMap.get(pair.mentorPid);
-                        const mentee = playerMap.get(pair.menteePid);
-                        if (!mentor || !mentee) return null;
-                        const compat = evaluateMentorCompatibility(mentor, mentee);
-                        return (
-                          <div
-                            key={`${pair.mentorPid}-${pair.menteePid}`}
-                            style={{
-                              padding: '9px 11px',
-                              borderRadius: 'var(--radius)',
-                              border: '1px solid var(--border)',
-                              background: 'var(--bg-surface-alt)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              gap: 10,
-                            }}
-                          >
-                            <div style={{ minWidth: 0 }}>
-                              <div className="row-wrap" style={{ gap: 6 }}>
-                                <span
-                                  className="badge"
-                                  style={getGradeStyle(compat.grade)}
-                                >
-                                  {compat.grade} ({compat.score})
-                                </span>
-                                <button
-                                  type="button"
-                                  className="player-link"
-                                  data-pid={mentor.pid} onClick={() => onSelectPlayer(mentor.pid)}
-                                >
-                                  {mentor.ign}
-                                </button>
-                                <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>→</span>
-                                <button
-                                  type="button"
-                                  className="player-link"
-                                  data-pid={mentee.pid} onClick={() => onSelectPlayer(mentee.pid)}
-                                >
-                                  {mentee.ign}
-                                </button>
-                              </div>
-                              <div
-                                className="row-wrap"
-                                style={{
-                                  gap: 5,
-                                  marginTop: 4,
-                                  fontSize: 11,
-                                  color: 'var(--text-muted)',
-                                }}
-                              >
-                                <span>
-                                  +{Math.round(compat.gainLift * 100)} points chance of a gain
-                                </span>
-                                {(() => {
-                                  const chosen = chooseLesson(mentor, mentee, pair.lesson);
-                                  return chosen && <span>· Lesson: {LESSON_NAMES[chosen]}</span>;
-                                })()}
-                              </div>
-                            </div>
-
-                            <button
-                              type="button"
-                              className="btn btn-sm"
-                              disabled={!canEdit || mentorBlockReason !== null}
-                              title={mentorBlockReason ?? 'Remove mentorship pairing'}
-                              onClick={() =>
-                                onRemoveMentorPair(team.tid, pair.menteePid)
-                              }
-                            >
-                              <Trash2 size={13} color="var(--accent-red)" />
-                              Remove
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-          </div>
+          {isUserTeam && staff}
 
           {/* Roster Growth & 5-Year Trajectory Cards */}
           <div>
@@ -1429,40 +741,17 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                   Who will grow ({roster.length})
                 </h2>
                 <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
-                  The chance to gain counts playing time, form, mentoring, focus and tokens so far. Tap a player to improve it.
+                  The chance to gain counts playing time, form, mentoring and your staff’s work so far.
                 </p>
               </div>
-              <span
-                className="badge"
-                style={{
-                  backgroundColor:
-                    focusCount > 0
-                      ? 'rgba(245, 158, 11, 0.16)'
-                      : 'var(--bg-surface-alt)',
-                  color:
-                    focusCount > 0
-                      ? 'var(--accent-amber)'
-                      : 'var(--text-muted)',
-                  border:
-                    focusCount > 0
-                      ? '1px solid rgba(245, 158, 11, 0.45)'
-                      : '1px solid var(--border)',
-                  padding: '4px 9px',
-                  fontSize: 12,
-                }}
-              >
-                <Star size={12} style={{ marginRight: 5 }} />
-                Focus Prospect: {focusCount > 0 ? 'Set' : 'None'}
-              </span>
             </div>
 
             <div className="card player-lines">
               {roster.map((p) => {
-                const devStatus = getPlayerDevStatus(p, state.season, team);
+                const devStatus = getPlayerDevStatus(p, state.season);
                 const profile = ARCHETYPE_PROFILES[p.archetype];
                 const mentoredBy = menteeToMentor.get(p.pid);
                 const mentees = mentorToMentees.get(p.pid) ?? [];
-                const isFocus = devStatus.isFocus;
                 const odds = getNextOffseasonOdds(state, p);
 
                 return (
@@ -1481,26 +770,6 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                     <PlayerNotes state={state} player={p} />
                     <div className="stack" style={{ gap: 10 }}>
                     <div className="row-wrap" style={{ gap: 6 }}>
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        disabled={!canEdit}
-                        onClick={() => onToggleFocusProspect(team.tid, p.pid)}
-                      >
-                        <Star size={13} fill={isFocus ? 'currentColor' : 'none'} />
-                        {isFocus ? 'Stop training focus' : 'Focus training'}
-                      </button>
-                      {isUserTeam && (
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          disabled={tokens === 0 || boosted.includes(p.pid)}
-                          onClick={() => onSpendToken(p.pid)}
-                        >
-                          <Zap size={13} />
-                          {boosted.includes(p.pid) ? 'Token used' : `Use a growth token (${tokens})`}
-                        </button>
-                      )}
                       <button type="button" className="btn btn-sm" onClick={() => onSelectPlayer(p.pid)}>
                         Full page
                       </button>
@@ -1592,7 +861,6 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                     <TrajectoryChart
                       player={p}
                       hasMentor={Boolean(mentoredBy)}
-                      isFocus={isFocus}
                     />
                     </div>
                   </PlayerLine>
@@ -2090,18 +1358,6 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                                     }}
                                   >
                                     Good season held off decline
-                                  </span>
-                                )}
-                                {entry.focusBoost && (
-                                  <span
-                                    className="badge"
-                                    style={{
-                                      backgroundColor: 'rgba(37, 99, 235, 0.14)',
-                                      color: 'var(--accent-blue)',
-                                      border: '1px solid rgba(37, 99, 235, 0.35)',
-                                    }}
-                                  >
-                                    Focus Prospect
                                   </span>
                                 )}
                                 {entry.playingTimeGp !== undefined && (

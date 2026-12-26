@@ -10,9 +10,9 @@ export interface ClubViewProps {
   banners: React.ReactNode;
   goals: React.ReactNode;
   owner: React.ReactNode;
-  sponsor: React.ReactNode;
-  perks: React.ReactNode;
-  specialist: React.ReactNode;
+  staff: React.ReactNode;
+  /** What last season's choices did. */
+  review: React.ReactNode;
   meta: React.ReactNode;
   shelf: React.ReactNode;
   numbers: React.ReactNode;
@@ -67,11 +67,10 @@ export const ClubView: React.FC<ClubViewProps> = ({ state, onNavigate, ...cards 
         <div className="stack">
           {slot('goals', cards.goals)}
           {slot('owner', cards.owner)}
-          {slot('sponsor', cards.sponsor)}
-          {slot('perks', cards.perks)}
+          {slot('staff', cards.staff)}
         </div>
         <div className="stack">
-          {slot('specialist', cards.specialist)}
+          {slot('review', cards.review)}
           {slot('meta', cards.meta)}
           {slot('numbers', cards.numbers)}
           {slot('shelf', cards.shelf)}

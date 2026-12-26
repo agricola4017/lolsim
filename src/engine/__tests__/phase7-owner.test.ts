@@ -2,31 +2,24 @@ import { describe, expect, it } from 'vitest';
 import { LeagueState } from '../../types';
 import { withSeed } from '../../utils/seededRandom';
 import { advancePhase, createNewLeague, godModeAutoPlaySeasons } from '../league';
-import { acceptJob, gradeFor, makePromises, promisesAtRisk, PROMISE_TERMS, writeReport } from '../owner';
+import { acceptJob, demandsAtRisk, gradeFor, writeReport } from '../owner';
 import { hydrateLeague } from '../storage';
 
 const me = (s: LeagueState) => s.teams.find((t) => t.tid === s.userTid)!;
 
 describe('Owner reviews', () => {
-  it('opens a new league with a meeting, and pays for up to three promises', () => {
+  it('opens a new league with a meeting', () => {
     const s = createNewLeague();
-    const meeting = s.owner!.meeting!;
     expect(s.owner!.security).toBe(60);
-    expect(meeting.offers.length).toBeGreaterThanOrEqual(3);
-    const next = makePromises(s, [0, 1, 2, 3]);
-    const made = next.owner!.meeting!.promises;
-    expect(made).toHaveLength(3);
-    expect(me(next).cash - me(s).cash).toBe(made.reduce((n, p) => n + PROMISE_TERMS[p.kind].cash, 0));
-    expect(makePromises(next, [4])).toBe(next);
+    expect(s.owner!.meeting!.season).toBe(s.season);
   });
 
-  it('warns before a promised player leaves', () => {
+  it('warns before a player the owner wants kept leaves', () => {
     const s = createNewLeague();
-    const keep = s.owner!.meeting!.offers.findIndex((o) => o.kind === 'keep');
-    const next = makePromises(s, [keep]);
-    const pid = next.owner!.meeting!.promises[0].pid!;
-    expect(promisesAtRisk(next, [pid])[0]).toContain('all season');
-    expect(promisesAtRisk(next, [-99])).toEqual([]);
+    const pid = s.players.find((p) => p.tid === s.userTid)!.pid;
+    s.owner!.meeting!.imperative = { kind: 'keep_star', pid };
+    expect(demandsAtRisk(s, [pid])).toHaveLength(1);
+    expect(demandsAtRisk(s, [-99])).toEqual([]);
   });
 
   it('grades on the plan’s scale', () => {
