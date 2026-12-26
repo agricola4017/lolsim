@@ -70,9 +70,9 @@ export function usualStyle(side: Side): GamePlan {
 
 const hash = (text: string) => [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 100003, 7);
 
-/** How often a club sticks to its usual style: 50 to 70%, fixed for the season. */
+/** How often a club sticks to its usual style: 40 to 55%, fixed for the season, so it is never a giveaway. */
 export const chanceOfUsual = (state: LeagueState, abbrev: string): number =>
-  (50 + (hash(`${state.season}-${abbrev}`) % 5) * 5) / 100;
+  (40 + (hash(`${state.season}-${abbrev}`) % 4) * 5) / 100;
 
 /** How often this opponent turns up with something else. */
 export const offStyleChance = (state: LeagueState, them: Side): number => 1 - chanceOfUsual(state, them.abbrev);

@@ -5,6 +5,7 @@ import { BEATS, counterEdge } from './matchPlans';
 import { Edge, RATING_PER_EDGE, STYLE_NAMES, playerStyle, teamEdge } from './meta';
 import { OVR_SCALE } from './odds';
 import type { PlayEffects } from './round2/playbook';
+import { averageBonus } from './veterancy';
 import { lessonEdge } from './round2/upgrades';
 
 /**
@@ -38,8 +39,8 @@ export interface MatchSides {
   seriesId?: string;
   /** What each side brought to a regular-season match, the user's first. */
   plans?: [GamePlan, GamePlan];
-  /** What the user's play did to this game, with the name of the play that was spent. */
-  play?: PlayEffects & { name?: string };
+  /** What the user's plan or cards did to this game. */
+  play?: PlayEffects;
   /** A visiting club's style and edge, which the league's own table doesn't hold. */
   visitor?: { style: GamePlan; edge: number };
 }
@@ -75,6 +76,9 @@ export function whyLines(state: LeagueState, sides: MatchSides): WhyLine[] {
       gapPoints(gap)
     );
   }
+
+  const together = (averageBonus(ours) - averageBonus(theirs)) / RATING_PER_EDGE;
+  add(together > 0 ? 'Your five have been at the club longer than theirs' : `${foe}’s five have been together longer than yours`, together);
 
   const [plan, theirPlan] = sides.plans ?? [];
   if (plan && theirPlan) {
@@ -122,16 +126,7 @@ export function whyLines(state: LeagueState, sides: MatchSides): WhyLine[] {
     add(right ? `You went bold and read ${foe} right` : `You went bold and read ${foe} wrong`, points);
   }
 
-  if (sides.play?.name) {
-    const points = Math.max(...sides.play.edge);
-    const theirStyle = sides.play.plans.find(Boolean);
-    add(
-      sides.play.playLine || !theirStyle
-        ? `Your play, ${sides.play.name}, was made for this`
-        : `You called ${sides.play.name}, but ${foe} played ${STYLE_NAMES[theirStyle]}`,
-      points
-    );
-  }
+  for (const card of sides.play?.cards ?? []) add(card.text, card.points);
 
   // One player of five on a streak moves the side's average by a fifth of it
   const streak = STREAK_SIZE / 5 / RATING_PER_EDGE;

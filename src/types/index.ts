@@ -756,6 +756,17 @@ export interface GameTeamBox {
   situations?: Situation[];
 }
 
+/** One Playbook card at work in a game. */
+export interface CardResult {
+  name: string;
+  grade: 'common' | 'rare' | 'legendary';
+  /** Win chance points it gave the user, below zero when it was the wrong call. */
+  points: number;
+  text: string;
+  /** What it does in the games after this one. */
+  after?: string;
+}
+
 export interface GameRecord {
   gid: number;
   season: number;
@@ -773,6 +784,8 @@ export interface GameRecord {
   goldTimeline: { min: number; diff: number; win?: number }[]; // win = blue's chance, 0 to 100
   /** Each analyst's percentage for blue, fixed before the match. Missing at Worlds and in older saves. */
   analystOdds?: number[];
+  /** What the user's Playbook cards did to this game. */
+  cards?: CardResult[];
   /** What shaped a match of the user's before it began, largest first. */
   why?: WhyLine[];
   /** The user's place in the table before and after the match day. */

@@ -37,7 +37,7 @@ export const FinalBuildUp: React.FC<{ state: LeagueState; foe: InternationalTeam
         </p>
       )}
       <p>
-        {calls} {calls === 1 ? 'Playbook call' : 'Playbook calls'} left{next && `, ${next.name} next`}.
+        {calls} {calls === 1 ? 'Playbook card' : 'Playbook cards'} left{next && `, ${next.name} next`}.
       </p>
     </section>
   );

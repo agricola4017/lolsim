@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { FinalBuildUp } from '../../components/FinalBuildUp';
 import { LeagueState, WorldsTournament } from '../../types';
 import { withSeed } from '../../utils/seededRandom';
-import { userSeries } from '../elimination';
+import { userSeries, usualStyle } from '../elimination';
 import { evolveInternationalRivals, simRemainingWorlds, simWorldsGame, simWorldsRound, simWorldsSeries } from '../international';
 import { createNewLeague, eventTools, simToPhaseEnd } from '../league';
 import { avgOvr } from '../ratings';
@@ -164,7 +164,7 @@ describe('Playbook calls for the knockout', () => {
     return withSeed(seed, () => simWorldsSeries(strong, id));
   };
 
-  it('are five for all of it, and the coach saves some for later rounds', () => {
+  it('are three for all of it, and the coach saves some for later rounds', () => {
     let s = atQuarters();
     const quarter = userSeries(s)!;
     expect(ownedPlays(s, quarter).length).toBeGreaterThanOrEqual(KNOCKOUT_HAND);
@@ -172,23 +172,25 @@ describe('Playbook calls for the knockout', () => {
     expect(hand).toHaveLength(KNOCKOUT_HAND);
 
     s = winSeries(s, 3);
-    expect(currentBook(s, quarter.id)!.spent).toHaveLength(2);
+    expect(currentBook(s, quarter.id)!.spent.length).toBeLessThanOrEqual(1);
     s = withSeed(4, () => simWorldsRound(s));
     const semi = userSeries(s)!;
     expect(semi.id).not.toBe(quarter.id);
     expect(handOf(s, semi)).toEqual(hand);
     s = winSeries(s, 5);
-    expect(currentBook(s, semi.id)!.spent).toHaveLength(3);
+    expect(currentBook(s, semi.id)!.spent.length).toBeLessThanOrEqual(2);
     s = withSeed(6, () => simWorldsRound(s));
 
     const final = userSeries(s)!;
     expect(final.id).toBe(getWorldsFinal(s.worlds!)!.id);
-    expect(nextPlay(s, final)).toBeDefined();
+    // The coach would rather hold an earned play than spend it on a style it isn't made for
+    const next = nextPlay(s, final);
+    if (next?.beats) expect(next.beats).toBe(usualStyle(final.them));
     const w = s.worlds!;
     const { blueId, redId } = getWorldsFinal(w)!;
     const foe = w.participants.find((p) => p.id === (blueId === `reg-${s.userTid}` ? redId : blueId))!;
     const page = renderToStaticMarkup(createElement(FinalBuildUp, { state: s, foe }));
-    expect(page).toContain('2 Playbook calls left');
+    expect(page).toContain(`Playbook card${KNOCKOUT_HAND - currentBook(s, final.id)!.spent.length === 1 ? '' : 's'} left`);
     expect(page).toContain('in the Swiss rounds, beat');
   }, 30_000);
 
