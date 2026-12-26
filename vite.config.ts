@@ -11,7 +11,7 @@ const buildVersion =
 
 export default defineConfig({
   // Tests play whole seasons, which is slow when every file runs at once
-  test: { testTimeout: 30_000 },
+  test: { testTimeout: 30_000, setupFiles: ['./src/testSetup.ts'] },
   define: { __APP_VERSION__: JSON.stringify(buildVersion) },
   base: './',
   plugins: [react()],

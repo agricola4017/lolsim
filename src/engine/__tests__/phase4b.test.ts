@@ -47,9 +47,12 @@ describe('Phase 4B — Strategic AI, Star Ambition & International Worlds', () =
     const partnerStar = byOvr(1)[0];
     partnerStar.ratings = { ...partnerStar.ratings, ovr: 60, pot: 62 };
     partnerStar.age = 23;
+    // A mercenary costs more, so one here could price the payer out of the deal
+    partnerStar.archetype = 'lane_bully';
     const payer = byOvr(0)[0];
     payer.ratings = { ...payer.ratings, ovr: 62, pot: 64 };
     payer.age = 23;
+    payer.archetype = 'lane_bully';
 
     // Proposing nothing for partner's best player should be declined
     const initial = evaluateTrade(state, 0, 1, [], [partnerStar.pid]);
