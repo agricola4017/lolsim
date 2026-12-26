@@ -3,6 +3,7 @@ import { calcTradeValue } from './aiStrategy';
 import { cloneState } from './cloneState';
 import { rumouredFirst } from './events/rumours';
 import { evaluateTrade, executeTrade } from './league';
+import { isCompetitive } from './rivalClubs';
 
 /** Match days when other teams come calling. */
 export const TRADE_DAYS = [11, 17];
@@ -16,8 +17,8 @@ function suitsPlan(team: Team, into: Player, out: Player): boolean {
 }
 
 /** Roughly fair to the other side, judged without any team's preferences. */
-const fairFor = (gets: Player, gives: Player) =>
-  calcTradeValue(gets, 'balanced') >= calcTradeValue(gives, 'balanced') * 0.8;
+const fairFor = (gets: Player, gives: Player, competitive: boolean) =>
+  calcTradeValue(gets, 'balanced', false, competitive) >= calcTradeValue(gives, 'balanced', false, competitive) * 0.8;
 
 /**
  * A one-for-one swap in the same role that `team` wants and `otherTid` could reasonably take.
@@ -29,7 +30,7 @@ function findSwap(state: LeagueState, team: Team, otherTid: number): [Player, Pl
   const swaps: [Player, Player][] = [];
   for (const get of theirs) {
     for (const give of mine) {
-      if (give.role !== get.role || !suitsPlan(team, get, give) || !fairFor(give, get)) continue;
+      if (give.role !== get.role || !suitsPlan(team, get, give) || !fairFor(give, get, isCompetitive(state))) continue;
       // The proposer must itself be content with the price, by the same rule it uses on offers
       if (!evaluateTrade(state, otherTid, team.tid, [get.pid], [give.pid]).accepted) continue;
       swaps.push([give, get]);

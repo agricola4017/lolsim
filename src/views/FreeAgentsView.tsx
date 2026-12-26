@@ -19,6 +19,7 @@ import {
 import { formatMoney } from '../utils/format';
 import { potMid, potText } from '../engine/scouting';
 import { askingPrice } from '../engine/storyline';
+import { isCompetitive, rivalInterest, rivalSignings } from '../engine/rivalClubs';
 
 export interface FreeAgentsViewProps {
   state: LeagueState;
@@ -145,6 +146,14 @@ export function FreeAgentsView({
     payroll,
     salaryCap,
   ]);
+
+  const interest = useMemo(() => rivalInterest(state), [state]);
+  const taken = state.phase === 'FREE_AGENCY' ? rivalSignings(state) : [];
+
+  const wanted = (pid: number) => {
+    const n = interest.get(pid);
+    return n ? `${n} ${n === 1 ? 'rival wants' : 'rivals want'} them` : '';
+  };
 
   const { shown, more } = useShowMore(freeAgents, 15);
   const weakest = state.players
@@ -395,6 +404,27 @@ export function FreeAgentsView({
         </label>
       )}
 
+      {state.phase === 'FREE_AGENCY' && isCompetitive(state) && !state.settings.spectatorMode && (
+        <div className="card" style={{ fontSize: 13 }}>
+          <strong>Each time you sign someone, every rival may sign one player too.</strong>{' '}
+          <span style={{ color: 'var(--text-muted)' }}>
+            Rivals want {interest.size} {interest.size === 1 ? 'player' : 'players'} on this list.
+          </span>
+          {taken.length > 0 && (
+            <details style={{ marginTop: 6 }}>
+              <summary>
+                Gone so far: {taken.length}. Latest: {taken[0].text}
+              </summary>
+              <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+                {taken.slice(1).map((e) => (
+                  <li key={e.id}>{e.text}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
+
       {weakest && (
         <div className="card row-wrap" style={{ justifyContent: 'space-between', fontSize: 13 }}>
           <span>
@@ -584,6 +614,7 @@ export function FreeAgentsView({
                                 GOD
                               </span>
                             )}
+                            {wanted(p.pid) && <span className="preview-sub">{wanted(p.pid)}</span>}
                           </div>
                         </div>
                       </td>
@@ -687,7 +718,7 @@ export function FreeAgentsView({
               <PlayerLine
                 key={p.pid}
                 player={p}
-                sub={`Age ${p.age} · ${formatMoney(demand.amount)} for ${demand.years}yr${hardCapBlocked ? ' · over the cap' : ''}`}
+                sub={`Age ${p.age} · ${formatMoney(demand.amount)} for ${demand.years}yr${hardCapBlocked ? ' · over the cap' : ''}${wanted(p.pid) ? ` · ${wanted(p.pid)}` : ''}`}
                 right={
                   <>
                     <strong>{p.ratings.ovr}</strong>

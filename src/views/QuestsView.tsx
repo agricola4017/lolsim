@@ -16,7 +16,7 @@ import {
 import { useShowMore } from '../components/ShowMore';
 import { Term } from '../components/Term';
 import { PlayerAvatar } from '../components/PlayerAvatar';
-import { formatTokenPieces, getTokens, PIECES_PER_TOKEN } from '../engine/quests';
+import { questCash, formatTokenPieces, getTokens, PIECES_PER_TOKEN } from '../engine/quests';
 import {
   getTopPlayerRivalries,
   getTopTeamRivalries,
@@ -464,7 +464,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                           border: '1px solid rgba(34, 160, 85, 0.3)',
                         }}
                       >
-                        +{formatMoney(q.reward.cashK)}
+                        +{formatMoney(questCash(state, q))}
                       </span>
                       <span
                         className="badge"
@@ -1070,7 +1070,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                     {q.title}
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                    +{formatMoney(q.reward.cashK)} · +{Math.round(q.reward.hype * 100)}% Hype{q.reward.pieces > 0 ? ` · +${formatTokenPieces(q.reward.pieces)}` : ''}
+                    +{formatMoney(questCash(state, q))} · +{Math.round(q.reward.hype * 100)}% Hype{q.reward.pieces > 0 ? ` · +${formatTokenPieces(q.reward.pieces)}` : ''}
                   </div>
                 </div>
               );

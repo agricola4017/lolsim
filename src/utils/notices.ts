@@ -1,4 +1,4 @@
-import { formatTokenPieces } from '../engine/quests';
+import { questCash, formatTokenPieces } from '../engine/quests';
 import { GameRecord, LeagueState } from '../types';
 import { getMatchTeams, getSeriesScore } from './matchLookup';
 
@@ -124,7 +124,7 @@ export function getSimNotices(prev: LeagueState, next: LeagueState, shownGid?: n
   const done = (next.quests ?? []).filter((q) => q.completed && open.has(q.id));
   if (done.length > 0) {
     const pieces = done.reduce((sum, q) => sum + q.reward.pieces, 0);
-    const cash = done.reduce((sum, q) => sum + q.reward.cashK, 0);
+    const cash = done.reduce((sum, q) => sum + questCash(next, q), 0);
     notices.push({
       id: `quest-${done.map((q) => q.id).join('-')}`,
       kind: 'quest',

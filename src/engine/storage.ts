@@ -224,6 +224,9 @@ export function hydrateLeague(parsed: LeagueState): LeagueState {
   if (migrated.settings.realBudget === undefined && migrated.budgetOffer === undefined) {
     migrated.budgetOffer = true;
   }
+  if (migrated.settings.toughRivals === undefined && migrated.rivalsOffer === undefined) {
+    migrated.rivalsOffer = true;
+  }
   if (!migrated.owner) {
     migrated.settings.disableFiring = true;
     openOwnerMeeting(migrated);

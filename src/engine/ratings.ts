@@ -244,8 +244,9 @@ export function getRoleFitMultiplier(player: Player, assignedRole: Role): number
 
 /**
  * Compute trade / free-agency value (0..100+ scale) blending OVR, POT, age, and role.
+ * `agingRate` is the share of value lost for each year past 25.
  */
-export function calcPlayerValue(p: Player): number {
+export function calcPlayerValue(p: Player, agingRate = 0.035): number {
   const cur = effectiveRating(p.ratings.ovr);
   const pot = effectiveRating(p.ratings.pot);
   let blended = cur;
@@ -254,7 +255,7 @@ export function calcPlayerValue(p: Player): number {
   else if (p.age === 20) blended = pot * 0.25 + cur * 0.75;
   else if (p.age <= 22) blended = pot * 0.15 + cur * 0.85;
   else if (p.age <= 25) blended = cur;
-  else blended = cur * Math.max(0.75, 1 - (p.age - 25) * 0.035);
+  else blended = cur * Math.max(0.75, 1 - (p.age - 25) * agingRate);
 
   // Archetype bonus for late bloomers who haven't peaked yet
   if (p.archetype === 'late_bloomer' && p.age <= 24) {

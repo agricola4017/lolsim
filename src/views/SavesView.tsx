@@ -7,13 +7,13 @@ export interface SavesViewProps {
   state: LeagueState;
   onExportLeague: () => void;
   onImportLeague: (json: string) => { ok: boolean; error?: string };
-  onResetLeague: (userTid: number, world: WorldKind) => void;
+  onResetLeague: (userTid: number, world: WorldKind, competitive: boolean) => void;
   onRebalanceRatings?: () => void;
   activeSlotId?: string;
   leagueSlots?: { id: string; name: string; season: number; teamAbbrev: string; updatedAt: number }[];
   /** Resolves to false if the user stayed in the current league */
   onSwitchLeagueSlot?: (slotId: string) => Promise<boolean>;
-  onCreateLeagueSlot?: (name: string, userTid: number, world: WorldKind) => Promise<boolean>;
+  onCreateLeagueSlot?: (name: string, userTid: number, world: WorldKind, competitive: boolean) => Promise<boolean>;
   onCloneLeagueSlot?: () => void;
   onDeleteLeagueSlot?: (slotId: string) => void;
 }
@@ -39,6 +39,7 @@ export function SavesView({
   const [confirmImport, setConfirmImport] = useState(false);
   const [newSlotName, setNewSlotName] = useState('');
   const [world, setWorld] = useState<WorldKind>('storyline');
+  const [competitive, setCompetitive] = useState(true);
   const [newSlotTid, setNewSlotTid] = useState<number>(state.userTid);
 
   const handleImportFile = (file: File | undefined) => {
@@ -93,7 +94,7 @@ export function SavesView({
     e.preventDefault();
     if (!onCreateLeagueSlot) return;
     const trimmed = newSlotName.trim() || `LoLSim League ${effectiveSlots.length + 1}`;
-    if (!(await onCreateLeagueSlot(trimmed, newSlotTid, world))) return;
+    if (!(await onCreateLeagueSlot(trimmed, newSlotTid, world, competitive))) return;
     setNewSlotName('');
     setBanner({
       ok: true,
@@ -283,6 +284,18 @@ export function SavesView({
           </select>
         </label>
 
+        <label className="stack" style={{ gap: 4 }}>
+          <span className="kpi-label">Rivals (used for both choices below)</span>
+          <select
+            className="select"
+            value={competitive ? 'competitive' : 'classic'}
+            onChange={(e) => setCompetitive(e.target.value === 'competitive')}
+          >
+            <option value="competitive">Competitive (recommended): rivals fight for players</option>
+            <option value="classic">Classic: easier trades and signings</option>
+          </select>
+        </label>
+
         <form className="row-wrap" onSubmit={handleCreateSlotSubmit}>
           <input
             type="text"
@@ -332,7 +345,7 @@ export function SavesView({
               <button
                 className="btn btn-danger"
                 onClick={() => {
-                  onResetLeague(resetTid, world);
+                  onResetLeague(resetTid, world, competitive);
                   setConfirmReset(false);
                   setBanner({ ok: true, text: 'Started a fresh league!' });
                 }}

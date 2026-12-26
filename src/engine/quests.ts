@@ -69,10 +69,15 @@ function completeQuest(state: LeagueState, quest: RivalryQuest, pids?: number[])
   payQuestReward(state, quest, pids);
 }
 
+/** Cash a quest pays. The Competitive rules halve it, because only the user's club gets quests. */
+export const questCash = (state: LeagueState, quest: RivalryQuest): number =>
+  state.settings.toughRivals ? Math.round(quest.reward.cashK / 2) : quest.reward.cashK;
+
 export function payQuestReward(state: LeagueState, quest: RivalryQuest, pids?: number[]): void {
   if (quest.claimed) return;
   quest.claimed = true;
-  const { cashK, hype, pieces } = quest.reward;
+  const { hype, pieces } = quest.reward;
+  const cashK = questCash(state, quest);
   const team = state.teams.find((t) => t.tid === state.userTid);
   if (team) {
     team.cash += cashK;

@@ -6,7 +6,9 @@ import {
   PROTECTED_PLAYERS,
   shouldOfferClubs,
 } from '../engine/expansion';
-import { offersBudget } from '../engine/budget';
+import { MAX_CARRIED, offersBudget } from '../engine/budget';
+import { offersCompetitive } from '../engine/rivalClubs';
+import { formatMoney } from '../utils/format';
 import { LeagueState } from '../types';
 import { TeamLogo } from './TeamLogo';
 
@@ -16,6 +18,7 @@ export interface LeagueUpgradeCardsProps {
   onDeclineClubs: () => void;
   onRebalance: (accept: boolean) => void;
   onBudget: (accept: boolean) => void;
+  onCompetitive: (accept: boolean) => void;
 }
 
 /** Optional one-time changes offered to leagues that started before 12 teams and slower growth. */
@@ -25,6 +28,7 @@ export const LeagueUpgradeCards: React.FC<LeagueUpgradeCardsProps> = ({
   onDeclineClubs,
   onRebalance,
   onBudget,
+  onCompetitive,
 }) => {
   const [kept, setKept] = useState<number[]>(() => defaultProtected(state, state.userTid));
   const showClubs = shouldOfferClubs(state);
@@ -35,7 +39,8 @@ export const LeagueUpgradeCards: React.FC<LeagueUpgradeCardsProps> = ({
   const keptOnTeam = kept.filter((pid) => roster.some((p) => p.pid === pid));
 
   const showBudget = offersBudget(state);
-  if (!showClubs && !state.rebalanceOffer && !showBudget) return null;
+  const showCompetitive = offersCompetitive(state);
+  if (!showClubs && !state.rebalanceOffer && !showBudget && !showCompetitive) return null;
 
   return (
     <>
@@ -123,6 +128,34 @@ export const LeagueUpgradeCards: React.FC<LeagueUpgradeCardsProps> = ({
             </button>
             <button type="button" className="btn" onClick={() => onBudget(false)}>
               Keep Things as They Are
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showCompetitive && (
+        <div className="card" style={{ borderColor: 'var(--accent-red)' }}>
+          <div className="card-title">
+            <span>Play against tougher rivals?</span>
+          </div>
+          <ul style={{ margin: '0 0 10px', paddingLeft: 18, fontSize: 12.5, color: 'var(--text-muted)' }}>
+            <li>Clubs ask what a contender would pay for their players, and want a little extra.</li>
+            <li>Each time you sign a free agent, every rival may sign one too.</li>
+            <li>Quests pay half the cash.</li>
+            {state.settings.realBudget && (
+              <li>Income stops adding to your savings at {formatMoney(MAX_CARRIED)}. You keep what you already have.</li>
+            )}
+          </ul>
+          <p style={{ margin: '0 0 10px', fontSize: 12.5, color: 'var(--text-muted)' }}>
+            Your players, contracts and titles stay as they are. You can change this later in
+            God Mode.
+          </p>
+          <div className="row-wrap" style={{ gap: 8 }}>
+            <button type="button" className="btn btn-primary" onClick={() => onCompetitive(true)}>
+              Play Competitive
+            </button>
+            <button type="button" className="btn" onClick={() => onCompetitive(false)}>
+              Stay Classic
             </button>
           </div>
         </div>

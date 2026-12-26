@@ -150,9 +150,10 @@ export function wantsToKeep(player: Player, strategy: TeamStrategy | undefined):
 export function calcStrategyAdjustedValue(
   player: Player,
   strategy: TeamStrategy,
-  isOutgoingForOwner = false
+  isOutgoingForOwner = false,
+  competitive = false
 ): number {
-  const base = calcPlayerValue(player);
+  const base = calcPlayerValue(player, competitive && strategy !== 'rebuild_5y' ? COMPETITIVE_AGING : undefined);
   const ovr = effectiveRating(player.ratings.ovr);
   const pot = effectiveRating(player.ratings.pot);
   let mult = 1.0;
@@ -184,7 +185,24 @@ export function calcStrategyAdjustedValue(
 const REPLACEMENT_VALUE = 40;
 
 /** Share of the outgoing value an AI team needs back to accept a trade. */
-export const TRADE_ACCEPT_RATIO = 0.93;
+const TRADE_ACCEPT_RATIO = 0.93;
+
+/** Under the Competitive rules a club wants a little more than it gives up. */
+const COMPETITIVE_ACCEPT_RATIO = 1.1;
+/** Yearly discount past 25 under those rules, except to rebuilding clubs. */
+const COMPETITIVE_AGING = 0.02;
+/** A club sells for no less than this share of what a contender would pay. */
+const MARKET_FLOOR = 0.95;
+
+export const tradeAcceptRatio = (state: LeagueState): number =>
+  state.settings.toughRivals ? COMPETITIVE_ACCEPT_RATIO : TRADE_ACCEPT_RATIO;
+
+/** What a contender would pay, less a little, under the Competitive rules. */
+const marketValue = (player: Player) => calcStrategyAdjustedValue(player, 'win_now', true, true) * MARKET_FLOOR;
+
+/** Whether a player's price comes from what contenders would pay, not from the club's own plan. */
+export const pricedByMarket = (player: Player, strategy: TeamStrategy): boolean =>
+  marketValue(player) > Math.max(REPLACEMENT_VALUE, calcStrategyAdjustedValue(player, strategy, true, true));
 
 /** Most players an AI team will hold after a trade. */
 export const MAX_AI_ROSTER = 10;
@@ -196,12 +214,13 @@ export const MAX_AI_ROSTER = 10;
 export function calcTradeValue(
   player: Player,
   strategy: TeamStrategy,
-  isOutgoingForOwner = false
+  isOutgoingForOwner = false,
+  competitive = false
 ): number {
-  const above = Math.max(
-    0,
-    calcStrategyAdjustedValue(player, strategy, isOutgoingForOwner) - REPLACEMENT_VALUE
-  );
+  const own = calcStrategyAdjustedValue(player, strategy, isOutgoingForOwner, competitive);
+  // A club with no use for a veteran still knows what a contender would pay for them
+  const market = competitive && isOutgoingForOwner ? marketValue(player) : 0;
+  const above = Math.max(0, Math.max(own, market) - REPLACEMENT_VALUE);
   return Math.max(0.5, Math.round(100 * Math.pow(above / 40, 1.7) * 10) / 10);
 }
 
@@ -259,16 +278,19 @@ export function findTradeCounterOffers(
   if (!partner) return [];
   const strategy = partner.strategy ?? computeTeamStrategy(state, partnerTid);
 
+  const competitive = Boolean(state.settings.toughRivals);
+  const ratio = tradeAcceptRatio(state);
+
   const userRoster = state.players.filter((p) => p.tid === userTid);
   const partnerRoster = state.players.filter((p) => p.tid === partnerTid);
 
   const partnerOut = partnerRoster.filter((p) => partnerGivesPids.includes(p.pid));
   const userOut = userRoster.filter((p) => userGivesPids.includes(p.pid));
 
-  const outVal = partnerOut.reduce((s, p) => s + calcTradeValue(p, strategy, true), 0);
-  const inVal = userOut.reduce((s, p) => s + calcTradeValue(p, strategy, false), 0);
+  const outVal = partnerOut.reduce((s, p) => s + calcTradeValue(p, strategy, true, competitive), 0);
+  const inVal = userOut.reduce((s, p) => s + calcTradeValue(p, strategy, false, competitive), 0);
 
-  const targetNeeded = outVal * (TRADE_ACCEPT_RATIO + 0.01);
+  const targetNeeded = outVal * (ratio + 0.01);
   const gap = targetNeeded - inVal;
 
   // Never suggest a deal the league would then refuse
@@ -280,7 +302,7 @@ export function findTradeCounterOffers(
     .filter((p) => !userGivesPids.includes(p.pid))
     .map((p) => ({
       player: p,
-      val: calcTradeValue(p, strategy, false),
+      val: calcTradeValue(p, strategy, false, competitive),
     }))
     .sort((a, b) => Math.abs(a.val - gap) - Math.abs(b.val - gap));
 
@@ -306,13 +328,13 @@ export function findTradeCounterOffers(
   // Option 3: If user is asking for multiple players from partner, suggest dropping the smallest piece
   if (partnerGivesPids.length >= 2) {
     const sortedPartnerOut = [...partnerOut].sort(
-      (a, b) => calcTradeValue(a, strategy, true) - calcTradeValue(b, strategy, true)
+      (a, b) => calcTradeValue(a, strategy, true, competitive) - calcTradeValue(b, strategy, true, competitive)
     );
     const dropped = sortedPartnerOut[0];
-    const reducedOut = outVal - calcTradeValue(dropped, strategy, true);
+    const reducedOut = outVal - calcTradeValue(dropped, strategy, true, competitive);
     const reducedPids = partnerGivesPids.filter((id) => id !== dropped.pid);
     if (
-      inVal >= reducedOut * (TRADE_ACCEPT_RATIO + 0.01) &&
+      inVal >= reducedOut * (ratio + 0.01) &&
       isLegal(userGivesPids, reducedPids)
     ) {
       offers.push({

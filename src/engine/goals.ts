@@ -2,7 +2,7 @@ import { LeagueState } from '../types';
 import { formatMoney } from '../utils/format';
 import { hasBudget, SPONSOR_GOALS, sponsorGoalMet, sponsorOffers } from './budget';
 import { describeGoal, describePromise, goalMet, promiseKept } from './owner';
-import { formatTokenPieces } from './quests';
+import { questCash, formatTokenPieces } from './quests';
 
 /** Everything the season asks of the club, in one list: the owner's must, goals, promises, sponsor and quests. */
 
@@ -57,7 +57,7 @@ export function clubGoals(state: LeagueState): Goal[] {
       from: 'Quest',
       text: q.title,
       progress: [q.progress, q.goal],
-      reward: `${formatMoney(q.reward.cashK)}${q.reward.pieces > 0 ? ` and ${formatTokenPieces(q.reward.pieces)}` : ''}`,
+      reward: `${formatMoney(questCash(state, q))}${q.reward.pieces > 0 ? ` and ${formatTokenPieces(q.reward.pieces)}` : ''}`,
     });
   }
   return goals;

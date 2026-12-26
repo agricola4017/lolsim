@@ -124,7 +124,7 @@ function RosterTradeCard({
             ) : (
               players.map((p) => {
                 const checked = selectedSet.has(p.pid);
-                const val = calcTradeValue(p, partnerStrategy, !isUser);
+                const val = calcTradeValue(p, partnerStrategy, !isUser, Boolean(state.settings.toughRivals));
                 return (
                   <tr
                     key={p.pid}

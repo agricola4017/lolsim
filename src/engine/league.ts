@@ -42,7 +42,8 @@ import {
   reviewPlansMidseason,
   planLean,
   wantsToKeep,
-  TRADE_ACCEPT_RATIO,
+  pricedByMarket,
+  tradeAcceptRatio,
 } from './aiStrategy';
 import { cloneState } from './cloneState';
 import { aiCallUps, graduateAcademies, refreshProspects, stockAiAcademies } from './academy';
@@ -149,6 +150,7 @@ import {
 } from './seasonEvents';
 import { assignNumbers, dareGhosts, retireNumber } from './numbers';
 import { applyOrigin, grantWishes } from './origin';
+import { isCompetitive, rivalsAnswer, rivalsFinish, rivalsGoFirst } from './rivalClubs';
 import { playOtherTimelines, startTimeline } from './timeline';
 
 export const DEFAULT_GOD_MODE_SETTINGS: GodModeSettings = {
@@ -575,6 +577,8 @@ export interface NewLeagueOptions {
   name?: string;
   userTid?: number;
   world?: WorldKind;
+  /** Rivals compete harder. On unless turned off. */
+  competitive?: boolean;
 }
 
 export function createNewLeague(options?: NewLeagueOptions): LeagueState {
@@ -585,7 +589,7 @@ export function createNewLeague(options?: NewLeagueOptions): LeagueState {
 
 function buildLeague(options?: NewLeagueOptions): LeagueState {
   const season = 2026;
-  const settings: GodModeSettings = { ...DEFAULT_GOD_MODE_SETTINGS, realBudget: true };
+  const settings: GodModeSettings = { ...DEFAULT_GOD_MODE_SETTINGS, realBudget: true, toughRivals: options?.competitive ?? true };
   const champions = DEFAULT_CHAMPIONS.map((c) => ({ ...c }));
   const userTid = options?.userTid ?? 0;
 
@@ -1034,7 +1038,7 @@ export function tidyRoster(state: LeagueState, tid: number): void {
 }
 
 /** Drop mentor pairs and focus prospects who are no longer on the team. */
-function dropDepartedDevSlots(state: LeagueState, tid: number): void {
+export function dropDepartedDevSlots(state: LeagueState, tid: number): void {
   const team = state.teams.find((t) => t.tid === tid);
   if (!team) return;
   const onTeam = new Set(state.players.filter((p) => p.tid === tid).map((p) => p.pid));
@@ -1936,6 +1940,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     // A sacked manager who never chose gets the first club on offer
     if (next.owner?.jobOffers) settleIntoClub(next, next.owner.jobOffers[0].tid);
     // Make sure user and AI teams have valid 5-man rosters
+    rivalsFinish(next);
     runAiOffseasonSignings(next);
     for (const t of next.teams) {
       ensureTeamStarters(next, t.tid);
@@ -2050,6 +2055,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     refreshProspects(next, next.season + 1);
 
     next.phase = 'FREE_AGENCY';
+    rivalsGoFirst(next);
     eventsFreeAgencyOpen(next, eventTools);
     return next;
   }
@@ -2059,6 +2065,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     // Any picks the user skipped are made for them
     runDraft(next, true);
     // AI completes rosters
+    rivalsFinish(next);
     runAiOffseasonSignings(next);
 
     // Run interactive offseason progression (Scrims, Mentors, Playing Time, Breakthroughs, Regression Cushion)
@@ -2409,6 +2416,7 @@ export function signFreeAgent(
   };
   player.storyline.push(ev);
   next.events.push(ev);
+  if (!isResign && tid === next.userTid && !next.settings.spectatorMode) rivalsAnswer(next);
 
   return { ok: true, state: next };
 }
@@ -2478,16 +2486,18 @@ export function evaluateTrade(
   const partnerTeam = state.teams.find((t) => t.tid === teamBTid);
   const partnerStrategy = partnerTeam?.strategy ?? computeTeamStrategy(state, teamBTid);
 
+  const competitive = isCompetitive(state);
   // Strategy-aware valuation from AI partner's perspective!
   const aValue =
     Math.round(
-      aPlayers.reduce((s, p) => s + calcTradeValue(p, partnerStrategy, false), 0) * 10
+      aPlayers.reduce((s, p) => s + calcTradeValue(p, partnerStrategy, false, competitive), 0) * 10
     ) / 10;
   const bValue =
     Math.round(
-      bPlayers.reduce((s, p) => s + calcTradeValue(p, partnerStrategy, true), 0) * 10
+      bPlayers.reduce((s, p) => s + calcTradeValue(p, partnerStrategy, true, competitive), 0) * 10
     ) / 10;
 
+  const ratio = tradeAcceptRatio(state);
   const capOk = isTradeCapOk(state, teamATid, teamBTid, aGivesPids, bGivesPids);
 
   if (state.settings.enabled && state.settings.forceTrades) {
@@ -2520,8 +2530,8 @@ export function evaluateTrade(
     };
   }
 
-  // AI (Team B) accepts if receiving >= 93% of outgoing value
-  if (aValue >= bValue * TRADE_ACCEPT_RATIO) {
+  // AI (Team B) accepts if what it gets is worth enough of what it gives up
+  if (aValue >= bValue * ratio) {
     return {
       accepted: true,
       reason: 'Both front offices like the value of this deal!',
@@ -2530,10 +2540,11 @@ export function evaluateTrade(
       capOk: true,
     };
   }
-  const gap = Math.max(0.1, Math.round((bValue * TRADE_ACCEPT_RATIO - aValue) * 10) / 10);
+  const gap = Math.max(0.1, Math.round((bValue * ratio - aValue) * 10) / 10);
+  const contested = competitive ? bPlayers.find((p) => pricedByMarket(p, partnerStrategy)) : undefined;
   return {
     accepted: false,
-    reason: `They decline — you need roughly +${gap} more trade value.`,
+    reason: `They decline — you need roughly +${gap} more trade value.${contested ? ` Contenders would pay more for ${contested.ign} than this club would, so that sets the price.` : ''}`,
     aValue,
     bValue,
     capOk: true,
@@ -2564,7 +2575,7 @@ export function executeTrade(
 
   if (teamATid === next.userTid || teamBTid === next.userTid) {
     const worth = (pids: number[]) =>
-      next.players.filter((p) => pids.includes(p.pid)).reduce((n, p) => n + calcTradeValue(p, 'balanced'), 0);
+      next.players.filter((p) => pids.includes(p.pid)).reduce((n, p) => n + calcTradeValue(p, 'balanced', false, isCompetitive(next)), 0);
     const mineIsA = teamATid === next.userTid;
     noteTrade(next, mineIsA ? teamBTid : teamATid, worth(mineIsA ? bGivesPids : aGivesPids), worth(mineIsA ? aGivesPids : bGivesPids));
   }

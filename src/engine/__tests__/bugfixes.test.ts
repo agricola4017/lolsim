@@ -129,7 +129,7 @@ describe('Trades', () => {
   });
 
   it('lets a team over the hard cap shed salary, but not add it', () => {
-    const state = updateGodModeSettings(createNewLeague({ userTid: 0 }), {
+    const state = updateGodModeSettings(createNewLeague({ userTid: 0, competitive: false }), {
       capType: 'hard',
       salaryCap: 1000,
     });

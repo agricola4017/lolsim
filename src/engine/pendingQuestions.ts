@@ -7,6 +7,7 @@ import { comebackTerms } from './legacy';
 import { openCase } from './mystery';
 import { originOpen } from './origin';
 import { canPromise } from './owner';
+import { offersCompetitive } from './rivalClubs';
 import { oldestGhost, prophecyOpen } from './round2/extras';
 import { scrimOpen, tripOpen, tripStop } from './round2/features';
 import { currentBook } from './round2/playbook';
@@ -71,6 +72,9 @@ export function homeQuestions(state: LeagueState): PendingQuestion[] {
     if (tripOpen(state) || tripStop(state)) add('trip', 'Road Trip');
     if (originOpen(state)) add('origin', 'Origin Run, before the draft');
   }
-  if (shouldOfferClubs(state) || offersBudget(state) || state.rebalanceOffer) add('upgrade', 'A change offered to this league');
+  const olderOffers = shouldOfferClubs(state) || offersBudget(state) || state.rebalanceOffer;
+  if (olderOffers || offersCompetitive(state)) {
+    add('upgrade', olderOffers ? 'A change offered to this league' : 'Play against tougher rivals?');
+  }
   return out;
 }

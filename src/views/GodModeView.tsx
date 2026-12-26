@@ -252,6 +252,14 @@ const RulesSection: React.FC<{
           {toggle("Owner can't fire you", 'disableFiring')}
           {toggle('No-penalty releases', 'noReleasePenalty')}
           {toggle('Spectator mode (AI controls all teams)', 'spectatorMode')}
+          <label className="check-row">
+            <input
+              type="checkbox"
+              checked={Boolean(settings.toughRivals)}
+              onChange={(e) => onUpdateSettings({ toughRivals: e.target.checked })}
+            />
+            <span>Competitive rivals (harder trades and free agency)</span>
+          </label>
         </div>
       </div>
     </>

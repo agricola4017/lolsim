@@ -130,6 +130,7 @@ import { makeLegendPlayer, tidyRoster } from './engine/league';
 import { addLegend, addPowerhouse, startStory } from './engine/storyline';
 import { StorylineTools } from './components/StorylineTools';
 import { ROLES, WorldKind } from './types';
+import { answerCompetitiveOffer } from './engine/rivalClubs';
 import { answerBudgetOffer, chooseSponsor } from './engine/budget';
 import { buyPerk, getStarPromise, PROMISE_TEXT } from './engine/frontOffice';
 import { PerksCard, SponsorCard } from './components/FrontOfficeCard';
@@ -669,8 +670,8 @@ export default function App({ boot }: { boot: BootResult }) {
     }
   };
 
-  const handleResetLeague = (newUserTid: number, world: WorldKind) => {
-    const fresh = createNewLeague({ userTid: newUserTid, world });
+  const handleResetLeague = (newUserTid: number, world: WorldKind, competitive: boolean) => {
+    const fresh = createNewLeague({ userTid: newUserTid, world, competitive });
     setState(fresh);
     setSelectedTid(newUserTid);
     setSelectedPid(fresh.players[0]?.pid ?? 1);
@@ -715,10 +716,10 @@ export default function App({ boot }: { boot: BootResult }) {
   const handleSwitchLeagueSlot = async (slotId: string): Promise<boolean> =>
     (await canLeaveLeague()) && (await openLeagueSlot(slotId));
 
-  const handleCreateLeagueSlot = async (name: string, userTid: number, world: WorldKind): Promise<boolean> => {
+  const handleCreateLeagueSlot = async (name: string, userTid: number, world: WorldKind, competitive: boolean): Promise<boolean> => {
     if (!(await canLeaveLeague())) return false;
     const newId = createNewSlotId();
-    const fresh = createNewLeague({ name: name.trim() || 'Premier Rift League', userTid, world });
+    const fresh = createNewLeague({ name: name.trim() || 'Premier Rift League', userTid, world, competitive });
     setActiveLeagueSlotId(newId);
     setActiveSlotId(newId);
     setState(fresh);
@@ -1458,6 +1459,7 @@ export default function App({ boot }: { boot: BootResult }) {
                     onAddClubs={(pids) => setState((prev) => addMissingClubs(prev, pids))}
                     onDeclineClubs={() => setState(declineClubs)}
                     onBudget={(accept) => setState((prev) => answerBudgetOffer(prev, accept))}
+                    onCompetitive={(accept) => setState((prev) => answerCompetitiveOffer(prev, accept))}
                     onRebalance={(accept) =>
                       setState((prev) => ({
                         ...(accept ? rebalanceExistingLeagueRatings(prev) : prev),

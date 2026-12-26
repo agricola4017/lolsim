@@ -918,6 +918,8 @@ export interface GodModeSettings {
   disableFiring: boolean;
   /** Salaries are paid from cash. Off in leagues from before budgets until they accept it. */
   realBudget?: boolean;
+  /** Competitive rules: rivals price trades properly and answer signings. Unset in leagues from before them. */
+  toughRivals?: boolean;
   forceTrades: boolean;
   noReleasePenalty: boolean;
   progressionMultiplier: number; // 0.5..2.0
@@ -1278,6 +1280,8 @@ export interface LeagueState {
   midseason?: MidseasonAwards;
   /** An older league has still to answer the offer of a real budget. */
   budgetOffer?: boolean;
+  /** An older league has still to answer the offer of the Competitive rules. */
+  rivalsOffer?: boolean;
   /** Players the user has bought a scouting report on. */
   scouted?: number[];
   owner?: OwnerState;

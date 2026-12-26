@@ -15,6 +15,8 @@ const PRIZE = { champion: 500, finals: 300, playoffs: 150 };
 /** Cash a new real budget starts with beyond the salaries already owed. */
 const STARTING_SPARE = 500;
 export const STARTING_CASH = 2750;
+/** Under the Competitive rules, the most income can bring a club's cash to. */
+export const MAX_CARRIED = 3500;
 
 export const hasBudget = (state: LeagueState) => Boolean(state.settings.realBudget);
 
@@ -202,7 +204,11 @@ export function payBudgetIncome(state: LeagueState): void {
               ? 0
               : PRIZE.playoffs,
     };
-    team.cash += income.share + income.sponsor + income.fans + income.prize;
+    const total = team.cash + income.share + income.sponsor + income.fans + income.prize;
+    // Money already saved is never taken away, but income stops adding to it at the limit
+    const kept = state.settings.toughRivals ? Math.min(total, Math.max(MAX_CARRIED, team.cash)) : total;
+    const lost = total - kept;
+    team.cash = kept;
     updateHype(state, team, finish);
     if (team.tid !== state.userTid) continue;
     events.push({
@@ -210,7 +216,7 @@ export function payBudgetIncome(state: LeagueState): void {
       season: state.season,
       day: state.day,
       type: 'league',
-      text: `Season income: $${income.share}K league share, $${income.sponsor}K from ${offer.name}${offer.goal ? (met ? ' (goal met)' : ' (goal missed)') : ''}, $${income.fans}K from fans and $${income.prize}K prize money.`,
+      text: `Season income: $${income.share}K league share, $${income.sponsor}K from ${offer.name}${offer.goal ? (met ? ' (goal met)' : ' (goal missed)') : ''}, $${income.fans}K from fans and $${income.prize}K prize money.${lost > 0 ? ` The owner kept $${lost}K, because a club can save at most $${MAX_CARRIED}K.` : ''}`,
       tids: [team.tid],
     });
   }
