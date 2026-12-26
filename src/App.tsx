@@ -77,7 +77,7 @@ import { PlayAction, PlayButton, usePlayDefault } from './components/PlayButton'
 import { StageLine } from './components/home/StageStrip';
 import { WorldsTrophy } from './components/WorldsTrophy';
 import { wonWorlds } from './engine/worldsFinish';
-import { pendingQuestions } from './engine/pendingQuestions';
+import { pendingQuestions, picksOpponent } from './engine/pendingQuestions';
 import { canSkipToFinal, finalName, simToFinal, simToMyMatch, waitingForMatch } from './engine/skips';
 import { landsOnHome } from './engine/stages';
 import { findGame } from './utils/matchLookup';
@@ -1025,7 +1025,7 @@ export default function App({ boot }: { boot: BootResult }) {
   );
   const series = userSeries(state);
   const seriesCard =
-    series && knockoutRound(state, series.id) === undefined ? (
+    picksOpponent(state) ? null : series && knockoutRound(state, series.id) === undefined ? (
       <SeriesPlanCard state={state} onPlan={(plan) => setState((prev) => planSeries(prev, userSeries(prev)!, plan))} />
     ) : (
       <PlaybookCard state={state} onChange={change} />

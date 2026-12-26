@@ -216,13 +216,17 @@ describe('Questions waiting', () => {
     expect(ids()).not.toContain('staff');
   });
 
-  it('puts what lapses at the next match day first, and never blocks playing', () => {
+  it('puts the season’s big choices first, then what lapses at the next match day, and never blocks playing', () => {
     const s = league(2);
     s.tradeOffers = [{ id: 'o', fromTid: 1, season: s.season, day: 0, gives: [], wants: [] } as never];
-    expect(pendingQuestions(s)[0].id).toBe('trade');
+    // All three close at the first match
+    expect(pendingQuestions(s).slice(0, 3).map((q) => q.id)).toEqual(['aim', 'staff', 'trade']);
     const next = withSeed(2, () => simNextDay(s));
     expect(next.games.length).toBeGreaterThan(0);
     expect(pendingQuestions(next).map((q) => q.id)).not.toContain('aim');
+    next.evening = { result: undefined } as never;
+    next.tradeOffers = s.tradeOffers;
+    expect(pendingQuestions(next)[0].id).toBe('trade');
   });
 
   it('asks invitations on Home after what is waiting, without counting them', () => {
@@ -265,5 +269,8 @@ describe('Goals', () => {
     expect(goals.slice(0, 3).every((g) => g.met === undefined)).toBe(true);
     s.teams[s.userTid].wins = 9;
     expect(goalsLine(clubGoals(s))).toMatch(/^The owner’s main goal is (on track|behind)/);
+    // Growth comes in the offseason, so it isn't behind during the season
+    meeting.imperative = { kind: 'grow', value: 2 };
+    expect(clubGoals(s)[0].met).toBeUndefined();
   });
 });

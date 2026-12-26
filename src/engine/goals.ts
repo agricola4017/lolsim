@@ -31,7 +31,12 @@ export function clubGoals(state: LeagueState): Goal[] {
   const meeting = state.owner?.meeting;
   if (meeting?.season === state.season) {
     // Before a match is played, "on track" would only be luck
-    const met = (goal: typeof meeting.imperative) => (played ? goalMet(state, meeting, goal) : undefined);
+    const met = (goal: typeof meeting.imperative) => {
+      if (!played) return undefined;
+      const now = goalMet(state, meeting, goal);
+      // Growth and the All-Star teams come at the end of the season, so "behind" would be wrong until then
+      return !now && (goal.kind === 'grow' || goal.kind === 'two_allstars') ? undefined : now;
+    };
     goals.push({ id: 'must', from: 'A must', text: describeGoal(state, meeting.imperative), met: met(meeting.imperative) });
     goals.push({ id: 'team', from: 'Owner', text: describeGoal(state, meeting.teamGoal), met: met(meeting.teamGoal) });
     goals.push({ id: 'player', from: 'Owner', text: describeGoal(state, meeting.playerGoal), met: met(meeting.playerGoal) });

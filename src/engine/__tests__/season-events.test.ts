@@ -38,6 +38,7 @@ import {
   openQuestion,
   QUESTION_DAYS,
 } from '../seasonEvents';
+import { pendingQuestions } from '../pendingQuestions';
 import { TRADE_DAYS } from '../tradeOffers';
 
 const league = (seed = 1) => withSeed(seed, () => createNewLeague());
@@ -648,7 +649,11 @@ describe('Season events: playoffs and Worlds', () => {
     expect(openQuestion(s)?.event).toBe('pickOpponent');
     expect(openQuestion(s)?.fallback).toBe(String(w2));
 
+    // The plan waits until the opponent is known
+    expect(pendingQuestions(s).some((q) => q.id === 'plan')).toBe(false);
+
     const picked = answer(s, String(w1));
+    expect(pendingQuestions(picked).some((q) => q.id === 'plan')).toBe(true);
     expect([get(picked, 'sf1').lowSeedTid, get(picked, 'sf2').lowSeedTid]).toEqual([w1, w2]);
     expect(get(picked, 'qf1').nextSeriesId).toBe(get(picked, 'sf1').id);
     expect(eventEdge(picked, w1, s.userTid, get(picked, 'sf1').id)).toBeGreaterThanOrEqual(1);

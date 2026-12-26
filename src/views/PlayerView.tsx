@@ -1233,12 +1233,12 @@ function PlayerProfile({
                     }}
                   >
                     {player.tid === -1
-                      ? 'Free Agent — sign to a roster to track live Playing-Time Tier, Focus status, and Mentorship.'
+                      ? 'A free agent. Playing time and mentoring show once they join a club.'
                       : player.tid === -3
                         ? player.academyTid === undefined
                           ? 'Joins an academy in the second round of the next draft, if a club picks them.'
                           : 'Trains in the academy, which is on the Roster page.'
-                        : 'Retired — offseason development and mentorship inactive.'}
+                        : 'Retired, so no longer developing.'}
                   </div>
                 )}
               </div>
