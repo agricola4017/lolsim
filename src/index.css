@@ -1929,6 +1929,17 @@ button.home-row { cursor: pointer; }
 .home-award > .preview-sub { width: 98px; flex-shrink: 0; }
 .home-champion { position: relative; overflow: hidden; border: 2px solid; border-radius: var(--radius); padding: 12px 8px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px; }
 .home-champion h2 { font-size: 22px; font-weight: 900; }
+.worlds-trophy { position: fixed; inset: 0; z-index: 1100; overflow-y: auto; background: radial-gradient(circle at 50% 0, #26437a, #0b1222 62%); color: #f4f7ff; }
+.worlds-trophy-inner { position: relative; box-sizing: border-box; max-width: 560px; min-height: 100%; margin: 0 auto; padding: calc(28px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; justify-content: center; gap: 16px; text-align: center; }
+.worlds-trophy h2 { margin: 0; font-size: 30px; line-height: 1.1; font-weight: 900; }
+.worlds-trophy p { margin: 0; }
+.worlds-trophy-cup { align-self: center; color: #ffd35a; }
+.worlds-trophy-five { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; font-size: 12px; }
+.worlds-trophy-five > div { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.worlds-trophy-five strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.worlds-trophy-note { color: #b9c6e4; font-size: 13px; }
+.worlds-trophy-path { margin: 0; padding: 0; list-style: none; font-size: 13px; text-align: left; }
+.worlds-trophy-path li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.14); }
 .home-question > summary { cursor: pointer; padding: 10px 14px; border: 1px solid var(--border); border-left: 3px solid var(--accent-amber); border-radius: var(--radius); background: var(--bg-surface); font-size: 13px; font-weight: 700; }
 .home-question[open] > summary { margin-bottom: 8px; }
 .home-flash > * { animation: homeFlash 1.6s ease-out; }
