@@ -57,6 +57,17 @@ export function openGhosts(state: LeagueState, tid: number): RetiredNumber[] {
   return (state.teams.find((t) => t.tid === tid)?.retiredNumbers ?? []).filter((r) => !worn.has(r.number));
 }
 
+/** Your players young enough to wear a retired number. */
+export const daringAge = (state: LeagueState): Player[] =>
+  state.players.filter((p) => p.tid === state.userTid && p.age <= GHOST_AGE && !p.ghost);
+
+/** Whether a retired number can be handed out now. */
+export const canDare = (state: LeagueState): boolean =>
+  state.phase === 'PRESEASON' &&
+  !state.settings.spectatorMode &&
+  openGhosts(state, state.userTid).length > 0 &&
+  daringAge(state).length > 0;
+
 function wear(p: Player, r: RetiredNumber): void {
   p.ghost = { number: r.number, ign: r.ign, gift: r.gift, flaw: r.flaw };
   p.number = r.number;

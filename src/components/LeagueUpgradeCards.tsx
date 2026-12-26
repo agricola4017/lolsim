@@ -6,6 +6,7 @@ import {
   PROTECTED_PLAYERS,
   shouldOfferClubs,
 } from '../engine/expansion';
+import { offersBudget } from '../engine/budget';
 import { LeagueState } from '../types';
 import { TeamLogo } from './TeamLogo';
 
@@ -33,8 +34,7 @@ export const LeagueUpgradeCards: React.FC<LeagueUpgradeCardsProps> = ({
     .sort((a, b) => a.rosterSlot - b.rosterSlot);
   const keptOnTeam = kept.filter((pid) => roster.some((p) => p.pid === pid));
 
-  const showBudget =
-    state.budgetOffer && ['PRESEASON', 'RESIGNING', 'FREE_AGENCY'].includes(state.phase);
+  const showBudget = offersBudget(state);
   if (!showClubs && !state.rebalanceOffer && !showBudget) return null;
 
   return (

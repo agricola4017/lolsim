@@ -2,11 +2,12 @@ import React from 'react';
 import { canChooseSponsor, hasBudget } from '../../engine/budget';
 import { MAX_PERKS } from '../../engine/frontOffice';
 import { getMentorBlockReason } from '../../engine/league';
+import { canDare } from '../../engine/numbers';
 import { canPromise } from '../../engine/owner';
 import { getTeamStarters } from '../../engine/ratings';
 import { specialistOf } from '../../engine/specialists';
 import { LeagueState, ROLES } from '../../types';
-import { Checklist, ChecklistRow, Hero, HeroProps, PlayNow, showCard, teamOf } from './shared';
+import { Checklist, ChecklistRow, Hero, HeroProps, openClub, PlayNow, showCard, teamOf } from './shared';
 
 /** What can be done before the first match, read from the league. */
 export function setupRows(state: LeagueState, onNavigate: HeroProps['onNavigate']): ChecklistRow[] {
@@ -15,24 +16,25 @@ export function setupRows(state: LeagueState, onNavigate: HeroProps['onNavigate'
   const rows: ChecklistRow[] = [];
   const meeting = state.owner?.meeting;
   if (meeting?.season === state.season) {
+    const asked = canPromise(state) && !meeting.agreed;
     rows.push({
       label: 'Owner promises',
-      status: canPromise(state) && !meeting.agreed ? 'matters' : 'done',
-      open: () => showCard('home-owner'),
+      status: asked ? 'matters' : 'done',
+      open: () => (asked ? showCard('q-promises') : openClub(onNavigate, 'club-owner')),
     });
   }
   if (hasBudget(state)) {
-    const chosen = team.sponsor?.season === state.season;
+    const asked = team.sponsor?.season !== state.season && canChooseSponsor(state);
     rows.push({
       label: 'Sponsor',
-      detail: !chosen && canChooseSponsor(state) ? 'safe money unless you choose' : undefined,
-      status: !chosen && canChooseSponsor(state) ? 'matters' : 'done',
-      open: () => showCard('home-office'),
+      detail: asked ? 'safe money unless you choose' : undefined,
+      status: asked ? 'matters' : 'done',
+      open: () => (asked ? showCard('q-sponsor') : openClub(onNavigate, 'club-sponsor')),
     });
     rows.push({
       label: 'Specialist',
       status: specialistOf(state, team) ? 'done' : 'optional',
-      open: () => showCard('home-specialist'),
+      open: () => openClub(onNavigate, 'club-specialist'),
     });
   }
   const starters = getTeamStarters(state.players, team.tid);
@@ -51,7 +53,8 @@ export function setupRows(state: LeagueState, onNavigate: HeroProps['onNavigate'
     });
   }
   const perks = team.perks?.season === state.season ? team.perks.ids.length : 0;
-  rows.push({ label: 'Perks', status: perks >= MAX_PERKS ? 'done' : 'optional', open: () => showCard('home-office') });
+  rows.push({ label: 'Perks', status: perks >= MAX_PERKS ? 'done' : 'optional', open: () => openClub(onNavigate, 'club-perks') });
+  if (canDare(state)) rows.push({ label: 'Retired numbers', status: 'optional', open: () => openClub(onNavigate, 'club-numbers') });
   return rows;
 }
 

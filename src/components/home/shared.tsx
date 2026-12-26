@@ -67,10 +67,18 @@ export const LastMatch: React.FC<{
   );
 };
 
-/** Scroll to a card on Home and light it up briefly. */
+/** Open the Club page at one of its cards. */
+export function openClub(onNavigate: HeroProps['onNavigate'], id: string): void {
+  onNavigate('club');
+  // The page has to be drawn, and scrolled to its top, before the card can be found
+  window.setTimeout(() => showCard(id), 80);
+}
+
+/** Scroll to a card on this page and light it up briefly. */
 export function showCard(id: string): void {
   const el = document.getElementById(id);
   if (!el) return;
+  if (el instanceof HTMLDetailsElement) el.open = true;
   el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   el.classList.remove('home-flash');
   void el.offsetWidth; // restart the animation

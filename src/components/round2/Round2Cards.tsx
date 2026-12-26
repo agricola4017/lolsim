@@ -8,7 +8,6 @@ import {
   prophecyOpen,
   riddleFor,
   riddleLine,
-  weather,
 } from '../../engine/round2/extras';
 import {
   ghostCount,
@@ -40,11 +39,14 @@ const Card: React.FC<{ title: string; children: React.ReactNode }> = ({ title, c
 
 const text = { margin: '0 0 8px', fontSize: 13 } as const;
 
-export const Round2Cards: React.FC<Props> = ({ state, onChange, onSelectPlayer }) => {
+export type Round2Part = 'night' | 'trip' | 'ghosts' | 'scrim' | 'prophecy' | 'bet' | 'nickname';
+
+/** The cards named in `only`. Each shows nothing when it has nothing to say. */
+export const Round2Cards: React.FC<Props & { only: Round2Part[] }> = ({ state, onChange, onSelectPlayer, only }) => {
   if (state.settings.spectatorMode) return null;
+  const on = (part: Round2Part) => only.includes(part);
   const r = state.r2;
   const ign = (pid: number) => state.players.find((p) => p.pid === pid)?.ign ?? 'They';
-  const sky = state.phase === 'REGULAR_SEASON' || state.phase === 'PLAYOFFS' ? weather(state) : undefined;
   const trip = r?.trip?.season === state.season ? r.trip : undefined;
   const stop = tripStop(state);
   const bet = r?.bet?.season === state.season ? r.bet : undefined;
@@ -55,13 +57,7 @@ export const Round2Cards: React.FC<Props> = ({ state, onChange, onSelectPlayer }
 
   return (
     <>
-      {sky && (
-        <Card title={`Weather in the building: ${sky.sky}`}>
-          <p style={{ ...text, margin: 0 }}>{sky.line}</p>
-        </Card>
-      )}
-
-      {night && (
+      {on('night') && night && (
         <Card title={`The last night with ${night.ign}`}>
           <p style={text}>Ten seasons. Nothing to decide tonight. You sit with them on the stage with the lights off.</p>
           {night.lines.map((line) => (
@@ -82,7 +78,7 @@ export const Round2Cards: React.FC<Props> = ({ state, onChange, onSelectPlayer }
         </Card>
       )}
 
-      {tripOpen(state) && (
+      {on('trip') && tripOpen(state) && (
         <Card title="Road Trip">
           <p style={text}>Your bootcamp is a trip with three stops. You pick a place at each one.</p>
           <button type="button" className="btn btn-sm btn-primary" onClick={() => onChange(planTrip)}>
@@ -90,7 +86,7 @@ export const Round2Cards: React.FC<Props> = ({ state, onChange, onSelectPlayer }
           </button>
         </Card>
       )}
-      {trip && (
+      {on('trip') && trip && (
         <Card title="Road Trip">
           {trip.notes.map((note) => (
             <p key={note} style={text}>
@@ -115,12 +111,12 @@ export const Round2Cards: React.FC<Props> = ({ state, onChange, onSelectPlayer }
         </Card>
       )}
 
-      {state.phase === 'PRESEASON' && ghostCount(state) > 0 && ghostCount(state) < 5 && (
+      {on('ghosts') && state.phase === 'PRESEASON' && ghostCount(state) > 0 && ghostCount(state) < 5 && (
         <Card title="The Midnight Scrim">
           <p style={{ ...text, margin: 0 }}>{ghostCount(state)} of 5 ghosts. Retire a number in every role and they will want a game.</p>
         </Card>
       )}
-      {scrimOpen(state) && (
+      {on('scrim') && scrimOpen(state) && (
         <Card title="The Midnight Scrim">
           <p style={text}>
             Every role has a retired number now. Tonight the ghosts want a game: your five against your club’s all-time
@@ -136,7 +132,7 @@ export const Round2Cards: React.FC<Props> = ({ state, onChange, onSelectPlayer }
           </div>
         </Card>
       )}
-      {scrim?.result && (
+      {on('scrim') && scrim?.result && (
         <Card title="The Midnight Scrim">
           <p style={{ ...text, margin: 0 }}>{scrim.result}</p>
           {scrim.choose && (
@@ -154,7 +150,7 @@ export const Round2Cards: React.FC<Props> = ({ state, onChange, onSelectPlayer }
         </Card>
       )}
 
-      {prophecyOpen(state) && (
+      {on('prophecy') && prophecyOpen(state) && (
         <Card title={`${oldestGhost(state)!.ign}’s riddle`}>
           <p style={text}>“{riddleFor(state).line}” Who do you think it means?</p>
           <div className="row-wrap">
@@ -169,7 +165,7 @@ export const Round2Cards: React.FC<Props> = ({ state, onChange, onSelectPlayer }
           </div>
         </Card>
       )}
-      {prophecy?.pid !== undefined && (
+      {on('prophecy') && prophecy?.pid !== undefined && (
         <Card title="The riddle">
           <p style={{ ...text, margin: 0 }}>
             {prophecy.result ?? `“${riddleLine(prophecy.kind)}” You said it means ${ign(prophecy.pid)}.`}
@@ -177,13 +173,13 @@ export const Round2Cards: React.FC<Props> = ({ state, onChange, onSelectPlayer }
         </Card>
       )}
 
-      {bet?.result && (
+      {on('bet') && bet?.result && (
         <Card title="The bet">
           <p style={{ ...text, margin: 0 }}>{bet.result}</p>
         </Card>
       )}
 
-      {nick && (
+      {on('nickname') && nick && (
         <Card title="The analysts have a name">
           <p style={text}>
             <button type="button" className="player-link" data-pid={nick.pid} onClick={() => onSelectPlayer(nick.pid)}>

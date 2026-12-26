@@ -91,7 +91,7 @@ export const ResignHero: React.FC<HeroProps & { onResign: (pid: number) => void;
             );
           })}
           {originOpen(state) && state.originRun?.season !== state.season && (
-            <button type="button" className="home-row" onClick={() => showCard('home-stories')}>
+            <button type="button" className="home-row" onClick={() => showCard('q-origin')}>
               <span className="home-mark optional">Optional</span>
               <span className="home-row-text">Origin Run, before the draft</span>
               <span aria-hidden="true">›</span>

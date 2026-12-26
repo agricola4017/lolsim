@@ -1,15 +1,23 @@
 import { LeagueState } from '../types';
-import { canChooseSponsor, hasBudget } from './budget';
+import { canChooseSponsor, hasBudget, offersBudget } from './budget';
 import { buyoutWindowOpen } from './buyouts';
 import { userSeries } from './elimination';
+import { shouldOfferClubs } from './expansion';
+import { comebackTerms } from './legacy';
 import { openCase } from './mystery';
+import { originOpen } from './origin';
 import { canPromise } from './owner';
+import { oldestGhost, prophecyOpen } from './round2/extras';
+import { scrimOpen, tripOpen, tripStop } from './round2/features';
 import { currentBook } from './round2/playbook';
 import { openQuestion } from './seasonEvents';
 
 /** What is waiting on the user and would expire or matter if left alone. Playing is never blocked. */
 
-export type QuestionId = 'bid' | 'trade' | 'question' | 'promises' | 'sponsor' | 'playbook' | 'evening' | 'mystery';
+export type QuestionId = 'bid' | 'trade' | 'question' | 'promises' | 'sponsor' | 'playbook' | 'evening' | 'mystery' | ExtraId;
+
+/** Invitations that wait on the user but cost nothing to leave, so they are not counted. */
+type ExtraId = 'upgrade' | 'chapter' | 'comeback' | 'nickname' | 'night' | 'prophecy' | 'scrim' | 'trip' | 'origin';
 
 export interface PendingQuestion {
   id: QuestionId;
@@ -41,5 +49,28 @@ export function pendingQuestions(state: LeagueState): PendingQuestion[] {
   if (state.phase === 'REGULAR_SEASON' && state.evening && !state.evening.result) add('evening', 'A free evening');
   const mystery = openCase(state);
   if (mystery && !mystery.result) add('mystery', 'Something is wrong in the team house');
+  return out;
+}
+
+/** Everything Home asks: what is waiting, then the invitations. */
+export function homeQuestions(state: LeagueState): PendingQuestion[] {
+  const out = pendingQuestions(state);
+  const add = (id: QuestionId, label: string) => out.push({ id, label });
+  if (state.owner?.jobOffers) return out;
+  if (!state.settings.spectatorMode) {
+    const mine = (pid?: number) => state.players.find((p) => p.pid === pid && p.tid === state.userTid);
+    const chapter = state.chapterQuestion;
+    if (chapter && chapter.chapter !== 'prospect' && mine(chapter.pid)) add('chapter', `A new chapter for ${mine(chapter.pid)!.ign}`);
+    const back = comebackTerms(state);
+    if (back) add('comeback', `${back.player.ign} would come out of retirement`);
+    const r2 = state.r2;
+    if (r2?.lastNights?.length) add('night', `The last night with ${r2.lastNights[0].ign}`);
+    if (r2?.nickOffer) add('nickname', `A nickname for ${mine(r2.nickOffer.pid)?.ign ?? 'your player'}`);
+    if (prophecyOpen(state)) add('prophecy', `${oldestGhost(state)!.ign}’s riddle`);
+    if (scrimOpen(state) || (r2?.scrim?.season === state.season && r2.scrim.choose)) add('scrim', 'The Midnight Scrim');
+    if (tripOpen(state) || tripStop(state)) add('trip', 'Road Trip');
+    if (originOpen(state)) add('origin', 'Origin Run, before the draft');
+  }
+  if (shouldOfferClubs(state) || offersBudget(state) || state.rebalanceOffer) add('upgrade', 'A change offered to this league');
   return out;
 }

@@ -89,13 +89,12 @@ export const SeasonEventsCard: React.FC<{ state: LeagueState }> = ({ state }) =>
   const latest = absent[0] ?? stories[0]?.text ?? rumours[0]?.text;
 
   return (
-    <details className="card">
-      <summary style={{ cursor: 'pointer', fontSize: 13 }}>
+    <details className="card fold">
+      <summary>
         <strong>Around the league</strong>
         {tags.length > 0 && <strong style={{ color: 'var(--accent-blue)' }}> · Next match: {tags.join(', ')}</strong>}
         {latest && <span className="preview-sub"> · {latest}</span>}
       </summary>
-      <div style={{ height: 8 }} />
       {absent.map((line) => (
         <p key={line} style={{ margin: '0 0 6px', fontSize: 13, fontWeight: 700 }}>
           {line}
