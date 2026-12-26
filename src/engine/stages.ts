@@ -1,4 +1,6 @@
 import { LeagueState } from '../types';
+import { qualifierStatus } from './qualifier';
+import { windowOpen } from './worldsPrep';
 
 /**
  * Where the season is, worked out from the league itself with no saved "seen" flags. Home shows one
@@ -13,16 +15,20 @@ export type Stage =
   | 'season_awards'
   | 'playoffs'
   | 'playoff_awards'
+  | 'window'
+  | 'qualifier'
+  | 'worlds_draw'
   | 'worlds'
   | 'resign'
   | 'market';
 
-export type SeasonGroup = 'preseason' | 'season' | 'playoffs' | 'worlds' | 'offseason';
+export type SeasonGroup = 'preseason' | 'season' | 'playoffs' | 'qualifier' | 'worlds' | 'offseason';
 
 export const GROUPS: { id: SeasonGroup; label: string }[] = [
   { id: 'preseason', label: 'Preseason' },
   { id: 'season', label: 'Season' },
   { id: 'playoffs', label: 'Playoffs' },
+  { id: 'qualifier', label: 'Qualifier' },
   { id: 'worlds', label: 'Worlds' },
   { id: 'offseason', label: 'Offseason' },
 ];
@@ -58,9 +64,15 @@ export const STAGES: StageDef[] = [
     id: 'season_awards', group: 'playoffs', label: 'Season awards', next: 'Playoffs', lands: true,
     is: (s) => s.phase === 'PLAYOFFS' && !playedPlayoffs(s),
   },
-  { id: 'playoffs', group: 'playoffs', label: 'Playoffs', next: 'Playoff awards, then Worlds', lands: false, is: (s) => s.phase === 'PLAYOFFS' },
+  { id: 'playoffs', group: 'playoffs', label: 'Playoffs', next: 'Playoff awards, then the roster window', lands: false, is: (s) => s.phase === 'PLAYOFFS' },
   {
-    id: 'playoff_awards', group: 'worlds', label: 'Playoff awards', next: 'Worlds', lands: true,
+    id: 'playoff_awards', group: 'playoffs', label: 'Playoff awards', next: 'Roster window, then the Worlds qualifier', lands: true,
+    is: (s) => s.phase === 'WORLDS_PREP' && !windowOpen(s),
+  },
+  { id: 'window', group: 'qualifier', label: 'Roster window', next: 'Worlds qualifier', lands: true, is: (s) => s.phase === 'WORLDS_PREP' },
+  { id: 'qualifier', group: 'qualifier', label: 'Worlds qualifier', next: 'Worlds', lands: true, is: (s) => s.phase === 'WORLDS_QUALIFIER' },
+  {
+    id: 'worlds_draw', group: 'worlds', label: 'Worlds draw', next: 'The first round', lands: true,
     is: (s) => s.phase === 'WORLDS' && !playedWorlds(s),
   },
   { id: 'worlds', group: 'worlds', label: 'Worlds', next: 'Season review and re-signing', lands: false, is: (s) => s.phase === 'WORLDS' },
@@ -97,6 +109,7 @@ export function userStillIn(state: LeagueState): boolean {
     const mine = state.playoffs.filter((s) => s.highSeedTid === tid || s.lowSeedTid === tid);
     return mine.length > 0 && mine.every((s) => s.winnerTid === undefined || s.winnerTid === tid);
   }
+  if (state.phase === 'WORLDS_QUALIFIER') return qualifierStatus(state.qualifier!, tid) !== 'out';
   if (state.phase === 'WORLDS') {
     const me = state.worlds?.participants.find((p) => p.tid === tid)?.id;
     if (!me) return false;

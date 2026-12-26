@@ -692,7 +692,7 @@ export interface ScheduleGame {
 
 export interface PlayoffSeries {
   id: string;
-  round: number; // 0=Quarterfinals, 1=Semifinals, 2=Finals
+  round: number; // 0=Quarterfinals, 1=Semifinals, 2=Finals, 10 and up=Worlds qualifier
   roundName: string;
   bestOf: number;
   highSeedTid: number; // -1 if TBD
@@ -982,12 +982,46 @@ export interface WorldsTournament {
   finalsMvpIgn?: string;
   completed: boolean;
   games: GameRecord[];
+  /** How the league's second and third clubs got here. Missing in Worlds from before the qualifier. */
+  qualifier?: Qualifier;
+}
+
+/** The series between the playoffs and Worlds. The champion skips it, and two of the next seven go through. */
+export interface Qualifier {
+  season: number;
+  /** Clubs from champion to eighth, by how the playoffs ended and then by the table. */
+  places: number[];
+  series: PlayoffSeries[];
+}
+
+/** A player's extra rating for Worlds, kept so exactly that much can be taken back. */
+export interface CampPick {
+  pid: number;
+  tid: number;
+  gain: number;
+  deltas: Partial<Record<RatingKey, number>>;
+}
+
+/** What clubs did in the window between the playoffs and the Worlds qualifier. */
+export interface WorldsPrep {
+  season: number;
+  /** Clubs from champion to last. */
+  places: number[];
+  signed: { pid: number; tid: number; fee: number; started?: string; benched?: string }[];
+  camp: CampPick[];
+  /** How each style did all season, saved before clubs could change theirs. */
+  styles: { style: GamePlan; games: number; wins: number; expected: number }[];
+  /** The meta the season was played in, before the patch arrived. */
+  meta?: { strong: GamePlan; weak: GamePlan };
+  closed?: boolean;
 }
 
 export type LeaguePhase =
   | 'PRESEASON'
   | 'REGULAR_SEASON'
   | 'PLAYOFFS'
+  | 'WORLDS_PREP'
+  | 'WORLDS_QUALIFIER'
   | 'WORLDS'
   | 'RESIGNING'
   | 'FREE_AGENCY';
@@ -996,6 +1030,8 @@ export const PHASE_LABELS: Record<LeaguePhase, string> = {
   PRESEASON: 'Preseason',
   REGULAR_SEASON: 'Regular Season',
   PLAYOFFS: 'Playoffs',
+  WORLDS_PREP: 'Roster Window',
+  WORLDS_QUALIFIER: 'Worlds Qualifier',
   WORLDS: 'Worlds Championship',
   RESIGNING: 'Re-Signing',
   FREE_AGENCY: 'Free Agency',
@@ -1304,6 +1340,9 @@ export interface LeagueState {
   buyoutBid?: { pid: number; tid: number; fee: number };
   /** Season of the newest academy prospects. */
   prospectSeason?: number;
+  /** Set when the roster window opens, and kept until the camp's gains are taken back. */
+  prep?: WorldsPrep;
+  qualifier?: Qualifier;
   worlds?: WorldsTournament;
   r2?: Round2;
   worldsHistory?: WorldsTournament[];

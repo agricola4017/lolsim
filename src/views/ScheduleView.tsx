@@ -32,7 +32,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   onSelectTeam,
 }) => {
   const [tab, setTab] = useState<'regular' | 'playoffs'>(
-    state.phase === 'PLAYOFFS' && state.playoffs.length > 0 ? 'playoffs' : 'regular'
+    ['PLAYOFFS', 'WORLDS_QUALIFIER'].includes(state.phase) && state.playoffs.length > 0 ? 'playoffs' : 'regular'
   );
   const [teamFilter, setTeamFilter] = useState<string>('all');
 
@@ -126,6 +126,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
   const canSimDay =
     state.phase === 'REGULAR_SEASON' ||
+    state.phase === 'WORLDS_QUALIFIER' ||
     (state.phase === 'PLAYOFFS' &&
       state.playoffs.some(
         (s) => s.winnerTid === undefined && s.highSeedTid >= 0 && s.lowSeedTid >= 0

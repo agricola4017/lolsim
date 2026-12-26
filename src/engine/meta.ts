@@ -211,9 +211,12 @@ export function patchMeta(state: LeagueState): void {
     if (team.tid === championTid) team.titlesStudied = (team.titlesStudied ?? 0) + 1;
   }
 
-  const { strong, weak } = nextStyles(meta, styleTable(state));
+  // The styles moved early, for Worlds. Work them out from the season itself so they come out the same
+  const early = state.prep?.season === state.season ? state.prep : undefined;
+  const before = { ...meta, ...early?.meta };
+  const { strong, weak } = nextStyles(before, early?.styles ?? styleTable(state));
   const champions = balanceChampions(state);
-  state.meta = { season: state.season + 1, strong, weak, previousStrong: meta.strong, ...champions };
+  state.meta = { season: state.season + 1, strong, weak, previousStrong: before.strong, ...champions };
 
   // A club moves to the strong style only when more of its starters already suit it
   for (const team of state.teams) {

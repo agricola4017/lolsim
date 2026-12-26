@@ -180,11 +180,17 @@ function describeLeagueJourney(state: LeagueState, team: Team, sides: Side[]): s
   }
   if (lost) {
     parts.push(
-      `lost the ${lost.round === 2 ? 'final' : 'semifinal'} to ${nameOf(lost.winnerTid!)} ${score(lost)}`
+      `lost the ${lost.round === 2 ? 'final' : lost.round === 1 ? 'semifinal' : 'quarterfinal'} to ${nameOf(lost.winnerTid!)} ${score(lost)}`
     );
   }
   if (parts.length > 0) {
     text.push(`In the playoffs it ${parts.join(', then ')}${lost ? '' : ' to win the title'}.`);
+  }
+
+  const qualifying = (state.qualifier?.series ?? []).filter((s) => s.winnerTid === team.tid);
+  if (qualifying.length > 0) {
+    const wins = qualifying.map((s) => `${nameOf(s.highSeedTid === team.tid ? s.lowSeedTid : s.highSeedTid)} ${score(s)}`);
+    text.push(`It came through the qualifier, beating ${joinList(wins)}.`);
   }
 
   const awards = state.awards.find((a) => a.season === state.season);
@@ -282,7 +288,7 @@ export function addWorldsBlurbs(state: LeagueState, participants: InternationalT
     .map((t) => getSides(season, t.tid))
     .filter((sides) => sides.length > 0)
     .map(getStyle);
-  const placings = ['League champion', 'League runner-up', 'League semifinalist'];
+  const placings = ['League champion', 'League’s second seed', 'League’s third seed'];
 
   for (const p of participants) {
     const team = state.teams.find((t) => t.tid === p.tid);

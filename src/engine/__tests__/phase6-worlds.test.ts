@@ -120,17 +120,7 @@ describe("Worlds losers' bracket", () => {
   });
 });
 
-describe('Places at Worlds', () => {
-  it('are the finalists and the semifinal loser with the better season', () => {
-    const { finalists, semifinalLosers, third } = getWorldsPlaces(atWorlds);
-    const team = (tid: number) => atWorlds.teams.find((t) => t.tid === tid)!;
-    const other = semifinalLosers.find((tid) => tid !== third)!;
-    expect(finalists).toHaveLength(2);
-    expect(team(third!).wins).toBeGreaterThanOrEqual(team(other).wins);
-    const qualified = atWorlds.worlds!.participants.flatMap((p) => p.tid ?? []);
-    expect(new Set(qualified)).toEqual(new Set([...finalists, third]));
-  });
-
+describe('Places at Worlds before the qualifier', () => {
   it('are open until both semifinals are decided', () => {
     const start = withSeed(34, () => toPhase(createNewLeague(), 'PLAYOFFS'));
     expect(getWorldsPlaces(start)).toEqual({ finalists: [], semifinalLosers: [], third: undefined });

@@ -131,6 +131,7 @@ import { makeLegendPlayer, tidyRoster } from './engine/league';
 import { addLegend, addPowerhouse, startStory } from './engine/storyline';
 import { StorylineTools } from './components/StorylineTools';
 import { WorldKind } from './types';
+import { coachesPicks, setWorldsStyle, signForWorlds, toggleCamp, userPlace, windowOpen } from './engine/worldsPrep';
 import { answerBudgetOffer, chooseSponsor } from './engine/budget';
 import { buyPerk, getStarPromise, PROMISE_TEXT } from './engine/frontOffice';
 import { PerksCard, SponsorCard } from './components/FrontOfficeCard';
@@ -541,6 +542,8 @@ export default function App({ boot }: { boot: BootResult }) {
       (cur.phase === 'PRESEASON' ||
         cur.phase === 'REGULAR_SEASON' ||
         cur.phase === 'PLAYOFFS' ||
+        cur.phase === 'WORLDS_PREP' ||
+        cur.phase === 'WORLDS_QUALIFIER' ||
         cur.phase === 'WORLDS') &&
       guard < 80
     ) {
@@ -624,7 +627,7 @@ export default function App({ boot }: { boot: BootResult }) {
   const handleSimPlayoffSeries = (seriesId: string) => {
     let cur = state;
     for (let i = 0; i < 5; i++) {
-      const ser = cur.playoffs.find((s) => s.id === seriesId);
+      const ser = [...cur.playoffs, ...(cur.qualifier?.series ?? [])].find((s) => s.id === seriesId);
       if (!ser || ser.winnerTid !== undefined) break;
       cur = simPlayoffGame(cur, seriesId).nextState;
     }
@@ -761,6 +764,10 @@ export default function App({ boot }: { boot: BootResult }) {
       const remainingSeries = state.playoffs.filter((s) => s.winnerTid === undefined).length;
       return `${remainingSeries} series left`;
     }
+    if (state.phase === 'WORLDS_PREP') return windowOpen(state) ? 'Window open' : 'Playoffs over';
+    if (state.phase === 'WORLDS_QUALIFIER') {
+      return `${state.qualifier?.series.filter((s) => s.winnerTid === undefined).length ?? 0} series left`;
+    }
     if (state.phase === 'WORLDS') {
       const remainingSeries =
         state.worlds?.series.filter((s) => !s.winnerId).length ?? 0;
@@ -841,6 +848,17 @@ export default function App({ boot }: { boot: BootResult }) {
           season,
         ];
       case 'PLAYOFFS':
+        return [day, live, ...skips(), rest('Finish the playoffs', 'Finish'), season];
+      case 'WORLDS_PREP':
+        return [
+          windowOpen(state)
+            ? { id: 'next', label: 'Start the qualifier', short: 'Start', run: handleAdvancePhase }
+            : userPlace(state) !== undefined
+              ? { id: 'next', label: 'Open the roster window', short: 'Next', run: handleAdvancePhase }
+              : { id: 'next', label: 'On to the Worlds qualifier', short: 'Next', run: handleAdvancePhase },
+          season,
+        ];
+      case 'WORLDS_QUALIFIER':
         return [day, live, ...skips(), rest('Sim to Worlds', 'To Worlds'), season];
       case 'WORLDS':
         return [day, live, ...skips(), season];
@@ -881,6 +899,9 @@ export default function App({ boot }: { boot: BootResult }) {
     if (state.phase === 'PLAYOFFS') {
       return [{ label: 'Open playoffs bracket', run: () => navigate('playoffs') }];
     }
+    if (state.phase === 'WORLDS_QUALIFIER') {
+      return [{ label: 'Open the qualifier', run: () => navigate('playoffs') }];
+    }
     if (state.phase === 'WORLDS') {
       return [{ label: 'Open Worlds bracket', run: () => navigate('playoffs') }];
     }
@@ -908,7 +929,9 @@ export default function App({ boot }: { boot: BootResult }) {
       ? 'REGULAR_SEASON'
       : state.playoffs.some((s) => s.gids.includes(spoilerGame.gid))
         ? 'PLAYOFFS'
-        : 'WORLDS';
+        : state.qualifier?.series.some((s) => s.gids.includes(spoilerGame.gid))
+          ? 'WORLDS_QUALIFIER'
+          : 'WORLDS';
 
   const playActions = getPlayActions();
   const main = mainAction(playActions);
@@ -1027,7 +1050,11 @@ export default function App({ boot }: { boot: BootResult }) {
             onChooseDefault={chooseMainAction}
             links={getPlayLinks()}
             menuLabel={
-              state.phase === 'RESIGNING'
+              state.phase === 'WORLDS_PREP'
+                ? windowOpen(state)
+                  ? 'Roster window'
+                  : 'Playoffs over'
+                : state.phase === 'RESIGNING'
                 ? 'Re-signing'
                 : state.phase === 'FREE_AGENCY'
                   ? 'Free agency'
@@ -1316,6 +1343,15 @@ export default function App({ boot }: { boot: BootResult }) {
               onToMyMatch={() => finishSim(simToMyMatch(state))}
               onResign={resignPlayer}
               onShowTrophy={() => setTrophyOpen(true)}
+              onWindowSign={(pid) => {
+                if (!acceptsPromise(pid)) return;
+                const res = signForWorlds(state, pid);
+                if (res.ok) setState(res.state);
+                else showToast('info', 'Not signed', res.error ?? '', '#dc3545');
+              }}
+              onCamp={(pid) => setState((prev) => toggleCamp(prev, pid))}
+              onWorldsStyle={(style) => setState((prev) => setWorldsStyle(prev, style))}
+              onCoachesPicks={() => setState((prev) => coachesPicks(prev))}
               onTakeJob={(tid) => {
                 setState((prev) => acceptJob(prev, tid));
                 setSelectedTid(tid);
@@ -1817,7 +1853,7 @@ export default function App({ boot }: { boot: BootResult }) {
           onClick={() => navigate('playoffs')}
         >
           <Crown size={18} />
-          <span>{state.phase === 'WORLDS' ? 'Worlds' : 'Playoffs'}</span>
+          <span>{['WORLDS', 'WORLDS_QUALIFIER'].includes(state.phase) ? 'Worlds' : 'Playoffs'}</span>
         </button>
         <button
           type="button"

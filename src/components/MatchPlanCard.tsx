@@ -38,9 +38,10 @@ export const GamePlanRow: React.FC<Props> = ({ state, onChoose, onSetManualBench
 
   const mine = (a: number, b: number) => a === state.userTid || b === state.userTid;
   const game = state.schedule.find((g) => !g.played && mine(g.blueTid, g.redTid));
-  const series = state.playoffs.find((s) => s.winnerTid === undefined && mine(s.highSeedTid, s.lowSeedTid));
+  const knockout = state.phase === 'PLAYOFFS' || state.phase === 'WORLDS_QUALIFIER';
+  const series = (state.phase === 'WORLDS_QUALIFIER' ? state.qualifier!.series : state.playoffs).find((s) => s.winnerTid === undefined && mine(s.highSeedTid, s.lowSeedTid));
   const pair =
-    state.phase === 'PLAYOFFS'
+    knockout
       ? series && [series.highSeedTid, series.lowSeedTid]
       : state.phase === 'REGULAR_SEASON' || state.phase === 'PRESEASON'
         ? game && [game.blueTid, game.redTid]
@@ -64,7 +65,7 @@ export const GamePlanRow: React.FC<Props> = ({ state, onChoose, onSetManualBench
     grudges ? `${grudges} against a former team` : '',
   ].filter(Boolean).join(' · ');
 
-  if (state.phase === 'PLAYOFFS') {
+  if (knockout) {
     return series ? (
       <div className="home-plan">
         <label className="row-wrap" style={{ gap: 6, fontSize: 13 }}>

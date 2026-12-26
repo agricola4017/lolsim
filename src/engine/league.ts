@@ -90,6 +90,8 @@ import {
   simWorldsGame,
 } from './international';
 import { runOffseasonProgression } from './progression';
+import { advanceQualifier, buildQualifier, QUALIFIER_PLACES, qualifierDone, qualifierStatus, worldsEntrants } from './qualifier';
+import { closeWindow, openWindow, rosterLock, userPlace, windowOpen } from './worldsPrep';
 import { recordForm } from './form';
 import { GOOD_GAME } from './impact';
 import { ensureTraits } from './traits';
@@ -1181,6 +1183,43 @@ function buildPlayoffBracket(state: LeagueState): PlayoffSeries[] {
   ];
 }
 
+/** The player with the most MVP points across a finished series, from the side that won it. */
+function seriesMvp(state: LeagueState, series: PlayoffSeries): number | undefined {
+  const scores = new Map<number, number>();
+  for (const g of state.games) {
+    if (!series.gids.includes(g.gid)) continue;
+    const box = g.blue.tid === series.winnerTid ? g.blue : g.red;
+    for (const pb of box.players) scores.set(pb.pid, (scores.get(pb.pid) ?? 0) + pb.mvpScore);
+  }
+  return [...scores].sort((x, y) => y[1] - x[1])[0]?.[0];
+}
+
+/** Settle a finished qualifier series and seat the next one. */
+function finishQualifierSeries(state: LeagueState, series: PlayoffSeries): void {
+  const needed = Math.ceil(series.bestOf / 2);
+  if (series.highWins < needed && series.lowWins < needed) return;
+  const highWon = series.highWins >= needed;
+  const [winnerTid, loserTid] = highWon ? [series.highSeedTid, series.lowSeedTid] : [series.lowSeedTid, series.highSeedTid];
+  series.winnerTid = winnerTid;
+  series.mvpPid = seriesMvp(state, series);
+  updateDeepRivalriesAfterSeries(state, series);
+  const qualifier = state.qualifier!;
+  advanceQualifier(qualifier);
+
+  const name = (tid: number) => state.teams.find((t) => t.tid === tid)!.name;
+  const score = `${Math.max(series.highWins, series.lowWins)}-${Math.min(series.highWins, series.lowWins)}`;
+  const status = qualifierStatus(qualifier, winnerTid);
+  state.events.push({
+    id: `wq-done-${series.id}`,
+    season: state.season,
+    day: state.day,
+    type: 'playoffs',
+    text: `${name(winnerTid)} beat ${name(loserTid)} ${score} in the ${series.roundName}${status === 'through' ? ' and are going to Worlds' : ''}.`,
+    pids: series.mvpPid ? [series.mvpPid] : undefined,
+    tids: [winnerTid, loserTid],
+  });
+}
+
 function finalizeSeriesIfDone(state: LeagueState, series: PlayoffSeries): void {
   const needed = Math.ceil(series.bestOf / 2);
   if (series.highWins < needed && series.lowWins < needed) return;
@@ -1190,23 +1229,7 @@ function finalizeSeriesIfDone(state: LeagueState, series: PlayoffSeries): void {
   const loserTid = winnerTid === series.highSeedTid ? series.lowSeedTid : series.highSeedTid;
   series.winnerTid = winnerTid;
 
-  // Compute Series MVP on winning team
-  const seriesGames = state.games.filter((g) => series.gids.includes(g.gid));
-  const scores = new Map<number, number>();
-  for (const g of seriesGames) {
-    const box = g.blue.tid === winnerTid ? g.blue : g.red;
-    for (const pb of box.players) {
-      scores.set(pb.pid, (scores.get(pb.pid) ?? 0) + pb.mvpScore);
-    }
-  }
-  let bestPid: number | undefined;
-  let bestScore = -1;
-  for (const [pid, sc] of scores.entries()) {
-    if (sc > bestScore) {
-      bestScore = sc;
-      bestPid = pid;
-    }
-  }
+  const bestPid = seriesMvp(state, series);
   series.mvpPid = bestPid;
 
   const winTeam = state.teams.find((t) => t.tid === winnerTid)!;
@@ -1279,12 +1302,13 @@ export function simPlayoffGame(
   seriesId: string
 ): { nextState: LeagueState; game?: GameRecord } {
   const next = cloneState(state);
-  const series = next.playoffs.find((s) => s.id === seriesId);
+  const qualifying = next.phase === 'WORLDS_QUALIFIER';
+  const series = (qualifying ? next.qualifier?.series : next.playoffs)?.find((s) => s.id === seriesId);
   if (!series || series.winnerTid !== undefined || series.highSeedTid < 0 || series.lowSeedTid < 0) {
     return { nextState: state };
   }
 
-  beforePlayoffGame(next, series, eventTools);
+  if (!qualifying) beforePlayoffGame(next, series, eventTools);
   const gameNum = series.highWins + series.lowWins + 1;
   const highIsBlue = gameNum % 2 === 1;
   const blueTid = highIsBlue ? series.highSeedTid : series.lowSeedTid;
@@ -1330,6 +1354,12 @@ export function simPlayoffGame(
 
   if (game.winnerTid === series.highSeedTid) series.highWins += 1;
   else series.lowWins += 1;
+
+  if (qualifying) {
+    finishQualifierSeries(next, series);
+    if (qualifierDone(next.qualifier!)) startWorlds(next);
+    return { nextState: next, game };
+  }
 
   finalizeSeriesIfDone(next, series);
 
@@ -1514,16 +1544,39 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
   if (!state.playoffHistory) state.playoffHistory = {};
   state.playoffHistory[state.season] = structuredClone(state.playoffs);
 
-  // The champion, the runner-up and the better semifinal loser go to Worlds
-  const thirdSeedTid =
-    getWorldsPlaces(state).third ??
-    standings.find((s) => s.tid !== championTid && s.tid !== runnerUpTid)?.tid ??
-    championTid;
-
-  // A qualified team may have released players since its last game
-  for (const tid of [championTid, runnerUpTid, thirdSeedTid]) ensureTeamStarters(state, tid);
-  state.worlds = buildWorldsTournament(state, championTid, runnerUpTid, thirdSeedTid);
   onConclude(state, championTid, runnerUpTid, standings.map((s) => s.tid));
+  state.phase = 'WORLDS_PREP';
+
+  judgePromises(state);
+  if (hasBudget(state)) payBudgetIncome(state);
+  else paySeasonIncome(state);
+}
+
+/** Close the roster window and draw up the qualifier. */
+function startQualifier(state: LeagueState): void {
+  if (state.prep?.season !== state.season) openWindow(state);
+  closeWindow(state);
+  const { places } = state.prep!;
+  // A club may have released players since its last game
+  for (const tid of places.slice(0, QUALIFIER_PLACES)) ensureTeamStarters(state, tid);
+  state.qualifier = buildQualifier(state, places);
+  state.phase = 'WORLDS_QUALIFIER';
+  const name = (tid: number) => state.teams.find((t) => t.tid === tid)!.name;
+  state.events.push({
+    id: `wq-start-${state.season}`,
+    season: state.season,
+    day: state.day,
+    type: 'playoffs',
+    text: `The Worlds qualifier begins. ${name(places[0])} are already through as champions, and seven clubs play for two more places.`,
+  });
+}
+
+/** The league's three clubs are known: build Worlds and move to it. */
+function startWorlds(state: LeagueState): void {
+  const entrants = worldsEntrants(state.qualifier!);
+  for (const tid of entrants) ensureTeamStarters(state, tid);
+  state.worlds = buildWorldsTournament(state, entrants[0], entrants[1], entrants[2]);
+  state.worlds.qualifier = structuredClone(state.qualifier!);
   onWorlds(state, state.worlds, (ign, role, age) =>
     Object.assign(generatePlayer({ pid: 0, season: state.season, role, age, tid: -1, usedIgns: new Set(), champions: state.champions, settings: state.settings }), { ign })
   );
@@ -1536,10 +1589,6 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
     type: 'playoffs',
     text: `WORLDS ${state.season} BEGINS! Top 3 PRL teams battle LCK, LPL, LEC, and PCS champions in an 8-team double-elimination bracket!`,
   });
-
-  judgePromises(state);
-  if (hasBudget(state)) payBudgetIncome(state);
-  else paySeasonIncome(state);
 }
 
 /**
@@ -1678,6 +1727,13 @@ export function simNextDay(state: LeagueState): LeagueState {
       cur = res.nextState;
       if (cur.phase !== 'PLAYOFFS') break;
     }
+    return cur;
+  }
+
+  if (state.phase === 'WORLDS_QUALIFIER') {
+    let cur = state;
+    const open = cur.qualifier!.series.filter((s) => s.winnerTid === undefined && s.highSeedTid >= 0 && s.lowSeedTid >= 0);
+    for (const ser of open) cur = simPlayoffGame(cur, ser.id).nextState;
     return cur;
   }
 
@@ -1963,8 +2019,15 @@ export function advancePhase(state: LeagueState): LeagueState {
     return simToPhaseEnd(next);
   }
 
-  if (next.phase === 'PLAYOFFS') {
+  if (next.phase === 'PLAYOFFS' || next.phase === 'WORLDS_QUALIFIER') {
     return simToPhaseEnd(next);
+  }
+
+  if (next.phase === 'WORLDS_PREP') {
+    // The window opens after the playoff awards, for a club that still has something to play for
+    if (!windowOpen(next) && userPlace(next) !== undefined) openWindow(next);
+    else startQualifier(next);
+    return next;
   }
 
   if (next.phase === 'WORLDS') {
@@ -2312,6 +2375,8 @@ export function signFreeAgent(
   const player = next.players.find((p) => p.pid === pid);
   const team = next.teams.find((t) => t.tid === tid);
   if (!player || !team) return { ok: false, error: 'Invalid player or team.', state };
+  const locked = rosterLock(next);
+  if (locked) return { ok: false, error: locked, state };
   if (player.tid !== -1 && !(next.phase === 'RESIGNING' && player.tid === tid)) {
     return { ok: false, error: 'Player is not available to sign.', state };
   }
@@ -2547,6 +2612,8 @@ export function executeTrade(
   aGivesPids: number[],
   bGivesPids: number[]
 ): { ok: boolean; error?: string; state: LeagueState } {
+  const locked = rosterLock(state);
+  if (locked) return { ok: false, error: locked, state };
   const evalRes = evaluateTrade(state, teamATid, teamBTid, aGivesPids, bGivesPids);
   if (!evalRes.accepted) {
     return { ok: false, error: evalRes.reason, state };
@@ -2891,12 +2958,12 @@ export function godModeAutoPlaySeasons(state: LeagueState, seasonsCount: number)
   while (cur.season < targetSeason && guard < count * 120) {
     if (cur.phase === 'PRESEASON') {
       cur = advancePhase(cur);
-    } else if (cur.phase === 'REGULAR_SEASON' || cur.phase === 'PLAYOFFS') {
+    } else if (cur.phase === 'REGULAR_SEASON' || cur.phase === 'PLAYOFFS' || cur.phase === 'WORLDS_QUALIFIER') {
       cur = simToPhaseEnd(cur);
     } else if (cur.phase === 'WORLDS') {
       cur = simRemainingWorlds(cur);
     } else {
-      // RESIGNING / FREE_AGENCY
+      // WORLDS_PREP / RESIGNING / FREE_AGENCY
       cur = advancePhase(cur);
     }
     guard++;

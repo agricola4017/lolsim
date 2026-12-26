@@ -2,12 +2,15 @@ import { LeagueState } from '../types';
 import { userSeries } from './elimination';
 import { getWorldsFinal } from './international';
 import { simNextDay } from './league';
+import { qualifierStatus } from './qualifier';
 import { userStillIn } from './stages';
 
 /** Skips through the playoffs and Worlds. Both stop if the phase changes. */
 
 /** The user is still in, but their next series has no opponent yet. */
 export function waitingForMatch(state: LeagueState): boolean {
+  // Already through the qualifier, the user has no match left in it
+  if (state.phase === 'WORLDS_QUALIFIER') return !state.settings.spectatorMode && qualifierStatus(state.qualifier!, state.userTid) === 'waiting';
   return (state.phase === 'PLAYOFFS' || state.phase === 'WORLDS') && userStillIn(state) && !userSeries(state);
 }
 

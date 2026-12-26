@@ -4,14 +4,17 @@ import { FiredHero } from './FiredHero';
 import { MarketHero } from './MarketHero';
 import { OpeningHero } from './OpeningHero';
 import { PlayoffAwardsHero } from './PlayoffAwardsHero';
+import { PrepHero, PrepActions } from './PrepHero';
+import { QualifierHero } from './QualifierHero';
 import { ResignHero } from './ResignHero';
 import { SeasonAwardsHero } from './SeasonAwardsHero';
 import { SeasonHero } from './SeasonHero';
 import { SeriesHero } from './SeriesHero';
 import { SetupHero } from './SetupHero';
 import { HeroProps } from './shared';
+import { WorldsDrawHero } from './WorldsDrawHero';
 
-export type NowProps = HeroProps & {
+export type NowProps = HeroProps & PrepActions & {
   planRow?: React.ReactNode;
   onSkipToFinal: () => void;
   onToMyMatch: () => void;
@@ -38,6 +41,12 @@ export const NowHero: React.FC<NowProps> = (props) => {
       return <SeriesHero {...props} />;
     case 'playoff_awards':
       return <PlayoffAwardsHero {...props} />;
+    case 'window':
+      return <PrepHero {...props} />;
+    case 'qualifier':
+      return <QualifierHero {...props} />;
+    case 'worlds_draw':
+      return <WorldsDrawHero {...props} />;
     case 'resign':
       return <ResignHero {...props} />;
     case 'market':

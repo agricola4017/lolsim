@@ -67,7 +67,7 @@ export function ownedPlays(state: LeagueState, series = userSeries(state)): Play
 const seriesGids = (state: LeagueState, id: string) =>
   state.phase === 'WORLDS'
     ? state.worlds?.series.find((s) => s.id === id)?.gids ?? []
-    : state.playoffs.find((s) => s.id === id)?.gids ?? [];
+    : [...state.playoffs, ...(state.qualifier?.series ?? [])].find((s) => s.id === id)?.gids ?? [];
 
 /**
  * The style they bring to one game. They open with their usual style as often as scouting says, then

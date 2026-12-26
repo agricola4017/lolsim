@@ -2,16 +2,15 @@ import React from 'react';
 import { userSeries } from '../../engine/elimination';
 import { canSkipToFinal, waitingForMatch } from '../../engine/skips';
 import { userStillIn } from '../../engine/stages';
-import { worldsOutlook } from '../../engine/worldsOutlook';
+import { finishingOrder, QUALIFIER_PLACES } from '../../engine/qualifier';
 import { LeagueState } from '../../types';
-import { Hero, HeroProps, Logo, PlayNow, teamOf } from './shared';
+import { Hero, HeroProps, Matchup, MatchupClub, PlayNow, stakesLine, teamOf } from './shared';
 
-const OUTLOOK = {
-  none: 'You can no longer reach Worlds.',
-  third: 'You still qualify for Worlds, as third seed.',
-  missed: 'You miss out on Worlds.',
-  open: 'Third place at Worlds is still open: it depends on the other semifinal.',
-};
+/** A club out of the playoffs may still reach Worlds. */
+const outlook = (state: LeagueState) =>
+  finishingOrder(state).indexOf(state.userTid) < QUALIFIER_PLACES
+    ? 'Worlds is still on: you go into the qualifier once the playoffs end.'
+    : 'Only the top eight reach the Worlds qualifier, so your season is over.';
 
 /** How the user's tournament ended. */
 function exitLine(state: LeagueState): string {
@@ -46,7 +45,7 @@ export const SeriesHero: React.FC<HeroProps & {
   if (!userStillIn(state)) {
     return (
       <Hero title={`${where} go on without you`} sub={exitLine(state)}>
-        {!worlds && !state.settings.spectatorMode && <p>{OUTLOOK[worldsOutlook(state)]}</p>}
+        {!worlds && !state.settings.spectatorMode && <p>{outlook(state)}</p>}
         <PlayNow play={play} badge={badge} dayLabel="Play one day" />
         <div className="row-wrap">
           {canSkipToFinal(state) && (
@@ -81,52 +80,26 @@ export const SeriesHero: React.FC<HeroProps & {
   let them = 0;
   let bestOf = 5;
   let dropsDown = false;
-  let themName = series.them.abbrev;
-  let themLogo: Parameters<typeof Logo>[0]['team'] | undefined;
+  let other: MatchupClub;
   if (worlds) {
     const s = state.worlds!.series.find((x) => x.id === series.id)!;
     const me = state.worlds!.participants.find((p) => p.tid === state.userTid)!.id;
-    const other = state.worlds!.participants.find((p) => p.id === (s.blueId === me ? s.redId : s.blueId))!;
+    other = state.worlds!.participants.find((p) => p.id === (s.blueId === me ? s.redId : s.blueId))!;
     [us, them] = s.blueId === me ? [s.blueWins, s.redWins] : [s.redWins, s.blueWins];
     bestOf = s.bestOf;
     dropsDown = Boolean(s.loserSeriesId);
-    themName = other.name;
-    themLogo = other;
   } else {
     const s = state.playoffs.find((x) => x.id === series.id)!;
     [us, them] = s.highSeedTid === state.userTid ? [s.highWins, s.lowWins] : [s.lowWins, s.highWins];
     bestOf = s.bestOf;
-    const other = teamOf(state, series.them.tid);
-    themName = other.name;
-    themLogo = other;
+    other = teamOf(state, series.them.tid);
   }
-  const need = Math.ceil(bestOf / 2);
   const lose = dropsDown ? 'you drop to the lower bracket' : worlds ? 'your Worlds is over' : 'your playoffs are over';
-  const stakes =
-    them === need - 1
-      ? us === need - 1
-        ? `Deciding game: win and you go through, lose and ${lose}.`
-        : `Lose this one and ${lose}.`
-      : us === need - 1
-        ? 'Match point: win and you take the series.'
-        : `First to ${need}. Lose the series and ${lose}.`;
 
   return (
     <Hero title={series.name} sub={`Best of ${bestOf} · Game ${us + them + 1}`}>
-      <div className="home-matchup">
-        <div className="home-side">
-          <Logo team={teamOf(state, state.userTid)} size={30} />
-          <strong>{teamOf(state, state.userTid).name}</strong>
-        </div>
-        <span className="home-score">
-          {us}–{them}
-        </span>
-        <div className="home-side">
-          {themLogo && <Logo team={themLogo} size={30} />}
-          <strong>{themName}</strong>
-        </div>
-      </div>
-      <p>{stakes}</p>
+      <Matchup us={teamOf(state, state.userTid)} them={other} score={[us, them]} />
+      <p>{stakesLine(us, them, bestOf, 'you go through', lose)}</p>
       {planRow}
       <PlayNow play={play} badge={badge} dayLabel={`Play game ${us + them + 1}`} />
     </Hero>
