@@ -2132,3 +2132,11 @@ button.home-row { cursor: pointer; }
 .verdict-blue { color: var(--accent-blue); }
 .verdict-green { color: var(--accent-green); }
 .verdict-muted { color: var(--text-muted); }
+
+/* The other world */
+.btn.other { background: var(--god-purple); border-color: var(--god-purple); color: #fff; }
+[data-theme='dark'] .btn.other { color: #17102a; }
+.world-switch { display: flex; flex: 1 1 240px; gap: 6px; max-width: 420px; }
+.world-switch .btn { flex: 1; min-height: 40px; justify-content: center; }
+.mirror-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; font-size: 13px; }
+.mirror-player { display: flex; justify-content: space-between; gap: 8px; }

@@ -465,6 +465,51 @@ export interface TimelineReport {
   text: string;
 }
 
+/** A league played on by the AI as if one of the user's choices had gone the other way. */
+export interface OtherWorld {
+  id: string;
+  kind: 'trade' | 'let_go' | 'draft';
+  /** When the choice was made, and the first season that differs. */
+  season: number;
+  first: number;
+  tid: number;
+  /** Players the user has there and not here, and the other way round. */
+  out: number[];
+  in: number[];
+  /** Players numbered from here on are different people in the two worlds. */
+  nextPid: number;
+  label: string;
+  /** What the user really did, as in "you traded Moss". */
+  did: string;
+  years: OtherYear[];
+  mirrors?: MirrorMatch[];
+  /** The copy was lost before its last season. */
+  over?: boolean;
+}
+
+export interface OtherYear {
+  season: number;
+  wins: number;
+  losses: number;
+  result: string;
+  championTid: number;
+  mvp?: { ign: string; tid: number };
+  worldsChampion?: string;
+  wonWorlds: boolean;
+  table: { tid: number; wins: number; losses: number }[];
+  squad?: HistoricalRosterSnapshot;
+  lives: { pid: number; tid: number; ovr: number; pot: number; gp: number; kda: number; awards: string[] }[];
+}
+
+export interface MirrorMatch {
+  season: number;
+  won: boolean;
+  mvp: string;
+  ours: { ign: string; ovr: number }[];
+  theirs: { ign: string; ovr: number }[];
+  games: { won: boolean; kills: number; foeKills: number; minutes: number }[];
+}
+
 export interface OriginRun {
   season: number;
   seed: number;
@@ -1431,6 +1476,9 @@ export interface LeagueState {
   originRun?: OriginRun;
   seasonEvents?: import('../engine/events/common').SeasonEventsState;
   timelines?: Timeline[];
+  otherWorlds?: OtherWorld[];
+  /** Past drafts, oldest first, to look back on. */
+  draftLog?: DraftState[];
   /** A retired player offering to come back to the user's club. */
   comebackOffer?: { pid: number; season: number };
   world?: WorldKind;

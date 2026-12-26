@@ -8,6 +8,8 @@ import { canDare, daringAge, openGhosts, wearRetired } from '../engine/numbers';
 import { TRAITS } from '../engine/traits';
 import { LeagueState, ROLE_LABELS } from '../types';
 import { formatMoney } from '../utils/format';
+import { dueLookBack } from '../engine/draftLookBack';
+import { listOtherWorlds, seenYears } from '../engine/otherWorld';
 import { Fold } from './Fold';
 
 interface Props {
@@ -129,8 +131,44 @@ export const OffseasonNews: React.FC<Omit<Props, 'onChange'>> = ({ state, onSele
   const ended = state.phase === 'PRESEASON' ? state.season - 1 : state.season;
   const letters = (state.openedLetters ?? []).filter((l) => l.season === ended);
   const timelines = (state.timelines ?? []).flatMap((t) => t.reports.filter((r) => r.season === ended).map((r) => ({ id: t.id, ...r })));
+  const world = listOtherWorlds(state)[0];
+  const year = world && seenYears(state, world).find((y) => y.season === ended);
+  const lookBack = dueLookBack(state);
   return (
     <>
+      {year && (
+        <div className="card">
+          <div className="card-title">
+            <span>The other world: {world.kind === 'draft' ? world.label.replace('You', 'you') : world.label}</span>
+          </div>
+          <p>
+            There, you went {year.wins}–{year.losses}
+            {year.wonWorlds
+              ? ' and won Worlds.'
+              : year.result === 'Champion'
+                ? ' and won the league.'
+                : year.result === 'Missed Playoffs'
+                  ? ' and missed the playoffs.'
+                  : year.result === 'Finals'
+                    ? ' and lost the final.'
+                    : ` and went out in the ${year.result.toLowerCase()}.`}
+          </p>
+          <a className="btn" href="#/other-world">
+            Visit that world
+          </a>
+        </div>
+      )}
+      {lookBack && (
+        <div className="card">
+          <div className="card-title">
+            <span>The {lookBack.season} draft, three seasons on</span>
+          </div>
+          <p>{lookBack.verdict}</p>
+          <a className="btn" href="#/draft-look-back">
+            Look back
+          </a>
+        </div>
+      )}
       {letters.length > 0 && (
         <Fold title="Letters, opened" note={letters.map((l) => state.players.find((p) => p.pid === l.pid)?.ign).join(', ')}>
           {letters.map((l) => (
@@ -143,7 +181,7 @@ export const OffseasonNews: React.FC<Omit<Props, 'onChange'>> = ({ state, onSele
           ))}
         </Fold>
       )}
-      {timelines.length > 0 && (
+      {timelines.length > 0 && !year && (
         <Fold title="The other timeline" note={timelines[0].text}>
           {timelines.map((t) => (
             <p key={t.id} style={{ margin: '0 0 6px', fontSize: 13 }}>{t.text}</p>

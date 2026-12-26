@@ -1,5 +1,5 @@
 import { TEAM_PRESETS } from '../data/names';
-import { LeagueState, PHASE_LABELS } from '../types';
+import { LeagueState, OtherYear, PHASE_LABELS } from '../types';
 import { refreshAllTeamStrategies } from './aiStrategy';
 import { evaluateHallOfFame } from './awards';
 import { INTERNATIONAL_PRESETS } from './international';
@@ -322,7 +322,7 @@ function getSlotStorageKey(slotId: string): string {
 /** Where league saves live. Swappable so tests can run without a browser. */
 export interface LeagueStore {
   get(slotId: string): Promise<unknown>;
-  put(slotId: string, state: LeagueState): Promise<void>;
+  put(slotId: string, value: unknown): Promise<void>;
   remove(slotId: string): Promise<void>;
 }
 
@@ -449,6 +449,27 @@ async function writeLeague(state: LeagueState, slotId: string): Promise<SaveResu
   }
 }
 
+/** The copy of the league that plays the other world, kept beside its save slot. */
+export interface OtherSave {
+  id: string;
+  state: LeagueState;
+  years: OtherYear[];
+}
+const otherKey = (slotId: string) => `${slotId}~other`;
+
+export const loadOtherWorld = (slotId: string): Promise<OtherSave | undefined> =>
+  enqueue(async () => (await store.get(otherKey(slotId))) as OtherSave | undefined);
+
+export const saveOtherWorld = (slotId: string, save: OtherSave): Promise<void> =>
+  enqueue(() => store.put(otherKey(slotId), save));
+
+/** Give a copied league its own copy of the other world. */
+export const copyOtherWorld = (from: string, to: string): Promise<void> =>
+  enqueue(async () => {
+    const save = await store.get(otherKey(from));
+    if (save) await store.put(otherKey(to), save);
+  });
+
 export function loadLeague(slotId = getActiveLeagueSlotId()): Promise<LoadResult> {
   return enqueue(() => readLeague(slotId));
 }
@@ -533,6 +554,7 @@ export function deleteLeagueSlot(slotId: string): Promise<void> {
     }
     try {
       await store.remove(slotId);
+      await store.remove(otherKey(slotId));
     } catch (err) {
       console.error(`Failed to delete save slot ${slotId}:`, err);
     }

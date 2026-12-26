@@ -45,6 +45,7 @@ import {
   getRoleColor,
 } from '../utils/format';
 import { potMid, potRange, potText, REPORT_COST, reportProblem } from '../engine/scouting';
+import { OtherLifeCard } from '../components/OtherLifeCard';
 import { PlayerStory } from '../components/PlayerStory';
 import { PlayerAction, PlayerActions } from '../components/PlayerActions';
 import { moodOf } from '../engine/mood';
@@ -1725,6 +1726,7 @@ function PlayerProfile({
 
       {tab === 'story' && (
         <>
+          <OtherLifeCard state={state} player={player} />
           <PlayerStory state={state} player={player} onSelectPlayer={onSelectPlayer} />
 
           {/* Awards Shelf & Storyline Timeline */}

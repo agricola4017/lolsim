@@ -13,6 +13,8 @@ import {
   Flame,
   GitCompare,
   History,
+  Orbit,
+  Rewind,
   Home,
   Menu,
   Moon,
@@ -63,6 +65,7 @@ import {
   listLeagueSlots,
   loadLeague,
   loadTheme,
+  copyOtherWorld,
   saveLeague,
   saveTheme,
   setActiveLeagueSlotId,
@@ -166,6 +169,9 @@ import { OriginRunCard } from './components/OriginRun';
 import { RaisedMarker, RaisedRookies } from './components/RaisedRookies';
 import { GoalsCard } from './components/GoalsCard';
 import { ClubView } from './views/ClubView';
+import { DraftLookBackView } from './views/DraftLookBackView';
+import { OtherWorldView } from './views/OtherWorldView';
+import { useOtherWorld } from './utils/useOtherWorld';
 import { SeasonEventsCard, SeasonQuestionCard } from './components/SeasonEventsCard';
 
 type ViewId =
@@ -181,6 +187,8 @@ type ViewId =
   | 'season_stats'
   | 'season_report'
   | 'worlds_report'
+  | 'other_world'
+  | 'draft_look_back'
   | 'draft'
   | 'playoffs'
   | 'schedule'
@@ -220,6 +228,8 @@ const VALID_VIEWS = new Set<ViewId>([
   'season_stats',
   'season_report',
   'worlds_report',
+  'other_world',
+  'draft_look_back',
   'draft',
   'playoffs',
   'schedule',
@@ -405,6 +415,8 @@ export default function App({ boot }: { boot: BootResult }) {
       setLeagueSlots(listLeagueSlots());
     });
   }, [state, activeSlotId]);
+
+  useOtherWorld(state, activeSlotId, setState);
 
   // Pages opened in each part of the year, so Home can point at the rest
   const seasonGroup = stageDef(state).group;
@@ -760,6 +772,7 @@ export default function App({ boot }: { boot: BootResult }) {
     const newId = createNewSlotId();
     const copy: LeagueState = structuredClone(state);
     copy.name = `${state.name} (Copy)`;
+    void copyOtherWorld(activeSlotId, newId);
     setActiveLeagueSlotId(newId);
     setActiveSlotId(newId);
     setState(copy);
@@ -1127,6 +1140,8 @@ export default function App({ boot }: { boot: BootResult }) {
         { id: 'awards', label: 'Awards & History', icon: Award },
         { id: 'team_history', label: 'Team Legends & History', icon: History },
         { id: 'lore', label: 'GOAT & Dream Matchups', icon: Swords },
+        { id: 'other_world', label: 'The Other World', icon: Orbit },
+        { id: 'draft_look_back', label: 'Draft Look-Back', icon: Rewind },
         ...(seasonsUntilPuzzles(state) <= 0
           ? [{ id: 'puzzles' as const, label: 'History Puzzles & Trivia', icon: Puzzle }]
           : []),
@@ -1649,6 +1664,12 @@ export default function App({ boot }: { boot: BootResult }) {
               onSelectPlayer={openPlayer}
             />
           )}
+
+          {view === 'other_world' && (
+            <OtherWorldView state={state} onChange={(change) => setState((prev) => change(prev))} onSelectPlayer={openPlayer} />
+          )}
+
+          {view === 'draft_look_back' && <DraftLookBackView state={state} onSelectPlayer={openPlayer} />}
 
           {view === 'season_stats' && (
             <SeasonStatsView

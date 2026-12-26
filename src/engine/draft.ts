@@ -1,3 +1,4 @@
+import { splitWorld } from './otherWorldSplit';
 import { DraftPick, LeagueState, Player, ROLES, Team } from '../types';
 import { calcStrategyAdjustedValue } from './aiStrategy';
 import { cloneState } from './cloneState';
@@ -159,6 +160,7 @@ export function runDraft(state: LeagueState, all = false): void {
 
 export function startDraft(state: LeagueState, rookiePids: number[]): void {
   const order = draftOrder(state);
+  if (state.draft) state.draftLog = [...(state.draftLog ?? []).filter((d) => d.season !== state.draft!.season), state.draft];
   state.draft = {
     season: state.season,
     pool: rookiePids,
@@ -186,8 +188,13 @@ export function draftPlayer(state: LeagueState, pid?: number): LeagueState {
     if (!player) return state;
     makePick(next, pick, player);
   }
-  draft.next++;
+  const at = draft.next++;
   runDraft(next);
+  // The rookie the next club took is the one you could have had
+  const passed = draft.picks[at + 1];
+  if (pick.pid !== undefined && !pick.heldOut && !isYouthRound(pick) && passed?.pid !== undefined && !isYouthRound(passed)) {
+    splitWorld(state, next, { kind: 'draft', out: [passed.pid], in: [pick.pid] });
+  }
   return next;
 }
 

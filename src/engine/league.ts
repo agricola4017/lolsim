@@ -171,6 +171,7 @@ import { assignNumbers, dareGhosts, retireNumber } from './numbers';
 import { applyOrigin, grantWishes } from './origin';
 import { isCompetitive, rivalsAnswer, rivalsFinish, rivalsGoFirst } from './rivalClubs';
 import { playOtherTimelines, startTimeline } from './timeline';
+import { choiceSplit, splitWorld } from './otherWorldSplit';
 
 export const DEFAULT_GOD_MODE_SETTINGS: GodModeSettings = {
   enabled: false,
@@ -2084,6 +2085,11 @@ export function advancePhase(state: LeagueState): LeagueState {
       ])
     );
     const byValue = [...next.players].sort((a, b) => calcPlayerValue(b) - calcPlayerValue(a));
+    const star = byValue.find((p) => p.tid === next.userTid && p.contract.exp <= next.season && p.ratings.ovr >= choiceSplit.STAR_OVR);
+    if (star) {
+      startTimeline(next, [star.pid], []);
+      splitWorld(state, next, { kind: 'let_go', out: [star.pid], in: [] });
+    }
     for (const p of byValue) {
       if (p.tid < 0) continue;
       if (p.contract.exp > next.season) continue;
@@ -2648,6 +2654,9 @@ export function executeTrade(
   }
   if (teamATid === next.userTid) startTimeline(next, aGivesPids, bGivesPids);
   else if (teamBTid === next.userTid) startTimeline(next, bGivesPids, aGivesPids);
+  const [gave, got] = teamATid === next.userTid ? [aGivesPids, bGivesPids] : [bGivesPids, aGivesPids];
+  const big = next.players.some((p) => [...gave, ...got].includes(p.pid) && p.ratings.ovr >= choiceSplit.STAR_OVR);
+  if (big && [teamATid, teamBTid].includes(next.userTid)) splitWorld(state, next, { kind: 'trade', out: gave, in: got });
 
   next.events.push({
     id: `trade-${next.season}-${next.day}-${Date.now()}`,
