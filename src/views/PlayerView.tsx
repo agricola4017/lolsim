@@ -9,6 +9,7 @@ import {
   GraduationCap,
   Lock,
   Scale,
+  Share2,
   Sparkles,
   Star,
   Target,
@@ -48,6 +49,9 @@ import { potMid, potRange, potText, REPORT_COST, reportProblem } from '../engine
 import { OtherLifeCard } from '../components/OtherLifeCard';
 import { PlayerStory } from '../components/PlayerStory';
 import { PlayerAction, PlayerActions } from '../components/PlayerActions';
+import { RegionPill } from '../components/RegionPill';
+import { importRampPenalty, importsUnlimited, residencyTag } from '../engine/imports';
+import { leagueOfClub } from '../engine/worldLeagues';
 import { moodOf } from '../engine/mood';
 import { isUnseenProspect } from '../engine/origin';
 import { useNarrow } from '../utils/useNarrow';
@@ -69,6 +73,7 @@ export interface PlayerViewProps {
   openEditor?: boolean;
   /** What can be done with this player now. */
   actions: PlayerAction[];
+  onSharePlayer?: (pid: number) => void;
 }
 
 type PlayerTab = 'overview' | 'growth' | 'stats' | 'story';
@@ -215,6 +220,7 @@ function PlayerProfile({
   editorOpen,
   onToggleEditor,
   actions,
+  onSharePlayer,
 }: PlayerViewProps & {
   player: Player;
   canEdit: boolean;
@@ -238,6 +244,10 @@ function PlayerProfile({
 
   const [statsMode, setStatsMode] = useState<'regular' | 'playoffs' | 'all'>('regular');
   const team = player.tid >= 0 ? teamMap.get(player.tid) : undefined;
+  const abroadClub =
+    player.tid === -4
+      ? state.internationalRivals?.find((r) => r.id === player.abroadClubId)
+      : undefined;
   const tradeValue = calcPlayerValue(player);
   const godModeEnabled = state.settings.enabled;
 
@@ -626,6 +636,18 @@ function PlayerProfile({
                       </>
                     )}
                   </>
+                ) : player.tid === -4 ? (
+                  abroadClub ? (
+                    <button
+                      type="button"
+                      className="player-link"
+                      onClick={() => onNavigate?.(`world/${abroadClub.id}`)}
+                    >
+                      Playing abroad · {abroadClub.name} ({leagueOfClub(abroadClub.id)})
+                    </button>
+                  ) : (
+                    <span style={{ fontWeight: 600 }}>Playing abroad</span>
+                  )
                 ) : player.tid === -3 ? (
                   <span style={{ fontWeight: 600 }}>
                     {player.academyTid === undefined
@@ -651,16 +673,59 @@ function PlayerProfile({
                   Age <strong>{player.age}</strong> (Born S{player.bornYear})
                 </span>
                 <span>
-                  {player.region} · {player.country}
+                  <RegionPill region={player.region} /> · {player.country}
+                  {team && !importsUnlimited(state) && (
+                    <>
+                      {' '}
+                      <span
+                        className={`player-mark ${
+                          residencyTag(player, team) === 'IMP'
+                            ? 'amber'
+                            : residencyTag(player, team) === 'HG'
+                              ? 'green'
+                              : 'blue'
+                        }`}
+                      >
+                        {residencyTag(player, team)}
+                      </span>
+                    </>
+                  )}
+                  {player.synergyRamp && (
+                    <>
+                      {' '}
+                      <span
+                        className="comms-badge"
+                        title={`${importRampPenalty(player).toFixed(1)} rating while adjusting`}
+                      >
+                        Comms {player.synergyRamp.games}/{player.synergyRamp.need}
+                      </span>
+                    </>
+                  )}
+                  {player.fromAbroad && (
+                    <>
+                      {' '}
+                      <span className="player-mark blue">Ex-{player.fromAbroad.league}</span>
+                    </>
+                  )}
+                  {player.lastLoan && (
+                    <>
+                      {' '}
+                      <span className="preview-sub">
+                        · Loaned to {player.lastLoan.clubName} ({player.lastLoan.matchesPlayed} GP)
+                      </span>
+                    </>
+                  )}
                 </span>
                 <span>
                   Contract:{' '}
                   <strong>
                     {player.tid === -2
                       ? 'Retired'
-                      : player.tid === -1
-                        ? `FA (~${formatMoney(player.contract.amount)}/yr)`
-                        : `${formatMoney(player.contract.amount)}/yr thru S${player.contract.exp}`}
+                      : player.tid === -4
+                        ? 'Playing abroad'
+                        : player.tid === -1
+                          ? `FA (~${formatMoney(player.contract.amount)}/yr)`
+                          : `${formatMoney(player.contract.amount)}/yr thru S${player.contract.exp}`}
                   </strong>
                 </span>
                 <span>
@@ -814,6 +879,16 @@ function PlayerProfile({
                 <Scale size={14} />
                 Compare
               </button>
+              {onSharePlayer && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => onSharePlayer(player.pid)}
+                >
+                  <Share2 size={14} />
+                  Share
+                </button>
+              )}
               {canEdit && (
                 <button type="button" className="btn btn-sm btn-god" onClick={onToggleEditor}>
                   <Edit3 size={14} />
@@ -1322,11 +1397,13 @@ function PlayerProfile({
                   >
                     {player.tid === -1
                       ? 'A free agent. Playing time and mentoring show once they join a club.'
-                      : player.tid === -3
-                        ? player.academyTid === undefined
-                          ? 'Joins an academy in the second round of the next draft, if a club picks them.'
-                          : 'Trains in the academy, which is on the Roster page.'
-                        : 'Retired, so no longer developing.'}
+                      : player.tid === -4
+                        ? 'Playing abroad. Develops with their international club each winter.'
+                        : player.tid === -3
+                          ? player.academyTid === undefined
+                            ? 'Joins an academy in the second round of the next draft, if a club picks them.'
+                            : 'Trains in the academy, which is on the Roster page.'
+                          : 'Retired, so no longer developing.'}
                   </div>
                 )}
               </div>

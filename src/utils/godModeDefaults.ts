@@ -8,6 +8,8 @@ export const RULE_KEYS = [
   'capType',
   'minContract',
   'maxContract',
+  'importLimit',
+  'languageRamp',
   'forceTrades',
   'disableFiring',
   'noReleasePenalty',
@@ -23,7 +25,7 @@ export const GROWTH_KEYS = [
 export type SettingKey = (typeof RULE_KEYS)[number] | (typeof GROWTH_KEYS)[number];
 
 export function changedSettings(settings: GodModeSettings, keys: readonly SettingKey[]): SettingKey[] {
-  return keys.filter((k) => settings[k] !== DEFAULT_GOD_MODE_SETTINGS[k]);
+  return keys.filter((k) => (settings[k] ?? DEFAULT_GOD_MODE_SETTINGS[k]) !== DEFAULT_GOD_MODE_SETTINGS[k]);
 }
 
 /** A patch that restores these settings and leaves every other one alone. */
@@ -33,6 +35,11 @@ export function defaultsPatch(keys: readonly SettingKey[]): Partial<GodModeSetti
 
 /** A setting's value in words. */
 export function settingText(key: SettingKey, value: GodModeSettings[SettingKey]): string {
+  if (key === 'importLimit') {
+    const n = Number(value ?? 2);
+    return n >= 5 ? 'unlimited' : `${n} starters`;
+  }
+  if (key === 'languageRamp') return (value ?? true) ? 'on' : 'off';
   if (typeof value === 'boolean') return value ? 'on' : 'off';
   if (key === 'capType') return value === 'none' ? 'no cap' : `${value} cap`;
   if (key === 'salaryCap' || key === 'minContract' || key === 'maxContract') return `$${value}K`;
@@ -44,6 +51,8 @@ const RULE_NAMES: Record<(typeof RULE_KEYS)[number], string> = {
   capType: 'Cap type',
   minContract: 'Min contract',
   maxContract: 'Max contract',
+  importLimit: 'Import limit (starters)',
+  languageRamp: 'Language / comms ramp',
   forceTrades: 'Force trades',
   disableFiring: "Owner can't fire you",
   noReleasePenalty: 'No-penalty releases',
@@ -52,7 +61,9 @@ const RULE_NAMES: Record<(typeof RULE_KEYS)[number], string> = {
 
 /** One line per league rule that restoring the defaults would change. */
 export function describeRuleReset(settings: GodModeSettings): string[] {
-  return RULE_KEYS.filter((k) => settings[k] !== DEFAULT_GOD_MODE_SETTINGS[k]).map((k) => {
+  return RULE_KEYS.filter(
+    (k) => (settings[k] ?? DEFAULT_GOD_MODE_SETTINGS[k]) !== DEFAULT_GOD_MODE_SETTINGS[k]
+  ).map((k) => {
     const line = `${RULE_NAMES[k]}: ${settingText(k, settings[k])} to ${settingText(k, DEFAULT_GOD_MODE_SETTINGS[k])}`;
     // Leagues from before owners start with firing off, so restoring can switch it on
     return k === 'disableFiring' && settings.disableFiring ? `${line} (the owner can fire you)` : line;

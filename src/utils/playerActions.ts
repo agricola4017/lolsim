@@ -1,6 +1,7 @@
 import { ACADEMY_TID, callUpProblem } from '../engine/academy';
 import { buyoutProblem } from '../engine/buyouts';
 import { isCornerstone } from '../engine/decisions';
+import { ABROAD_TID } from '../engine/transfers';
 import { LeagueState, ROLES } from '../types';
 import { PlayerAction } from '../components/PlayerActions';
 
@@ -12,6 +13,7 @@ export interface PlayerActionHandlers {
   releasePlayer: (pid: number) => void;
   tradeFor: (partnerTid: number) => void;
   callUp: (pid: number) => void;
+  recallLoan?: (pid: number) => void;
 }
 
 /** What can be done with a player, by whose player they are. */
@@ -66,8 +68,22 @@ export function buildPlayerActions(
     ];
   }
   if (p.tid === -1) return [{ label: 'Sign as a free agent', primary: true, run: go('free_agents') }];
+  if (p.tid === ABROAD_TID) {
+    const club = state.internationalRivals?.find((r) => r.id === p.abroadClubId);
+    const list: PlayerAction[] = [];
+    if (club) list.push({ label: `Open ${club.name}`, primary: true, run: go(`world/${club.id}`) });
+    if (state.phase === 'FREE_AGENCY') {
+      list.push({ label: 'Winter Market', run: go('world/transfers') });
+    }
+    return list;
+  }
   if (p.tid === ACADEMY_TID && p.academyTid === tid) {
-    return [{ label: 'Call up', primary: true, problem: callUpProblem(state, p), run: () => handlers.callUp(pid) }];
+    return [
+      { label: 'Call up', primary: true, problem: callUpProblem(state, p), run: () => handlers.callUp(pid) },
+      ...(p.loan && handlers.recallLoan
+        ? [{ label: 'Recall from loan', run: () => handlers.recallLoan!(pid) }]
+        : []),
+    ];
   }
   if (p.tid === ACADEMY_TID && p.academyTid === undefined) {
     return [{ label: 'Draft board', run: go('draft') }];

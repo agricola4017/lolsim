@@ -9,7 +9,8 @@ import { LeagueState } from '../types';
 export const MuseumView: React.FC<{
   state: LeagueState;
   onChange: (change: (state: LeagueState) => LeagueState) => void;
-}> = ({ state, onChange }) => {
+  onShareDynasty?: () => void;
+}> = ({ state, onChange, onShareDynasty }) => {
   const [open, setOpen] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [message, setMessage] = useState('');
@@ -17,6 +18,13 @@ export const MuseumView: React.FC<{
 
   return (
     <>
+      {onShareDynasty && (
+        <div className="row-wrap" style={{ justifyContent: 'flex-end' }}>
+          <button type="button" className="btn btn-sm btn-primary" onClick={onShareDynasty}>
+            Share Dynasty Poster
+          </button>
+        </div>
+      )}
       {museumRooms(state).map((room) => (
         <div className="card" key={room.name}>
           <div className="card-title">{room.name}</div>

@@ -57,6 +57,21 @@ import {
   settleKids,
   stockAiAcademies,
 } from './academy';
+import { aiAcademyLoans, concludeSeasonLoans } from './academyLoans';
+import {
+  applyImportRamp,
+  canAiSignImport,
+  importCap,
+  ImportSortOpts,
+  importsUnlimited,
+  isResident,
+  pickBlocRegion,
+  starterImportCount,
+  swapImportProblem,
+  tickImportRamp,
+  UNLIMITED_IMPORTS,
+} from './imports';
+import { ABROAD_TID, openWinterMarket, runAiCrossRegionBuyouts, settleIntlBid } from './transfers';
 import { seriesLineup } from './benchCalls';
 import {
   canAfford,
@@ -83,6 +98,7 @@ import { clearMatchPlan, counterEdge, notePlan, planFor } from './matchPlans';
 import { bestStyle, openMeta, patchMeta, teamEdge } from './meta';
 import { extraPlaceLeague, HOME_LEAGUE, openAbroad, playAbroad } from './worldLeagues';
 import { playEffects, spendPlay } from './round2/playbook';
+import { evaluatePressAfterGame, lapsePress, pressEdge, spendPressEdges } from './pressQuotes';
 import { whyLines } from './why';
 import { extraEdge, onConclude, onNewSeason, onRetire, onRookies, onSeriesDone, onWorlds } from './round2/hooks';
 import { gmComesCalling, gmRefuses, namePatch, noteTrade } from './round2/upgrades';
@@ -189,6 +205,8 @@ export const DEFAULT_GOD_MODE_SETTINGS: GodModeSettings = {
   regressionCushionMultiplier: 1.0,
   breakthroughRate: 1.0,
   spectatorMode: false,
+  importLimit: 2,
+  languageRamp: true,
 };
 
 const ALL_ARCHETYPES: PlayerArchetype[] = [
@@ -658,6 +676,19 @@ function buildLeague(options?: NewLeagueOptions): LeagueState {
         settings,
         usedIgns,
       });
+      // Keep the league's base RNG sequence identical while ensuring every team starts import-compliant.
+      if ((slot + team.tid) % 5 < 3) {
+        withSeed(p.pid * 7919 + team.tid * 31, () => {
+          const r = pickBlocRegion(team.region);
+          p.region = r;
+          p.firstName = randItem(FIRST_NAMES[r] ?? FIRST_NAMES.NA);
+          p.lastName = randItem(LAST_NAMES[r] ?? LAST_NAMES.NA);
+          p.country = randItem(REGION_COUNTRIES[r] ?? ['United States']);
+        });
+        delete p.traits;
+        delete p.rumor;
+        ensureTraits(p);
+      }
       players.push(p);
     });
 
@@ -678,6 +709,18 @@ function buildLeague(options?: NewLeagueOptions): LeagueState {
         settings,
         usedIgns,
       });
+      if (isProspect) {
+        withSeed(p.pid * 7919 + team.tid * 31, () => {
+          const r = pickBlocRegion(team.region);
+          p.region = r;
+          p.firstName = randItem(FIRST_NAMES[r] ?? FIRST_NAMES.NA);
+          p.lastName = randItem(LAST_NAMES[r] ?? LAST_NAMES.NA);
+          p.country = randItem(REGION_COUNTRIES[r] ?? ['United States']);
+        });
+        delete p.traits;
+        delete p.rumor;
+        ensureTraits(p);
+      }
       players.push(p);
     }
   }
@@ -892,6 +935,7 @@ function recordGameStatsIntoState(state: LeagueState, game: GameRecord): void {
   recordForm(game, playerMap, matchFoes(state, game.blue.tid, game.red.tid));
   rememberMatch(state, game, playerMap);
   recordBonds(state, game, playerMap);
+  tickImportRamp(state, game, playerMap);
 
   // Update Head-to-Head Rivalries, Deep Rivalry Heat & Dynamic Quests
   updateRivalriesAndQuestsAfterGame(state, game);
@@ -1012,7 +1056,11 @@ function isUserManaged(state: LeagueState, tid: number): boolean {
  * slot. Slots 0-4 are roles (TOP..SUP), so shifting everyone up would put them in the wrong role.
  * An empty starter slot goes to the best-fitting bench player. With no bench it stays empty.
  */
-export function repairRosterSlots(players: Player[], tid: number): void {
+export function repairRosterSlots(
+  players: Player[],
+  tid: number,
+  importOpts?: ImportSortOpts
+): void {
   const roster = players
     .filter((p) => p.tid === tid)
     .sort((a, b) => a.rosterSlot - b.rosterSlot);
@@ -1022,11 +1070,20 @@ export function repairRosterSlots(players: Player[], tid: number): void {
     if (p.rosterSlot >= 0 && p.rosterSlot < 5 && !lineup[p.rosterSlot]) lineup[p.rosterSlot] = p;
     else bench.push(p);
   }
+  const enforceCap = Boolean(importOpts && importOpts.importLimit < UNLIMITED_IMPORTS);
+  let importsUsed = enforceCap
+    ? lineup.filter((p): p is Player => Boolean(p && !isResident(p, importOpts!.team))).length
+    : 0;
   // Natural-role replacements first, so one gap doesn't take another gap's specialist
   for (const naturalOnly of [true, false]) {
     ROLES.forEach((role, slot) => {
       if (lineup[slot]) return;
-      const options = naturalOnly ? bench.filter((p) => p.role === role) : bench;
+      const baseOptions = naturalOnly ? bench.filter((p) => p.role === role) : bench;
+      const capFiltered =
+        enforceCap && importsUsed >= importOpts!.importLimit
+          ? baseOptions.filter((p) => isResident(p, importOpts!.team))
+          : baseOptions;
+      const options = capFiltered.length > 0 ? capFiltered : naturalOnly ? [] : baseOptions;
       const best = [...options].sort(
         (a, b) =>
           b.ratings.ovr * getRoleFitMultiplier(b, role) -
@@ -1034,6 +1091,7 @@ export function repairRosterSlots(players: Player[], tid: number): void {
       )[0];
       if (!best) return;
       lineup[slot] = best;
+      if (enforceCap && !isResident(best, importOpts!.team)) importsUsed += 1;
       bench.splice(bench.indexOf(best), 1);
     });
   }
@@ -1057,8 +1115,10 @@ export function tidyRoster(state: LeagueState, tid: number): void {
   if (tid < 0) return;
   settleDuos(state);
   settleHeirlooms(state);
-  if (isUserManaged(state, tid)) repairRosterSlots(state.players, tid);
-  else autoSortTeamRosterInPlace(state.players, tid);
+  const team = state.teams.find((t) => t.tid === tid);
+  const opts = team ? { team, importLimit: importCap(state) } : undefined;
+  if (isUserManaged(state, tid)) repairRosterSlots(state.players, tid, opts);
+  else autoSortTeamRosterInPlace(state.players, tid, opts);
   assignNumbers(state, tid);
 }
 
@@ -1080,6 +1140,7 @@ export function ensureTeamStarters(state: LeagueState, tid: number): Player[] {
   let roster = state.players.filter((p) => p.tid === tid);
   if (roster.length >= 5) return getTeamStarters(state.players, tid);
 
+  const team = state.teams.find((t) => t.tid === tid);
   const { minContract, maxContract, salaryCap, capType } = state.settings;
   while (roster.length < 5) {
     const neededRole =
@@ -1090,22 +1151,35 @@ export function ensureTeamStarters(state: LeagueState, tid: number): Player[] {
       capType === 'hard' ? salaryCap - getTeamPayroll(state, tid) : Infinity,
       hasBudget(state) ? spendable(state, tid) : Infinity
     );
-    const pick = state.players
+    const needResident =
+      Boolean(team) &&
+      !importsUnlimited(state) &&
+      starterImportCount(state.players, team!) >= importCap(state);
+    const eligibleFas = state.players
       .filter((p) => p.tid === -1 && p.role === neededRole)
       .map((p) => ({ p, amount: calcContractDemand(p, minContract, maxContract).amount }))
-      .filter((c) => c.amount <= room)
-      .sort((a, b) => b.p.ratings.ovr - a.p.ratings.ovr)[0];
+      .filter((c) => c.amount <= room);
+    const residentFas = needResident
+      ? eligibleFas.filter((c) => isResident(c.p, team!))
+      : eligibleFas;
+    const pick = (residentFas.length > 0 ? residentFas : eligibleFas).sort(
+      (a, b) => b.p.ratings.ovr - a.p.ratings.ovr
+    )[0];
     if (pick) {
       pick.p.tid = tid;
       pick.p.rosterSlot = 5 + roster.length;
       pick.p.yearsWithTeam = 0;
       pick.p.contract = { amount: pick.amount, exp: state.season };
-      chargeIfSeasonPaid(state, state.teams.find((t) => t.tid === tid)!, pick.amount);
+      if (team) {
+        applyImportRamp(state, pick.p, team);
+        chargeIfSeasonPaid(state, team, pick.amount);
+      }
     } else {
       const emerg = generatePlayer({
         pid: state.nextPid++,
         season: state.season,
         role: neededRole,
+        region: team ? pickBlocRegion(team.region) : undefined,
         age: 19,
         targetOvr: 44,
         tid,
@@ -1120,7 +1194,11 @@ export function ensureTeamStarters(state: LeagueState, tid: number): Player[] {
     }
     roster = state.players.filter((p) => p.tid === tid);
   }
-  autoSortTeamRosterInPlace(state.players, tid);
+  autoSortTeamRosterInPlace(
+    state.players,
+    tid,
+    team ? { team, importLimit: importCap(state) } : undefined
+  );
   return getTeamStarters(state.players, tid);
 }
 
@@ -1335,6 +1413,7 @@ export function simPlayoffGame(
   }
 
   if (!qualifying) beforePlayoffGame(next, series, eventTools);
+  lapsePress(next);
   const gameNum = series.highWins + series.lowWins + 1;
   const highIsBlue = gameNum % 2 === 1;
   const blueTid = highIsBlue ? series.highSeedTid : series.lowSeedTid;
@@ -1367,7 +1446,7 @@ export function simPlayoffGame(
       decider: Math.max(series.highWins, series.lowWins) === Math.ceil(series.bestOf / 2) - 1 &&
         series.highWins === series.lowWins,
       foes: matchFoes(next, blueTid, redTid),
-      ...seriesExtras(next, series.id, blueTid, redTid, gameNum),
+      ...seriesExtras(next, series.id, blueTid, redTid, gameNum, blueFive, redFive),
     },
   });
 
@@ -1375,6 +1454,7 @@ export function simPlayoffGame(
   explain(next, game, blueFive, redFive);
   next.games.push(game);
   recordGameStatsIntoState(next, game);
+  spendPressEdges(next, game);
   series.gids.push(game.gid);
   spendPlay(next, series.id);
 
@@ -1383,6 +1463,7 @@ export function simPlayoffGame(
 
   if (qualifying) {
     finishQualifierSeries(next, series);
+    if (series.winnerTid !== undefined) evaluatePressAfterGame(next, game, { series });
     if (qualifierDone(next.qualifier!)) startWorlds(next);
     syncSeriesCalls(next);
     return { nextState: next, game };
@@ -1395,6 +1476,7 @@ export function simPlayoffGame(
   if (finals && finals.winnerTid !== undefined) {
     concludePlayoffsAndAwards(next, finals);
   }
+  if (series.winnerTid !== undefined) evaluatePressAfterGame(next, game, { series });
   syncSeriesCalls(next);
 
   return { nextState: next, game };
@@ -1425,16 +1507,26 @@ export function getWorldsPlaces(state: LeagueState, playoffs = state.playoffs): 
   };
 }
 
-function metaContext(state: LeagueState, blueTid: number, redTid: number, playoffs: boolean, seriesId?: string, plans?: [GamePlan, GamePlan]) {
+function metaContext(
+  state: LeagueState,
+  blueTid: number,
+  redTid: number,
+  playoffs: boolean,
+  seriesId?: string,
+  plans?: [GamePlan, GamePlan],
+  blueFive?: Player[],
+  redFive?: Player[]
+) {
   const edge = (tid: number) =>
     teamEdge(state, tid, plans?.[tid === blueTid ? 0 : 1])[playoffs ? 'playoffs' : 'season'] +
     eventEdge(state, tid, tid === blueTid ? redTid : blueTid, seriesId);
   const meta = state.meta;
   const extra = extraEdge(state, blueTid, redTid);
+  const pEdge = pressEdge(state, blueTid, redTid, blueFive, redFive);
   const counter = plans ? [counterEdge(plans[0], plans[1]), counterEdge(plans[1], plans[0])] : [0, 0];
   return {
     ...(plans && { plans }),
-    edge: [edge(blueTid) + extra[0] + counter[0], edge(redTid) + extra[1] + counter[1]] as [number, number],
+    edge: [edge(blueTid) + extra[0] + pEdge[0] + counter[0], edge(redTid) + extra[1] + pEdge[1] + counter[1]] as [number, number],
     styleShift: Boolean(meta?.previousStrong && meta.previousStrong !== meta.strong),
   };
 }
@@ -1457,8 +1549,16 @@ function explain(state: LeagueState, game: GameRecord, blueFive: Player[], redFi
 }
 
 /** A playoff match's meta edge, with whatever the user's series call adds. */
-function seriesExtras(state: LeagueState, seriesId: string, blueTid: number, redTid: number, gameNumber: number) {
-  const meta = metaContext(state, blueTid, redTid, true, seriesId);
+function seriesExtras(
+  state: LeagueState,
+  seriesId: string,
+  blueTid: number,
+  redTid: number,
+  gameNumber: number,
+  blueFive?: Player[],
+  redFive?: Player[]
+) {
+  const meta = metaContext(state, blueTid, redTid, true, seriesId, undefined, blueFive, redFive);
   const play = playEffects(state, seriesId, blueTid, gameNumber);
   if (!play) return meta;
   return { ...meta, ...play, edge: [meta.edge[0] + play.edge[0], meta.edge[1] + play.edge[1]] as [number, number] };
@@ -1665,7 +1765,13 @@ export function simNextDay(state: LeagueState): LeagueState {
     next.day = targetDay;
     const todaysGames = next.schedule.filter((g) => g.day === targetDay && !g.played);
     settleSeasonPlans(next);
+    lapsePress(next);
     beforeMatchDay(next, targetDay, eventTools);
+    const wasRivalryWeek = Boolean(
+      next.seasonEvents?.billed &&
+      next.seasonEvents.billed.day === targetDay &&
+      next.seasonEvents.billed.tids.includes(next.userTid)
+    );
     // Fixed before the first match of the day, so results can't change them
     const desk = openAnalystDesk(next);
 
@@ -1692,7 +1798,7 @@ export function simNextDay(state: LeagueState): LeagueState {
         context: {
           progress: targetDay / next.schedule[next.schedule.length - 1].day,
           foes: matchFoes(next, sg.blueTid, sg.redTid),
-          ...metaContext(next, sg.blueTid, sg.redTid, false, undefined, plans),
+          ...metaContext(next, sg.blueTid, sg.redTid, false, undefined, plans, blueStarters, redStarters),
         },
       });
       game.analystOdds = getAnalystOdds(desk, sg.blueTid, sg.redTid);
@@ -1704,6 +1810,7 @@ export function simNextDay(state: LeagueState): LeagueState {
       sg.gid = game.gid;
       next.games.push(game);
       recordGameStatsIntoState(next, game);
+      spendPressEdges(next, game);
     }
 
     const mine = next.games.find((g) => g.why && g.season === next.season && g.day === targetDay);
@@ -1735,6 +1842,15 @@ export function simNextDay(state: LeagueState): LeagueState {
     }
 
     afterMatchDay(next, targetDay, eventTools);
+
+    const userDayGame = next.games.find(
+      (g) =>
+        g.season === next.season &&
+        g.day === targetDay &&
+        !g.playoffs &&
+        (g.blue.tid === next.userTid || g.red.tid === next.userTid)
+    );
+    if (userDayGame) evaluatePressAfterGame(next, userDayGame, { wasRivalryWeek });
 
     playAbroad(next, targetDay);
     if (targetDay === CLASH_DAY) openClash(next);
@@ -1826,7 +1942,11 @@ export function simToPhaseEnd(state: LeagueState): LeagueState {
  * Finds the exact permutation of up to the top 9 players on a team that maximizes
  * total effective starting-5 OVR across [TOP, JGL, MID, ADC, SUP], then sorts bench by OVR!
  */
-export function autoSortTeamRosterInPlace(players: Player[], tid: number): void {
+export function autoSortTeamRosterInPlace(
+  players: Player[],
+  tid: number,
+  importOpts?: ImportSortOpts
+): void {
   const roster = players.filter((p) => p.tid === tid);
   if (roster.length === 0) return;
 
@@ -1841,37 +1961,55 @@ export function autoSortTeamRosterInPlace(players: Player[], tid: number): void 
   }
   const byOvr = [...roster].sort((a, b) => b.ratings.ovr - a.ratings.ovr);
   for (const p of byOvr.slice(0, 6)) candSet.add(p);
-  const candidates = Array.from(candSet).slice(0, 9);
+  const enforceCap = Boolean(importOpts && importOpts.importLimit < UNLIMITED_IMPORTS);
+  if (enforceCap) {
+    for (const p of byOvr.filter((x) => isResident(x, importOpts!.team)).slice(0, 4)) {
+      candSet.add(p);
+    }
+  }
+  const candidates = Array.from(candSet).slice(0, enforceCap ? 11 : 9);
+  const isImp = enforceCap
+    ? candidates.map((p) => !isResident(p, importOpts!.team))
+    : candidates.map(() => false);
 
   const slotsToFill = Math.min(5, candidates.length);
-  let bestScore = -1;
-  let bestAssignment: Player[] = candidates.slice(0, slotsToFill);
-  const used = new Array<boolean>(candidates.length).fill(false);
-  const current: Player[] = [];
+  const solve = (limit: number | null): { score: number; assignment: Player[] } => {
+    let bestScore = -1;
+    let bestAssignment: Player[] = [];
+    const used = new Array<boolean>(candidates.length).fill(false);
+    const current: Player[] = [];
 
-  const dfs = (slot: number, scoreSoFar: number) => {
-    if (slot === slotsToFill) {
-      if (scoreSoFar > bestScore) {
-        bestScore = scoreSoFar;
-        bestAssignment = [...current];
+    const dfs = (slot: number, scoreSoFar: number, importsUsed: number) => {
+      if (slot === slotsToFill) {
+        if (scoreSoFar > bestScore) {
+          bestScore = scoreSoFar;
+          bestAssignment = [...current];
+        }
+        return;
       }
-      return;
-    }
-    const role = ROLES[slot];
-    for (let i = 0; i < candidates.length; i++) {
-      if (used[i]) continue;
-      const p = candidates[i];
-      const fit = getRoleFitMultiplier(p, role);
-      const slotScore = p.ratings.ovr * fit + (p.role === role ? 1.5 : 0);
-      used[i] = true;
-      current.push(p);
-      dfs(slot + 1, scoreSoFar + slotScore);
-      current.pop();
-      used[i] = false;
-    }
+      const role = ROLES[slot];
+      for (let i = 0; i < candidates.length; i++) {
+        if (used[i]) continue;
+        const nextImp = importsUsed + (isImp[i] ? 1 : 0);
+        if (limit !== null && nextImp > limit) continue;
+        const p = candidates[i];
+        const fit = getRoleFitMultiplier(p, role);
+        const slotScore = p.ratings.ovr * fit + (p.role === role ? 1.5 : 0);
+        used[i] = true;
+        current.push(p);
+        dfs(slot + 1, scoreSoFar + slotScore, nextImp);
+        current.pop();
+        used[i] = false;
+      }
+    };
+
+    dfs(0, 0, 0);
+    return { score: bestScore, assignment: bestAssignment };
   };
 
-  dfs(0, 0);
+  let res = solve(enforceCap ? importOpts!.importLimit : null);
+  if (res.score < 0) res = solve(null);
+  const bestAssignment = res.assignment.length > 0 ? res.assignment : candidates.slice(0, slotsToFill);
 
   const assignedIds = new Set(bestAssignment.map((p) => p.pid));
   bestAssignment.forEach((p, idx) => {
@@ -1888,7 +2026,12 @@ export function autoSortTeamRosterInPlace(players: Player[], tid: number): void 
 
 export function autoSortTeamRoster(state: LeagueState, tid: number): LeagueState {
   const next = cloneState(state);
-  autoSortTeamRosterInPlace(next.players, tid);
+  const team = next.teams.find((t) => t.tid === tid);
+  autoSortTeamRosterInPlace(
+    next.players,
+    tid,
+    team ? { team, importLimit: importCap(next) } : undefined
+  );
   return next;
 }
 
@@ -1903,7 +2046,8 @@ function runAiOffseasonSignings(state: LeagueState): void {
   for (const team of state.teams) {
     if (skipUser && team.tid === state.userTid) continue;
 
-    autoSortTeamRosterInPlace(state.players, team.tid);
+    const importOpts = { team, importLimit: importCap(state) };
+    autoSortTeamRosterInPlace(state.players, team.tid, importOpts);
 
     for (let pass = 0; pass < 2; pass++) {
       const starters = getTeamStarters(state.players, team.tid);
@@ -1927,17 +2071,22 @@ function runAiOffseasonSignings(state: LeagueState): void {
         if (pass === 0 && !need.missing && need.eff >= 45) continue;
         if (pass === 1 && (rosterCount >= 7 || need.eff >= 54)) continue;
 
-        const candidates = state.players
+        const roleMatches = state.players
           .filter((p) => p.tid === -1)
           .filter((p) => p.role === need.role || p.secondaryRole === need.role)
-          .filter((p) => offerFor(p) !== null)
-          .sort((a, b) => {
+          .filter((p) => offerFor(p) !== null);
+        const capMatches = roleMatches.filter((p) =>
+          canAiSignImport(state, team, p, starters[need.slot])
+        );
+        const candidates = (capMatches.length > 0 || !need.missing ? capMatches : roleMatches).sort(
+          (a, b) => {
             const fitA = getRoleFitMultiplier(a, need.role);
             const fitB = getRoleFitMultiplier(b, need.role);
             const scoreA = calcPlayerValue(a) * fitA + planLean(a, team.strategy) + (a.role === need.role ? 8 : 0);
             const scoreB = calcPlayerValue(b) * fitB + planLean(b, team.strategy) + (b.role === need.role ? 8 : 0);
             return scoreB - scoreA;
-          });
+          }
+        );
 
         const pick = candidates[0];
         if (!pick) continue;
@@ -1953,6 +2102,7 @@ function runAiOffseasonSignings(state: LeagueState): void {
           amount,
           exp: firstContractSeason(state) + demand.years - 1,
         };
+        applyImportRamp(state, pick, team);
         pick.storyline.push({
           id: `sign-${state.season}-${pick.pid}-${team.tid}`,
           season: state.season,
@@ -1962,11 +2112,11 @@ function runAiOffseasonSignings(state: LeagueState): void {
           pids: [pick.pid],
           tids: [team.tid],
         });
-        autoSortTeamRosterInPlace(state.players, team.tid);
+        autoSortTeamRosterInPlace(state.players, team.tid, importOpts);
       }
     }
 
-    autoSortTeamRosterInPlace(state.players, team.tid);
+    autoSortTeamRosterInPlace(state.players, team.tid, importOpts);
   }
 }
 
@@ -2036,6 +2186,7 @@ export function advancePhase(state: LeagueState): LeagueState {
   const next = cloneState(state);
 
   if (next.phase === 'PRESEASON') {
+    lapsePress(next);
     // A sacked manager who never chose gets the first club on offer
     if (next.owner?.jobOffers) settleIntoClub(next, next.owner.jobOffers[0].tid);
     // Make sure user and AI teams have valid 5-man rosters
@@ -2045,6 +2196,7 @@ export function advancePhase(state: LeagueState): LeagueState {
       ensureTeamStarters(next, t.tid);
     }
     stockAiAcademies(next);
+    aiAcademyLoans(next);
     aiCallUps(next);
     payAcademies(next);
     paySalaries(next);
@@ -2085,6 +2237,7 @@ export function advancePhase(state: LeagueState): LeagueState {
   }
 
   if (next.phase === 'RESIGNING') {
+    lapsePress(next);
     eventsResigning(next, eventTools);
     settleBeforeFreeAgency(next);
     settleKids(next);
@@ -2176,18 +2329,23 @@ export function advancePhase(state: LeagueState): LeagueState {
     next.phase = 'FREE_AGENCY';
     rivalsGoFirst(next);
     eventsFreeAgencyOpen(next, eventTools);
+    openWinterMarket(next);
     return next;
   }
 
   if (next.phase === 'FREE_AGENCY') {
+    lapsePress(next);
     eventsFreeAgencyClose(next, eventTools);
     // Any picks the user skipped are made for them
     runDraft(next, true);
     // AI completes rosters
+    settleIntlBid(next);
     rivalsFinish(next);
+    runAiCrossRegionBuyouts(next);
     runAiOffseasonSignings(next);
 
     // Run interactive offseason progression (mentors, playing time, the club's choices, breakthroughs)
+    concludeSeasonLoans(next);
     const { report, events } = runOffseasonProgression(next);
     next.lastProgressionReport = report;
     next.progressionHistory = {
@@ -2200,7 +2358,7 @@ export function advancePhase(state: LeagueState): LeagueState {
 
     // Process Retirements & Hall of Fame
     for (const p of next.players) {
-      if (p.tid === -2 || p.locked) continue;
+      if (p.tid === -2 || p.tid === ABROAD_TID || p.locked) continue;
       const retireProb = p.legend
         ? legendDone(p, next.season)
           ? 1
@@ -2305,6 +2463,7 @@ export function swapRosterSlots(
   pidA: number,
   pidB: number
 ): LeagueState {
+  if (swapImportProblem(state, tid, pidA, pidB)) return state;
   const next = cloneState(state);
   const a = next.players.find((p) => p.pid === pidA && p.tid === tid);
   const b = next.players.find((p) => p.pid === pidB && p.tid === tid);
@@ -2404,6 +2563,7 @@ export function signFreeAgent(
   if (!isResign) {
     player.rosterSlot = NEW_ARRIVAL_SLOT;
     player.yearsWithTeam = 0;
+    applyImportRamp(next, player, team);
     tidyRoster(next, tid);
   }
   player.contract = {
@@ -2625,6 +2785,7 @@ export function executeTrade(
       p.tid = teamBTid;
       p.rosterSlot = NEW_ARRIVAL_SLOT;
       p.yearsWithTeam = 0;
+      applyImportRamp(next, p, teamB);
       movedA.push(p.ign);
       if (!next.rivalryTracker) next.rivalryTracker = createEmptyRivalryTracker();
       if (!next.rivalryTracker.formerTeamMap) next.rivalryTracker.formerTeamMap = {};
@@ -2647,6 +2808,7 @@ export function executeTrade(
       p.tid = teamATid;
       p.rosterSlot = NEW_ARRIVAL_SLOT;
       p.yearsWithTeam = 0;
+      applyImportRamp(next, p, teamA);
       movedB.push(p.ign);
       if (!next.rivalryTracker) next.rivalryTracker = createEmptyRivalryTracker();
       if (!next.rivalryTracker.formerTeamMap) next.rivalryTracker.formerTeamMap = {};

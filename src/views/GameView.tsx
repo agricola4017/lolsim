@@ -2,6 +2,7 @@ import { GameHighlights } from '../components/GameHighlights';
 import { HeadToHead } from '../components/HeadToHead';
 import { MatchTimeline } from '../components/MatchTimeline';
 import { ResultBanner } from '../components/ResultBanner';
+import { PressQuoteCard } from '../components/PressQuoteCard';
 import { WinChanceChart } from '../components/WinChanceChart';
 import { GameTags } from '../components/GameTags';
 import { LastSeasonBadge } from '../components/LastSeasonBadge';
@@ -16,7 +17,10 @@ import {
   RotateCcw,
   SkipForward,
   Star,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
+import { cueForEvent, playSfx } from '../utils/sfx';
 import { GamePlayerBox, GameTeamBox, LeagueState, PlayByPlayEvent, Role } from '../types';
 import { formatDuration, formatKda, formatPct, formatSigned } from '../utils/format';
 import { getLiveGame } from '../utils/liveGame';
@@ -36,6 +40,9 @@ export interface GameViewProps {
   onSelectTeam?: (tid: number) => void;
   onNavigate?: (target: string) => void;
   onBack: () => void;
+  onChange?: (make: (prev: LeagueState) => LeagueState) => void;
+  sfxEnabled?: boolean;
+  onToggleSfx?: () => void;
 }
 
 const ROLE_BG: Record<Role, string> = {
@@ -88,6 +95,9 @@ export const GameView: React.FC<GameViewProps> = ({
   onSelectTeam,
   onNavigate,
   onBack,
+  onChange,
+  sfxEnabled = false,
+  onToggleSfx,
 }) => {
   const openClub = (team?: MatchTeam) => {
     if (!team) return undefined;
@@ -113,6 +123,8 @@ export const GameView: React.FC<GameViewProps> = ({
   const [selectedEvent, setSelectedEvent] = useState<number | null>(null);
   const logContainerRef = useRef<HTMLDivElement | null>(null);
   const logPinned = useRef(true); // follow new events until the reader scrolls up
+  const lastPlayedEventRef = useRef<{ gid: number; idx: number } | null>(null);
+  const lastGame5GidRef = useRef<number | null>(null);
 
   // Sync live mode state when selected game or autoPlayLive changes
   useEffect(() => {
@@ -146,6 +158,21 @@ export const GameView: React.FC<GameViewProps> = ({
     const timer = window.setTimeout(() => setEventIdx((prev) => prev + 1), delays[eventIdx]);
     return () => window.clearTimeout(timer);
   }, [liveMode, isPlaying, delays, eventIdx]);
+
+  // Game 5 "Silver Scrapes" anthem & live event WebAudio SFX (guarded against StrictMode double-fire)
+  useEffect(() => {
+    if (!game || !liveMode || !isPlaying) return;
+    if (game.playoffs && game.gameNumber === 5 && lastGame5GidRef.current !== game.gid) {
+      lastGame5GidRef.current = game.gid;
+      playSfx('game5');
+    }
+    if (eventIdx <= 0 || eventIdx >= game.playByPlay.length) return;
+    const prev = lastPlayedEventRef.current;
+    if (prev && prev.gid === game.gid && prev.idx === eventIdx) return;
+    lastPlayedEventRef.current = { gid: game.gid, idx: eventIdx };
+    const cue = cueForEvent(game.playByPlay[eventIdx], game, state.userTid);
+    if (cue) playSfx(cue);
+  }, [game, liveMode, isPlaying, eventIdx, state.userTid]);
 
   // Keep the newest play in view, unless the reader has scrolled up
   useEffect(() => {
@@ -815,9 +842,25 @@ export const GameView: React.FC<GameViewProps> = ({
               <span style={{ fontSize: 13, fontWeight: 700 }}>
                 Game time {clock}
               </span>
+              {game.playoffs && game.gameNumber === 5 && (
+                <span className="game5-badge">GAME 5 · SILVER SCRAPES</span>
+              )}
             </div>
 
             <div className="row-wrap">
+              {onToggleSfx && (
+                <button
+                  type="button"
+                  className={`btn btn-sm ${sfxEnabled ? 'btn-primary' : ''}`}
+                  aria-pressed={sfxEnabled}
+                  aria-label={sfxEnabled ? 'Mute match SFX' : 'Enable match SFX'}
+                  title={sfxEnabled ? 'Match SFX On' : 'Match SFX Off'}
+                  onClick={onToggleSfx}
+                >
+                  {sfxEnabled ? <Volume2 size={13} /> : <VolumeX size={13} />}
+                  <span className="hint-mouse">{sfxEnabled ? 'SFX On' : 'SFX Off'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-sm btn-primary"
@@ -875,6 +918,7 @@ export const GameView: React.FC<GameViewProps> = ({
             onSelectTeam={onSelectTeam}
             onNavigate={onNavigate}
           />
+          {onChange && <PressQuoteCard state={state} gid={game.gid} onChange={onChange} />}
           <div className="tabs">
             {([['summary', 'Summary'], ['box', 'Head to head'], ['log', 'Play-by-Play']] as const).map(
               ([id, label]) => (

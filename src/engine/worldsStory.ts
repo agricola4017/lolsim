@@ -77,12 +77,15 @@ export function starOf(club: InternationalTeam): Player | undefined {
 
 /** What a player has won at past Worlds, such as "World champion 2028, Worlds MVP 2028". */
 export function worldsHonours(state: LeagueState, pid: number): string {
+  const origin = state.players.find((p) => p.pid === pid)?.originRivalPid;
+  const matches = (otherPid: number) =>
+    otherPid === pid || (origin !== undefined && otherPid === origin);
   return (state.worldsHistory ?? [])
     .flatMap((w) => {
       const champion = w.participants.find((p) => p.id === w.championId);
       return [
-        champion?.starters.some((p) => p.pid === pid) ? `world champion ${w.season}` : '',
-        w.awards?.mvp.pid === pid ? `Worlds MVP ${w.season}` : '',
+        champion?.starters.some((p) => matches(p.pid)) ? `world champion ${w.season}` : '',
+        w.awards?.mvp && matches(w.awards.mvp.pid) ? `Worlds MVP ${w.season}` : '',
       ];
     })
     .filter(Boolean)

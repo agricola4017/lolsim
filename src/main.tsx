@@ -6,6 +6,7 @@ import './index.css';
 import App from './App';
 import { bootLeague } from './engine/storage';
 import { dispatchOverlayBack } from './utils/overlayBack';
+import { suspendAudio } from './utils/sfx';
 
 // Register offline PWA service worker for standalone mobile browser / Add-to-Home-Screen play
 if ('serviceWorker' in navigator && import.meta.env.PROD && !Capacitor.isNativePlatform()) {
@@ -27,6 +28,9 @@ if (Capacitor.isNativePlatform()) {
     } else {
       CapApp.exitApp();
     }
+  });
+  CapApp.addListener('appStateChange', ({ isActive }) => {
+    if (!isActive) suspendAudio();
   });
 }
 

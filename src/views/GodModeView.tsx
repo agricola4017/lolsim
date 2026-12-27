@@ -167,7 +167,7 @@ const SectionHead: React.FC<{ title: string; children?: React.ReactNode }> = ({ 
 );
 
 const ChangedMark: React.FC<{ settings: GodModeSettings; k: SettingKey }> = ({ settings, k }) =>
-  settings[k] === DEFAULT_GOD_MODE_SETTINGS[k] ? null : (
+  (settings[k] ?? DEFAULT_GOD_MODE_SETTINGS[k]) === DEFAULT_GOD_MODE_SETTINGS[k] ? null : (
     <span className="changed-mark">Changed (default {settingText(k, DEFAULT_GOD_MODE_SETTINGS[k])})</span>
   );
 
@@ -246,8 +246,35 @@ const RulesSection: React.FC<{
           </label>
           {money('Min contract', 'minContract', 5)}
           {money('Max contract', 'maxContract', 25)}
+          <label className="stepper">
+            <span className="stepper-label">
+              Import limit (starters)
+              <ChangedMark settings={settings} k="importLimit" />
+            </span>
+            <select
+              className="select stepper-select"
+              value={settings.importLimit ?? 2}
+              onChange={(e) => onUpdateSettings({ importLimit: Number(e.target.value) })}
+            >
+              <option value={0}>0 (No imports)</option>
+              <option value={1}>1 import</option>
+              <option value={2}>2 imports (default)</option>
+              <option value={3}>3 imports</option>
+              <option value={4}>4 imports</option>
+              <option value={5}>Unlimited</option>
+            </select>
+          </label>
         </div>
         <div>
+          <label className="check-row">
+            <input
+              type="checkbox"
+              checked={settings.languageRamp ?? true}
+              onChange={(e) => onUpdateSettings({ languageRamp: e.target.checked })}
+            />
+            <span>Language / comms ramp-up for new imports</span>
+            <ChangedMark settings={settings} k="languageRamp" />
+          </label>
           {toggle('Force trades (other teams can’t refuse)', 'forceTrades')}
           {toggle("Owner can't fire you", 'disableFiring')}
           {toggle('No-penalty releases', 'noReleasePenalty')}
@@ -399,6 +426,7 @@ const optionalNumber = (text: string): number | undefined =>
 
 function playerTeamLabel(state: LeagueState, p: Player): string {
   if (p.tid >= 0) return state.teams.find((t) => t.tid === p.tid)?.abbrev ?? '';
+  if (p.tid === -4) return 'Abroad';
   return p.tid === -3 ? 'Academy' : 'Free agent';
 }
 

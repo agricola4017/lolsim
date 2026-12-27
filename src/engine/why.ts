@@ -5,6 +5,8 @@ import { BEATS, counterEdge } from './matchPlans';
 import { Edge, RATING_PER_EDGE, STYLE_NAMES, playerStyle, teamEdge } from './meta';
 import { OVR_SCALE } from './odds';
 import type { PlayEffects } from './round2/playbook';
+import { averageRampPenalty } from './imports';
+import { pressWhyLines } from './pressQuotes';
 import { averageBonus } from './veterancy';
 import { lessonEdge } from './round2/upgrades';
 
@@ -32,6 +34,7 @@ const EVENT_LINES: Record<string, [string, string]> = {
 
 export interface MatchSides {
   foeTid: number;
+  foeId?: string;
   foe: string;
   ours: Player[];
   theirs: Player[];
@@ -82,6 +85,21 @@ export function whyLines(state: LeagueState, sides: MatchSides): WhyLine[] {
   const together = (averageBonus(ours) - averageBonus(theirs)) / RATING_PER_EDGE;
   add(together > 0 ? 'Your five have been at the club longer than theirs' : `${foe}’s five have been together longer than yours`, together);
 
+  const ourRamping = ours.filter((p) => p.synergyRamp);
+  if (ourRamping.length > 0) {
+    const names = ourRamping
+      .map((p) => `${p.ign} (${p.synergyRamp!.games}/${p.synergyRamp!.need})`)
+      .join(', ');
+    add(`${names} still adjusting to team comms`, averageRampPenalty(ours) / RATING_PER_EDGE);
+  }
+  const theirRamping = theirs.filter((p) => p.synergyRamp);
+  if (theirRamping.length > 0) {
+    const names = theirRamping
+      .map((p) => `${p.ign} (${p.synergyRamp!.games}/${p.synergyRamp!.need})`)
+      .join(', ');
+    add(`${foe}: ${names} still adjusting to team comms`, -averageRampPenalty(theirs) / RATING_PER_EDGE);
+  }
+
   const [plan, theirPlan] = sides.plans ?? [];
   if (plan && theirPlan) {
     const beat = counterEdge(plan, theirPlan) - counterEdge(theirPlan, plan);
@@ -131,6 +149,8 @@ export function whyLines(state: LeagueState, sides: MatchSides): WhyLine[] {
   for (const card of sides.play?.cards ?? []) add(card.text, card.points);
 
   for (const { text, points } of sides.extra ?? []) add(text, points);
+
+  for (const { text, points } of pressWhyLines(state, sides.foeTid, sides.foeId, ours)) add(text, points);
 
   // One player of five on a streak moves the side's average by a fifth of it
   const streak = STREAK_SIZE / 5 / RATING_PER_EDGE;

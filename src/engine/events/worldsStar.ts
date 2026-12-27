@@ -3,8 +3,10 @@ import { TEXT } from '../../data/seasonEventText';
 import { withSeed } from '../../utils/seededRandom';
 import { MAX_AI_ROSTER } from '../aiStrategy';
 import { recordPromise } from '../frontOffice';
+import { applyImportRamp, canAiSignImport } from '../imports';
 import { calcContractDemand } from '../ratings';
 import { nextRivalPid, restlessStar } from '../rivalStars';
+import { leagueOfClub } from '../worldLeagues';
 import { Ctx, EventModule, starters } from './common';
 
 const EVERY = 3;
@@ -30,7 +32,7 @@ function aiBids(ctx: Ctx, star: Player, ask: number): { tid: number; amount: num
   return ctx.state.teams
     .filter((t) => ctx.isAi(t.tid))
     .map((t) => ({ t, gain: star.ratings.ovr - (starters(ctx.state, t.tid)[slot]?.ratings.ovr ?? 0) }))
-    .filter(({ t, gain }) => gain > 0 && canTake(ctx, t, ask + AI_RESERVE))
+    .filter(({ t, gain }) => gain > 0 && canTake(ctx, t, ask + AI_RESERVE) && canAiSignImport(ctx.state, t, star, starters(ctx.state, t.tid)[slot]))
     .sort((a, b) => b.gain - a.gain || a.t.tid - b.t.tid)
     .slice(0, AI_BIDDERS)
     .map(({ t }) => ({ tid: t.tid, amount: Math.round(ask * (1 + ctx.roll('bid', t.tid) * AI_PREMIUM)) }));
@@ -59,6 +61,7 @@ function sign(ctx: Ctx, userBid: boolean): void {
   star.tid = best.tid;
   star.rosterSlot = 99;
   star.contract = { amount: best.amount, exp: state.season + CONTRACT_YEARS };
+  applyImportRamp(state, star, team);
   const event: TimelineEvent = {
     id: `star-${state.season}-${star.pid}`,
     season: state.season,
@@ -81,7 +84,19 @@ function starFromAbroad(state: LeagueState, ctx: Ctx): Player | undefined {
   if (!found) return undefined;
   const { club, star } = found;
   const { minContract, maxContract } = state.settings;
-  const player: Player = { ...structuredClone(star), pid: state.nextPid++, tid: -1, rosterSlot: 5 };
+  const player: Player = {
+    ...structuredClone(star),
+    pid: state.nextPid++,
+    originRivalPid: star.pid,
+    fromAbroad: {
+      clubId: club.id,
+      clubName: club.name,
+      league: leagueOfClub(club.id),
+      season: state.season,
+    },
+    tid: -1,
+    rosterSlot: 5,
+  };
   player.contract = { amount: calcContractDemand(player, minContract, maxContract).amount, exp: state.season };
   player.storyline = [
     ...player.storyline,

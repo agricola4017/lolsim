@@ -25,7 +25,7 @@ export const DraftLookBackView: React.FC<Props> = ({ state, onSelectPlayer, init
       </div>
     );
   }
-  const club = (tid: number) => state.teams.find((t) => t.tid === tid)?.abbrev ?? (tid === -2 ? 'Retired' : tid === -3 ? 'Academy' : 'No club');
+  const club = (tid: number) => state.teams.find((t) => t.tid === tid)?.abbrev ?? (tid === -2 ? 'Retired' : tid === -3 ? 'Academy' : tid === -4 ? 'Abroad' : 'No club');
   const best = Math.max(...draft.rows.map((r) => r.player.peakOvr));
   const numbered = draft.rows.some((r) => r.pick !== undefined);
   return (

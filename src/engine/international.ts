@@ -11,10 +11,14 @@ import {
 import { syncSeriesCalls } from './analysts';
 import { INTERNATIONAL_PRESETS, RivalPreset, WILDCARDS } from '../data/rivals';
 import { academySeasonEnd } from './academy';
+import { evaluateHallOfFame } from './awards';
 import { cloneState } from './cloneState';
+import { isDraftOpen } from './draft';
+import { ABROAD_TID, tryRecruitPrlFreeAgentAbroad } from './transfers';
 import { styleOf, teamEdge, visitorEdge } from './meta';
 import { extraEdge } from './round2/hooks';
 import { playEffects, spendPlay } from './round2/playbook';
+import { evaluatePressAfterGame, lapsePress, pressEdge, spendPressEdges } from './pressQuotes';
 import { whyLines } from './why';
 import { simulateGame } from './gameSim';
 import { ensureTeamStarters, eventTools, generatePlayer } from './league';
@@ -200,21 +204,63 @@ export function evolveInternationalRivals(state: LeagueState): void {
       return [r.id, Math.max(50, Math.min(92, target))];
     })
   );
-  for (const rival of rivals) rival.year = { season: nextSeason, was: avgOvr(rival.starters), joined: [], left: [] };
+  for (const rival of rivals) {
+    if (rival.year?.season !== nextSeason) {
+      rival.year = { season: nextSeason, was: avgOvr(rival.starters), joined: [], left: [] };
+    }
+  }
 
-  trade(rivals);
+  const draftPool = new Set(isDraftOpen(state) ? state.draft!.pool : []);
+  let recruitedAbroad = 0;
+
+  trade(rivals, nextSeason);
   for (const rival of rivals) {
     const targetOvr = strength.get(rival.id)!;
     // A rebuilding club lets more of its team go
     const turnover = rival.era!.phase === 'rebuild' ? 0.3 : 0.08;
 
     rival.starters = rival.starters.map((p, slot) => {
+      if (p.ratings.season === nextSeason) {
+        p.yearsWithTeam = 0;
+        return p;
+      }
       const age = p.age + 1;
       const isNew = rival.year!.joined.some((m) => m.ign === p.ign);
       // A star stays until the end, unless someone buys them
       const leaves = age >= 30 || (!isStar(rival, p) && !isNew && Math.random() < (age >= 27 ? 0.35 : turnover));
       if (leaves) {
+        const abroadRec = state.players.find((x) => x.tid === ABROAD_TID && x.pid === p.pid);
+        if (abroadRec) {
+          if (age >= 30) {
+            abroadRec.tid = -2;
+            delete abroadRec.abroadClubId;
+            abroadRec.retiredYear = state.season;
+            abroadRec.hof = evaluateHallOfFame(abroadRec).eligible;
+          } else {
+            abroadRec.tid = -1;
+            delete abroadRec.abroadClubId;
+            abroadRec.rosterSlot = 5;
+            abroadRec.yearsWithTeam = 0;
+            abroadRec.storyline.push({
+              id: `ret-fa-${nextSeason}-${abroadRec.pid}`,
+              season: nextSeason,
+              day: 0,
+              type: 'release',
+              text: `Left ${rival.name} and returned to free agency.`,
+              pids: [abroadRec.pid],
+            });
+          }
+        }
         if (isStar(rival, p)) sayFarewell(state, rival, p);
+        if (recruitedAbroad < 2) {
+          const recruit = tryRecruitPrlFreeAgentAbroad(state, rival, slot, targetOvr, draftPool);
+          if (recruit) {
+            recruitedAbroad += 1;
+            rival.year!.left.push({ ign: p.ign });
+            rival.year!.joined.push({ ign: recruit.ign, club: 'Free Agency' });
+            return recruit;
+          }
+        }
         const rookie = generatePlayer({
           pid: nextPid++,
           season: nextSeason,
@@ -244,6 +290,16 @@ export function evolveInternationalRivals(state: LeagueState): void {
       const last = p.ratingsHistory[p.ratingsHistory.length - 1];
       if (last?.season === nextSeason) p.ratingsHistory.pop();
       p.ratingsHistory.push({ ...p.ratings });
+      const abroadRec = state.players.find((x) => x.tid === ABROAD_TID && x.pid === p.pid);
+      if (abroadRec) {
+        abroadRec.age = p.age;
+        abroadRec.ratings = structuredClone(p.ratings);
+        abroadRec.skills = [...p.skills];
+        abroadRec.peakOvr = Math.max(abroadRec.peakOvr, p.ratings.ovr);
+        const recLast = abroadRec.ratingsHistory[abroadRec.ratingsHistory.length - 1];
+        if (recLast?.season === nextSeason) abroadRec.ratingsHistory.pop();
+        abroadRec.ratingsHistory.push({ ...p.ratings });
+      }
     }
   }
   nameStars(rivals, nextSeason);
@@ -259,7 +315,7 @@ const MOST_SOLD = 2;
  * Clubs on the rise or at their peak take the best players of clubs on the way down, who get the
  * player they replace. Mutates the clubs and writes each move in their year.
  */
-function trade(rivals: InternationalTeam[]): void {
+function trade(rivals: InternationalTeam[], nextSeason: number): void {
   const phase = (r: InternationalTeam) => r.era!.phase;
   const buyers = rivals.filter((r) => phase(r) === 'peak' || phase(r) === 'rise').sort((a, b) => Number(phase(b) === 'peak') - Number(phase(a) === 'peak'));
   const sellers = rivals.filter((r) => phase(r) === 'fade' || phase(r) === 'rebuild');
@@ -272,7 +328,16 @@ function trade(rivals: InternationalTeam[]): void {
         .flatMap((seller) =>
           seller.starters.map((p, slot) => ({ seller, slot, p, gain: p.ratings.ovr - buyer.starters[slot].ratings.ovr }))
         )
-        .filter((o) => o.gain > 0 && o.p.age < 28 && !moved.has(o.p.pid) && !moved.has(buyer.starters[o.slot].pid) && !isStar(buyer, buyer.starters[o.slot]))
+        .filter(
+          (o) =>
+            o.gain > 0 &&
+            o.p.age < 28 &&
+            o.p.ratings.season !== nextSeason &&
+            buyer.starters[o.slot].ratings.season !== nextSeason &&
+            !moved.has(o.p.pid) &&
+            !moved.has(buyer.starters[o.slot].pid) &&
+            !isStar(buyer, buyer.starters[o.slot])
+        )
         .sort((a, b) => b.gain - a.gain);
       const pick = options[0];
       if (!pick) break;
@@ -499,8 +564,18 @@ export function simWorldsGame(
   redP.starters = worldsFive(next, redP);
 
   next.day += 1;
+  lapsePress(next);
   const [blueSide, redSide] = stageEdges(next, [blueP, redP], worlds.participants.flatMap((p) => p.tid ?? []).filter((tid) => tid !== next.userTid));
   const lessons = extraEdge(next, blueTid, redTid);
+  const pEdge = pressEdge(
+    next,
+    blueTid,
+    redTid,
+    blueP.starters.slice(0, 5),
+    redP.starters.slice(0, 5),
+    blueP.tid === undefined ? blueP.id : undefined,
+    redP.tid === undefined ? redP.id : undefined
+  );
   const play = playEffects(next, ser.id, blueTid, gameNum);
   const travel = worldsEdge(next, ser.id, [blueP.tid, redP.tid], eventTools);
   const own = next.settings.spectatorMode ? -1 : [blueP, redP].findIndex((p) => p.tid === next.userTid);
@@ -526,8 +601,8 @@ export function simWorldsGame(
       styleShift: Boolean(next.meta?.previousStrong && next.meta.previousStrong !== next.meta.strong),
       ...play,
       edge: [
-        blueSide.edge + lessons[0] + (play?.edge[0] ?? 0) + travel[0] + (own === 0 ? learned : 0),
-        redSide.edge + lessons[1] + (play?.edge[1] ?? 0) + travel[1] + (own === 1 ? learned : 0),
+        blueSide.edge + lessons[0] + pEdge[0] + (play?.edge[0] ?? 0) + travel[0] + (own === 0 ? learned : 0),
+        redSide.edge + lessons[1] + pEdge[1] + (play?.edge[1] ?? 0) + travel[1] + (own === 1 ? learned : 0),
       ],
     },
   });
@@ -535,6 +610,7 @@ export function simWorldsGame(
     const [us, foe] = [[blueP, redP][own], foeClub];
     game.why = whyLines(next, {
       foeTid: own === 0 ? redTid : blueTid,
+      foeId: foe.tid === undefined ? foe.id : undefined,
       foe: foe.abbrev,
       ours: us.starters.slice(0, 5),
       theirs: foe.starters.slice(0, 5),
@@ -547,6 +623,7 @@ export function simWorldsGame(
   }
   if (play?.cards) game.cards = play.cards;
   spendPlay(next, ser.id);
+  spendPressEdges(next, game, foeClub?.tid === undefined ? foeClub?.id : undefined);
 
   worlds.games.push(game);
   ser.gids.push(game.gid);
@@ -652,6 +729,7 @@ export function simWorldsGame(
       next.phase = 'RESIGNING';
       academySeasonEnd(next);
     }
+    evaluatePressAfterGame(next, game, { worldsSeries: ser, worlds });
   }
 
   syncSeriesCalls(next);

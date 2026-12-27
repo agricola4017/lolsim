@@ -3,6 +3,8 @@ import { cloneState } from '../cloneState';
 import { simulateGame } from '../gameSim';
 import { giveHeirloom } from '../heirlooms';
 import { getTeamPayroll, signFreeAgent } from '../league';
+import { langGroup } from '../imports';
+import { abroadBuyoutFee, buyOutAbroadPlayer } from '../transfers';
 import { cheerUp, feeling, remember, userActive } from '../memories';
 import { getStarPromise } from '../frontOffice';
 import { isDraftOpen } from '../draft';
@@ -163,8 +165,8 @@ const GOOD_ANSWER = -0.06;
 const POOR_ANSWER = 0.04;
 const MONEY_MORE = 0.1;
 
-export type WorryId = 'win' | 'start' | 'friends' | 'money' | 'trust';
-export type AnswerId = 'memory' | 'promise' | 'heirloom' | 'duo' | 'money' | 'title' | 'spot';
+export type WorryId = 'win' | 'start' | 'friends' | 'money' | 'trust' | 'abroad';
+export type AnswerId = 'memory' | 'promise' | 'heirloom' | 'duo' | 'money' | 'title' | 'spot' | 'compatriot';
 
 export const WORRIES: Record<WorryId, { line: string; best: AnswerId[] }> = {
   win: { line: '“I want to win now.”', best: ['title', 'heirloom'] },
@@ -172,6 +174,7 @@ export const WORRIES: Record<WorryId, { line: string; best: AnswerId[] }> = {
   friends: { line: '“Will I know anyone there?”', best: ['duo', 'memory'] },
   money: { line: '“I have people to look after.”', best: ['money'] },
   trust: { line: '“I’ve heard how you treat players.”', best: ['memory', 'promise'] },
+  abroad: { line: '“Moving halfway across the world is a huge leap.”', best: ['compatriot', 'money', 'title'] },
 };
 
 export interface TableAnswer {
@@ -186,9 +189,11 @@ export interface Table {
   /** The club that needs the role most and can pay. Missing when nobody can. */
   rival?: Team;
   asking: { amount: number; years: number };
+  abroad?: { clubId: string; clubName: string; fee: number };
 }
 
 const tablesUsed = (state: LeagueState) => (state.r2?.tables?.season === state.season ? state.r2.tables.used : 0);
+export const tablesRemaining = (state: LeagueState) => Math.max(0, TABLES_PER_SEASON - tablesUsed(state));
 
 export function tableNeeded(state: LeagueState, pid: number): boolean {
   const p = state.players.find((x) => x.pid === pid);
@@ -306,6 +311,99 @@ export function answerTable(
     text: `We talked it through before I signed (${next.season}).`,
   });
   return { ok: true, message: `${p.ign} signed for $${amount}K a year.`, state: next };
+}
+
+export function abroadTableFor(state: LeagueState, clubId: string, rivalPid: number): Table | undefined {
+  if (!userActive(state) || tablesRemaining(state) <= 0) return undefined;
+  const club = state.internationalRivals?.find((r) => r.id === clubId);
+  const player = club?.starters.find((s) => s.pid === rivalPid);
+  if (!club || !player || player.ratings.ovr < TABLE_OVR) return undefined;
+
+  const team = userTeam(state);
+  const demand = calcContractDemand(player, state.settings.minContract, state.settings.maxContract);
+  const asking = { years: demand.years, amount: Math.round(demand.amount / 5) * 5 };
+  const fee = abroadBuyoutFee(state, club, player);
+
+  const spare: WorryId[] = ['win', 'start', 'money'];
+  const worries: WorryId[] = ['abroad', spare[hashText(`${state.season}-${rivalPid}`) % spare.length]];
+
+  const answers: TableAnswer[] = [];
+  const pLang = langGroup(player.region);
+  const compatriot = roster(state).find((p) => langGroup(p.region) === pLang);
+  if (compatriot) answers.push({ id: 'compatriot', label: `${compatriot.ign} speaks their language` });
+  const thing = state.heirlooms?.find((h) => h.holder === undefined);
+  if (thing) answers.push({ id: 'heirloom', label: `Hand them ${thing.name}` });
+  if (team.history.slice(-2).some((h) => h.playoffResult === 'Champion' || h.playoffResult === 'Finals')) {
+    answers.push({ id: 'title', label: 'Show them the recent finals' });
+  }
+  const starter = starters(state).find((p) => p.role === player.role);
+  if (!starter || starter.ratings.ovr < player.ratings.ovr) {
+    answers.push({ id: 'spot', label: `The ${ROLE_LABELS[player.role]} spot is theirs` });
+  }
+  const report = state.owner?.reports[state.owner.reports.length - 1];
+  if (report && report.promises > 0) answers.push({ id: 'promise', label: 'Point to the promises you kept last season' });
+  answers.push({ id: 'money', label: 'Pay 10% more' });
+
+  return {
+    player,
+    worries,
+    answers,
+    asking,
+    abroad: { clubId, clubName: club.name, fee },
+  };
+}
+
+export function answerAbroadTable(
+  state: LeagueState,
+  clubId: string,
+  rivalPid: number,
+  picks: AnswerId[]
+): { ok: boolean; message: string; state: LeagueState } {
+  const table = abroadTableFor(state, clubId, rivalPid);
+  if (!table || picks.filter(Boolean).length < 2) {
+    return { ok: false, message: 'There is nobody to sit down with.', state };
+  }
+  const count = (next: LeagueState) => {
+    r2(next).tables = { season: next.season, used: tablesUsed(next) + 1 };
+  };
+  if (table.worries.every((w, i) => !fits(w, picks[i]))) {
+    const next = cloneState(state);
+    count(next);
+    next.intlDeclined = [
+      ...(next.intlDeclined ?? []),
+      { season: next.season, clubId, pid: rivalPid },
+    ];
+    const message = `${table.player.ign} thanked you, decided against moving, and stayed at ${table.abroad!.clubName}.`;
+    say(next, `table-abroad-${next.season}-${rivalPid}`, message);
+    return { ok: false, message, state: next };
+  }
+
+  const amount = tablePrice(state, table, picks);
+  const bought = buyOutAbroadPlayer(state, state.userTid, clubId, rivalPid, {
+    customAmount: amount,
+    customYears: table.asking.years,
+  });
+  if (!bought.ok || !bought.pid) {
+    return { ok: false, message: bought.error ?? 'The buyout fell through.', state: bought.state };
+  }
+  let next = bought.state;
+  count(next);
+  const thing = state.heirlooms?.find((h) => h.holder === undefined);
+  if (picks.includes('heirloom') && thing) next = giveHeirloom(next, thing.id, bought.pid);
+  const p = next.players.find((x) => x.pid === bought.pid);
+  if (p) {
+    remember(next, p, {
+      id: `table-abroad-${next.season}-${p.pid}`,
+      good: true,
+      weight: 2,
+      text: `You flew out to talk with me before my move (${next.season}).`,
+    });
+  }
+  return {
+    ok: true,
+    message: `${table.player.ign} agreed to join from ${table.abroad!.clubName} for $${amount}K/yr.`,
+    state: next,
+  };
 }
 
 // The Road Trip

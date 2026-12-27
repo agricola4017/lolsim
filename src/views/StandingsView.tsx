@@ -354,7 +354,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
           player: p,
           impact,
           team,
-          teamAbbrev: team ? team.abbrev : p.tid === -1 ? 'FA' : p.tid === -3 ? 'ACA' : 'RET',
+          teamAbbrev: team ? team.abbrev : p.tid === -1 ? 'FA' : p.tid === -3 ? 'ACA' : p.tid === -4 ? 'ABR' : 'RET',
           agg,
           visionPerGame,
           adv,
@@ -458,7 +458,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
         return {
           player: p,
           team,
-          teamAbbrev: team ? team.abbrev : 'FA',
+          teamAbbrev: team ? team.abbrev : p.tid === -4 ? 'ABR' : p.tid === -3 ? 'ACA' : 'FA',
           mechanics: getMechanicsRating(p),
         };
       })

@@ -7,6 +7,7 @@ import {
   GitCompare,
   History,
   Search,
+  Share2,
   Star,
   Trophy,
   Users,
@@ -43,6 +44,7 @@ export interface TeamHistoryViewProps {
   onSelectPlayer: (pid: number) => void;
   onComparePlayer: (pid: number) => void;
   onToggleWatch?: (pid: number) => void;
+  onShareDynasty?: (tid: number) => void;
   /** The user's Museum, shown as its own tab for their franchise. */
   museum?: React.ReactNode;
 }
@@ -134,6 +136,7 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
   onSelectPlayer,
   onComparePlayer,
   onToggleWatch,
+  onShareDynasty,
   museum,
 }) => {
   const [internalTab, setInternalTab] = useState<HistoryTab>(tab ?? initialTab ?? 'players');
@@ -405,6 +408,16 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
         </div>
 
         <div className="row-wrap">
+            {onShareDynasty && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => onShareDynasty(team.tid)}
+              >
+                <Share2 size={13} />
+                Share Poster
+              </button>
+            )}
             <label htmlFor="team-history-select" style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-muted)' }}>
               Franchise:
             </label>

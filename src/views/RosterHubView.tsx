@@ -28,6 +28,8 @@ export interface RosterHubViewProps {
   onSendDown: (pid: number) => void;
   onCallUp: (pid: number) => void;
   onReleaseAcademy: (pid: number) => void;
+  onSendLoan?: (pid: number, clubId: string) => { ok: boolean; error?: string };
+  onRecallLoan?: (pid: number) => void;
 }
 
 /** Unified Roster & Dev hub: Lineup, Academy (with Raised Rookies), and Development for your club. */
@@ -50,6 +52,8 @@ export const RosterHubView: React.FC<RosterHubViewProps> = ({
   onSendDown,
   onCallUp,
   onReleaseAcademy,
+  onSendLoan,
+  onRecallLoan,
 }) => {
   const isOwn = selectedTid === state.userTid;
   const academyCount = getAcademy(state, state.userTid).length;
@@ -141,6 +145,8 @@ export const RosterHubView: React.FC<RosterHubViewProps> = ({
             onSendDown={onSendDown}
             onCallUp={onCallUp}
             onRelease={onReleaseAcademy}
+            onSendLoan={onSendLoan}
+            onRecallLoan={onRecallLoan}
           />
         </div>
       )}

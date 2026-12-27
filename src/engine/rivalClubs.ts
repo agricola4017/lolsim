@@ -9,6 +9,7 @@ import {
   getTeamPayroll,
   NEW_ARRIVAL_SLOT,
 } from './league';
+import { applyImportRamp, canAiSignImport, importCap } from './imports';
 import { isDraftOpen } from './draft';
 import { calcContractDemand, calcPlayerValue, getRoleFitMultiplier, getTeamStarters } from './ratings';
 
@@ -47,6 +48,7 @@ function planFor(state: LeagueState, team: Team, p: Player): Plan | undefined {
   if (p.refusesTid === team.tid) return undefined;
   if (team.strategy === 'rebuild_5y' && p.age > REBUILD_AGE) return undefined;
   const starter = getTeamStarters(state.players, team.tid)[ROLES.indexOf(p.role)];
+  if (!canAiSignImport(state, team, p, starter)) return undefined;
   const now = starter ? starter.ratings.ovr * getRoleFitMultiplier(starter, p.role) : 0;
   const gain = p.ratings.ovr - now;
   if (gain < UPGRADE) return undefined;
@@ -86,6 +88,7 @@ function sign(state: LeagueState, team: Team, p: Player, plan: Plan): void {
   p.rosterSlot = NEW_ARRIVAL_SLOT;
   p.yearsWithTeam = 0;
   p.contract = { amount: plan.amount, exp: firstContractSeason(state) + years - 1 };
+  applyImportRamp(state, p, team);
   chargeIfSeasonPaid(state, team, plan.amount);
   const event = {
     id: `rival-${state.season}-${state.phase}-${p.pid}`,
@@ -102,7 +105,7 @@ function sign(state: LeagueState, team: Team, p: Player, plan: Plan): void {
   if (roster.length >= MAX_ROSTER) {
     letGo(state, roster.sort((a, b) => calcPlayerValue(a) - calcPlayerValue(b))[0]);
   }
-  autoSortTeamRosterInPlace(state.players, team.tid);
+  autoSortTeamRosterInPlace(state.players, team.tid, { team, importLimit: importCap(state) });
 }
 
 /** Each club in turn signs the biggest upgrade it can pay for. Returns how many did. Mutates the state. */

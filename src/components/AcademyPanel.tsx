@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ACADEMY_LEVELS,
   ACADEMY_SIZE,
@@ -19,6 +19,7 @@ import {
   SEND_DOWN_MAX_AGE,
   willGraduate,
 } from '../engine/academy';
+import { eligibleLoanClubs } from '../engine/academyLoans';
 import { choicesOf } from '../engine/decisions';
 import { potMid, potText } from '../engine/scouting';
 import { LeagueState, Player } from '../types';
@@ -31,6 +32,8 @@ interface Props {
   onSendDown: (pid: number) => void;
   onCallUp: (pid: number) => void;
   onRelease: (pid: number) => void;
+  onSendLoan?: (pid: number, clubId: string) => { ok: boolean; error?: string };
+  onRecallLoan?: (pid: number) => void;
   onSelectPlayer: (pid: number) => void;
 }
 
@@ -55,8 +58,13 @@ export const AcademyPanel: React.FC<Props> = ({
   onSendDown,
   onCallUp,
   onRelease,
+  onSendLoan,
+  onRecallLoan,
   onSelectPlayer,
 }) => {
+  const [loanPid, setLoanPid] = useState<number | null>(null);
+  const [loanClubId, setLoanClubId] = useState<string>('');
+  const [loanNote, setLoanNote] = useState<{ ok: boolean; text: string } | null>(null);
   const tid = state.userTid;
   const team = state.teams.find((t) => t.tid === tid);
   const choices = choicesOf(state, team);
@@ -98,12 +106,35 @@ export const AcademyPanel: React.FC<Props> = ({
         years. Even the best miss about half the time.
       </p>
 
+      {loanNote && (
+        <div
+          className="card"
+          style={{
+            marginTop: 8,
+            marginBottom: 8,
+            padding: '8px 12px',
+            borderColor: loanNote.ok ? 'var(--accent-green)' : 'var(--accent-red)',
+            background: loanNote.ok ? 'var(--row-success)' : 'var(--row-danger)',
+          }}
+        >
+          <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+            <span style={{ fontSize: 13 }}>{loanNote.text}</span>
+            <button type="button" className="btn btn-sm" onClick={() => setLoanNote(null)}>
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
       <ul className="preview-list">
         {academy.length === 0 && <li>Nobody is in the academy. Draft a kid in the second round this offseason.</li>}
         {academy.map((p) => {
           const grew = lastGrowth(p);
           const picked = choices?.staff === 'grow' && choices.growPids?.includes(p.pid);
           const early = p.age < CALL_UP_AGE;
+          const loanOpts = !early && !p.loan ? eligibleLoanClubs(state, tid, p.pid) : [];
+          const pickerOpen = loanPid === p.pid;
+          const selectedOpt = loanOpts.find((o) => o.club.id === loanClubId) ?? loanOpts[0];
           return (
             <li key={p.pid} style={{ flexWrap: 'wrap' }}>
               {name(p)}
@@ -117,6 +148,9 @@ export const AcademyPanel: React.FC<Props> = ({
               )}
               <span className="preview-sub" style={{ flexBasis: '100%' }}>
                 {picked && 'Your staff are working on them this season. '}
+                {p.loan
+                  ? `On loan: ${p.loan.clubName} (${p.loan.league}) · ${p.loan.matchesPlayed} GP (${p.loan.wins}–${p.loan.losses}). `
+                  : ''}
                 {nextStep(state, p)}
               </span>
               <span className="row-wrap" style={{ gap: 6 }}>
@@ -124,8 +158,59 @@ export const AcademyPanel: React.FC<Props> = ({
                   !early &&
                   button(`Sign for ${PRO_YEARS} seasons`, () => onSignPro(p.pid), proDealProblem(state, p), true)}
                 {!early && button('Call up', () => onCallUp(p.pid), callUpProblem(state, p))}
+                {p.loan && onRecallLoan && (state.phase === 'PRESEASON' || state.phase === 'REGULAR_SEASON') &&
+                  button('Recall', () => {
+                    onRecallLoan(p.pid);
+                    setLoanNote({ ok: true, text: `Recalled ${p.ign} from ${p.loan!.clubName}.` });
+                  })}
+                {!early && !p.loan && onSendLoan && loanOpts.length > 0 &&
+                  button(pickerOpen ? 'Hide loan' : 'Loan abroad', () => {
+                    if (pickerOpen) {
+                      setLoanPid(null);
+                    } else {
+                      setLoanPid(p.pid);
+                      setLoanClubId(loanOpts[0].club.id);
+                    }
+                  })}
                 {button('Release', () => onRelease(p.pid))}
               </span>
+              {pickerOpen && onSendLoan && selectedOpt && (
+                <div className="loan-picker">
+                  <select
+                    className="select"
+                    value={selectedOpt.club.id}
+                    aria-label={`Select host club for ${p.ign}`}
+                    onChange={(e) => setLoanClubId(e.target.value)}
+                  >
+                    {loanOpts.map((opt) => (
+                      <option key={opt.club.id} value={opt.club.id}>
+                        {opt.league} · {opt.club.name} ({opt.fee > 0 ? `pay ${formatMoney(opt.fee)}` : `earn ${formatMoney(-opt.fee)}`})
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => {
+                      const res = onSendLoan(p.pid, selectedOpt.club.id);
+                      if (res.ok) {
+                        setLoanPid(null);
+                        setLoanNote({
+                          ok: true,
+                          text: `${p.ign} loaned to ${selectedOpt.club.name} (${selectedOpt.league}).`,
+                        });
+                      } else {
+                        setLoanNote({ ok: false, text: res.error ?? 'Could not send on loan.' });
+                      }
+                    }}
+                  >
+                    Confirm Loan
+                  </button>
+                  <button type="button" className="btn" onClick={() => setLoanPid(null)}>
+                    Cancel
+                  </button>
+                </div>
+              )}
             </li>
           );
         })}

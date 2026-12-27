@@ -8,6 +8,7 @@ import { addSeasonPreview, syncSeriesCalls } from './analysts';
 import { openOwnerMeeting } from './owner';
 import { openMeta } from './meta';
 import { ensureTraits } from './traits';
+import { ensureImportMigration } from './imports';
 import { openAcademies, refreshProspects } from './academy';
 import { chooseStaffFromOldSave } from './decisions';
 import { payQuestReward, refreshFranchiseQuests } from './quests';
@@ -253,6 +254,7 @@ export function hydrateLeague(parsed: LeagueState): LeagueState {
   openAcademies(migrated);
   for (const p of migrated.players) ensureTraits(p);
   for (const t of migrated.teams) assignNumbers(migrated, t.tid);
+  ensureImportMigration(migrated);
 
   if (migrated.settings.realBudget === undefined && migrated.budgetOffer === undefined) {
     migrated.budgetOffer = true;

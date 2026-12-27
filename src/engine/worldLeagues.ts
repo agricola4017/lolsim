@@ -2,6 +2,7 @@ import { INTERNATIONAL_PRESETS, WORLDS_PLACES } from '../data/rivals';
 import { AbroadNews, InternationalTeam, LeagueState, TeamIconId } from '../types';
 import { withSeed } from '../utils/seededRandom';
 import { clubKey } from './following';
+import { tickLoanMatchDay } from './academyLoans';
 import { ensureInternationalRivals } from './international';
 import { getStandings } from './league';
 import { estimateWinChance } from './odds';
@@ -169,6 +170,7 @@ function playDay(state: LeagueState, day: number): void {
   const abroad = state.abroad!;
   const club = (id: string) => state.internationalRivals!.find((r) => r.id === id)!;
   const today: AbroadNews[] = [];
+  const dayMatches: [string, string][] = [];
   const tell = (id: string, size: number, text: string, past: string, foe?: string) => today.push({ day, club: id, text, past, size, ...(foe && { foe }) });
   for (const league of ABROAD) {
     const before = abroadTable(state, league);
@@ -178,7 +180,10 @@ function playDay(state: LeagueState, day: number): void {
       // The players' names make every save's season its own
       return rollText(`${state.season}-${day}-${club(a).starters[0].ign}-${club(b).starters[0].ign}`) < chance ? [a, b] : [b, a];
     });
-    for (const [winner, loser] of matches) abroad.results.push([day, winner, loser]);
+    for (const [winner, loser] of matches) {
+      abroad.results.push([day, winner, loser]);
+      dayMatches.push([winner, loser]);
+    }
     const after = abroadTable(state, league);
     const now = new Map(after.map((r) => [r.id, r]));
 
@@ -216,6 +221,7 @@ function playDay(state: LeagueState, day: number): void {
     }
   }
   abroad.news.push(...today.sort((a, b) => b.size - a.size));
+  tickLoanMatchDay(state, dayMatches);
 }
 
 /** Get the other leagues ready for this season. Their clubs are made here in a new save. Mutates. */

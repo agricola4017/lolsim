@@ -23,6 +23,7 @@ export interface ClubViewProps {
   /** What came of this season's evenings, trips and riddles. */
   stories: React.ReactNode;
   hasStories?: boolean;
+  onShareDynasty?: () => void;
 }
 
 const TABS: { id: ClubTab; label: string }[] = [
@@ -87,6 +88,11 @@ export const ClubView: React.FC<ClubViewProps> = ({
             {facts.join(' · ')}
           </p>
         </div>
+        {cards.onShareDynasty && (
+          <button type="button" className="btn btn-sm" onClick={cards.onShareDynasty}>
+            Share Poster
+          </button>
+        )}
       </div>
 
       <div className="tabs" role="tablist" aria-label="Club">

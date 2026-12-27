@@ -8,7 +8,11 @@ import { TeamLogo } from './TeamLogo';
 import { WorldsAwardsLine } from './WorldsAwardsCard';
 
 /** The whole screen, once, for winning Worlds. Contracts wait until you continue. */
-export const WorldsTrophy: React.FC<{ state: LeagueState; onClose: () => void }> = ({ state, onClose }) => {
+export const WorldsTrophy: React.FC<{
+  state: LeagueState;
+  onClose: () => void;
+  onShareWorlds?: () => void;
+}> = ({ state, onClose, onShareWorlds }) => {
   const button = useRef<HTMLButtonElement>(null);
   const run = userWorldsRun(state);
   useEffect(() => button.current?.focus({ preventScroll: true }), []);
@@ -78,6 +82,16 @@ export const WorldsTrophy: React.FC<{ state: LeagueState; onClose: () => void }>
           <p>
             <strong>+{formatMoney(prize)}</strong> prize money, and more fans
           </p>
+        )}
+        {onShareWorlds && (
+          <button
+            type="button"
+            className="btn"
+            style={{ width: '100%', minHeight: 44 }}
+            onClick={onShareWorlds}
+          >
+            Share Champion Card
+          </button>
         )}
         <button ref={button} type="button" className="btn btn-success home-play" onClick={onClose}>
           Continue

@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { RaisedRookies } from '../components/RaisedRookies';
+import { RegionPill } from '../components/RegionPill';
 import { ACADEMY_SIZE, academySalary, getAcademy, getProspects } from '../engine/academy';
 import { availableRookies, holdoutChance, isDraftOpen, isYouthRound, rookieSalary, userPick } from '../engine/draft';
+import { importsUnlimited, isResident } from '../engine/imports';
 import { fitsCap } from '../engine/league';
 import { ARCHETYPE_LABELS, LeagueState, Player, Role, ROLES } from '../types';
 import { formatMoney, getRatingColor } from '../utils/format';
@@ -49,6 +51,8 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onReleaseKid, onSel
   const academyFull = academy.length >= ACADEMY_SIZE;
   const blocked = capFull || (youth && academyFull);
   const teamById = new Map(state.teams.map((t) => [t.tid, t]));
+  const userTeam = teamById.get(state.userTid);
+  const unlimitedImports = importsUnlimited(state);
   const playerById = new Map(state.players.map((p) => [p.pid, p]));
   // Your own prospect goes on top, with no ratings, so the order gives nothing away
   const rookies = (youth ? getProspects(state) : availableRookies(state)).sort(
@@ -107,7 +111,7 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onReleaseKid, onSel
       {myTurn && youth && (
         <div className="card">
           <p style={{ margin: 0 }}>
-            These kids are 15 and 16. They train in your academy for {formatMoney(academySalary(state))} a season and can play from 17.
+            These kids are 15 and 16. They train in your academy for {formatMoney(academySalary(state))} a season and can play from 17. Academy graduates earn homegrown residency for your club.
           </p>
           {academyFull && (
             <>
@@ -204,6 +208,7 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onReleaseKid, onSel
                 <th className="sticky-col">{youth ? 'Kid' : 'Rookie'}</th>
                 <th />
                 <th>Role</th>
+                <th>Reg</th>
                 <th className="num">Age</th>
                 <th className="num">OVR</th>
                 <th className="num">POT</th>
@@ -231,6 +236,14 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onReleaseKid, onSel
                       )}
                     </td>
                     <td>{p.role}</td>
+                    <td>
+                      <span className="cell-inline" style={{ gap: 4 }}>
+                        <RegionPill region={p.region} />
+                        {!youth && !unlimitedImports && userTeam && !isResident(p, userTeam) && (
+                          <span className="player-mark amber">IMP</span>
+                        )}
+                      </span>
+                    </td>
                     <td className="num">{p.age}</td>
                     {isUnseenProspect(state, p) ? (
                       <>
@@ -251,7 +264,7 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onReleaseKid, onSel
               })}
               {shown.length === 0 && (
                 <tr>
-                  <td colSpan={youth ? 8 : 9}>Nobody left in this class matches those filters.</td>
+                  <td colSpan={youth ? 9 : 10}>Nobody left in this class matches those filters.</td>
                 </tr>
               )}
             </tbody>

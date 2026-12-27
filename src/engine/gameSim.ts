@@ -19,6 +19,7 @@ import { RATING_PER_EDGE } from './meta';
 import { SIGNATURE_BOOST } from './signatures';
 import { TEAM_TRAIT_CAP, TRAIT_SIZE, TRAITS } from './traits';
 import { duoIn } from './duos';
+import { averageRampPenalty, importRampPenalty } from './imports';
 import { averageBonus, veteranBonus } from './veterancy';
 import { estimateLiveWinChance, LiveSnapshot } from './odds';
 import {
@@ -187,7 +188,13 @@ function applyForm(ts: SimTeamState, matchSituations: Set<Situation>, minute: nu
   ts.players.forEach((sp, i) => {
     const streak = sp.player.streak ? (sp.player.streak.hot ? STREAK_SIZE : -STREAK_SIZE) : 0;
     const signature = sp.player.signature?.champ === sp.champ.name ? SIGNATURE_BOOST : 0;
-    sp.mod = streak + traitMods[i] * scale + signature + veteranBonus(sp.player) + (ts.metaMod ?? 0);
+    sp.mod =
+      streak +
+      traitMods[i] * scale +
+      signature +
+      veteranBonus(sp.player) +
+      importRampPenalty(sp.player) +
+      (ts.metaMod ?? 0);
     sp.laningPower = Math.max(1, sp.base.laning + sp.mod);
     sp.fightPower = Math.max(1, sp.base.fight + sp.mod);
     sp.macroPower = Math.max(1, sp.base.macro + sp.mod);
@@ -470,7 +477,8 @@ function createTeamState(
     situations: new Set<Situation>(),
     strength:
       simPlayers.reduce((sum, p) => sum + p.laningPower + p.fightPower + p.macroPower, 0) / 15 +
-      averageBonus(starters),
+      averageBonus(starters) +
+      averageRampPenalty(starters),
   };
 }
 

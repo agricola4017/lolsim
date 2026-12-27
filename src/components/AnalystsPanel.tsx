@@ -1,6 +1,7 @@
 import React from 'react';
 import { ANALYSTS, countRightPicks, countSeriesPicks } from '../engine/analysts';
 import { getStandings } from '../engine/league';
+import { activePressReaction } from '../engine/pressQuotes';
 import { placeBet } from '../engine/round2/upgrades';
 import { LeagueState } from '../types';
 import { ordinal } from '../utils/format';
@@ -19,6 +20,7 @@ export const AnalystsPanel: React.FC<{
   const preview = state.seasonPreviews?.find((p) => p.season === state.season);
   const standings = getStandings(state);
   const champion = state.awards.find((a) => a.season === state.season)?.championTid;
+  const pressReact = activePressReaction(state);
 
   /** What an analyst says today about their preseason pick. */
   const comment = (id: string): string | undefined => {
@@ -53,6 +55,11 @@ export const AnalystsPanel: React.FC<{
             Trusts {analyst.trusts}. Often {analyst.mistake}.
           </span>
           {comment(analyst.id) && <span>{comment(analyst.id)}</span>}
+          {pressReact?.analystId === analyst.id && (
+            <div className="press-analyst-take">
+              <strong>On the desk:</strong> “{pressReact.analystTake}”
+            </div>
+          )}
           {canBet(analyst.id) && (
             <button type="button" className="btn btn-sm" onClick={() => onChange!((s) => placeBet(s, analyst.id))}>
               Bet your club finishes above their pick

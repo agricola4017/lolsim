@@ -13,9 +13,19 @@ import {
 } from 'lucide-react';
 import { PlayerLine, playerMarks, PlayerNotes } from '../components/PlayerLine';
 import { PlayerAvatar } from '../components/PlayerAvatar';
+import { RegionPill } from '../components/RegionPill';
 import { Term } from '../components/Term';
 import { TeamLogo } from '../components/TeamLogo';
+import {
+  importCap,
+  importRampPenalty,
+  importsUnlimited,
+  residencyTag,
+  starterImportCount,
+  swapImportProblem,
+} from '../engine/imports';
 import { getStandings, getTeamPayroll } from '../engine/league';
+import { ABROAD_TID } from '../engine/transfers';
 import { bonusText, VETERAN_YEARS } from '../engine/veterancy';
 import { calcTeamOvr } from '../engine/ratings';
 import { getPlayerLastNStats } from '../engine/trends';
@@ -141,6 +151,21 @@ export const RosterView: React.FC<RosterViewProps> = ({
 
   const [dragPid, setDragPid] = useState<number | null>(null);
   const [dragOverPid, setDragOverPid] = useState<number | null>(null);
+  const [swapWarning, setSwapWarning] = useState<string | null>(null);
+
+  const unlimitedImports = importsUnlimited(state);
+  const maxImports = importCap(state);
+  const usedImports = useMemo(() => starterImportCount(state.players, team), [state.players, team]);
+
+  const trySwapSlots = (pidA: number, pidB: number) => {
+    const problem = swapImportProblem(state, team.tid, pidA, pidB);
+    if (problem) {
+      setSwapWarning(problem);
+      return;
+    }
+    setSwapWarning(null);
+    onSwapSlots(team.tid, pidA, pidB);
+  };
 
   const confirmRelease = (p: Player) => {
     const penalty =
@@ -156,6 +181,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
   useEffect(() => {
     setDragPid(null);
     setDragOverPid(null);
+    setSwapWarning(null);
   }, [team.tid]);
 
   const handleDragStart = (pid: number, e: React.DragEvent) => {
@@ -177,7 +203,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
     if (!canManage) return;
     const sourcePid = dragPid ?? Number(e.dataTransfer.getData('text/plain'));
     if (sourcePid && sourcePid !== targetPid) {
-      onSwapSlots(team.tid, sourcePid, targetPid);
+      trySwapSlots(sourcePid, targetPid);
     }
     setDragPid(null);
     setDragOverPid(null);
@@ -193,7 +219,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
     const idx = roster.findIndex((p) => p.pid === pid);
     const targetIdx = idx + dir;
     if (idx < 0 || targetIdx < 0 || targetIdx >= roster.length) return;
-    onSwapSlots(team.tid, pid, roster[targetIdx].pid);
+    trySwapSlots(pid, roster[targetIdx].pid);
   };
 
   const handlePromoteToNaturalRole = (p: Player) => {
@@ -201,7 +227,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
     const naturalSlot = ROLES.indexOf(p.role);
     const targetStarter = starters[naturalSlot];
     if (targetStarter && targetStarter.pid !== p.pid) {
-      onSwapSlots(team.tid, p.pid, targetStarter.pid);
+      trySwapSlots(p.pid, targetStarter.pid);
     }
   };
 
@@ -209,7 +235,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
 
   const leagueRanks = React.useMemo(() => {
     const rows = state.players
-      .filter((pl) => pl.tid !== -2)
+      .filter((pl) => pl.tid !== -2 && pl.tid !== ABROAD_TID)
       .map((pl) => {
         const lines = pl.stats.filter((s) => s.season === state.season && !s.playoffs);
         const a = aggregateStats(lines);
@@ -365,6 +391,32 @@ export const RosterView: React.FC<RosterViewProps> = ({
                   {p.ign}
                 </button>
                 {p.number !== undefined && <span className="preview-sub">#{p.number}</span>}
+                <RegionPill region={p.region} />
+                {!unlimitedImports && (() => {
+                  const tag = residencyTag(p, team);
+                  return (
+                    <span
+                      className={`player-mark ${tag === 'IMP' ? 'amber' : tag === 'HG' ? 'green' : 'blue'}`}
+                      title={
+                        tag === 'IMP'
+                          ? `Import (${p.region})`
+                          : tag === 'HG'
+                            ? 'Homegrown academy graduate'
+                            : 'Resident'
+                      }
+                    >
+                      {tag}
+                    </span>
+                  );
+                })()}
+                {p.synergyRamp && (
+                  <span
+                    className="comms-badge"
+                    title={`Team comms ramp-up: ${p.synergyRamp.games}/${p.synergyRamp.need} matches (${importRampPenalty(p).toFixed(1)} rating)`}
+                  >
+                    Comms {p.synergyRamp.games}/{p.synergyRamp.need}
+                  </span>
+                )}
                 {isMentor && (
                   <span
                     className="badge"
@@ -713,7 +765,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 type="button"
                 className="btn"
                 style={{ minHeight: 44, minWidth: 44 }}
-                disabled={rosterIdx <= 0}
+                disabled={rosterIdx <= 0 || Boolean(roster[rosterIdx - 1] && swapImportProblem(state, team.tid, p.pid, roster[rosterIdx - 1].pid))}
                 onClick={() => handleMoveAdjacent(p.pid, -1)}
                 title="Move up one slot"
                 aria-label="Move up"
@@ -724,23 +776,29 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 type="button"
                 className="btn"
                 style={{ minHeight: 44, minWidth: 44 }}
-                disabled={rosterIdx >= roster.length - 1}
+                disabled={rosterIdx >= roster.length - 1 || Boolean(roster[rosterIdx + 1] && swapImportProblem(state, team.tid, p.pid, roster[rosterIdx + 1].pid))}
                 onClick={() => handleMoveAdjacent(p.pid, 1)}
                 title="Move down one slot"
                 aria-label="Move down"
               >
                 <ArrowDown size={15} />
               </button>
-              {!isStarter && (
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  style={{ flex: '1 1 95px', minHeight: 44 }}
-                  onClick={() => handlePromoteToNaturalRole(p)}
-                >
-                  Start {p.role}
-                </button>
-              )}
+              {!isStarter && (() => {
+                const targetStarter = starters[ROLES.indexOf(p.role)];
+                const impErr = targetStarter ? swapImportProblem(state, team.tid, p.pid, targetStarter.pid) : undefined;
+                return (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    style={{ flex: '1 1 95px', minHeight: 44 }}
+                    disabled={Boolean(impErr)}
+                    title={impErr}
+                    onClick={() => handlePromoteToNaturalRole(p)}
+                  >
+                    Start {p.role}
+                  </button>
+                );
+              })()}
             </>
           )}
 
@@ -814,6 +872,22 @@ export const RosterView: React.FC<RosterViewProps> = ({
           <p className="page-subtitle">
             {team.region} • {roster.length} Players ({starters.length} Starters, {bench.length}{' '}
             Bench)
+            {!unlimitedImports && (
+              <>
+                {' '}
+                ·{' '}
+                <span
+                  className="import-pill"
+                  style={
+                    usedImports > maxImports
+                      ? { borderColor: 'var(--accent-amber)', color: 'var(--accent-amber)' }
+                      : undefined
+                  }
+                >
+                  Imports: {usedImports}/{maxImports} starters
+                </span>
+              </>
+            )}
           </p>
         </div>
 
@@ -919,6 +993,41 @@ export const RosterView: React.FC<RosterViewProps> = ({
             <AlertTriangle size={16} color="var(--accent-red)" />
             <strong>Incomplete Roster:</strong> {team.name} only has {roster.length}/5 players.
             Sign Free Agents before playing matches.
+          </div>
+        </div>
+      )}
+
+      {!unlimitedImports && usedImports > maxImports && (
+        <div
+          className="card"
+          style={{
+            borderColor: 'var(--accent-amber)',
+            backgroundColor: 'var(--row-warning)',
+            padding: '10px 14px',
+          }}
+        >
+          <div className="row-wrap" style={{ gap: 8 }}>
+            <AlertTriangle size={16} color="var(--accent-amber)" />
+            <strong>Over Import Limit:</strong> {usedImports} of {maxImports} allowed imports are
+            starting. Bench an import before adding another.
+          </div>
+        </div>
+      )}
+
+      {swapWarning && (
+        <div
+          className="card"
+          style={{
+            borderColor: 'var(--accent-red)',
+            backgroundColor: 'var(--row-danger)',
+            padding: '10px 14px',
+          }}
+        >
+          <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 8 }}>
+            <span>{swapWarning}</span>
+            <button type="button" className="btn btn-sm" onClick={() => setSwapWarning(null)}>
+              Dismiss
+            </button>
           </div>
         </div>
       )}

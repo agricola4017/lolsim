@@ -1,5 +1,8 @@
 import { ACADEMY_LEVELS, academyLevel } from './academy';
+import { loanLeagueStats } from './academyLoans';
 import { decisionsOf, GROW_SHIFT, growthLifts, liftOdds, rollWithLifts, spendRivalToken } from './decisions';
+import { grantResidencyIfReady } from './imports';
+import { ABROAD_TID } from './transfers';
 import {
   ARCHETYPE_LABELS,
   GamePlan,
@@ -108,14 +111,15 @@ function buildOddsInput(
   // 0 = a slightly below average season or worse, 1 = outstanding. Winning plays no part.
   const form = gp >= 6 ? Math.max(0, Math.min(1, (impact - 94) / 30)) : 0;
   // Academy players have their own matches, which count like a part season on the roster
+  const loaned = p.lastLoan?.season === state.season && p.lastLoan.matchesPlayed > 0 ? p.lastLoan : undefined;
   const inAcademy = trainedInAcademy(state, p, gp);
   return {
     age: reachedAge,
     archetype: p.archetype,
     ovr: p.ratings.ovr,
     pot: p.ratings.pot,
-    gp: inAcademy ? 10 : gp,
-    form: inAcademy ? 0.25 : form,
+    gp: loaned ? Math.min(22, loaned.matchesPlayed) : inAcademy ? 10 : gp,
+    form: loaned ? loanLeagueStats(loaned.league).form : inAcademy ? 0.25 : form,
     mentorScore: mentor && evaluateMentorCompatibility(mentor, p).score,
     mentoring,
     cushionMult: state.settings.regressionCushionMultiplier,
@@ -259,7 +263,7 @@ export function runOffseasonProgression(state: LeagueState): {
 
   spendRivalToken(state);
   for (const p of state.players) {
-    if (p.tid === -2) continue;
+    if (p.tid === -2 || p.tid === ABROAD_TID) continue;
     // Next season's rookies are created at their debut age and rating
     if (p.ratings.season === nextSeason) continue;
 
@@ -274,6 +278,8 @@ export function runOffseasonProgression(state: LeagueState): {
     p.age += 1;
     if (p.tid >= 0) {
       p.yearsWithTeam += 1;
+      const resEv = team ? grantResidencyIfReady(state, p, team) : undefined;
+      if (resEv && (p.tid === state.userTid || p.ratings.ovr >= 60)) events.push(resEv);
     } else {
       p.yearsWithTeam = 0;
     }
@@ -330,9 +336,15 @@ export function runOffseasonProgression(state: LeagueState): {
     let change = rollYearChange(kind);
     if (change >= 2) change = Math.max(2, change * gainSizeFactor(oldPot));
     // Raw youngsters in an academy have the most to learn
-    if (change > 0 && trainedInAcademy(state, p, seasonPerformance(p.stats, state.season).gp)) {
-      const { growth, upTo } = ACADEMY_LEVELS[academyLevel(state, p.academyTid ?? p.tid)];
-      change = Math.max(change, Math.min(change * growth, upTo - oldOvr));
+    const loaned = p.lastLoan?.season === state.season ? p.lastLoan : undefined;
+    if (change > 0 && (trainedInAcademy(state, p, seasonPerformance(p.stats, state.season).gp) || loaned)) {
+      const base = ACADEMY_LEVELS[academyLevel(state, p.academyTid ?? p.tid)];
+      let upTo = base.upTo;
+      if (loaned && loaned.matchesPlayed >= 8) {
+        const ls = loanLeagueStats(loaned.league);
+        upTo = Math.min(ls.maxCap, upTo + ls.ceilingBonus);
+      }
+      change = Math.max(change, Math.min(change * base.growth, upTo - oldOvr));
     }
     change = Math.round(change >= 0 ? change * progMult : change / Math.max(0.5, progMult));
     const roomToPot = Math.max(0, newPot - oldOvr);
@@ -401,6 +413,15 @@ export function runOffseasonProgression(state: LeagueState): {
         );
       }
       nextRatings.ovr = calcOvr(nextRatings, p.role);
+    }
+    const loanAdaptBonus =
+      loaned && loaned.matchesPlayed >= 8
+        ? (loaned.league === 'LCK' || loaned.league === 'LPL') && loaned.matchesPlayed >= 14
+          ? 2
+          : 1
+        : 0;
+    if (loanAdaptBonus > 0) {
+      nextRatings.adaptability = limitRating(nextRatings.adaptability + loanAdaptBonus, allowUncapped);
     }
     for (const key of RATING_KEYS) {
       const delta = nextRatings[key] - p.ratings[key];
@@ -481,6 +502,7 @@ export function runOffseasonProgression(state: LeagueState): {
       );
     }
     if (mentorBoost && mentor) notes.push(`Mentored by ${mentor.ign}`, ...lessonLines);
+    if (loaned) notes.push(`Loan at ${loaned.clubName} (${loaned.league}, ${loaned.matchesPlayed} GP)`);
     if (mentoring && kind !== 'regress') notes.push('Stayed sharp by mentoring');
     if (thanksTo) notes.push(GROWTH_THANKS[thanksTo]);
     if (performanceCushion) notes.push('Good season held off decline');

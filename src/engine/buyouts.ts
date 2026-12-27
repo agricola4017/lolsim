@@ -2,6 +2,7 @@ import { LeagueState, Player, Team, TimelineEvent } from '../types';
 import { hasBudget, spendable } from './budget';
 import { cloneState } from './cloneState';
 import { isCornerstone } from './decisions';
+import { applyImportRamp, canAiSignImport } from './imports';
 import { chargePremium } from './storyline';
 import { calcPlayerValue } from './ratings';
 import { inSchool } from './round2/upgrades';
@@ -64,6 +65,7 @@ function complete(state: LeagueState, buyer: Team, player: Player, fee: number, 
   player.rosterSlot = 99;
   player.yearsWithTeam = 0;
   player.tradeRequested = false;
+  applyImportRamp(state, player, buyer);
   chargePremium(state, player);
   seller.mentorPairs = seller.mentorPairs.filter((m) => m.mentorPid !== player.pid && m.menteePid !== player.pid);
   const tracker = state.rivalryTracker;
@@ -144,6 +146,7 @@ export function runAiBuyouts(state: LeagueState, tidy: (s: LeagueState, tid: num
         return seller.strategy === 'rebuild_5y' || p.tradeRequested;
       })
       .filter((p) => wantsMove(state, p, buyer) && !isCornerstone(state, p))
+      .filter((p) => canAiSignImport(state, buyer, p, weakest))
       // A school's graduates are wanted a little more than their ratings say
       .sort((a, b) => calcPlayerValue(b) * (inSchool(state, b.pid) ? 1.1 : 1) - calcPlayerValue(a) * (inSchool(state, a.pid) ? 1.1 : 1))[0];
     if (!target) continue;

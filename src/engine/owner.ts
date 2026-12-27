@@ -421,6 +421,7 @@ export function settleIntoClub(state: LeagueState, tid: number): void {
   state.tradeOffers = [];
   delete state.buyoutBid;
   delete state.comebackOffer;
+  delete state.press;
   openOwnerMeeting(state);
   openChapter(state);
   refreshFranchiseQuests(state);

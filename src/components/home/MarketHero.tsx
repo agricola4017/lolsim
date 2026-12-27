@@ -26,6 +26,13 @@ export const MarketHero: React.FC<HeroProps> = ({ state, play, badge, onNavigate
       open: () => onNavigate('roster', state.userTid),
     });
     rows.push({ label: 'Sign free agents', status: 'optional', open: () => onNavigate('free_agents') });
+    const team = teamOf(state, state.userTid);
+    rows.push({
+      label: 'Cross-region transfers',
+      detail: team.intlBuyoutSeason === state.season ? 'winter buyout used' : 'buyouts & international FAs',
+      status: 'optional',
+      open: () => onNavigate('world/transfers'),
+    });
   }
   return (
     <Hero title="Draft and free agency" sub={`${roster.length} players signed · ${formatMoney(teamOf(state, state.userTid).cash)} cash`}>

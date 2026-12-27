@@ -56,6 +56,7 @@ function getPlayerDebutSeason(p: Player): number {
 function getTeamLabel(p: Player, teamAbbrevMap: Map<number, string>): string {
   if (p.tid >= 0) return teamAbbrevMap.get(p.tid) ?? `T${p.tid}`;
   if (p.tid === -2) return 'Retired';
+  if (p.tid === -4) return 'Abroad';
   return p.tid === -3 ? 'Academy' : 'Free Agent';
 }
 

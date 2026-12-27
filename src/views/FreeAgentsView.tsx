@@ -3,8 +3,10 @@ import { CheckCircle2, AlertCircle, Search, UserPlus, Scale } from 'lucide-react
 import { PlayerLine } from '../components/PlayerLine';
 import { useShowMore } from '../components/ShowMore';
 import { PlayerAvatar } from '../components/PlayerAvatar';
+import { RegionPill } from '../components/RegionPill';
 import { ArchetypeBadge } from '../components/ArchetypeBadge';
 import { FreeAgentCompare } from '../components/FreeAgentCompare';
+import { importCap, importsUnlimited, isResident, starterImportCount } from '../engine/imports';
 import { calcContractDemand, calcPlayerValue } from '../engine/ratings';
 import { getTeamPayroll } from '../engine/league';
 import {
@@ -32,6 +34,7 @@ export interface FreeAgentsViewProps {
   onSelectPlayer: (pid: number) => void;
   onComparePlayer: (pid: number) => void;
   onQuickScoutPlayer?: (pid: number) => void;
+  onNavigate?: (target: string) => void;
 }
 
 type SortKey = 'ovr' | 'pot' | 'age' | 'ask' | 'value';
@@ -65,17 +68,25 @@ export function FreeAgentsView({
   onSelectPlayer,
   onComparePlayer,
   onQuickScoutPlayer,
+  onNavigate,
 }: FreeAgentsViewProps) {
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<Role | 'ALL'>('ALL');
   const [archetypeFilter, setArchetypeFilter] = useState<PlayerArchetype | 'ALL'>('ALL');
   const [affordableOnly, setAffordableOnly] = useState(false);
+  const [intlOnly, setIntlOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortKey>('ovr');
   const [sortDesc, setSortDesc] = useState(true);
   const [comparePid, setComparePid] = useState<number | null>(null);
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
 
   const userTeam = state.teams.find((t) => t.tid === state.userTid);
+  const unlimitedImports = importsUnlimited(state);
+  const maxImports = importCap(state);
+  const usedImports = useMemo(
+    () => (userTeam ? starterImportCount(state.players, userTeam) : 0),
+    [state.players, userTeam]
+  );
   const payroll = getTeamPayroll(state, state.userTid);
   const { salaryCap, capType, minContract, maxContract } = state.settings;
   const capSpace = salaryCap - payroll;
@@ -106,6 +117,7 @@ export function FreeAgentsView({
         if (roleFilter !== 'ALL' && player.role !== roleFilter) return false;
         if (archetypeFilter !== 'ALL' && player.archetype !== archetypeFilter) return false;
         if (affordableOnly && !affordable) return false;
+        if (intlOnly && !player.fromAbroad) return false;
         return true;
       });
 
@@ -138,6 +150,7 @@ export function FreeAgentsView({
     roleFilter,
     archetypeFilter,
     affordableOnly,
+    intlOnly,
     sortBy,
     sortDesc,
     minContract,
@@ -209,6 +222,11 @@ export function FreeAgentsView({
           </p>
         </div>
         <div className="row-wrap">
+          {!unlimitedImports && (
+            <span className="import-pill">
+              Imports: {usedImports}/{maxImports} starters
+            </span>
+          )}
           <span
             className="badge"
             style={{
@@ -425,6 +443,22 @@ export function FreeAgentsView({
         </div>
       )}
 
+      {state.phase === 'FREE_AGENCY' && onNavigate && (
+        <div className="card row-wrap" style={{ justifyContent: 'space-between', fontSize: 13 }}>
+          <span>
+            <strong>Winter Transfer Window open</strong> — scout &amp; buy out starters from LCK,
+            LPL, LEC &amp; PCS.
+          </span>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            onClick={() => onNavigate('world/transfers')}
+          >
+            Open Transfer Market ›
+          </button>
+        </div>
+      )}
+
       {weakest && (
         <div className="card row-wrap" style={{ justifyContent: 'space-between', fontSize: 13 }}>
           <span>
@@ -511,6 +545,17 @@ export function FreeAgentsView({
                 onChange={(e) => setAffordableOnly(e.target.checked)}
               />
               Affordable Only
+            </label>
+            <label
+              className="row-wrap"
+              style={{ gap: 6, cursor: 'pointer', fontSize: 13, fontWeight: 600 }}
+            >
+              <input
+                type="checkbox"
+                checked={intlOnly}
+                onChange={(e) => setIntlOnly(e.target.checked)}
+              />
+              International only
             </label>
             <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 700 }}>Sort:</span>
             <select
@@ -624,7 +669,17 @@ export function FreeAgentsView({
                         </span>
                       </td>
                       <td className="num">{p.age}</td>
-                      <td>{p.region}</td>
+                      <td>
+                        <span className="cell-inline" style={{ gap: 4 }}>
+                          <RegionPill region={p.region} />
+                          {p.fromAbroad && (
+                            <span className="player-mark blue">INTL · {p.fromAbroad.league}</span>
+                          )}
+                          {!unlimitedImports && userTeam && !isResident(p, userTeam) && (
+                            <span className="player-mark amber">IMP</span>
+                          )}
+                        </span>
+                      </td>
                       <td>
                         <ArchetypeBadge archetype={p.archetype} />
                       </td>
@@ -718,6 +773,17 @@ export function FreeAgentsView({
               <PlayerLine
                 key={p.pid}
                 player={p}
+                marks={
+                  <>
+                    <RegionPill region={p.region} />
+                    {p.fromAbroad && (
+                      <span className="player-mark blue">INTL · {p.fromAbroad.league}</span>
+                    )}
+                    {!unlimitedImports && userTeam && !isResident(p, userTeam) && (
+                      <span className="player-mark amber">IMP</span>
+                    )}
+                  </>
+                }
                 sub={`Age ${p.age} · ${formatMoney(demand.amount)} for ${demand.years}yr${hardCapBlocked ? ' · over the cap' : ''}${wanted(p.pid) ? ` · ${wanted(p.pid)}` : ''}`}
                 right={
                   <>

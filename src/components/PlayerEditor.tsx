@@ -183,6 +183,7 @@ export const PlayerEditor: React.FC<Props> = ({ state, player, onApply, onClose 
             <option value={-1}>Free Agent</option>
             <option value={-2}>Retired</option>
             {player.tid === -3 && <option value={-3}>Academy</option>}
+            {player.tid === -4 && <option value={-4}>Abroad</option>}
             {state.teams.map((t) => (
               <option key={t.tid} value={t.tid}>
                 {t.abbrev} — {t.name}

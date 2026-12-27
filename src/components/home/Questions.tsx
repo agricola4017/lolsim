@@ -3,7 +3,7 @@ import { pendingQuestions, PendingQuestion, QuestionId } from '../../engine/pend
 import { LeagueState } from '../../types';
 
 /** Questions whose card says what came of the answer. */
-const TELLS: QuestionId[] = ['evening', 'mystery', 'trip', 'scrim', 'prophecy', 'origin'];
+const TELLS: QuestionId[] = ['press', 'evening', 'mystery', 'trip', 'scrim', 'prophecy', 'origin'];
 
 /**
  * Everything waiting on an answer, soonest to expire first. Urgent expiring decisions stay

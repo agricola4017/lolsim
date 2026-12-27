@@ -1,5 +1,6 @@
 import React from 'react';
 import { userSeries } from '../../engine/elimination';
+import { activePressReaction } from '../../engine/pressQuotes';
 import { canSkipToFinal, waitingForMatch } from '../../engine/skips';
 import { userStillIn } from '../../engine/stages';
 import { finishingOrder, QUALIFIER_PLACES } from '../../engine/qualifier';
@@ -124,6 +125,14 @@ export const SeriesHero: React.FC<HeroProps & {
       <Matchup us={teamOf(state, state.userTid)} them={other} score={[us, them]} onNavigate={onNavigate} />
       <p>{stakesLine(us, them, bestOf, stakes.win, stakes.lose)}</p>
       {foe && (final ? <FinalBuildUp state={state} foe={foe} /> : <FoeLines state={state} foe={foe} />)}
+      {(() => {
+        const latest = activePressReaction(state);
+        const edge = state.press?.season === state.season
+          ? state.press.edges.find((e) => (foe ? e.vsFoeId === foe.id : e.vsTid === other.tid))
+          : undefined;
+        const line = edge ? `Press buzz: ${edge.text}.` : latest ? `Press desk: ${latest.headline}` : undefined;
+        return line ? <p className="preview-sub">{line}</p> : null;
+      })()}
       {planRow}
       <PlayNow play={play} badge={badge} dayLabel={`Play game ${us + them + 1}`} />
     </Hero>

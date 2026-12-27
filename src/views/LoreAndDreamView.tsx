@@ -6,6 +6,7 @@ import {
   Flame,
   History,
   Play,
+  Share2,
   Shield,
   Sparkles,
   Swords,
@@ -40,6 +41,7 @@ export interface LoreAndDreamViewProps {
   state: LeagueState;
   onSelectPlayer: (pid: number) => void;
   onSelectTeam: (tid: number) => void;
+  onSharePlayer?: (pid: number) => void;
 }
 
 type LoreTab = 'goat' | 'teams' | 'seasons' | 'dream';
@@ -324,6 +326,7 @@ export const LoreAndDreamView: React.FC<LoreAndDreamViewProps> = ({
   state,
   onSelectPlayer,
   onSelectTeam,
+  onSharePlayer,
 }) => {
   const [activeTab, setActiveTab] = useState<LoreTab>('goat');
 
@@ -1068,14 +1071,28 @@ export const LoreAndDreamView: React.FC<LoreAndDreamViewProps> = ({
                             )}
                           </td>
                           <td>
-                            <button
-                              type="button"
-                              className="player-link"
-                              data-pid={entry.pid} onClick={() => onSelectPlayer(entry.pid)}
-                              style={{ fontWeight: isTop3 ? 800 : 700 }}
-                            >
-                              {entry.ign}
-                            </button>
+                            <span className="cell-inline" style={{ gap: 6 }}>
+                              <button
+                                type="button"
+                                className="player-link"
+                                data-pid={entry.pid} onClick={() => onSelectPlayer(entry.pid)}
+                                style={{ fontWeight: isTop3 ? 800 : 700 }}
+                              >
+                                {entry.ign}
+                              </button>
+                              {onSharePlayer && (
+                                <button
+                                  type="button"
+                                  className="btn-icon"
+                                  style={{ width: 24, height: 24, padding: 0 }}
+                                  aria-label={`Share ${entry.ign} career card`}
+                                  title={`Share ${entry.ign} career card`}
+                                  onClick={() => onSharePlayer(entry.pid)}
+                                >
+                                  <Share2 size={12} />
+                                </button>
+                              )}
+                            </span>
                           </td>
                           <td>{renderRoleBadge(entry.role)}</td>
                           <td>{renderGoatStatus(entry)}</td>

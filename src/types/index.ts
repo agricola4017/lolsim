@@ -256,7 +256,7 @@ export interface Player {
   avatar: AvatarSpec;
   /** The club's one long deal: no trade or release through season `until`. */
   cornerstone?: { tid: number; until: number };
-  tid: number; // >= 0 team id, -1 free agent, -2 retired, -3 academy
+  tid: number; // >= 0 team id, -1 free agent, -2 retired, -3 academy, -4 abroad
   rosterSlot: number; // 0..4 starter slots matching ROLES, >=5 bench
   contract: PlayerContract;
   ratings: PlayerRatings;
@@ -301,6 +301,28 @@ export interface Player {
   snubbedSeason?: number;
   /** Season an All-League player on a struggling team asked for help. */
   wantsHelpSeason?: number;
+  /** Club id in internationalRivals when tid === -4 (playing abroad). */
+  abroadClubId?: string;
+  /** Original 800_000+ rival PID when poached from an abroad club, for Worlds history lookup. */
+  originRivalPid?: number;
+  /** Naturalized or grandfathered residency regions. */
+  residentRegions?: Region[];
+  /** Active language/communications ramp-up after a cross-language move. */
+  synergyRamp?: { region: Region; games: number; need: number };
+  /** Active overseas academy loan. */
+  loan?: AcademyLoan;
+  /** Last completed or recalled overseas academy loan. */
+  lastLoan?: {
+    season: number;
+    league: string;
+    clubName: string;
+    region: Region;
+    matchesPlayed: number;
+    wins: number;
+    losses: number;
+  };
+  /** Origin club when recruited from an international league. */
+  fromAbroad?: { clubId: string; clubName: string; league: string; season: number };
   /** Skill badges taught by a mentor, kept even when the ratings alone wouldn't give them. */
   /** Last season in which a mentoring lesson worked. */
   lessonSeason?: number;
@@ -681,6 +703,8 @@ export interface Team {
   bailedOut?: boolean;
   /** Season in which the club used its one buyout. */
   buyoutSeason?: number;
+  /** Season in which the club used its one cross-region winter buyout. */
+  intlBuyoutSeason?: number;
   /** The style the club plays when no game plan is set. */
   style?: GamePlan;
   /** The style played last season, and for how many seasons running. */
@@ -1063,6 +1087,10 @@ export interface GodModeSettings {
   realBudget?: boolean;
   /** Competitive rules: rivals price trades properly and answer signings. Unset in leagues from before them. */
   toughRivals?: boolean;
+  /** Max imports allowed in starting 5 (0..4, 5 = unlimited). */
+  importLimit?: number;
+  /** Toggle cross-language comms/synergy ramp-up. */
+  languageRamp?: boolean;
   forceTrades: boolean;
   noReleasePenalty: boolean;
   progressionMultiplier: number; // 0.5..2.0
@@ -1611,4 +1639,126 @@ export interface LeagueState {
   following?: string[];
   /** Rating of the league's best club other than the user's, newest last. Visitors at Worlds are measured against it. */
   leagueBests?: number[];
+  /** Incoming cross-region bid for one of the user's players. */
+  intlBid?: IntlTransferOffer;
+  /** Log of cross-region transfers and overseas academy loans (capped at 40). */
+  transferLog?: TransferRecord[];
+  /** Players who turned down a winter cross-region buyout this season. */
+  intlDeclined?: { season: number; clubId: string; pid: number }[];
+  /** Last season whose winter transfer market was opened. */
+  winterMarketSeason?: number;
+  /** Post-match press desk state and narrative ripples. */
+  press?: PressState;
+}
+
+export type PressTrigger =
+  | 'worlds_title'
+  | 'worlds_knockout_exit'
+  | 'worlds_knockout_win'
+  | 'reverse_sweep'
+  | 'league_finals'
+  | 'game5_decider'
+  | 'big_upset'
+  | 'rivalry_clash';
+
+export type PressChoiceId =
+  | 'back_player'
+  | 'call_out_rival'
+  | 'take_blame'
+  | 'credit_star'
+  | 'stay_humble';
+
+export interface PressChoice {
+  id: PressChoiceId;
+  label: string;
+  quote: string;
+  gives: string;
+  costs?: string;
+}
+
+export interface PressPrompt {
+  gid: number;
+  season: number;
+  day: number;
+  phase: LeaguePhase;
+  trigger: PressTrigger;
+  won: boolean;
+  foeTid?: number; // Real league tid; undefined for Worlds international visitors
+  foeId?: string; // Worlds club id when foeTid is undefined
+  foeName: string;
+  foeAbbrev: string;
+  targetPid?: number;
+  mvpPid?: number;
+  promptLine: string;
+  choices: PressChoice[];
+}
+
+export interface PressReaction {
+  gid: number;
+  season: number;
+  day: number;
+  expiresDay: number;
+  trigger: PressTrigger;
+  choiceId: PressChoiceId;
+  quote: string;
+  headline: string;
+  rippleSummary: string;
+  analystId: 'loyalist' | 'star' | 'historian' | 'form' | 'numbers';
+  analystTake: string;
+}
+
+export interface PressEdge {
+  season: number;
+  tid: number;
+  vsTid?: number;
+  vsFoeId?: string;
+  pid?: number;
+  value: number;
+  text: string;
+}
+
+export interface PressState {
+  season: number;
+  regAnswered: number;
+  postAnswered: number;
+  lastRegDay?: number;
+  pending?: PressPrompt;
+  latest?: PressReaction;
+  edges: PressEdge[];
+  log: PressReaction[]; // Capped at last 12 entries
+}
+
+export interface AcademyLoan {
+  clubId: string;
+  clubName: string;
+  league: string;
+  region: Region;
+  season: number;
+  fee: number; // >0 user paid host ($K), <0 host paid user ($K)
+  matchesPlayed: number;
+  wins: number;
+  losses: number;
+  recalled?: boolean;
+}
+
+export interface IntlTransferOffer {
+  season: number;
+  pid: number;
+  clubId: string;
+  league: string;
+  fee: number;
+  reason: string;
+}
+
+export interface TransferRecord {
+  id: string;
+  season: number;
+  pid: number;
+  ign: string;
+  role: Role;
+  ovr: number;
+  from: string;
+  to: string;
+  direction: 'in' | 'out' | 'loan';
+  fee: number;
 }

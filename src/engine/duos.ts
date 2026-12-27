@@ -39,7 +39,8 @@ export function recordBonds(state: LeagueState, game: GameRecord, players: Map<n
         // Winning together counts for a little more
         // A class that came up together knows each other already
         const closeness = sameClass(state, a.pid, b.pid) ? 1.25 : 1;
-        team.bonds[key] = (team.bonds[key] ?? 0) + (worth + (box.won ? 0.25 : 0)) * closeness;
+        const comms = a.synergyRamp || b.synergyRamp ? 0.5 : 1;
+        team.bonds[key] = (team.bonds[key] ?? 0) + (worth + (box.won ? 0.25 : 0)) * closeness * comms;
         if (team.bonds[key] >= DUO_BOND && !a.duo && !b.duo) formDuo(state, a, b);
       }
     }

@@ -1,5 +1,7 @@
 import { LeagueState } from '../types';
 import { openKidOffer } from './academy';
+import { openIntlBid } from './transfers';
+import { openPress } from './pressQuotes';
 import { offersBudget } from './budget';
 import { buyoutWindowOpen } from './buyouts';
 import { canPlanSeason, choicesOf, midseasonOpen } from './decisions';
@@ -17,7 +19,7 @@ import { openQuestion } from './seasonEvents';
 
 /** What is waiting on the user and would expire or matter if left alone. Playing is never blocked. */
 
-export type QuestionId = 'bid' | 'trade' | 'kid' | 'question' | 'aim' | 'staff' | 'midseason' | 'plan' | 'playbook' | 'evening' | 'mystery' | ExtraId;
+export type QuestionId = 'press' | 'bid' | 'intlBid' | 'trade' | 'kid' | 'question' | 'aim' | 'staff' | 'midseason' | 'plan' | 'playbook' | 'evening' | 'mystery' | ExtraId;
 
 /** The top seed chooses its opponent first: until then a plan would be against the wrong team. */
 export const picksOpponent = (state: LeagueState) => openQuestion(state)?.event === 'pickOpponent';
@@ -41,6 +43,7 @@ export function pendingQuestions(state: LeagueState): PendingQuestion[] {
   if (canChooseAim(state)) add('aim', 'What this season is for');
   if (canPlanSeason(state) && !choicesOf(state, team)?.staff) add('staff', 'What your staff work on');
   // These lapse at the next match day
+  if (openPress(state)) add('press', 'Post-match press desk');
   const bid = state.buyoutBid;
   if (bid && buyoutWindowOpen(state) && state.players.some((p) => p.pid === bid.pid && p.tid === state.userTid)) {
     add('bid', 'A bid for your player');
@@ -51,6 +54,8 @@ export function pendingQuestions(state: LeagueState): PendingQuestion[] {
   // This closes when free agency opens
   const wanted = openKidOffer(state);
   if (wanted) add('kid', `${wanted.buyer.name} want ${wanted.kid.ign}`);
+  const intl = openIntlBid(state);
+  if (intl) add('intlBid', `${intl.club.name} bid for ${intl.player.ign}`);
   if (midseasonOpen(state)) add('midseason', 'Buy, sell or hold');
   const series = userSeries(state);
   if (series && !series.started) {

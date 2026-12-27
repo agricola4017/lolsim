@@ -25,6 +25,8 @@ import {
   Trophy,
   UserPlus,
   Users,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import {
@@ -132,7 +134,7 @@ import { Round2Cards } from './components/round2/Round2Cards';
 import { KitchenTable } from './components/round2/KitchenTable';
 import { MineMarker } from './components/MineMarker';
 import { MuseumView } from './views/MuseumView';
-import { tableNeeded } from './engine/round2/features';
+import { abroadTableFor, TABLE_OVR, tableNeeded, tablesRemaining } from './engine/round2/features';
 import { Banners, ChapterCard, Retirements } from './components/CareerCards';
 import { answerChapter } from './engine/dynasty';
 import { MetaCard } from './components/MetaCard';
@@ -161,6 +163,13 @@ import {
   signProDeal,
 } from './engine/academy';
 import { KidOfferCard } from './components/AcademyPanel';
+import { IntlBidCard } from './components/IntlBidCard';
+import { PressQuoteCard } from './components/PressQuoteCard';
+import { ShareCardModal, ShareCardSpec } from './components/ShareCardModal';
+import { isSfxEnabled, playSfx, setSfxEnabled, suspendAudio, unlockAudio } from './utils/sfx';
+import { recallLoan, sendOnLoan } from './engine/academyLoans';
+import { swapImportProblem } from './engine/imports';
+import { abroadBuyoutFee, answerIntlBid, buyOutAbroadPlayer } from './engine/transfers';
 import { TapTips } from './components/TapTips';
 import {
   ComebackCard,
@@ -203,7 +212,13 @@ const NAV_ICONS: Record<NavItem['icon'], typeof Home> = {
 export default function App({ boot }: { boot: BootResult }) {
   const [activeSlotId, setActiveSlotId] = useState<string>(boot.slotId);
   const [state, setState] = useState<LeagueState>(boot.state);
-  const [table, setTable] = useState<{ pid: number; amount?: number; years?: number; withBonus?: boolean } | null>(null);
+  const [table, setTable] = useState<{
+    pid: number;
+    amount?: number;
+    years?: number;
+    withBonus?: boolean;
+    abroad?: { clubId: string; fee: number };
+  } | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [loadError, setLoadError] = useState<string | null>(boot.loadError ?? null);
@@ -234,6 +249,8 @@ export default function App({ boot }: { boot: BootResult }) {
   const [watching, setWatching] = useState<{ gid: number; prev: LeagueState; next: LeagueState } | null>(null);
   const [mainAction, chooseMainAction] = usePlayDefault();
   const [trophyOpen, setTrophyOpen] = useState(false);
+  const [shareCard, setShareCard] = useState<ShareCardSpec | null>(null);
+  const [sfxEnabled, setSfxEnabledState] = useState<boolean>(() => isSfxEnabled());
   const [quickScoutPid, setQuickScoutPid] = useState<number | null>(null);
   const [counterTid, setCounterTid] = useState<number>();
   const [tickerCollapsed, setTickerCollapsed] = useState<boolean>(
@@ -245,9 +262,37 @@ export default function App({ boot }: { boot: BootResult }) {
   // Android hardware Back stack (registered bottom -> top)
   useOverlayBack(mobileSidebarOpen, () => setMobileSidebarOpen(false));
   useOverlayBack(trophyOpen, () => setTrophyOpen(false));
+  useOverlayBack(shareCard !== null, () => setShareCard(null));
   useOverlayBack(table !== null, () => setTable(null));
   useOverlayBack(quickScoutPid !== null, () => setQuickScoutPid(null));
   useOverlayBack(paletteOpen, () => setPaletteOpen(false));
+
+  const handleToggleSfx = useCallback(() => {
+    setSfxEnabledState((prev) => {
+      const next = !prev;
+      setSfxEnabled(next);
+      if (next) {
+        unlockAudio();
+        playSfx('toggle_on');
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const unlock = () => unlockAudio();
+    const onVisibility = () => {
+      if (document.hidden) suspendAudio();
+    };
+    window.addEventListener('pointerdown', unlock, { passive: true, once: true });
+    window.addEventListener('keydown', unlock, { passive: true, once: true });
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
 
   const toggleTickerCollapsed = () => {
     setTickerCollapsed((prev) => {
@@ -261,6 +306,9 @@ export default function App({ boot }: { boot: BootResult }) {
     const isResult = (n: Notice) => n.id.startsWith('result-');
     const ids = new Set(added.map((n) => n.id));
     const replaced = (n: Notice) => ids.has(n.id) || (isResult(n) && added.some(isResult));
+    if (added.some((n) => n.kind === 'quest' || n.kind === 'signing' || n.kind === 'feat')) {
+      playSfx('notice');
+    }
     setNotices((cur) => [...cur.filter((n) => !replaced(n)), ...added].slice(-3));
   }, []);
   const dismissNotice = useCallback((id: string) => {
@@ -287,6 +335,7 @@ export default function App({ boot }: { boot: BootResult }) {
     if (route.comparePids !== undefined) setComparePids(route.comparePids);
     setQuickScoutPid(null);
     setTable(null);
+    setShareCard(null);
     setPaletteOpen(false);
     setMobileSidebarOpen(false);
     setPlayMenuOpen(false);
@@ -387,7 +436,10 @@ export default function App({ boot }: { boot: BootResult }) {
       if (stay) return undefined;
       if (landsOnHome(prev, next)) {
         pushRoute({ view: 'dashboard' });
-        if (next.phase === 'RESIGNING' && wonWorlds(next)) setTrophyOpen(true);
+        if (next.phase === 'RESIGNING' && wonWorlds(next)) {
+          setTrophyOpen(true);
+          playSfx('trophy');
+        }
         return undefined;
       }
       const userGame = openUserGame
@@ -450,7 +502,7 @@ export default function App({ boot }: { boot: BootResult }) {
     finishSim(advancePhase(state));
   }, [state, finishSim]);
 
-  const popupOpen = table !== null || quickScoutPid !== null || paletteOpen || trophyOpen;
+  const popupOpen = table !== null || quickScoutPid !== null || paletteOpen || shareCard !== null || trophyOpen;
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -724,12 +776,54 @@ export default function App({ boot }: { boot: BootResult }) {
   });
   const main = mainAction(playActions);
 
+  const handleSwapSlots = (tid: number, a: number, b: number) => {
+    const prob = swapImportProblem(state, tid, a, b);
+    if (prob) {
+      showToast('info', 'Import limit reached', prob, '#dc3545');
+      return;
+    }
+    setState((prev) => swapRosterSlots(prev, tid, a, b));
+  };
+
+  const handleBuyoutAbroad = (clubId: string, rivalPid: number) => {
+    const club = state.internationalRivals?.find((r) => r.id === clubId);
+    const starter = club?.starters.find((s) => s.pid === rivalPid);
+    if (
+      club &&
+      starter &&
+      starter.ratings.ovr >= TABLE_OVR &&
+      tablesRemaining(state) > 0 &&
+      abroadTableFor(state, clubId, rivalPid)
+    ) {
+      setTable({
+        pid: rivalPid,
+        abroad: { clubId, fee: abroadBuyoutFee(state, club, starter) },
+      });
+      return;
+    }
+    const res = buyOutAbroadPlayer(state, state.userTid, clubId, rivalPid);
+    if (res.ok && res.pid) {
+      setState(res.state);
+      const arrived = res.state.players.find((p) => p.pid === res.pid);
+      if (arrived) {
+        showToast(
+          'signing',
+          `SIGNED: ${arrived.ign}!`,
+          `${userTeam.name} bought out ${arrived.ign} from ${club?.name ?? 'abroad'}.`,
+          userTeam.color
+        );
+      }
+    } else if (res.error) {
+      showToast('info', 'Buyout unavailable', res.error, '#dc3545');
+    }
+  };
+
   const playerActions = (pid: number) =>
     buildPlayerActions(state, pid, {
       closeQuickScout: () => setQuickScoutPid(null),
       navigate,
       resignPlayer,
-      swapSlots: (tid, a, b) => setState((prev) => swapRosterSlots(prev, tid, a, b)),
+      swapSlots: handleSwapSlots,
       releasePlayer: (id) =>
         keepsWord([id]) && setState((prev) => releasePlayer(prev, id, prev.settings.enabled ? true : undefined)),
       tradeFor: (tid) => {
@@ -737,6 +831,7 @@ export default function App({ boot }: { boot: BootResult }) {
         pushRoute({ view: 'trade' });
       },
       callUp: (id) => setState((prev) => callUp(prev, id)),
+      recallLoan: (id) => setState((prev) => recallLoan(prev, id)),
     });
 
   const paletteActions = useMemo<PaletteQuickAction[]>(
@@ -761,6 +856,20 @@ export default function App({ boot }: { boot: BootResult }) {
           ]
         : []),
       {
+        id: 'toggle-sfx',
+        title: sfxEnabled ? 'Turn Match SFX Off' : 'Turn Match SFX On',
+        subtitle: 'Audio cues for live replays',
+        keywords: 'sound audio mute sfx volume',
+        run: handleToggleSfx,
+      },
+      {
+        id: 'share-dynasty',
+        title: 'Share Dynasty Poster',
+        subtitle: 'Export PNG/SVG franchise card',
+        keywords: 'share card poster png svg export',
+        run: () => setShareCard({ kind: 'dynasty', tid: state.userTid }),
+      },
+      {
         id: 'toggle-theme',
         title: theme === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode',
         subtitle: 'Appearance',
@@ -775,7 +884,7 @@ export default function App({ boot }: { boot: BootResult }) {
         run: handleExportLeague,
       },
     ],
-    [state, theme, handleSimNextDay, handleLiveSimNextGame, handleExportLeague]
+    [state, theme, sfxEnabled, handleToggleSfx, handleSimNextDay, handleLiveSimNextGame, handleExportLeague]
   );
 
   const change = (make: (prev: LeagueState) => LeagueState) => setState((prev) => make(prev));
@@ -929,6 +1038,17 @@ export default function App({ boot }: { boot: BootResult }) {
         </button>
 
         <button
+          type="button"
+          className="btn-icon desktop-only-icon"
+          onClick={handleToggleSfx}
+          title={sfxEnabled ? 'Match SFX On (click to mute)' : 'Match SFX Off (click to enable)'}
+          aria-label={sfxEnabled ? 'Mute match SFX' : 'Enable match SFX'}
+          aria-pressed={sfxEnabled}
+        >
+          {sfxEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
+        </button>
+
+        <button
           className="btn-icon"
           onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
           title={theme === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
@@ -973,15 +1093,27 @@ export default function App({ boot }: { boot: BootResult }) {
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            className="sidebar-quick-tools-btn"
-            onClick={() => navigate('saves')}
-            title="Save slots, export and new leagues"
-          >
-            <Save size={13} />
-            <span>Saves</span>
-          </button>
+          <div className="row-wrap" style={{ gap: 6, flexWrap: 'nowrap' }}>
+            <button
+              type="button"
+              className="sidebar-quick-tools-btn"
+              onClick={handleToggleSfx}
+              aria-pressed={sfxEnabled}
+              title={sfxEnabled ? 'Match SFX On' : 'Match SFX Off'}
+            >
+              {sfxEnabled ? <Volume2 size={13} /> : <VolumeX size={13} />}
+              <span>{sfxEnabled ? 'SFX' : 'Mute'}</span>
+            </button>
+            <button
+              type="button"
+              className="sidebar-quick-tools-btn"
+              onClick={() => navigate('saves')}
+              title="Save slots, export and new leagues"
+            >
+              <Save size={13} />
+              <span>Saves</span>
+            </button>
+          </div>
         </div>
 
         <button
@@ -1208,6 +1340,7 @@ export default function App({ boot }: { boot: BootResult }) {
               playbook={seriesCard}
               onChange={change}
               questions={{
+                press: <PressQuoteCard state={state} onChange={change} />,
                 bid: state.buyoutBid && buyoutCard,
                 trade: (
                   <TradeOfferCards
@@ -1232,6 +1365,14 @@ export default function App({ boot }: { boot: BootResult }) {
                     state={state}
                     onAnswer={(match) => setState((prev) => answerKidOffer(prev, match))}
                     onSelectPlayer={openPlayer}
+                  />
+                ),
+                intlBid: (
+                  <IntlBidCard
+                    state={state}
+                    onAnswer={(accept) => setState((prev) => answerIntlBid(prev, accept))}
+                    onSelectPlayer={openPlayer}
+                    onNavigate={navigate}
                   />
                 ),
                 aim: ownerCard,
@@ -1290,6 +1431,7 @@ export default function App({ boot }: { boot: BootResult }) {
               tab={((activeTab === 'stories' || activeTab === 'trophies') ? activeTab : 'office') as ClubTab}
               onTabChange={(next) => pushRoute({ view: 'club', tab: next })}
               onNavigate={navigate}
+              onShareDynasty={() => setShareCard({ kind: 'dynasty', tid: state.userTid })}
               banners={<Banners state={state} />}
               goals={<GoalsCard state={state} onOpenQuests={() => navigate('quests')} />}
               owner={ownerCard}
@@ -1331,7 +1473,7 @@ export default function App({ boot }: { boot: BootResult }) {
               onSelectTid={(tid) => pushRoute({ view: 'roster', tid, tab: tid === state.userTid ? activeTab : 'lineup' })}
               onSelectPlayer={openPlayer}
               onComparePlayer={addComparePlayer}
-              onSwapSlots={(tid, a, b) => setState((prev) => swapRosterSlots(prev, tid, a, b))}
+              onSwapSlots={handleSwapSlots}
               onReleasePlayer={(pid) =>
                 keepsWord([pid]) && setState((prev) => releasePlayer(prev, pid, prev.settings.enabled ? true : undefined))
               }
@@ -1344,6 +1486,12 @@ export default function App({ boot }: { boot: BootResult }) {
               onSendDown={(pid) => setState((prev) => joinAcademy(prev, prev.userTid, pid))}
               onCallUp={(pid) => setState((prev) => callUp(prev, pid))}
               onReleaseAcademy={(pid) => setState((prev) => releaseFromAcademy(prev, pid))}
+              onSendLoan={(pid, clubId) => {
+                const res = sendOnLoan(state, state.userTid, pid, clubId);
+                if (res.ok) setState(res.state);
+                return { ok: res.ok, error: res.error };
+              }}
+              onRecallLoan={(pid) => setState((prev) => recallLoan(prev, pid))}
             />
           )}
 
@@ -1385,6 +1533,8 @@ export default function App({ boot }: { boot: BootResult }) {
               onNavigate={navigate}
               onSelectGame={(gid) => openGame(gid, false)}
               onChange={change}
+              onBuyoutAbroad={handleBuyoutAbroad}
+              onSelectPlayer={openPlayer}
             />
           )}
 
@@ -1418,6 +1568,7 @@ export default function App({ boot }: { boot: BootResult }) {
               state={state}
               onSelectPlayer={openPlayer}
               onSelectTeam={(tid) => navigate('roster', tid)}
+              onSharePlayer={(pid) => setShareCard({ kind: 'player', pid })}
             />
           )}
 
@@ -1440,7 +1591,14 @@ export default function App({ boot }: { boot: BootResult }) {
               onSelectPlayer={openPlayer}
               onComparePlayer={addComparePlayer}
               onToggleWatch={handleToggleWatch}
-              museum={<MuseumView state={state} onChange={change} />}
+              onShareDynasty={(tid) => setShareCard({ kind: 'dynasty', tid })}
+              museum={
+                <MuseumView
+                  state={state}
+                  onChange={change}
+                  onShareDynasty={() => setShareCard({ kind: 'dynasty', tid: state.userTid })}
+                />
+              }
             />
           )}
 
@@ -1488,6 +1646,9 @@ export default function App({ boot }: { boot: BootResult }) {
               onSelectTeam={(tid) => navigate('roster', tid)}
               onNavigate={navigate}
               onBack={() => window.history.back()}
+              onChange={change}
+              sfxEnabled={sfxEnabled}
+              onToggleSfx={handleToggleSfx}
             />
           )}
 
@@ -1505,6 +1666,7 @@ export default function App({ boot }: { boot: BootResult }) {
               onGodModeEditPlayer={(pid, patch) => setState((prev) => godModeEditPlayer(prev, pid, patch))}
               onGodModeSendToFA={(pid) => setState((prev) => releasePlayer(prev, pid, true))}
               actions={playerActions(selectedPid)}
+              onSharePlayer={(pid) => setShareCard({ kind: 'player', pid })}
             />
           )}
 
@@ -1561,6 +1723,7 @@ export default function App({ boot }: { boot: BootResult }) {
               onSelectPlayer={openPlayer}
               onComparePlayer={addComparePlayer}
               onQuickScoutPlayer={setQuickScoutPid}
+              onNavigate={navigate}
             />
           )}
 
@@ -1655,12 +1818,20 @@ export default function App({ boot }: { boot: BootResult }) {
         <KitchenTable
           state={state}
           pid={table.pid}
+          abroad={table.abroad}
           onResult={setState}
           onClose={() => setTable(null)}
           onSkip={() => {
+            const cur = table;
             setTable(null);
-            if (!acceptsPromise(table.pid)) return;
-            const res = signFreeAgent(state, state.userTid, table.pid, table.amount, table.years, table.withBonus);
+            if (cur.abroad) {
+              const res = buyOutAbroadPlayer(state, state.userTid, cur.abroad.clubId, cur.pid);
+              if (res.ok || res.state !== state) setState(res.state);
+              if (!res.ok && res.error) window.alert(res.error);
+              return;
+            }
+            if (!acceptsPromise(cur.pid)) return;
+            const res = signFreeAgent(state, state.userTid, cur.pid, cur.amount, cur.years, cur.withBonus);
             if (res.ok || res.state !== state) setState(res.state);
             if (!res.ok && res.error) window.alert(res.error);
           }}
@@ -1679,7 +1850,16 @@ export default function App({ boot }: { boot: BootResult }) {
       />
 
       <Notices notices={notices} onDismiss={dismissNotice} onOpenGame={(gid) => openGame(gid, false)} />
-      {trophyOpen && <WorldsTrophy state={state} onClose={() => setTrophyOpen(false)} />}
+      {trophyOpen && (
+        <WorldsTrophy
+          state={state}
+          onClose={() => setTrophyOpen(false)}
+          onShareWorlds={() => setShareCard({ kind: 'worlds' })}
+        />
+      )}
+      {shareCard && (
+        <ShareCardModal state={state} card={shareCard} onClose={() => setShareCard(null)} />
+      )}
       <QuickPlayerModal
         state={state}
         pid={quickScoutPid}

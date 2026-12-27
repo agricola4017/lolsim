@@ -154,7 +154,18 @@ export function buildPaletteIndex(
     if (p.tid === -2) continue; // Keep retired players out of quick search clutter
     const team = p.tid >= 0 ? teamById.get(p.tid) : undefined;
     const unseen = isUnseenProspect(state, p);
-    const loc = team ? team.abbrev : p.tid === -1 ? 'Free Agent' : p.academyTid !== undefined ? `${teamById.get(p.academyTid)?.abbrev ?? ''} Academy` : 'Prospect';
+    const abroadClub = p.tid === -4 ? state.internationalRivals?.find((r) => r.id === p.abroadClubId) : undefined;
+    const loc = team
+      ? team.abbrev
+      : p.tid === -1
+        ? 'Free Agent'
+        : p.tid === -4
+          ? abroadClub
+            ? `${abroadClub.abbrev} (Abroad)`
+            : 'Abroad'
+          : p.academyTid !== undefined
+            ? `${teamById.get(p.academyTid)?.abbrev ?? ''} Academy`
+            : 'Prospect';
     const ratingPart = unseen ? 'Ratings unseen' : `${p.ratings.ovr} OVR · ${potText(state, p)} POT`;
     const skills = (p.skills ?? []).join(' ');
     items.push({

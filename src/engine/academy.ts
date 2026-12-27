@@ -1,6 +1,8 @@
 import { LeagueState, Player, ROLES, Team, TimelineEvent } from '../types';
 import { canAfford, chargeIfSeasonPaid, hasBudget } from './budget';
 import { cloneState } from './cloneState';
+import { concludeSeasonLoans } from './academyLoans';
+import { generateIntlBids } from './transfers';
 import { firstContractSeason, fitsCap, generatePlayer, NEW_ARRIVAL_SLOT, tidyRoster } from './league';
 import { getTeamStarters } from './ratings';
 import { rosterLock } from './worldsPrep';
@@ -207,6 +209,7 @@ const calledUpSalary = (state: LeagueState, player: Player) =>
 /** Why a player can't be called up, or undefined if they can. */
 export function callUpProblem(state: LeagueState, player: Player): string | undefined {
   if (player.age < CALL_UP_AGE) return `Too young to play matches until ${CALL_UP_AGE}.`;
+  if (player.loan) return `On loan at ${player.loan.clubName}. Recall them first.`;
   const locked = rosterLock(state);
   if (locked) return locked;
   const raise = calledUpSalary(state, player) - player.contract.amount;
@@ -233,6 +236,7 @@ const inAcademy = (state: LeagueState, pid: number) =>
 
 /** Out of the academy: back among the prospects if still young enough, otherwise a free agent. */
 function cut(player: Player): void {
+  delete player.loan;
   player.tid = player.age <= PROSPECT_MAX_AGE ? ACADEMY_TID : -1;
   player.academyTid = undefined;
   player.rosterSlot = 5;
@@ -399,6 +403,8 @@ export function academyMidseason(state: LeagueState): void {
 
 /** The season is over: the second team's record is final, and a rival may want one of the kids. Mutates the state. */
 export function academySeasonEnd(state: LeagueState): void {
+  concludeSeasonLoans(state);
+  generateIntlBids(state);
   const team = usersTeam(state);
   if (!team) return;
   const record = team.academyRecord;
@@ -410,6 +416,7 @@ export function academySeasonEnd(state: LeagueState): void {
   }
   delete state.kidOffer;
   for (const kid of getAcademy(state, team.tid)) {
+    if (kid.loan || kid.lastLoan?.season === state.season) continue;
     const buyer = wanted(kid) ? findBuyer(state, kid) : undefined;
     if (!buyer) continue;
     state.kidOffer = { season: state.season, pid: kid.pid, tid: buyer.tid };

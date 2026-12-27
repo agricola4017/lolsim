@@ -1559,12 +1559,17 @@ button.notice-body:hover {
   }
   .sidebar-mobile-header {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
+    flex-direction: column;
+    align-items: stretch;
     gap: 8px;
     padding: 6px 8px 10px;
     margin-bottom: 4px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  .sidebar-mobile-header .sidebar-quick-tools-btn {
+    flex: 1 1 0;
+    justify-content: center;
+    min-height: 44px;
   }
   .sidebar-section-title {
     padding: 8px 10px 3px;
@@ -2496,4 +2501,155 @@ button.world-rank-pill:hover {
   gap: 10px;
   flex-wrap: wrap;
   padding: 10px 14px;
+}
+
+/* Feature #4: Imports, comms ramp & academy loans */
+.import-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-strong);
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.comms-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: rgba(37, 99, 235, 0.14);
+  color: var(--accent-blue);
+  border: 1px solid rgba(37, 99, 235, 0.3);
+  white-space: nowrap;
+}
+
+.loan-picker {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+  padding: 8px;
+  border-radius: var(--radius);
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border);
+}
+
+.loan-picker .select {
+  flex: 1 1 200px;
+  min-height: 44px;
+  font-size: 14px;
+}
+
+.loan-picker .btn {
+  min-height: 44px;
+}
+
+/* Feature #5: Post-match press quotes */
+.press-card {
+  border-left: 4px solid var(--accent-blue);
+}
+
+.press-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--accent-blue);
+  margin-bottom: 6px;
+}
+
+.press-prompt {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.press-choice {
+  width: 100%;
+  min-height: 48px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  touch-action: manipulation;
+}
+
+.press-quote {
+  font-size: 13px;
+  font-style: italic;
+  color: var(--text-main);
+}
+
+.press-receipt {
+  border-left-color: var(--accent-green);
+}
+
+.press-analyst-take {
+  margin-top: 6px;
+  padding: 6px 9px;
+  border-left: 3px solid var(--accent-blue);
+  border-radius: 4px;
+  background: var(--bg-surface-alt);
+  font-size: 12.5px;
+}
+
+/* Feature #6b/c: WebAudio SFX & Shareable Poster Cards */
+.desktop-only-icon {
+  display: inline-flex;
+}
+
+@media (max-width: 768px) {
+  .desktop-only-icon {
+    display: none !important;
+  }
+}
+
+.game5-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  background: rgba(245, 158, 11, 0.2);
+  color: var(--accent-amber);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  white-space: nowrap;
+}
+
+.share-preview {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  max-height: 60dvh;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: #0f172a;
+}
+
+.share-preview svg {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 60dvh;
 }

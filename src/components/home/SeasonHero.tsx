@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { combineOdds, getAnalystOdds, openAnalystDesk } from '../../engine/analysts';
+import { activePressReaction } from '../../engine/pressQuotes';
 import { calcTeamOvr, getTeamStarters } from '../../engine/ratings';
 import { evaluateMatchStakes } from '../../engine/rivalries';
 import { LastSeasonBadge } from '../LastSeasonBadge';
@@ -59,6 +60,14 @@ export const SeasonHero: React.FC<HeroProps & { planRow?: React.ReactNode }> = (
         {met.length > 0 && ` · ${won}-${met.length - won} against them this season`}
         {heat >= 60 ? ' · Heated rivalry' : heat >= 30 ? ' · A rivalry is brewing' : ''}
       </p>
+      {(() => {
+        const edge = state.press?.season === state.season
+          ? state.press.edges.find((e) => e.vsTid === foeTid || (e.tid === foeTid && e.vsTid === state.userTid))
+          : undefined;
+        const latest = activePressReaction(state);
+        const line = edge ? `Press buzz: ${edge.text}.` : latest ? `Press desk: ${latest.headline}` : undefined;
+        return line ? <p className="preview-sub" style={{ marginTop: 4 }}>{line}</p> : null;
+      })()}
       {planRow}
       <PlayNow play={play} badge={badge} dayLabel={`Play day ${game.day}`} />
     </Hero>

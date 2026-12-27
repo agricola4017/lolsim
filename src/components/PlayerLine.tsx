@@ -1,6 +1,7 @@
 import React from 'react';
 import { moodOf } from '../engine/mood';
 import { choicesOf, isCornerstone } from '../engine/decisions';
+import { importRampPenalty, importsUnlimited, isResident, RESIDENCY_YEARS } from '../engine/imports';
 import { LeagueState, Player, Role } from '../types';
 
 const ROLE_COLORS: Record<Role, string> = {
@@ -78,6 +79,21 @@ function marksOf(state: LeagueState, p: Player): Mark[] {
   }
   if (team.mentorPairs.some((m) => m.menteePid === p.pid)) {
     marks.push({ word: 'learning', color: 'green', why: 'Being taught by an older teammate.' });
+  }
+  if (!importsUnlimited(state) && !isResident(p, team)) {
+    const left = Math.max(0, RESIDENCY_YEARS - p.yearsWithTeam);
+    marks.push({
+      word: 'import',
+      color: 'amber',
+      why: `Import (${p.region}). ${left} more season${left === 1 ? '' : 's'} with ${team.abbrev} for residency.`,
+    });
+  }
+  if (p.synergyRamp) {
+    marks.push({
+      word: `comms ${p.synergyRamp.games}/${p.synergyRamp.need}`,
+      color: 'blue',
+      why: `Adjusting to team comms (${p.synergyRamp.games} of ${p.synergyRamp.need} matches played, ${importRampPenalty(p).toFixed(1)} rating).`,
+    });
   }
   return marks;
 }

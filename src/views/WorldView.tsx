@@ -4,6 +4,10 @@ import { avgStarterOvr, ERA_TEXT, OvrChange } from '../components/ClubForm';
 import { ClashBracket } from '../components/world/ClashBracket';
 import { ClubRow, Crest, FollowStar, FormDots, Navigate, openWorldClub } from '../components/world/ClubRow';
 import { PlacesNow } from '../components/world/PlacesNow';
+import { TransferMarketTab } from '../components/world/TransferMarketTab';
+import { RegionPill } from '../components/RegionPill';
+import { abroadBuyoutFee, abroadTransferProblem, isAbroadTargetAvailable } from '../engine/transfers';
+import { formatMoney, getRatingColor, ordinal } from '../utils/format';
 import { LEAGUE_PLACES } from '../data/rivals';
 import { clashGrudge, thisClash } from '../engine/clash';
 import { isFollowing, MAX_FOLLOWS, toggleFollow } from '../engine/following';
@@ -21,15 +25,16 @@ import {
 } from '../engine/worldLeagues';
 import { grudgeLine, starLine, yearLines } from '../engine/worldsStory';
 import { LeagueState, ROLES } from '../types';
-import { getRatingColor, ordinal } from '../utils/format';
 
 export interface WorldViewProps {
   state: LeagueState;
-  /** What the address asks for: a league, "ranking", "clash" or a visiting club's id. */
+  /** What the address asks for: a league, "ranking", "clash", "transfers" or a visiting club's id. */
   path?: string;
   onNavigate: Navigate;
   onSelectGame: (gid: number) => void;
   onChange: (make: (prev: LeagueState) => LeagueState) => void;
+  onBuyoutAbroad?: (clubId: string, rivalPid: number) => void;
+  onSelectPlayer?: (pid: number) => void;
 }
 
 const RESULTS = 5;
@@ -42,13 +47,16 @@ export const WorldView: React.FC<WorldViewProps> = (props) => {
   const clash = thisClash(state);
   const leagues = [HOME_LEAGUE, ...ABROAD];
   const league = leagues.find((l) => l === path) ?? leagues[1];
-  const tab = path === 'ranking' || path === 'clash' ? path : 'leagues';
+  const tab =
+    path === 'ranking' || path === 'clash' || path === 'transfers' ? path : 'leagues';
   const playing = state.abroad?.season === state.season;
   const day = abroadDay(state);
+  const transferLive = state.phase === 'FREE_AGENCY';
   const tabs = [
     { id: 'leagues', label: 'Leagues', to: 'world' },
     { id: 'ranking', label: 'World ranking', to: 'world/ranking' },
     { id: 'clash', label: 'Midseason Clash', to: 'world/clash' },
+    { id: 'transfers', label: transferLive ? 'Transfers (Live)' : 'Transfers', to: 'world/transfers' },
   ];
   return (
     <div className="stack">
@@ -69,7 +77,14 @@ export const WorldView: React.FC<WorldViewProps> = (props) => {
           </button>
         ))}
       </div>
-      {tab === 'clash' ? (
+      {tab === 'transfers' ? (
+        <TransferMarketTab
+          state={state}
+          onNavigate={onNavigate}
+          onBuyout={(clubId, rivalPid) => props.onBuyoutAbroad?.(clubId, rivalPid)}
+          onSelectPlayer={props.onSelectPlayer}
+        />
+      ) : tab === 'clash' ? (
         <ClashPage state={state} onNavigate={onNavigate} onSelectGame={onSelectGame} />
       ) : !playing ? (
         <div className="card">
@@ -184,7 +199,14 @@ const ClashPage: React.FC<{ state: LeagueState; onNavigate: Navigate; onSelectGa
 };
 
 /** One visiting club: how its season is going, its story with the user and its five. */
-const ClubPage: React.FC<WorldViewProps & { id: string }> = ({ state, id, onNavigate, onChange }) => {
+const ClubPage: React.FC<WorldViewProps & { id: string }> = ({
+  state,
+  id,
+  onNavigate,
+  onChange,
+  onBuyoutAbroad,
+  onSelectPlayer,
+}) => {
   const rival = state.internationalRivals!.find((r) => r.id === id)!;
   const league = leagueOfClub(id);
   const table = worldTable(state, league);
@@ -197,6 +219,9 @@ const ClubPage: React.FC<WorldViewProps & { id: string }> = ({ state, id, onNavi
   const results = clubResults(state, id).slice(0, RESULTS);
   const following = isFollowing(state, id);
   const full = !following && (state.following?.length ?? 0) >= MAX_FOLLOWS;
+  const hostedLoans = state.players.filter(
+    (p) => p.loan?.clubId === id && p.loan.season === state.season
+  );
   return (
     <div className="stack">
       <button type="button" className="btn btn-sm world-back" onClick={() => onNavigate(`world/${league}`)}>
@@ -266,18 +291,59 @@ const ClubPage: React.FC<WorldViewProps & { id: string }> = ({ state, id, onNavi
         <div className="stack">
           <div className="card home-lines">
             <div className="card-title">Starting five</div>
-            {rival.starters.map((p, i) => (
-              <div key={p.pid} className="home-row">
-                <span className="home-mark">{ROLES[i] ?? p.role}</span>
-                <span className="home-row-text">
-                  <strong>{p.ign}</strong>
-                  {rival.star?.pid === p.pid && <span className="world-star"> ★ Star</span>}
-                  <span className="preview-sub"> · {p.age}</span>
-                </span>
-                <span className="preview-sub">POT {p.ratings.pot}</span>
-                <strong className={getRatingColor(p.ratings.ovr)}>{p.ratings.ovr}</strong>
-              </div>
-            ))}
+            {rival.starters.map((p, i) => {
+              const avail = isAbroadTargetAvailable(state, rival, p);
+              const fee = abroadBuyoutFee(state, rival, p);
+              const problem =
+                state.phase === 'FREE_AGENCY' && !watching
+                  ? abroadTransferProblem(state, state.userTid, rival.id, p.pid)
+                  : undefined;
+              return (
+                <div key={p.pid} className="home-row" style={{ flexWrap: 'wrap' }}>
+                  <span className="home-mark">{ROLES[i] ?? p.role}</span>
+                  <span className="home-row-text">
+                    <strong>{p.ign}</strong>
+                    {rival.star?.pid === p.pid && <span className="world-star"> ★ Star</span>}{' '}
+                    <RegionPill region={p.region} />
+                    <span className="preview-sub"> · {p.age}</span>
+                  </span>
+                  <span className="preview-sub">POT {p.ratings.pot}</span>
+                  <strong className={getRatingColor(p.ratings.ovr)}>{p.ratings.ovr}</strong>
+                  {state.phase === 'FREE_AGENCY' && !watching && onBuyoutAbroad && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      disabled={Boolean(problem)}
+                      title={problem ?? avail.reason}
+                      onClick={() => onBuyoutAbroad(rival.id, p.pid)}
+                    >
+                      {avail.available ? `Buy out ${formatMoney(fee)}` : 'Locked'}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+            {hostedLoans.map((p) => {
+              const parent = state.teams.find((t) => t.tid === p.academyTid);
+              return (
+                <div key={p.pid} className="home-row">
+                  <span className="player-mark blue">LOAN</span>
+                  <span className="home-row-text">
+                    On loan from {parent?.abbrev ?? 'PRL'}:{' '}
+                    {onSelectPlayer ? (
+                      <button type="button" className="player-link" onClick={() => onSelectPlayer(p.pid)}>
+                        {p.ign}
+                      </button>
+                    ) : (
+                      <strong>{p.ign}</strong>
+                    )}
+                  </span>
+                  <span className="preview-sub">
+                    {p.loan!.matchesPlayed} GP ({p.loan!.wins}–{p.loan!.losses})
+                  </span>
+                </div>
+              );
+            })}
           </div>
           {results.length > 0 && (
             <div className="card home-lines">
