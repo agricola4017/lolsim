@@ -2,7 +2,7 @@ import React from 'react';
 import { LeagueState } from '../types';
 
 /** Screens that list only your own players, where marking them all would say nothing. */
-const OWN_ONLY = ['roster', 'development', 'trade'];
+const OWN_ONLY = ['roster', 'trade', 'club'];
 
 /** Marks your players wherever a name links to a profile: the name, and the table row it is in. */
 export const MineMarker: React.FC<{ state: LeagueState; view: string }> = ({ state, view }) => {

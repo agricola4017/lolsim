@@ -37,7 +37,9 @@ export const WorldsHistory: React.FC<{
   season: number;
   onSelectTeam: (tid: number) => void;
   onOpenSeason: (season: number) => void;
-}> = ({ historyList, season, onSelectTeam, onOpenSeason }) => {
+  onNavigate?: (view: string) => void;
+  reviewSeasons?: Set<number>;
+}> = ({ historyList, season, onSelectTeam, onOpenSeason, onNavigate, reviewSeasons }) => {
   if (historyList.length === 0) {
     return (
       <div className="card" style={{ textAlign: 'center', padding: '32px 16px' }}>
@@ -129,6 +131,14 @@ export const WorldsHistory: React.FC<{
                         >
                           {champ.name}
                         </button>
+                      ) : champ && onNavigate && champ.id.startsWith('intl-') ? (
+                        <button
+                          type="button"
+                          className="player-link"
+                          onClick={() => onNavigate(`world/${champ.id}`)}
+                        >
+                          {champ.name}
+                        </button>
                       ) : (
                         <span style={{ fontWeight: 700 }}>
                           {champ?.name ?? w.championName ?? '—'}
@@ -148,13 +158,24 @@ export const WorldsHistory: React.FC<{
                     {prlFinish}
                   </td>
                   <td className="num">
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => onOpenSeason(w.season)}
-                    >
-                      View Bracket
-                    </button>
+                    <div className="row-wrap" style={{ gap: 4, justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => onOpenSeason(w.season)}
+                      >
+                        Bracket
+                      </button>
+                      {onNavigate && reviewSeasons?.has(w.season) && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          onClick={() => onNavigate(`playoffs/review?season=${w.season}`)}
+                        >
+                          Review
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               );
@@ -188,6 +209,15 @@ export const WorldsHistory: React.FC<{
                   >
                     {champ.name}
                   </button>
+                ) : champ && onNavigate && champ.id.startsWith('intl-') ? (
+                  <button
+                    type="button"
+                    className="player-link"
+                    style={{ fontSize: 14 }}
+                    onClick={() => onNavigate(`world/${champ.id}`)}
+                  >
+                    {champ.name}
+                  </button>
                 ) : (
                   <strong style={{ fontSize: 14 }}>{champ?.name ?? w.championName ?? '—'}</strong>
                 )}
@@ -209,7 +239,7 @@ export const WorldsHistory: React.FC<{
                   {prlFinish}
                 </strong>
               </div>
-              <div style={{ marginTop: 8 }}>
+              <div className="row-wrap" style={{ marginTop: 8, gap: 6 }}>
                 <button
                   type="button"
                   className="btn btn-sm"
@@ -217,6 +247,15 @@ export const WorldsHistory: React.FC<{
                 >
                   View Bracket
                 </button>
+                {onNavigate && reviewSeasons?.has(w.season) && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => onNavigate(`playoffs/review?season=${w.season}`)}
+                  >
+                    Review
+                  </button>
+                )}
               </div>
             </div>
           );

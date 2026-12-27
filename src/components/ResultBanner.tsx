@@ -32,7 +32,9 @@ export const ResultBanner: React.FC<{
   state: LeagueState;
   game: GameRecord;
   onSelectPlayer: (pid: number) => void;
-}> = ({ state, game, onSelectPlayer }) => {
+  onSelectTeam?: (tid: number) => void;
+  onNavigate?: (target: string) => void;
+}> = ({ state, game, onSelectPlayer, onSelectTeam, onNavigate }) => {
   const teams = getMatchTeams(state, game);
   const winner = game.blue.won ? teams.blue : teams.red;
   const mine = [game.blue, game.red].find((t) => t.tid === state.userTid);
@@ -52,17 +54,14 @@ export const ResultBanner: React.FC<{
   const renderSide = (which: 'blue' | 'red') => {
     const team = teams[which];
     const { won } = game[which];
-    return (
-      <div
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: 4,
-          opacity: won ? 1 : 0.6,
-          minWidth: 0,
-        }}
-      >
+    const openClub =
+      team?.tid !== undefined && onSelectTeam
+        ? () => onSelectTeam(team.tid!)
+        : team?.id && onNavigate && state.internationalRivals?.some((r) => r.id === team.id)
+          ? () => onNavigate(`world/${team.id}`)
+          : undefined;
+    const inner = (
+      <>
         {team && (
           <TeamLogo
             abbrev={team.abbrev}
@@ -76,6 +75,32 @@ export const ResultBanner: React.FC<{
           {won && '✓ '}
           {team?.name ?? which}
         </span>
+      </>
+    );
+    if (openClub) {
+      return (
+        <button
+          type="button"
+          className="home-side"
+          style={{ gap: 4, opacity: won ? 1 : 0.6, minWidth: 0 }}
+          onClick={openClub}
+        >
+          {inner}
+        </button>
+      );
+    }
+    return (
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 4,
+          opacity: won ? 1 : 0.6,
+          minWidth: 0,
+        }}
+      >
+        {inner}
       </div>
     );
   };

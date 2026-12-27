@@ -59,6 +59,7 @@ export interface PlayerViewProps {
   pid: number;
   onSelectPlayer: (pid: number) => void;
   onSelectTeam: (tid: number) => void;
+  onNavigate?: (view: string, teamId?: number) => void;
   onScout: (pid: number) => void;
   onComparePlayer: (pid: number) => void;
   onToggleWatch: (pid: number) => void;
@@ -204,6 +205,7 @@ function PlayerProfile({
   player,
   onSelectPlayer,
   onSelectTeam,
+  onNavigate,
   onComparePlayer,
   onScout,
   onToggleWatch,
@@ -601,15 +603,29 @@ function PlayerProfile({
                 {player.firstName} &lsquo;{player.ign}&rsquo; {player.lastName}
                 {' · '}
                 {team ? (
-                  <button
-                    type="button"
-                    className="player-link"
-                    onClick={() => onSelectTeam(team.tid)}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                  >
-                    <span className="team-dot" style={{ background: team.color }} />
-                    {team.name} ({team.abbrev})
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className="player-link"
+                      onClick={() => onSelectTeam(team.tid)}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                    >
+                      <span className="team-dot" style={{ background: team.color }} />
+                      {team.name} ({team.abbrev})
+                    </button>
+                    {onNavigate && (
+                      <>
+                        {' · '}
+                        <button
+                          type="button"
+                          className="player-link"
+                          onClick={() => onNavigate('team_history', team.tid)}
+                        >
+                          History ›
+                        </button>
+                      </>
+                    )}
+                  </>
                 ) : player.tid === -3 ? (
                   <span style={{ fontWeight: 600 }}>
                     {player.academyTid === undefined
@@ -669,6 +685,58 @@ function PlayerProfile({
                   })}
                 </div>
               )}
+
+              {onNavigate && (() => {
+                const draftEntry = (state.draftLog ?? []).find((d) =>
+                  d.picks.some((pk) => pk.pid === player.pid)
+                );
+                const activeQuests = (state.quests ?? []).filter(
+                  (q) => !q.completed && q.targetPid === player.pid
+                );
+                const hotRival = Object.values(state.rivalryTracker?.playerRivalries ?? {}).find(
+                  (r) => r.heat >= 25 && (r.pidA === player.pid || r.pidB === player.pid)
+                );
+                const rivalPid = hotRival
+                  ? hotRival.pidA === player.pid
+                    ? hotRival.pidB
+                    : hotRival.pidA
+                  : undefined;
+                const rivalPlayer =
+                  rivalPid !== undefined ? state.players.find((p) => p.pid === rivalPid) : undefined;
+                if (!draftEntry && activeQuests.length === 0 && !rivalPlayer) return null;
+                return (
+                  <div className="xref-chips">
+                    {draftEntry && (
+                      <button
+                        type="button"
+                        className="xref-chip"
+                        onClick={() => onNavigate(`draft/lookback?season=${draftEntry.season}`)}
+                      >
+                        S{draftEntry.season} Draft Look-Back ›
+                      </button>
+                    )}
+                    {activeQuests.slice(0, 2).map((q) => (
+                      <button
+                        key={q.id}
+                        type="button"
+                        className="xref-chip quest"
+                        onClick={() => onNavigate('quests')}
+                      >
+                        Quest: {q.title} ›
+                      </button>
+                    ))}
+                    {rivalPlayer && hotRival && (
+                      <button
+                        type="button"
+                        className="xref-chip hot"
+                        onClick={() => onNavigate('quests')}
+                      >
+                        Rival: {rivalPlayer.ign} ({Math.round(hotRival.heat)}) ›
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           </div>
 

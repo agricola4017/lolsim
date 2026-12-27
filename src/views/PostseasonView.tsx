@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, FastForward, History, Globe, Play, Trophy } from 'lucide-react';
+import { BookOpen, ChevronDown, FastForward, History, Globe, Play, Trophy } from 'lucide-react';
 import { SeriesCallsCard } from '../components/SeriesCallsCard';
 import { RegionPill } from '../components/RegionPill';
 import { WorldsBracket } from '../components/WorldsBracket';
@@ -10,13 +10,18 @@ import { WorldsStage } from '../components/WorldsStage';
 import { WorldsAwardsCard } from '../components/WorldsAwardsCard';
 import { WorldsTeamCards } from '../components/WorldsTeamCards';
 import { currentRound, isSwiss, SWISS_ROUNDS } from '../engine/worldsFormat';
+import { listWorldsSeasons } from '../engine/worldsReport';
 import { HOME_LEAGUE, HOME_PLACES, placesFor } from '../engine/worldLeagues';
 import { LeagueState } from '../types';
 import { QualifierLadder } from '../components/home/QualifierLadder';
 import { PlayoffsView } from './PlayoffsView';
+import { WorldsReportView } from './WorldsReportView';
 
 export interface PostseasonViewProps {
   state: LeagueState;
+  initialTab?: PostseasonTab;
+  initialSeason?: number;
+  onTabChange?: (tab: PostseasonTab) => void;
   onSimNextDay: () => void;
   onSimPlayoffGame: (seriesId: string, openLive?: boolean) => void;
   onSimPlayoffSeries: (seriesId: string) => void;
@@ -27,13 +32,13 @@ export interface PostseasonViewProps {
   onSelectGame: (gid: number) => void;
   onSelectPlayer: (pid: number) => void;
   onSelectTeam: (tid: number) => void;
-  onReadReview: () => void;
+  onReadReview: (season?: number) => void;
   onNavigate: (view: string) => void;
 }
 
-type PostseasonTab = 'bracket' | 'history';
+export type PostseasonTab = 'bracket' | 'history' | 'review';
 
-const TABS: { id: PostseasonTab; label: string; icon: typeof Trophy }[] = [
+const BASE_TABS: { id: PostseasonTab; label: string; icon: typeof Trophy }[] = [
   { id: 'bracket', label: 'Brackets', icon: Trophy },
   { id: 'history', label: 'Worlds history', icon: History },
 ];
@@ -41,6 +46,9 @@ const TABS: { id: PostseasonTab; label: string; icon: typeof Trophy }[] = [
 /** Playoffs and Worlds on one page. Worlds leads once the league has its champion. */
 export const PostseasonView: React.FC<PostseasonViewProps> = ({
   state,
+  initialTab = 'bracket',
+  initialSeason,
+  onTabChange,
   onSimNextDay,
   onSimPlayoffGame,
   onSimPlayoffSeries,
@@ -54,14 +62,26 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
   onReadReview,
   onNavigate,
 }) => {
-  const [tab, setTab] = useState<PostseasonTab>('bracket');
-  const [season, setSeason] = useState(state.season);
+  const [internalTab, setInternalTab] = useState<PostseasonTab>(initialTab);
+  const [season, setSeason] = useState(initialSeason ?? state.season);
   const [playoffsOpen, setPlayoffsOpen] = useState(false);
 
+  const reviewList = useMemo(() => listWorldsSeasons(state), [state]);
+  const reviewSet = useMemo(() => new Set(reviewList), [reviewList]);
+  const hasReviews = reviewList.length > 0;
+  const tab: PostseasonTab = onTabChange ? initialTab : internalTab;
+  const setTab = (next: PostseasonTab) => {
+    setInternalTab(next);
+    onTabChange?.(next);
+  };
+  const tabs = hasReviews
+    ? [...BASE_TABS, { id: 'review' as const, label: 'Worlds review', icon: BookOpen }]
+    : BASE_TABS;
+
   useEffect(() => {
-    setSeason(state.season);
+    setSeason(initialSeason ?? state.season);
     setPlayoffsOpen(false);
-  }, [state.season, state.phase]);
+  }, [state.season, state.phase, initialSeason]);
 
   const history = useMemo(
     () => [...(state.worldsHistory ?? [])].sort((a, b) => b.season - a.season),
@@ -116,6 +136,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
       onSelectGame={onSelectGame}
       onSelectPlayer={onSelectPlayer}
       onSelectTeam={onSelectTeam}
+      onNavigate={onNavigate}
     />
   );
 
@@ -152,6 +173,10 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
           <p className="page-subtitle">{subtitle}</p>
         </div>
         <div className="row-wrap" style={{ gap: 8 }}>
+          <button type="button" className="btn btn-sm" onClick={() => onNavigate('world')}>
+            <Globe size={14} />
+            World Leagues ›
+          </button>
           <select
             className="select"
             aria-label="Season"
@@ -190,7 +215,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
       </div>
 
       <div className="tabs" role="tablist" aria-label="Playoffs and Worlds">
-        {TABS.map(({ id, label, icon: Icon }) => (
+        {tabs.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             type="button"
@@ -205,19 +230,26 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
             </span>
           </button>
         ))}
-        <button type="button" className="tab-btn" onClick={() => onNavigate('world')}>
-          <span className="row-wrap" style={{ gap: 6, flexWrap: 'nowrap' }}>
-            <Globe size={14} />
-            Clubs abroad
-          </span>
-        </button>
       </div>
+
+      {tab === 'review' && (
+        <WorldsReportView
+          state={state}
+          hideHeader
+          initialSeason={season}
+          onSelectPlayer={onSelectPlayer}
+          onSelectGame={onSelectGame}
+          onNavigate={onNavigate}
+        />
+      )}
 
       {tab === 'history' && (
         <WorldsHistory
           historyList={history}
           season={state.season}
           onSelectTeam={onSelectTeam}
+          onNavigate={onNavigate}
+          reviewSeasons={reviewSet}
           onOpenSeason={(year) => {
             setSeason(year);
             setTab('bracket');
@@ -236,7 +268,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
         <>
           {worlds.completed && <WorldsChampionBanner worlds={worlds} onSelectGame={onSelectGame} />}
           {worlds.completed && (
-            <button type="button" className="btn btn-primary" onClick={onReadReview}>
+            <button type="button" className="btn btn-primary" onClick={() => onReadReview(season)}>
               Read the full Worlds review
             </button>
           )}
@@ -253,10 +285,11 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
               onSimSeries={onSimWorldsSeries}
               onSelectGame={onSelectGame}
               onSelectTeam={onSelectTeam}
+              onSelectWorldClub={(id) => onNavigate(`world/${id}`)}
             />
           </div>
           {worlds.awards && <WorldsAwardsCard awards={worlds.awards} />}
-          <WorldsTeamCards state={state} worlds={worlds} userTid={state.userTid} onSelectTeam={onSelectTeam} />
+          <WorldsTeamCards state={state} worlds={worlds} userTid={state.userTid} onSelectTeam={onSelectTeam} onNavigate={onNavigate} />
           <button
             type="button"
             className="card playoffs-fold"

@@ -153,7 +153,7 @@ export const OffseasonNews: React.FC<Omit<Props, 'onChange'>> = ({ state, onSele
                     ? ' and lost the final.'
                     : ` and went out in the ${year.result.toLowerCase()}.`}
           </p>
-          <a className="btn" href="#/other-world">
+          <a className="btn" href={`#/other-world?world=${encodeURIComponent(world.id)}&season=${year.season}`}>
             Visit that world
           </a>
         </div>
@@ -164,7 +164,7 @@ export const OffseasonNews: React.FC<Omit<Props, 'onChange'>> = ({ state, onSele
             <span>The {lookBack.season} draft, three seasons on</span>
           </div>
           <p>{lookBack.verdict}</p>
-          <a className="btn" href="#/draft-look-back">
+          <a className="btn" href={`#/draft/lookback?season=${lookBack.season}`}>
             Look back
           </a>
         </div>

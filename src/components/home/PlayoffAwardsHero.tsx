@@ -74,7 +74,7 @@ export const PlayoffAwardsHero: React.FC<HeroProps> = ({ state, play, badge, onS
         )
       )}
       {mvps}
-      <button type="button" className="btn btn-primary home-play" onClick={() => onNavigate('season_report')}>
+      <button type="button" className="btn btn-primary home-play" onClick={() => onNavigate(`stats/review?season=${state.season}`)}>
         Read the full season review
       </button>
       {!watching && (

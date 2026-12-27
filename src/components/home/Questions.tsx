@@ -1,13 +1,14 @@
 import React, { useRef } from 'react';
-import { PendingQuestion, QuestionId } from '../../engine/pendingQuestions';
+import { pendingQuestions, PendingQuestion, QuestionId } from '../../engine/pendingQuestions';
 import { LeagueState } from '../../types';
 
 /** Questions whose card says what came of the answer. */
 const TELLS: QuestionId[] = ['evening', 'mystery', 'trip', 'scrim', 'prophecy', 'origin'];
 
 /**
- * Everything waiting on an answer, soonest to expire first. The first is open and the rest are one
- * line each. A question just answered stays on show with its outcome until the day moves on.
+ * Everything waiting on an answer, soonest to expire first. Urgent expiring decisions stay
+ * top-level (first open, rest folded); non-expiring optional invitations fold cleanly underneath
+ * whenever an urgent decision is waiting.
  */
 export const Questions: React.FC<{
   state: LeagueState;
@@ -23,6 +24,10 @@ export const Questions: React.FC<{
     if (TELLS.includes(q.id) && !seen.current.ids.includes(q.id)) seen.current.ids.push(q.id);
   }
 
+  const urgentIds = new Set(pendingQuestions(state).map((q) => q.id));
+  const urgent = shown.filter((q) => urgentIds.has(q.id));
+  const optional = shown.filter((q) => !urgentIds.has(q.id));
+
   return (
     <>
       {answered.map((id) => (
@@ -30,7 +35,7 @@ export const Questions: React.FC<{
           {cards[id]}
         </div>
       ))}
-      {shown.map((q, i) =>
+      {urgent.map((q, i) =>
         i === 0 ? (
           <div key={q.id} id={`q-${q.id}`} className="home-slot">
             {cards[q.id]}
@@ -42,6 +47,36 @@ export const Questions: React.FC<{
           </details>
         )
       )}
+      {optional.length > 0 &&
+        (urgent.length > 0 ? (
+          <details className="home-question home-question-optional">
+            <summary>Optional invitations ({optional.length})</summary>
+            <div className="stack" style={{ marginTop: 8 }}>
+              {optional.map((q) => (
+                <details key={q.id} id={`q-${q.id}`} className="home-question home-question-optional">
+                  <summary>{q.label}</summary>
+                  {cards[q.id]}
+                </details>
+              ))}
+            </div>
+          </details>
+        ) : (
+          <>
+            <div className="home-optional-label">Optional</div>
+            {optional.map((q, i) =>
+              i === 0 ? (
+                <div key={q.id} id={`q-${q.id}`} className="home-slot">
+                  {cards[q.id]}
+                </div>
+              ) : (
+                <details key={q.id} id={`q-${q.id}`} className="home-question home-question-optional">
+                  <summary>{q.label}</summary>
+                  {cards[q.id]}
+                </details>
+              )
+            )}
+          </>
+        ))}
     </>
   );
 };

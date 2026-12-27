@@ -9,6 +9,8 @@ import { TeamLogo } from '../components/TeamLogo';
 import { AdvancedMetrics, computeAdvancedMetrics } from '../engine/analytics';
 import { computeTeamStrategy } from '../engine/aiStrategy';
 import { getStandings } from '../engine/league';
+import { clubKey, isFollowing } from '../engine/following';
+import { abroadDay, worldRanking } from '../engine/worldLeagues';
 import { worldsBound } from '../engine/qualifier';
 import { tableMarks } from '../engine/events/race';
 import { getTeamLastNForm } from '../engine/trends';
@@ -38,6 +40,9 @@ export interface StandingsViewProps {
   onComparePlayer: (pid: number) => void;
   onToggleWatch?: (pid: number) => void;
   onQuickScoutPlayer?: (pid: number) => void;
+  forcedTab?: 'standings' | 'stats' | 'ratings';
+  hideHeader?: boolean;
+  onNavigate?: (view: string) => void;
 }
 
 type TabId = 'standings' | 'stats' | 'ratings';
@@ -178,7 +183,19 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
   onComparePlayer,
   onToggleWatch,
   onQuickScoutPlayer,
+  forcedTab,
+  hideHeader,
+  onNavigate,
 }) => {
+  const worldLive = abroadDay(state) > 0;
+  const worldRankByTid = useMemo(() => {
+    const map = new Map<number, number>();
+    if (!worldLive) return map;
+    for (const r of worldRanking(state)) {
+      if (r.club.id.startsWith('reg-')) map.set(Number(r.club.id.slice(4)), r.rank);
+    }
+    return map;
+  }, [state, worldLive]);
   const nextVsUser = useMemo(() => {
     const m = new Map<number, { day: number; userBlue: boolean }>();
     const upcoming = state.schedule
@@ -201,7 +218,8 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
   React.useEffect(() => {
     if (statsTarget) sessionStorage.removeItem('lolsim.statsTarget');
   }, [statsTarget]);
-  const [activeTab, setActiveTab] = useState<TabId>(statsTarget ? 'stats' : 'standings');
+  const [internalTab, setActiveTab] = useState<TabId>(statsTarget ? 'stats' : 'standings');
+  const activeTab: TabId = forcedTab ?? internalTab;
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<Role | 'ALL'>('ALL');
   const [statsScope, setStatsScope] = useState<'regular' | 'playoffs'>('regular');
@@ -603,6 +621,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
 
   return (
     <div className="stack">
+      {!hideHeader && (
       <div className="page-header">
         <div>
           <h1 className="page-title">Standings &amp; League Leaders</h1>
@@ -612,9 +631,10 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
           </p>
         </div>
       </div>
+      )}
 
       {/* Tabs */}
-      <div className="tabs">
+      {!forcedTab && <div className="tabs">
         <button
           type="button"
           className={`tab-btn${activeTab === 'standings' ? ' active' : ''}`}
@@ -636,7 +656,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
         >
           League Player Ratings
         </button>
-      </div>
+      </div>}
 
       {/* TAB 1: STANDINGS */}
       {activeTab === 'standings' && (
@@ -724,7 +744,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                         {t.rank}
                       </td>
                       <td className="sticky-col">
-                        <div className="row-wrap" style={{ gap: 7 }}>
+                        <div className="row-wrap" style={{ gap: 7, flexWrap: 'nowrap' }}>
                           <TeamLogo
                             abbrev={t.abbrev}
                             color={t.color}
@@ -737,11 +757,29 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                             className="player-link"
                             onClick={() => onSelectTeam(t.tid)}
                           >
+                            {isFollowing(state, clubKey(t.tid)) && <span className="world-star" title="Followed club">★ </span>}
                             {t.name}
                           </button><LastSeasonBadge state={state} tid={t.tid} />
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 2, flexWrap: 'wrap' }}>
                           <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
                             {t.abbrev}
                           </span>
+                          {worldRankByTid.has(t.tid) &&
+                            (onNavigate ? (
+                              <button
+                                type="button"
+                                className="world-rank-pill"
+                                title="Open live World Ranking"
+                                onClick={() => onNavigate('world/ranking')}
+                              >
+                                W#{worldRankByTid.get(t.tid)}
+                              </button>
+                            ) : (
+                              <span className="world-rank-pill" title="Live World Ranking">
+                                W#{worldRankByTid.get(t.tid)}
+                              </span>
+                            ))}
                           {isUser && (
                             <span
                               className="badge"

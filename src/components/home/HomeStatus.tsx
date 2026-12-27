@@ -6,6 +6,9 @@ import { clubGoals, goalsLine } from '../../engine/goals';
 import { QUALIFIER_PLACES } from '../../engine/qualifier';
 import { getStandings } from '../../engine/league';
 import { STYLE_NAMES } from '../../engine/meta';
+import { listOtherWorlds, seenYears } from '../../engine/otherWorld';
+import { listSummarySeasons } from '../../engine/seasonSummary';
+import { listWorldsSeasons } from '../../engine/worldsReport';
 import { LeagueState } from '../../types';
 import { formatMoney, ordinal } from '../../utils/format';
 import { LockerRoom } from './LockerRoom';
@@ -68,6 +71,31 @@ export function statusLines(state: LeagueState, onNavigate: HeroProps['onNavigat
   });
   if (buyoutWindowOpen(state)) {
     lines.push({ label: 'Buyouts', text: 'The window is open', open: () => onNavigate('trade') });
+  }
+  const latestOther = listOtherWorlds(state)
+    .flatMap((w) => seenYears(state, w).map((y) => ({ id: w.id, season: y.season })))
+    .sort((a, b) => b.season - a.season)[0];
+  if (latestOther) {
+    lines.push({
+      label: 'Other',
+      text: `Other world S${latestOther.season} finished`,
+      open: () => onNavigate(`other_world?world=${encodeURIComponent(latestOther.id)}&season=${latestOther.season}`),
+    });
+  }
+  if (state.phase === 'RESIGNING' || state.phase === 'FREE_AGENCY') {
+    if (listWorldsSeasons(state).includes(state.season)) {
+      lines.push({
+        label: 'Review',
+        text: `Worlds ${state.season} review ready`,
+        open: () => onNavigate(`playoffs/review?season=${state.season}`),
+      });
+    } else if (listSummarySeasons(state).includes(state.season)) {
+      lines.push({
+        label: 'Review',
+        text: `Season ${state.season} review ready`,
+        open: () => onNavigate(`stats/review?season=${state.season}`),
+      });
+    }
   }
   return lines;
 }

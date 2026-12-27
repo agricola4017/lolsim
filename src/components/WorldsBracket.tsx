@@ -62,6 +62,7 @@ export interface WorldsBracketProps {
   onSimSeries: (seriesId: string) => void;
   onSelectGame: (gid: number) => void;
   onSelectTeam: (tid: number) => void;
+  onSelectWorldClub?: (id: string) => void;
 }
 
 /**
@@ -76,6 +77,7 @@ export const WorldsBracket: React.FC<WorldsBracketProps> = ({
   onSimSeries,
   onSelectGame,
   onSelectTeam,
+  onSelectWorldClub,
 }) => {
   const [tracedId, setTracedId] = useState<string | null>(null);
   const [pickedRound, setPickedRound] = useState<number | null>(null);
@@ -142,6 +144,10 @@ export const WorldsBracket: React.FC<WorldsBracketProps> = ({
         />
         {team.tid !== undefined ? (
           <button type="button" className="worlds-team-link" onClick={() => onSelectTeam(team.tid!)}>
+            {name}
+          </button>
+        ) : onSelectWorldClub && team.id.startsWith('intl-') ? (
+          <button type="button" className="worlds-team-link" onClick={() => onSelectWorldClub(team.id)}>
             {name}
           </button>
         ) : (

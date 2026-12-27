@@ -1,12 +1,11 @@
 import React from 'react';
-import { AroundLeague } from '../components/AroundLeague';
-import { AroundTheWorld } from '../components/home/AroundTheWorld';
 import { ClashResult } from '../components/home/ClashResult';
 import { HomeStatus } from '../components/home/HomeStatus';
 import { NowHero, NowProps } from '../components/home/NowHero';
 import { QuickCallCard } from '../components/home/QuickCallCard';
 import { Questions } from '../components/home/Questions';
 import { Recap } from '../components/home/Recap';
+import { RiftPulse } from '../components/home/RiftPulse';
 import { StageStrip } from '../components/home/StageStrip';
 import { homeQuestions, QuestionId } from '../engine/pendingQuestions';
 import { getStage } from '../engine/stages';
@@ -23,8 +22,8 @@ export type DashboardViewProps = NowProps & {
 
 /**
  * Home is the season in four parts: what to do now, what needs an answer, how the club is doing and
- * what just happened. A feature gets space here only while it needs an answer; the rest of the time
- * it lives on its own page or on the Club page.
+ * what just happened. The right rail keeps four tight blocks: Club Pulse, Around the Rift (tabbed
+ * League | World), Quick Call, and Results & News.
  */
 export const DashboardView: React.FC<DashboardViewProps> = ({ playbook, questions, lately, onChange, ...now }) => {
   const { state, onSelectPlayer, onSelectGame, onNavigate } = now;
@@ -43,10 +42,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ playbook, question
           <Questions state={state} asked={homeQuestions(state)} cards={questions} />
         </div>
         <div className="stack">
-          <QuickCallCard state={state} onSelectGame={onSelectGame} onNavigate={onNavigate} onChange={onChange} />
-          <AroundTheWorld state={state} onNavigate={onNavigate} />
           <HomeStatus state={state} onSelectPlayer={onSelectPlayer} onSelectGame={onSelectGame} onNavigate={onNavigate} />
-          {!fired && <AroundLeague state={state} onSelectPlayer={onSelectPlayer} onSelectGame={onSelectGame} onNavigate={onNavigate} />}
+          {!fired && (
+            <RiftPulse state={state} onSelectPlayer={onSelectPlayer} onSelectGame={onSelectGame} onNavigate={onNavigate} />
+          )}
+          <QuickCallCard state={state} onSelectGame={onSelectGame} onNavigate={onNavigate} onChange={onChange} />
           {!fired && lately}
           <Recap state={state} onSelectPlayer={onSelectPlayer} onSelectGame={onSelectGame} onNavigate={onNavigate} />
         </div>

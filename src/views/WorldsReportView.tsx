@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { GameLink, Jumps, SeasonPicker, Section, Table, Tiles } from '../components/report/parts';
 import { Record2 } from '../engine/seasonReport';
 import { worldsPlace, worldsReward } from '../engine/worldsFinish';
@@ -13,14 +13,19 @@ interface Props {
   onSelectPlayer: (pid: number) => void;
   onSelectGame: (gid: number) => void;
   onNavigate: (view: string) => void;
+  hideHeader?: boolean;
+  initialSeason?: number;
 }
 
 const rec = (r: Record2) => `${r.wins}–${r.losses}`;
 const kda = (p: SeasonPlayerLine) => (p.kills + p.assists) / Math.max(1, p.deaths);
 
-export const WorldsReportView: React.FC<Props> = ({ state, onSelectPlayer, onSelectGame, onNavigate }) => {
+export const WorldsReportView: React.FC<Props> = ({ state, onSelectPlayer, onSelectGame, onNavigate, hideHeader, initialSeason }) => {
   const seasons = useMemo(() => listWorldsSeasons(state), [state]);
-  const [picked, setPicked] = useState<number>();
+  const [picked, setPicked] = useState<number | undefined>(initialSeason);
+  useEffect(() => {
+    if (initialSeason !== undefined) setPicked(initialSeason);
+  }, [initialSeason]);
   const season = picked ?? seasons[0];
   const report = useMemo(() => (season === undefined ? undefined : getWorldsReport(state, season)), [state, season]);
 
@@ -49,18 +54,32 @@ export const WorldsReportView: React.FC<Props> = ({ state, onSelectPlayer, onSel
 
   return (
     <div className="stack report">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Worlds {report.season} review</h1>
-          <p className="page-subtitle">{report.champion} are world champions.</p>
+      {hideHeader ? (
+        <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 8 }}>
+          <span className="preview-sub">
+            Worlds {report.season} · {report.champion} are world champions.
+          </span>
+          <div className="row-wrap" style={{ gap: 8 }}>
+            <SeasonPicker seasons={seasons} season={season} onPick={setPicked} />
+            <button type="button" className="btn btn-sm" onClick={() => onNavigate(`stats/review?season=${season}`)}>
+              Season review
+            </button>
+          </div>
         </div>
-        <div className="row-wrap" style={{ gap: 8 }}>
-          <SeasonPicker seasons={seasons} season={season} onPick={setPicked} />
-          <button type="button" className="btn" onClick={() => onNavigate('season_report')}>
-            Season review
-          </button>
+      ) : (
+        <div className="page-header">
+          <div>
+            <h1 className="page-title">Worlds {report.season} review</h1>
+            <p className="page-subtitle">{report.champion} are world champions.</p>
+          </div>
+          <div className="row-wrap" style={{ gap: 8 }}>
+            <SeasonPicker seasons={seasons} season={season} onPick={setPicked} />
+            <button type="button" className="btn" onClick={() => onNavigate(`stats/review?season=${season}`)}>
+              Season review
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       <Jumps
         to={[

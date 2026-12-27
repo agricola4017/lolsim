@@ -8,6 +8,8 @@ import {
   record,
 } from '../engine/aroundLeague';
 import { clubKey, isFollowing, MAX_FOLLOWS, toggleFollow } from '../engine/following';
+import { heatToTier, RIVALRY_TIER_LABELS, teamRivalryKey } from '../engine/rivalries';
+import { abroadDay, worldRanking } from '../engine/worldLeagues';
 import { LeagueState } from '../types';
 import { Fold } from './Fold';
 import { HeroProps, Logo, PlayerName, teamOf } from './home/shared';
@@ -80,7 +82,8 @@ export const ClubFile: React.FC<{
   tid: number;
   onSelectPlayer: (pid: number) => void;
   onChange: (make: (prev: LeagueState) => LeagueState) => void;
-}> = ({ state, tid, onSelectPlayer, onChange }) => {
+  onNavigate?: (view: string, teamId?: number) => void;
+}> = ({ state, tid, onSelectPlayer, onChange, onNavigate }) => {
   const team = teamOf(state, tid);
   const stories = clubStories(state).get(tid)?.slice(0, 3) ?? [];
   if (!team) return null;
@@ -90,6 +93,11 @@ export const ClubFile: React.FC<{
   const day = nextMeeting(state, tid);
   const old = alumni(state).filter((a) => a.team.tid === tid);
   const titles = team.history.filter((h) => h.playoffResult === 'Champion').length;
+  const worldRank =
+    abroadDay(state) > 0 ? worldRanking(state).find((r) => r.club.id === clubKey(tid))?.rank : undefined;
+  const rivalry = !spectator ? state.rivalryTracker?.teamRivalries?.[teamRivalryKey(state.userTid, tid)] : undefined;
+  const rivalryHot = rivalry && rivalry.heat >= 25 ? rivalry : undefined;
+  const activeQuests = !spectator ? (state.quests ?? []).filter((q) => !q.completed && q.targetTid === tid) : [];
   const facts = [
     !spectator && (vs.won + vs.lost > 0 ? `You are ${vs.won}-${vs.lost} against them` : 'You have not played them yet'),
     !spectator && day !== undefined && `Next meeting: day ${day}`,
@@ -102,18 +110,56 @@ export const ClubFile: React.FC<{
         <span className="row-wrap" style={{ alignItems: 'center', gap: 8 }}>
           <Logo team={team} size={28} />
           <strong>{team.name}</strong>
+          {worldRank !== undefined &&
+            (onNavigate ? (
+              <button
+                type="button"
+                className="world-rank-pill"
+                title="Open live World Ranking"
+                onClick={() => onNavigate('world/ranking')}
+              >
+                W#{worldRank}
+              </button>
+            ) : (
+              <span className="world-rank-pill">W#{worldRank}</span>
+            ))}
         </span>
-        <button
-          type="button"
-          className={followed ? 'btn btn-sm btn-primary' : 'btn btn-sm'}
-          aria-pressed={followed}
-          title={`Follow up to ${MAX_FOLLOWS} clubs to keep their results on Home`}
-          onClick={() => onChange((prev) => toggleFollow(prev, clubKey(tid)))}
-        >
-          {followed ? '★ Following' : '☆ Follow'}
-        </button>
+        <span className="row-wrap" style={{ gap: 6 }}>
+          {onNavigate && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => onNavigate('team_history', tid)}
+            >
+              Franchise History ›
+            </button>
+          )}
+          <button
+            type="button"
+            className={followed ? 'btn btn-sm btn-primary' : 'btn btn-sm'}
+            aria-pressed={followed}
+            title={`Follow up to ${MAX_FOLLOWS} clubs to keep their results on Home`}
+            onClick={() => onChange((prev) => toggleFollow(prev, clubKey(tid)))}
+          >
+            {followed ? '★ Following' : '☆ Follow'}
+          </button>
+        </span>
       </div>
       {facts.length > 0 && <p className="preview-sub">{facts.join(' · ')}</p>}
+      {(rivalryHot || activeQuests.length > 0) && onNavigate && (
+        <div className="xref-chips">
+          {rivalryHot && (
+            <button type="button" className="xref-chip hot" onClick={() => onNavigate('quests')}>
+              {RIVALRY_TIER_LABELS[heatToTier(rivalryHot.heat)].label} · Heat {Math.round(rivalryHot.heat)} ›
+            </button>
+          )}
+          {activeQuests.slice(0, 2).map((q) => (
+            <button key={q.id} type="button" className="xref-chip quest" onClick={() => onNavigate('quests')}>
+              Quest: {q.title} ›
+            </button>
+          ))}
+        </div>
+      )}
       <ul className="preview-list">
         {stories.map((s) => (
           <li key={s.tag}>

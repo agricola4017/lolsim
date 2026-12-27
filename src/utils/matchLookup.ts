@@ -2,6 +2,8 @@ import { worldClub } from '../engine/worldLeagues';
 import { GameRecord, LeagueState, TeamIconId } from '../types';
 
 export interface MatchTeam {
+  tid?: number;
+  id?: string;
   name: string;
   abbrev: string;
   color: string;

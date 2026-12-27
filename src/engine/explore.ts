@@ -15,23 +15,22 @@ const SIGHTS: Record<SeasonGroup, { about: string; sights: Sight[] }> = {
   preseason: {
     about: 'Set the club up: an aim, your staff’s work and your five.',
     sights: [
-      { view: 'season_preview', title: 'Season preview', why: 'where the analysts put you, and who they fear' },
-      { view: 'development', title: 'Development', why: 'who grew over the break and who can still grow' },
-      { view: 'club', title: 'Club', why: 'the owner’s goals and your staff' },
+      { view: 'standings/preview', title: 'Season preview', why: 'where the analysts put you, and who they fear' },
+      { view: 'roster/dev', title: 'Development', why: 'who grew over the break and who can still grow' },
+      { view: 'club/office', title: 'Club', why: 'the owner’s goals and your staff' },
       { view: 'quests', title: 'Quests & rivalries', why: 'what pays, and who hates you' },
-      { view: 'trade', title: 'Trade Machine', why: 'swap players before the first match' },
+      { view: 'trade', title: 'Trade & Buyouts', why: 'swap players before the first match' },
     ],
   },
   season: {
     about: 'Twenty-two match days, with the Midseason Clash halfway. The top six make the playoffs.',
     sights: [
       { view: 'schedule', title: 'Schedule & games', why: 'watch any match play out, or open its box score' },
-      { view: 'standings', title: 'Standings & stats', why: 'the table and the league’s best players' },
+      { view: 'standings', title: 'Standings & rankings', why: 'the table, playoff odds and analysts' },
       { view: 'world', title: 'World', why: 'how the other leagues are going, and who would be at Worlds today' },
       { view: 'awards', title: 'Award races', why: 'who is ahead for MVP today' },
-      { view: 'power_rankings', title: 'Power rankings', why: 'your odds of the playoffs and the title' },
-      { view: 'season_stats', title: 'Season stats', why: 'sort everyone by anything' },
-      { view: 'compare', title: 'Scouting', why: 'put two players side by side' },
+      { view: 'stats/archive', title: 'Stats & reviews', why: 'sort everyone by anything or read the season so far' },
+      { view: 'compare', title: 'Scouting', why: 'compare players or check your watch list' },
     ],
   },
   playoffs: {
@@ -40,6 +39,7 @@ const SIGHTS: Record<SeasonGroup, { about: string; sights: Sight[] }> = {
       { view: 'playoffs', title: 'Bracket', why: 'who you could meet on the way to the final' },
       { view: 'schedule', title: 'Playoff games', why: 'watch the other series play out' },
       { view: 'awards', title: 'Season awards', why: 'who voted for whom' },
+      { view: 'stats/review', title: 'Season review', why: 'the full recap of how the regular season went' },
       { view: 'lore', title: 'GOAT & dream matchups', why: 'send your five against a great side of the past' },
     ],
   },
@@ -55,6 +55,7 @@ const SIGHTS: Record<SeasonGroup, { about: string; sights: Sight[] }> = {
     about: 'Sixteen clubs from every region. Three series wins reach the quarterfinals.',
     sights: [
       { view: 'playoffs', title: 'Worlds page', why: 'meet the clubs, the stars and the bracket' },
+      { view: 'playoffs/review', title: 'Worlds review', why: 'the full story once Worlds wraps up' },
       { view: 'awards', title: 'Past Worlds', why: 'who has won it before' },
       { view: 'team_history', title: 'Club legends', why: 'the names your five are chasing' },
       { view: 'lore', title: 'GOAT & dream matchups', why: 'is this side the best ever?' },
@@ -64,16 +65,18 @@ const SIGHTS: Record<SeasonGroup, { about: string; sights: Sight[] }> = {
     about: 'Re-sign, draft, trade and buy. Then it all starts again.',
     sights: [
       { view: 'draft', title: 'Draft', why: 'the new rookies, before anyone else picks' },
+      { view: 'draft/lookback', title: 'Draft look-back', why: 'see who you passed over in past classes' },
       { view: 'free_agents', title: 'Free agents', why: 'who is out of contract' },
-      { view: 'trade', title: 'Trade Machine', why: 'clubs listen more in the summer' },
-      { view: 'awards', title: 'Awards & history', why: 'how the season will be remembered' },
-      { view: 'puzzles', title: 'History puzzles', why: 'how well do you know your league?' },
+      { view: 'trade', title: 'Trade & Buyouts', why: 'clubs listen more in the summer' },
+      { view: 'stats/review', title: 'Season review', why: 'read how last season unfolded' },
+      { view: 'other_world', title: 'The Other World', why: 'check how your parallel timeline played out' },
+      { view: 'other_world/puzzles', title: 'History puzzles', why: 'how well do you know your league?' },
     ],
   },
 };
 
 /** Pages that show the same thing under two names. */
-const SAME: Record<string, string> = { season_preview: 'power_rankings' };
+const SAME: Record<string, string> = { season_preview: 'standings', power_rankings: 'standings', 'standings/preview': 'standings' };
 
 export function sightsOf(state: LeagueState, group: SeasonGroup): { about: string; sights: Sight[] } {
   const { about, sights } = SIGHTS[group];
@@ -81,7 +84,8 @@ export function sightsOf(state: LeagueState, group: SeasonGroup): { about: strin
   const shut = group === 'qualifier' && state.phase === 'WORLDS_QUALIFIER';
   const open = (s: Sight) =>
     !(shut && s.view === 'free_agents') &&
-    (s.view !== 'draft' || Boolean(state.draft)) && (s.view !== 'puzzles' || seasonsUntilPuzzles(state) <= 0);
+    (s.view !== 'draft' || Boolean(state.draft)) &&
+    (s.view !== 'other_world/puzzles' || seasonsUntilPuzzles(state) <= 0);
   return { about, sights: sights.filter(open) };
 }
 

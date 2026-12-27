@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { SeasonPicker, Table } from '../components/report/parts';
 import { JUDGE_AFTER, listLookBacks } from '../engine/draftLookBack';
 import { LeagueState } from '../types';
@@ -6,11 +6,15 @@ import { LeagueState } from '../types';
 interface Props {
   state: LeagueState;
   onSelectPlayer: (pid: number) => void;
+  initialSeason?: number;
 }
 
-export const DraftLookBackView: React.FC<Props> = ({ state, onSelectPlayer }) => {
+export const DraftLookBackView: React.FC<Props> = ({ state, onSelectPlayer, initialSeason }) => {
   const all = listLookBacks(state);
-  const [picked, setPicked] = useState<number>();
+  const [picked, setPicked] = useState<number | undefined>(initialSeason);
+  useEffect(() => {
+    if (initialSeason !== undefined) setPicked(initialSeason);
+  }, [initialSeason]);
   // Open on the newest class that has had time to show what it is
   const draft = all.find((d) => d.season === picked) ?? all.find((d) => d.played >= JUDGE_AFTER) ?? all[0];
   if (!draft) {

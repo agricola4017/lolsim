@@ -5,6 +5,7 @@ import { Capacitor } from '@capacitor/core';
 import './index.css';
 import App from './App';
 import { bootLeague } from './engine/storage';
+import { dispatchOverlayBack } from './utils/overlayBack';
 
 // Register offline PWA service worker for standalone mobile browser / Add-to-Home-Screen play
 if ('serviceWorker' in navigator && import.meta.env.PROD && !Capacitor.isNativePlatform()) {
@@ -18,6 +19,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !Capacitor.isNativeP
 // Native Android hardware Back button / edge-swipe navigation support via Capacitor
 if (Capacitor.isNativePlatform()) {
   CapApp.addListener('backButton', ({ canGoBack }) => {
+    if (dispatchOverlayBack()) return;
     if (canGoBack && window.location.hash && window.location.hash !== '#/dashboard') {
       window.history.back();
     } else if (window.location.hash && window.location.hash !== '#/dashboard') {

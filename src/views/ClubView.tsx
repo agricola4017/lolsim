@@ -4,8 +4,12 @@ import { calcTeamOvr } from '../engine/ratings';
 import { LeagueState } from '../types';
 import { formatMoney } from '../utils/format';
 
+export type ClubTab = 'office' | 'stories' | 'trophies';
+
 export interface ClubViewProps {
   state: LeagueState;
+  tab?: ClubTab;
+  onTabChange?: (tab: ClubTab) => void;
   onNavigate: (view: string, teamId?: number) => void;
   banners: React.ReactNode;
   goals: React.ReactNode;
@@ -18,10 +22,30 @@ export interface ClubViewProps {
   numbers: React.ReactNode;
   /** What came of this season's evenings, trips and riddles. */
   stories: React.ReactNode;
+  hasStories?: boolean;
 }
 
-/** Everything about running the club that is not its players. */
-export const ClubView: React.FC<ClubViewProps> = ({ state, onNavigate, ...cards }) => {
+const TABS: { id: ClubTab; label: string }[] = [
+  { id: 'office', label: 'Front Office' },
+  { id: 'stories', label: 'Stories & Decisions' },
+  { id: 'trophies', label: 'Trophy Room' },
+];
+
+/** Everything about running the club that is not its players, organized into 3 route-synced tabs. */
+export const ClubView: React.FC<ClubViewProps> = ({
+  state,
+  tab = 'office',
+  onTabChange,
+  onNavigate,
+  ...cards
+}) => {
+  const [internalTab, setInternalTab] = React.useState<ClubTab>(tab);
+  const activeTab: ClubTab = onTabChange ? tab : internalTab;
+  const setTab = (next: ClubTab) => {
+    setInternalTab(next);
+    onTabChange?.(next);
+  };
+
   const team = state.teams.find((t) => t.tid === state.userTid)!;
   if (state.settings.spectatorMode || state.owner?.jobOffers) {
     return (
@@ -56,27 +80,84 @@ export const ClubView: React.FC<ClubViewProps> = ({ state, onNavigate, ...cards 
 
   return (
     <div className="stack">
-      <div>
-        <h1 className="page-title">{team.name}</h1>
-        <p className="preview-sub" style={{ margin: '2px 0 0' }}>
-          {facts.join(' · ')}
-        </p>
-      </div>
-      {cards.banners}
-      <div className="grid-2" style={{ alignItems: 'start' }}>
-        <div className="stack">
-          {slot('goals', cards.goals)}
-          {slot('owner', cards.owner)}
-          {slot('staff', cards.staff)}
-        </div>
-        <div className="stack">
-          {slot('review', cards.review)}
-          {slot('meta', cards.meta)}
-          {slot('numbers', cards.numbers)}
-          {slot('shelf', cards.shelf)}
-          {cards.stories}
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">{team.name}</h1>
+          <p className="preview-sub" style={{ margin: '2px 0 0' }}>
+            {facts.join(' · ')}
+          </p>
         </div>
       </div>
+
+      <div className="tabs" role="tablist" aria-label="Club">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === t.id}
+            className={`tab-btn${activeTab === t.id ? ' active' : ''}`}
+            onClick={() => setTab(t.id)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'office' && (
+        <div className="stack">
+          {cards.banners}
+          <div className="grid-2" style={{ alignItems: 'start' }}>
+            <div className="stack">
+              {slot('goals', cards.goals)}
+              {slot('owner', cards.owner)}
+            </div>
+            <div className="stack">
+              {slot('staff', cards.staff)}
+              {slot('meta', cards.meta)}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'stories' && (
+        <div className="stack">
+          {cards.hasStories === false ? (
+            <div className="card">
+              <p style={{ margin: 0, fontSize: 13 }}>
+                No team stories, decisions, or season review recaps yet. Play through match days to unlock evenings, mysteries, season events and end-of-year reviews.
+              </p>
+            </div>
+          ) : (
+            <>
+              {slot('review', cards.review)}
+              {cards.stories}
+            </>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'trophies' && (
+        <div className="stack">
+          <div className="grid-2" style={{ alignItems: 'start' }}>
+            {slot('numbers', cards.numbers)}
+            {slot('shelf', cards.shelf)}
+          </div>
+          <div className="card staff-link-row">
+            <span style={{ fontSize: 13 }}>
+              <strong>Franchise Museum &amp; Legends</strong>
+              <span className="preview-sub"> · Exhibits, eras and visiting friend clubs</span>
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => onNavigate(`team_history/${state.userTid}/museum`)}
+            >
+              Open Museum ›
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

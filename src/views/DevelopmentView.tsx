@@ -20,6 +20,7 @@ import {
   getPlayerDevStatus,
   projectPlayerTrajectory,
 } from '../engine/archetypes';
+import { choicesOf } from '../engine/decisions';
 import { getNextOffseasonOdds } from '../engine/progression';
 import {
   ARCHETYPE_LABELS,
@@ -36,7 +37,9 @@ export interface DevelopmentViewProps {
   state: LeagueState;
   onSelectPlayer: (pid: number) => void;
   /** The card where the user chooses the staff's work. */
-  staff: React.ReactNode;
+  staff?: React.ReactNode;
+  hideHeader?: boolean;
+  onNavigate?: (view: string) => void;
 }
 
 type DevTab = 'scrims' | 'log';
@@ -385,6 +388,8 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
   state,
   onSelectPlayer,
   staff,
+  hideHeader,
+  onNavigate,
 }) => {
   const [activeTab, setActiveTab] = useState<DevTab>('scrims');
   const [selectedTid, setSelectedTid] = useState<number>(state.userTid);
@@ -628,63 +633,73 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
     );
   };
 
+  const staffChoice = choicesOf(state, team)?.staff;
+  const staffSummary =
+    staffChoice === 'now'
+      ? 'Staff plan: Win now'
+      : staffChoice === 'grow'
+        ? `Staff plan: Growing ${choicesOf(state, team)?.growPids?.length ?? 0} player(s)`
+        : 'Staff plan: Not chosen yet';
+
   return (
     <div className="stack">
       {/* Page Header */}
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Development</h1>
-          <p className="page-subtitle">
-            What your staff work on, who is likely to grow next and how each offseason went.
-          </p>
-        </div>
-
-        {activeTab === 'scrims' && (
-          <div className="row-wrap">
-            <label htmlFor="dev-team-select" style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
-              Team:
-            </label>
-            <select
-              id="dev-team-select"
-              className="select"
-              value={team.tid}
-              onChange={(e) => setSelectedTid(Number(e.target.value))}
-            >
-              {state.teams.map((t) => (
-                <option key={t.tid} value={t.tid}>
-                  {t.tid === state.userTid ? '★ ' : ''}
-                  {t.abbrev} — {t.name} ({t.wins}-{t.losses})
-                </option>
-              ))}
-            </select>
-            {isUserTeam ? (
-              <span
-                className="badge"
-                style={{
-                  backgroundColor: 'rgba(37, 99, 235, 0.16)',
-                  color: 'var(--accent-blue)',
-                  border: '1px solid rgba(37, 99, 235, 0.35)',
-                }}
-              >
-                My Team
-              </span>
-            ) : state.settings.enabled ? (
-              <span className="badge god-badge">God Mode Edit</span>
-            ) : (
-              <span
-                className="badge"
-                style={{
-                  backgroundColor: 'var(--bg-surface-alt)',
-                  color: 'var(--text-muted)',
-                  border: '1px solid var(--border)',
-                }}
-              >
-                View Only
-              </span>
-            )}
+      {!hideHeader && (
+        <div className="page-header">
+          <div>
+            <h1 className="page-title">Development</h1>
+            <p className="page-subtitle">
+              What your staff work on, who is likely to grow next and how each offseason went.
+            </p>
           </div>
-        )}
-      </div>
+
+          {activeTab === 'scrims' && (
+            <div className="row-wrap">
+              <label htmlFor="dev-team-select" style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
+                Team:
+              </label>
+              <select
+                id="dev-team-select"
+                className="select"
+                value={team.tid}
+                onChange={(e) => setSelectedTid(Number(e.target.value))}
+              >
+                {state.teams.map((t) => (
+                  <option key={t.tid} value={t.tid}>
+                    {t.tid === state.userTid ? '★ ' : ''}
+                    {t.abbrev} — {t.name} ({t.wins}-{t.losses})
+                  </option>
+                ))}
+              </select>
+              {isUserTeam ? (
+                <span
+                  className="badge"
+                  style={{
+                    backgroundColor: 'rgba(37, 99, 235, 0.16)',
+                    color: 'var(--accent-blue)',
+                    border: '1px solid rgba(37, 99, 235, 0.35)',
+                  }}
+                >
+                  My Team
+                </span>
+              ) : state.settings.enabled ? (
+                <span className="badge god-badge">God Mode Edit</span>
+              ) : (
+                <span
+                  className="badge"
+                  style={{
+                    backgroundColor: 'var(--bg-surface-alt)',
+                    color: 'var(--text-muted)',
+                    border: '1px solid var(--border)',
+                  }}
+                >
+                  View Only
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Main Navigation Tabs */}
       <div className="tabs" role="tablist">
@@ -728,7 +743,17 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
       {/* ================================================================= */}
       {activeTab === 'scrims' && (
         <div className="stack">
-          {isUserTeam && staff}
+          {isUserTeam && (staff ?? (onNavigate && (
+            <div className="card staff-link-row">
+              <span style={{ fontSize: 13 }}>
+                <strong>{staffSummary}</strong>
+                <span className="preview-sub"> · Managed in Club → Front Office</span>
+              </span>
+              <button type="button" className="btn btn-sm" onClick={() => onNavigate('club/office')}>
+                Open Front Office ›
+              </button>
+            </div>
+          )))}
 
           {/* Roster Growth & 5-Year Trajectory Cards */}
           <div>

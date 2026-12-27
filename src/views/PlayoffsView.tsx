@@ -21,6 +21,7 @@ export interface PlayoffsViewProps {
   onSelectPlayer: (pid: number) => void;
   onSelectTeam?: (tid: number) => void;
   onSimSeries?: (seriesId: string) => void;
+  onNavigate?: (view: string) => void;
 }
 
 type SnapshotStage = 'start' | 'after_qf' | 'after_sf' | 'current';
@@ -126,6 +127,7 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
   onSelectPlayer,
   onSelectTeam,
   onSimSeries,
+  onNavigate,
 }) => {
   const [snapshotStage, setSnapshotStage] = useState<SnapshotStage>('current');
   const [hoveredTid, setHoveredTid] = useState<number | null>(null);
@@ -980,11 +982,21 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
                   type="button"
                   className="btn btn-primary"
                   onClick={() => {
-                    window.location.hash = '#/season-stats';
+                    if (onNavigate) onNavigate(`stats/archive?season=${selectedSeason}`);
+                    else window.location.hash = `#/stats/archive?season=${selectedSeason}`;
                   }}
                 >
                   <Sparkles size={14} />
                   Season Stats
+                </button>
+              )}
+              {onNavigate && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => onNavigate(`stats/review?season=${selectedSeason}`)}
+                >
+                  Season Review
                 </button>
               )}
             </div>

@@ -104,24 +104,28 @@ export const LastMatch: React.FC<{
   );
 };
 
-/** Open the Club page at one of its cards. */
+/** Open the Club page on the right tab and flash one of its cards. */
 export function openClub(onNavigate: HeroProps['onNavigate'], id: string): void {
-  onNavigate('club');
+  const target = id === 'club-numbers' ? 'club/trophies' : 'club/office';
+  onNavigate(target);
   // The page has to be drawn, and scrolled to its top, before the card can be found
   window.setTimeout(() => showCard(id), 80);
 }
 
-/** Go to the academy, below your roster. */
+/** Go straight to the Academy tab inside Roster & Dev. */
 export function openAcademy(onNavigate: HeroProps['onNavigate'], tid: number): void {
-  onNavigate('roster', tid);
-  window.setTimeout(() => showCard('academy'), 80);
+  onNavigate(`roster/${tid}/academy`);
 }
 
-/** Scroll to a card on this page and light it up briefly. */
+/** Scroll to a card on this page, expanding any enclosing <details>, and light it up briefly. */
 export function showCard(id: string): void {
   const el = document.getElementById(id);
   if (!el) return;
-  if (el instanceof HTMLDetailsElement) el.open = true;
+  let cur: HTMLElement | null = el;
+  while (cur) {
+    if (cur instanceof HTMLDetailsElement) cur.open = true;
+    cur = cur.parentElement;
+  }
   el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   el.classList.remove('home-flash');
   void el.offsetWidth; // restart the animation

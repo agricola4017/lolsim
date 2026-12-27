@@ -254,7 +254,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
           } catch {
             /* ignore */
           }
-          onNavigate?.('standings');
+          onNavigate?.('stats/players');
         }}
         style={{ background: 'none', border: 0, padding: 0, marginLeft: 3, cursor: 'pointer', fontSize: 9.5, fontWeight: 800, color: hot, verticalAlign: 'super' }}
       >

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { SeasonPicker, Section, Table, Tiles } from '../components/report/parts';
 import { canPlayMirror, lifeLine, listOtherWorlds, playMirror, seenYears } from '../engine/otherWorld';
 import { choiceSplit, otherRunning } from '../engine/otherWorldSplit';
@@ -8,11 +8,16 @@ interface Props {
   state: LeagueState;
   onChange: (change: (state: LeagueState) => LeagueState) => void;
   onSelectPlayer: (pid: number) => void;
+  initialWorldId?: string;
+  initialSeason?: number;
 }
 
-export const OtherWorldView: React.FC<Props> = ({ state, onChange, onSelectPlayer }) => {
+export const OtherWorldView: React.FC<Props> = ({ state, onChange, onSelectPlayer, initialWorldId, initialSeason }) => {
   const worlds = listOtherWorlds(state);
-  const [id, setId] = useState<string>();
+  const [id, setId] = useState<string | undefined>(initialWorldId);
+  useEffect(() => {
+    if (initialWorldId !== undefined) setId(initialWorldId);
+  }, [initialWorldId]);
   const world = worlds.find((w) => w.id === id) ?? worlds[0];
 
   if (!world) {
@@ -48,14 +53,24 @@ export const OtherWorldView: React.FC<Props> = ({ state, onChange, onSelectPlaye
           </select>
         )}
       </div>
-      <World key={world.id} state={state} world={world} onChange={onChange} onSelectPlayer={onSelectPlayer} />
+      <World
+        key={world.id}
+        state={state}
+        world={world}
+        initialSeason={initialSeason}
+        onChange={onChange}
+        onSelectPlayer={onSelectPlayer}
+      />
     </div>
   );
 };
 
-const World: React.FC<Props & { world: OtherWorld }> = ({ state, world, onChange, onSelectPlayer }) => {
+const World: React.FC<Props & { world: OtherWorld }> = ({ state, world, initialSeason, onChange, onSelectPlayer }) => {
   const years = seenYears(state, world);
-  const [picked, setPicked] = useState<number>();
+  const [picked, setPicked] = useState<number | undefined>(initialSeason);
+  useEffect(() => {
+    if (initialSeason !== undefined) setPicked(initialSeason);
+  }, [initialSeason]);
   const [here, setHere] = useState(false);
   const running = otherRunning(state)?.id === world.id;
   const last = world.first + choiceSplit.SEASONS - 1;

@@ -13,6 +13,8 @@ export type RankingsTab = 'rankings' | 'analysts' | 'preview';
 export interface PowerRankingsViewProps {
   state: LeagueState;
   initialTab?: RankingsTab;
+  forcedTab?: RankingsTab;
+  hideHeader?: boolean;
   onSelectPlayer: (pid: number) => void;
   onSelectTeam: (tid: number) => void;
   onChange?: (change: (state: LeagueState) => LeagueState) => void;
@@ -53,11 +55,14 @@ function getTitleBarColor(pct: number): string {
 export const PowerRankingsView: React.FC<PowerRankingsViewProps> = ({
   state,
   initialTab = 'rankings',
+  forcedTab,
+  hideHeader,
   onSelectPlayer,
   onSelectTeam,
   onChange,
 }) => {
-  const [tab, setTab] = useState<RankingsTab>(initialTab);
+  const [internalTab, setTab] = useState<RankingsTab>(initialTab);
+  const tab: RankingsTab = forcedTab ?? internalTab;
   const [sortKey, setSortKey] = useState<SortKey>('rank');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
 
@@ -125,36 +130,39 @@ export const PowerRankingsView: React.FC<PowerRankingsViewProps> = ({
 
   return (
     <div className="stack">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Power Rankings &amp; Playoff Odds</h1>
-          <p className="page-subtitle">
-            Season {state.season} rankings from rosters, form and early leads, with odds from 1,000 simulated seasons.
-          </p>
+      {!hideHeader && (
+        <div className="page-header">
+          <div>
+            <h1 className="page-title">Power Rankings &amp; Playoff Odds</h1>
+            <p className="page-subtitle">
+              Season {state.season} rankings from rosters, form and early leads, with odds from 1,000 simulated seasons.
+            </p>
+          </div>
         </div>
+      )}
 
-      </div>
-
-      <div className="tabs" role="tablist" aria-label="Power rankings and analysts">
-        {(
-          [
-            ['rankings', 'Rankings & odds'],
-            ['preview', 'Season preview'],
-            ['analysts', 'Analysts'],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            className={`tab-btn ${tab === id ? 'active' : ''}`}
-            onClick={() => setTab(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {!forcedTab && (
+        <div className="tabs" role="tablist" aria-label="Power rankings and analysts">
+          {(
+            [
+              ['rankings', 'Rankings & odds'],
+              ['preview', 'Season preview'],
+              ['analysts', 'Analysts'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              className={`tab-btn ${tab === id ? 'active' : ''}`}
+              onClick={() => setTab(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {tab === 'preview' && (
         <SeasonPreviewPanel state={state} onSelectTeam={onSelectTeam} onSelectPlayer={onSelectPlayer} />

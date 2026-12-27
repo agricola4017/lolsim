@@ -83,11 +83,11 @@ export const ResignHero: React.FC<HeroProps & { onResign: (pid: number) => void;
       {winners.length > 0 && <p className="preview-sub">{winners.join(' · ')}</p>}
       <div className="report-links">
         {worlds?.completed && (
-          <button type="button" className="btn btn-primary" onClick={() => onNavigate('worlds_report')}>
+          <button type="button" className="btn btn-primary" onClick={() => onNavigate(`playoffs/review?season=${state.season}`)}>
             Full Worlds review
           </button>
         )}
-        <button type="button" className="btn btn-primary" onClick={() => onNavigate('season_report')}>
+        <button type="button" className="btn btn-primary" onClick={() => onNavigate(`stats/review?season=${state.season}`)}>
           Full season review
         </button>
       </div>

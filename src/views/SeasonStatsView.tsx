@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { getSeasonSummary, listSummarySeasons } from '../engine/seasonSummary';
 import { LeagueState, Role, ROLES, SeasonPlayerLine, SeasonSummary } from '../types';
 import { formatSigned, ordinal } from '../utils/format';
@@ -8,6 +8,8 @@ interface Props {
   onSelectPlayer: (pid: number) => void;
   onSelectTeam: (tid: number) => void;
   onSelectGame: (gid: number) => void;
+  hideHeader?: boolean;
+  initialSeason?: number;
 }
 
 const TABS = ['Overview', 'Teams', 'Players', 'Leaders', 'Your roster'] as const;
@@ -32,9 +34,12 @@ const STATS: { key: string; label: string; of: (p: SeasonPlayerLine) => number; 
   { key: 'mvp', label: 'MVP score', of: (p) => p.mvp, show: (v) => v.toFixed(1) },
 ];
 
-export const SeasonStatsView: React.FC<Props> = ({ state, onSelectPlayer, onSelectTeam, onSelectGame }) => {
+export const SeasonStatsView: React.FC<Props> = ({ state, onSelectPlayer, onSelectTeam, onSelectGame, hideHeader, initialSeason }) => {
   const seasons = useMemo(() => listSummarySeasons(state), [state]);
-  const [picked, setPicked] = useState<number>();
+  const [picked, setPicked] = useState<number | undefined>(initialSeason);
+  useEffect(() => {
+    if (initialSeason !== undefined) setPicked(initialSeason);
+  }, [initialSeason]);
   const [tab, setTab] = useState<Tab>('Overview');
   // A season that has just begun has nothing in it yet, so the last finished one opens first
   const season = picked ?? seasons[0] ?? state.season;
@@ -62,28 +67,50 @@ export const SeasonStatsView: React.FC<Props> = ({ state, onSelectPlayer, onSele
 
   return (
     <div className="stack">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Season {season} Stats</h1>
-          <p className="page-subtitle">
-            {summary.champion ? `${summary.champion} won the league.` : 'The season is still being played.'}
-          </p>
+      {hideHeader ? (
+        seasons.length > 1 && (
+          <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+            <span className="preview-sub">
+              {summary.champion ? `${summary.champion} won the league.` : 'The season is still being played.'}
+            </span>
+            <select
+              className="select"
+              aria-label="Season"
+              value={season}
+              onChange={(e) => setPicked(Number(e.target.value))}
+            >
+              {seasons.map((s) => (
+                <option key={s} value={s}>
+                  Season {s}
+                </option>
+              ))}
+            </select>
+          </div>
+        )
+      ) : (
+        <div className="page-header">
+          <div>
+            <h1 className="page-title">Season {season} Stats</h1>
+            <p className="page-subtitle">
+              {summary.champion ? `${summary.champion} won the league.` : 'The season is still being played.'}
+            </p>
+          </div>
+          {seasons.length > 1 && (
+            <select
+              className="select"
+              aria-label="Season"
+              value={season}
+              onChange={(e) => setPicked(Number(e.target.value))}
+            >
+              {seasons.map((s) => (
+                <option key={s} value={s}>
+                  Season {s}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
-        {seasons.length > 1 && (
-          <select
-            className="select"
-            aria-label="Season"
-            value={season}
-            onChange={(e) => setPicked(Number(e.target.value))}
-          >
-            {seasons.map((s) => (
-              <option key={s} value={s}>
-                Season {s}
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
+      )}
 
       <div className="tabs" role="tablist" aria-label="Season stats">
         {TABS.map((t) => (

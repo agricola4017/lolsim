@@ -36,10 +36,10 @@ export interface AwardsHistoryViewProps {
   state: LeagueState;
   onSelectPlayer: (pid: number) => void;
   onSelectTeam: (tid: number) => void;
+  onNavigate?: (view: string) => void;
 }
 
-type AwardsTab = 'races' | 'history' | 'hof' | 'progression';
-type ProgFilter = 'all' | 'user' | 'breakthroughs';
+type AwardsTab = 'races' | 'history' | 'hof';
 
 const ROLE_BG: Record<Role, string> = {
   TOP: '#d97706',
@@ -85,6 +85,7 @@ export function AwardsHistoryView({
   state,
   onSelectPlayer,
   onSelectTeam,
+  onNavigate,
 }: AwardsHistoryViewProps) {
   const [activeTab, setActiveTab] = useState<AwardsTab>(() =>
     state.awards.length > 0 &&
@@ -95,7 +96,6 @@ export function AwardsHistoryView({
   const [selectedSeason, setSelectedSeason] = useState<number>(() =>
     state.awards.length > 0 ? state.awards[state.awards.length - 1].season : state.season
   );
-  const [progFilter, setProgFilter] = useState<ProgFilter>('all');
 
   const latestAwardSeason = state.awards[state.awards.length - 1]?.season;
 
@@ -167,21 +167,6 @@ export function AwardsHistoryView({
 
     return { inducted, activeOrBubble };
   }, [state.players]);
-
-  const filteredProgression = useMemo(() => {
-    const list = state.lastProgressionReport ?? [];
-    const filtered = list.filter((e) => {
-      if (progFilter === 'user') return e.tid === state.userTid;
-      if (progFilter === 'breakthroughs') return e.breakthrough;
-      return true;
-    });
-    return [...filtered].sort((a, b) => {
-      const da = a.newOvr - a.oldOvr;
-      const db = b.newOvr - b.oldOvr;
-      if (db !== da) return db - da;
-      return b.newOvr - a.newOvr;
-    });
-  }, [state.lastProgressionReport, state.userTid, progFilter]);
 
   const renderTeamLink = (tid: number) => {
     const tm = teamMap.get(tid);
@@ -375,9 +360,18 @@ export function AwardsHistoryView({
             Awards, History &amp; Hall of Fame
           </h1>
           <p className="page-subtitle">
-            Live award races, statistical leaders, past champions, Hall of Fame, and offseason progression.
+            Live award races, statistical leaders, past champions and Hall of Fame.
           </p>
         </div>
+        {onNavigate && (
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => onNavigate(`roster/${state.userTid}/dev`)}
+          >
+            Progression Log ›
+          </button>
+        )}
       </div>
 
       {/* Tabs */}
@@ -402,13 +396,6 @@ export function AwardsHistoryView({
           onClick={() => setActiveTab('hof')}
         >
           Hall of Fame
-        </button>
-        <button
-          type="button"
-          className={`tab-btn ${activeTab === 'progression' ? 'active' : ''}`}
-          onClick={() => setActiveTab('progression')}
-        >
-          Offseason Progression
         </button>
       </div>
 
@@ -1168,189 +1155,6 @@ export function AwardsHistoryView({
         </div>
       )}
 
-      {/* TAB 4: OFFSEASON PROGRESSION */}
-      {activeTab === 'progression' && (
-        <div className="stack">
-          <div className="card">
-            <div className="card-title" style={{ flexWrap: 'wrap' }}>
-              <span className="row-wrap">
-                <TrendingUp size={16} />
-                Offseason Progression Report ({filteredProgression.length})
-              </span>
-              <div className="row-wrap" style={{ gap: 4 }}>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${progFilter === 'all' ? 'btn-primary' : ''}`}
-                  onClick={() => setProgFilter('all')}
-                >
-                  All League
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${progFilter === 'user' ? 'btn-primary' : ''}`}
-                  onClick={() => setProgFilter('user')}
-                >
-                  User Team
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${progFilter === 'breakthroughs' ? 'btn-primary' : ''}`}
-                  onClick={() => setProgFilter('breakthroughs')}
-                >
-                  Breakthroughs Only
-                </button>
-              </div>
-            </div>
-
-            {state.lastProgressionReport.length === 0 ? (
-              <p className="page-subtitle">
-                No offseason progression report yet. Advance through an offseason to view player development.
-              </p>
-            ) : filteredProgression.length === 0 ? (
-              <p className="page-subtitle">No players match the selected filter.</p>
-            ) : (
-              <div className="table-wrap">
-                <table className="z-table">
-                  <thead>
-                    <tr>
-                      <th className="sticky-col">Player</th>
-                      <th>Team</th>
-                      <th>Role</th>
-                      <th className="num">Age</th>
-                      <th>Archetype</th>
-                      <th className="num">OVR</th>
-                      <th className="num">Delta</th>
-                      <th className="num">POT</th>
-                      <th>Tags</th>
-                      <th>Notes</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredProgression.map((entry) => {
-                      const delta = entry.newOvr - entry.oldOvr;
-                      const potDelta = entry.newPot - entry.oldPot;
-                      const p = playerMap.get(entry.pid);
-                      const isUser = entry.tid === state.userTid;
-                      return (
-                        <tr
-                          key={entry.pid}
-                          className={
-                            entry.breakthrough
-                              ? 'row-success'
-                              : isUser
-                                ? 'row-user'
-                                : ''
-                          }
-                        >
-                          <td className="sticky-col">
-                            <button
-                              type="button"
-                              className="player-link"
-                              data-pid={entry.pid} onClick={() => onSelectPlayer(entry.pid)}
-                            >
-                              {p?.ign ?? entry.ign}
-                            </button>
-                          </td>
-                          <td>{renderTeamLink(entry.tid)}</td>
-                          <td>
-                            <span
-                              className={`badge role-badge ${getRoleColor(entry.role)}`}
-                              style={{ background: ROLE_BG[entry.role], fontSize: 10 }}
-                            >
-                              {entry.role}
-                            </span>
-                          </td>
-                          <td className="num">{entry.age}</td>
-                          <td>
-                            <ArchetypeBadge archetype={entry.archetype} />
-                          </td>
-                          <td className="num">
-                            {entry.oldOvr} &rarr;{' '}
-                            <span
-                              className={`ovr-pill ${entry.newOvr > 100 ? 'ovr-transcendent' : ''}`}
-                            >
-                              {entry.newOvr}
-                            </span>
-                          </td>
-                          <td
-                            className="num"
-                            style={{
-                              fontWeight: 800,
-                              color:
-                                delta > 0
-                                  ? 'var(--accent-green)'
-                                  : delta < 0
-                                    ? 'var(--accent-red)'
-                                    : 'var(--text-muted)',
-                            }}
-                          >
-                            {formatSigned(delta)}
-                          </td>
-                          <td className="num">
-                            {entry.oldPot} &rarr; <strong>{entry.newPot}</strong>
-                            {potDelta !== 0 && (
-                              <span
-                                style={{
-                                  marginLeft: 4,
-                                  fontSize: 11,
-                                  color:
-                                    potDelta > 0 ? 'var(--accent-green)' : 'var(--accent-red)',
-                                }}
-                              >
-                                ({formatSigned(potDelta)})
-                              </span>
-                            )}
-                          </td>
-                          <td>
-                            <div className="row-wrap" style={{ gap: 4 }}>
-                              {entry.breakthrough && (
-                                <span
-                                  className="badge"
-                                  style={{
-                                    background: 'rgba(34, 197, 94, 0.2)',
-                                    color: 'var(--accent-green)',
-                                  }}
-                                >
-                                  POT Breakthrough
-                                </span>
-                              )}
-                              {entry.mentorBoost && (
-                                <span
-                                  className="badge"
-                                  style={{
-                                    background: 'rgba(59, 130, 246, 0.18)',
-                                    color: 'var(--accent-blue)',
-                                  }}
-                                >
-                                  Mentor Boost
-                                </span>
-                              )}
-                              {entry.performanceCushion && (
-                                <span
-                                  className="badge"
-                                  style={{
-                                    background: 'rgba(245, 158, 11, 0.18)',
-                                    color: 'var(--accent-amber)',
-                                  }}
-                                >
-                                  Perf Cushion
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td style={{ color: 'var(--text-muted)', fontSize: 12 }}>
-                            {entry.note || '—'}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

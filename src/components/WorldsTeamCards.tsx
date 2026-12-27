@@ -30,7 +30,8 @@ export const WorldsTeamCards: React.FC<{
   worlds: WorldsTournament;
   userTid: number;
   onSelectTeam: (tid: number) => void;
-}> = ({ state, worlds, userTid, onSelectTeam }) => {
+  onNavigate?: (view: string) => void;
+}> = ({ state, worlds, userTid, onSelectTeam, onNavigate }) => {
   const mine = worlds.participants.find((p) => p.tid === userTid)?.id;
   const round = currentRound(worlds);
   const match = worlds.series.find((s) => s.round === round && !s.winnerId && mine && [s.blueId, s.redId].includes(mine));
@@ -98,10 +99,18 @@ export const WorldsTeamCards: React.FC<{
                     </ul>
                   </>
                 )}
-                {team.tid !== undefined && (
+                {team.tid !== undefined ? (
                   <button type="button" className="btn btn-sm" onClick={() => onSelectTeam(team.tid!)}>
                     See the club
                   </button>
+                ) : (
+                  onNavigate &&
+                  team.id.startsWith('intl-') &&
+                  state.internationalRivals?.some((r) => r.id === team.id) && (
+                    <button type="button" className="btn btn-sm" onClick={() => onNavigate(`world/${team.id}`)}>
+                      See the club
+                    </button>
+                  )
                 )}
               </details>
             );

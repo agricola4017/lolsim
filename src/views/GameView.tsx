@@ -23,6 +23,7 @@ import { getLiveGame } from '../utils/liveGame';
 import { LiveClock } from '../components/LiveClock';
 import { eventDelays, eventSeconds, LIVE_SPEEDS, LiveSpeed, loadLiveSpeed, saveLiveSpeed } from '../utils/livePace';
 import { findGame, getMatchTeams, isClashGame, isWorldsGame, MatchTeam } from '../utils/matchLookup';
+import { listWorldsSeasons } from '../engine/worldsReport';
 
 export interface GameViewProps {
   state: LeagueState;
@@ -32,6 +33,8 @@ export interface GameViewProps {
   onLiveFinished?: (gid: number) => void;
   onSelectGame: (gid: number) => void;
   onSelectPlayer: (pid: number) => void;
+  onSelectTeam?: (tid: number) => void;
+  onNavigate?: (target: string) => void;
   onBack: () => void;
 }
 
@@ -82,8 +85,18 @@ export const GameView: React.FC<GameViewProps> = ({
   onLiveFinished,
   onSelectGame,
   onSelectPlayer,
+  onSelectTeam,
+  onNavigate,
   onBack,
 }) => {
+  const openClub = (team?: MatchTeam) => {
+    if (!team) return undefined;
+    if (team.tid !== undefined && onSelectTeam) return () => onSelectTeam(team.tid!);
+    if (team.id && onNavigate && state.internationalRivals?.some((r) => r.id === team.id)) {
+      return () => onNavigate(`world/${team.id}`);
+    }
+    return undefined;
+  };
   const leaguePids = useMemo(() => new Set(state.players.map((p) => p.pid)), [state.players]);
 
   const game = useMemo(
@@ -545,9 +558,20 @@ export const GameView: React.FC<GameViewProps> = ({
                   style={{ background: blueTeam.color, width: 12, height: 12 }}
                 />
               )}
-              <span style={{ fontSize: 19, fontWeight: 800 }}>
-                {blueTeam?.name ?? 'Blue Team'}
-              </span>
+              {openClub(blueTeam) ? (
+                <button
+                  type="button"
+                  className="player-link"
+                  style={{ fontSize: 19, fontWeight: 800, color: 'var(--text-main)' }}
+                  onClick={openClub(blueTeam)}
+                >
+                  {blueTeam?.name ?? 'Blue Team'}
+                </button>
+              ) : (
+                <span style={{ fontSize: 19, fontWeight: 800 }}>
+                  {blueTeam?.name ?? 'Blue Team'}
+                </span>
+              )}
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
               Gold: <strong>{formatGoldShort(displayBlue.gold)}</strong> · Towers:{' '}
@@ -604,9 +628,20 @@ export const GameView: React.FC<GameViewProps> = ({
               className="row-wrap"
               style={{ gap: 8, marginTop: 6, justifyContent: 'flex-end' }}
             >
-              <span style={{ fontSize: 19, fontWeight: 800 }}>
-                {redTeam?.name ?? 'Red Team'}
-              </span>
+              {openClub(redTeam) ? (
+                <button
+                  type="button"
+                  className="player-link"
+                  style={{ fontSize: 19, fontWeight: 800, color: 'var(--text-main)' }}
+                  onClick={openClub(redTeam)}
+                >
+                  {redTeam?.name ?? 'Red Team'}
+                </button>
+              ) : (
+                <span style={{ fontSize: 19, fontWeight: 800 }}>
+                  {redTeam?.name ?? 'Red Team'}
+                </span>
+              )}
               {redTeam && (
                 <span
                   className="team-dot"
@@ -688,6 +723,31 @@ export const GameView: React.FC<GameViewProps> = ({
             <ArrowLeft size={14} />
             Back
           </button>
+          {onNavigate &&
+            (isWorldsGame(game) ? (
+              <>
+                <button type="button" className="btn btn-sm" onClick={() => onNavigate(`playoffs?season=${game.season}`)}>
+                  Worlds Bracket ›
+                </button>
+                {listWorldsSeasons(state).includes(game.season) && (
+                  <button type="button" className="btn btn-sm" onClick={() => onNavigate(`playoffs/review?season=${game.season}`)}>
+                    Worlds Review ›
+                  </button>
+                )}
+              </>
+            ) : isClashGame(game) ? (
+              <button type="button" className="btn btn-sm" onClick={() => onNavigate('world/clash')}>
+                Clash Bracket ›
+              </button>
+            ) : game.playoffs ? (
+              <button type="button" className="btn btn-sm" onClick={() => onNavigate(`playoffs?season=${game.season}`)}>
+                Playoffs Bracket ›
+              </button>
+            ) : (
+              <button type="button" className="btn btn-sm" onClick={() => onNavigate('schedule')}>
+                Schedule ›
+              </button>
+            ))}
           <div>
             <h1 className="page-title" style={{ fontSize: 19 }}>
               {seriesInfo}
@@ -808,7 +868,13 @@ export const GameView: React.FC<GameViewProps> = ({
 
       {liveFinished ? (
         <>
-          <ResultBanner state={state} game={game} onSelectPlayer={onSelectPlayer} />
+          <ResultBanner
+            state={state}
+            game={game}
+            onSelectPlayer={onSelectPlayer}
+            onSelectTeam={onSelectTeam}
+            onNavigate={onNavigate}
+          />
           <div className="tabs">
             {([['summary', 'Summary'], ['box', 'Head to head'], ['log', 'Play-by-Play']] as const).map(
               ([id, label]) => (

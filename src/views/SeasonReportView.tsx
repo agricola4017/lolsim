@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { GameLink, Jumps, SeasonPicker, Section, Table, Tiles } from '../components/report/parts';
 import { ChampionLine, Record2, ReportPlayer, SeasonReport, SeriesLine, buildSeasonReport } from '../engine/seasonReport';
 import { getSeasonSummary, listSummarySeasons } from '../engine/seasonSummary';
+import { listOtherWorlds, seenYears } from '../engine/otherWorld';
 import { LeagueState, SeasonPlayerLine, SeasonSummary } from '../types';
 import { formatSigned, ordinal } from '../utils/format';
 
@@ -10,14 +11,19 @@ interface Props {
   onSelectPlayer: (pid: number) => void;
   onSelectGame: (gid: number) => void;
   onNavigate: (view: string) => void;
+  hideHeader?: boolean;
+  initialSeason?: number;
 }
 
 const rec = (r: Record2) => `${r.wins}–${r.losses}`;
 const kda = (p: SeasonPlayerLine) => (p.kills + p.assists) / Math.max(1, p.deaths);
 
-export const SeasonReportView: React.FC<Props> = ({ state, onSelectPlayer, onSelectGame, onNavigate }) => {
+export const SeasonReportView: React.FC<Props> = ({ state, onSelectPlayer, onSelectGame, onNavigate, hideHeader, initialSeason }) => {
   const seasons = useMemo(() => listSummarySeasons(state), [state]);
-  const [picked, setPicked] = useState<number>();
+  const [picked, setPicked] = useState<number | undefined>(initialSeason);
+  useEffect(() => {
+    if (initialSeason !== undefined) setPicked(initialSeason);
+  }, [initialSeason]);
   const season = picked ?? seasons[0];
   const data = useMemo(
     () => (season === undefined ? undefined : { report: buildSeasonReport(state, season), summary: getSeasonSummary(state, season) }),
@@ -36,6 +42,7 @@ export const SeasonReportView: React.FC<Props> = ({ state, onSelectPlayer, onSel
   const awards = state.awards.find((a) => a.season === season);
   const choices = state.seasonReviews?.find((r) => r.season === season && r.tid === summary.userTid);
   const hasWorlds = Boolean(state.worldsReports?.some((r) => r.season === season)) || [state.worlds, ...(state.worldsHistory ?? [])].some((w) => w?.season === season && w.completed);
+  const otherWorldMatch = listOtherWorlds(state).find((w) => seenYears(state, w).some((y) => y.season === season));
   const player = (p: { pid: number; ign: string }) => (
     <button type="button" className="player-link" data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>
       {p.ign}
@@ -44,22 +51,56 @@ export const SeasonReportView: React.FC<Props> = ({ state, onSelectPlayer, onSel
 
   return (
     <div className="stack report">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Season {season} review</h1>
-          <p className="page-subtitle">
-            {summary.champion ? `${summary.champion} won the league.` : 'The season is still being played, so this is the story so far.'}
-          </p>
+      {hideHeader ? (
+        <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 8 }}>
+          <span className="preview-sub">
+            Season {season} · {summary.champion ? `${summary.champion} won the league.` : 'The story so far.'}
+          </span>
+          <div className="row-wrap" style={{ gap: 8 }}>
+            <SeasonPicker seasons={seasons} season={season} onPick={setPicked} />
+            {hasWorlds && (
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => onNavigate(`playoffs/review?season=${season}`)}>
+                Worlds review
+              </button>
+            )}
+            {otherWorldMatch && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => onNavigate(`other_world?world=${encodeURIComponent(otherWorldMatch.id)}&season=${season}`)}
+              >
+                Other world ›
+              </button>
+            )}
+          </div>
         </div>
-        <div className="row-wrap" style={{ gap: 8 }}>
-          <SeasonPicker seasons={seasons} season={season} onPick={setPicked} />
-          {hasWorlds && (
-            <button type="button" className="btn btn-primary" onClick={() => onNavigate('worlds_report')}>
-              Worlds review
-            </button>
-          )}
+      ) : (
+        <div className="page-header">
+          <div>
+            <h1 className="page-title">Season {season} review</h1>
+            <p className="page-subtitle">
+              {summary.champion ? `${summary.champion} won the league.` : 'The season is still being played, so this is the story so far.'}
+            </p>
+          </div>
+          <div className="row-wrap" style={{ gap: 8 }}>
+            <SeasonPicker seasons={seasons} season={season} onPick={setPicked} />
+            {hasWorlds && (
+              <button type="button" className="btn btn-primary" onClick={() => onNavigate(`playoffs/review?season=${season}`)}>
+                Worlds review
+              </button>
+            )}
+            {otherWorldMatch && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => onNavigate(`other_world?world=${encodeURIComponent(otherWorldMatch.id)}&season=${season}`)}
+              >
+                Other world ›
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       <Jumps
         to={[

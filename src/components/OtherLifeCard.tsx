@@ -24,7 +24,10 @@ export const OtherLifeCard: React.FC<{ state: LeagueState; player: Player }> = (
     <div className="card">
       <div className="card-title">
         <span>Their other life</span>
-        <a className="player-link" href="#/other-world">
+        <a
+          className="player-link"
+          href={`#/other-world?world=${encodeURIComponent(life.world.id)}&season=${life.season}`}
+        >
           Visit that world
         </a>
       </div>
