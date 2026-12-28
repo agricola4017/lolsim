@@ -32,6 +32,8 @@ const MAX_TRANSFER_LOG = 40;
 const AI_BUYOUT_RESERVE = 300;
 const MAX_WINTER_FAS = 6;
 const MIN_WINTER_FAS = 4;
+/** A winter free agent from abroad is at least this far below an average home starter. */
+const WINTER_FA_GAP = 2;
 const MAX_AI_BUYOUTS = 2;
 const MAX_AI_EXPORTS = 2;
 
@@ -316,6 +318,11 @@ export function openWinterMarket(state: LeagueState): void {
   const rivals = ensureInternationalRivals(state);
   const targetCount = MIN_WINTER_FAS + Math.floor(Math.random() * (MAX_WINTER_FAS - MIN_WINTER_FAS + 1));
 
+  // Clubs abroad are stronger than this league's. If their best came over free every winter, ratings
+  // here would climb year after year, so only players around the level of this league are let go.
+  const home = state.players.filter((p) => p.tid >= 0 && p.rosterSlot < 5);
+  const ceiling = home.reduce((sum, p) => sum + p.ratings.ovr, 0) / Math.max(1, home.length) - WINTER_FA_GAP;
+
   const candidates = rivals
     .filter((club) => club.era?.phase === 'fade' || club.era?.phase === 'rebuild')
     .flatMap((club) =>
@@ -324,7 +331,8 @@ export function openWinterMarket(state: LeagueState): void {
           (s) =>
             !isStar(club, s) &&
             !isExcludedByWorldsStar(state, s) &&
-            s.ratings.season !== state.season + 1
+            s.ratings.season !== state.season + 1 &&
+            s.ratings.ovr <= ceiling
         )
         .map((starter, _, __) => ({ club, starter, slot: club.starters.indexOf(starter) }))
     )
