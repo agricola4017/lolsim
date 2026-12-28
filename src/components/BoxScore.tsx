@@ -1,28 +1,17 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Star } from 'lucide-react';
-import { GamePlayerBox, GameRecord, GameTeamBox, KillKind, Role, ROLES } from '../types';
+import { GamePlayerBox, GameRecord, GameTeamBox, KillKind, ROLES } from '../types';
 import { formatKda, formatPct } from '../utils/format';
 import { MatchTeam } from '../utils/matchLookup';
 import { TeamLogo } from './TeamLogo';
+import { gapOf, kdaRatio, PLAYER_STATS, ROLE_COLORS, shade, signed, Stat, thousands, whole } from './matchStats';
 
 /**
  * A finished match as a classic box score (a line per team, then a table of players per side), with
- * the advanced stats head to head underneath. Your side comes first. All the text is one size, so
- * the numbers read as easily as the names.
+ * a grid of gaps underneath: stats down the side, lanes across. Your side comes first. All the text
+ * is one size, so the numbers read as easily as the names.
  */
 
-const ROLE_COLORS: Record<Role, string> = {
-  TOP: '#d97706',
-  JGL: '#059669',
-  MID: '#2563eb',
-  ADC: '#dc2626',
-  SUP: '#7c3aed',
-};
-
-const thousands = (v: number) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v)));
-const whole = (v: number) => String(Math.round(v));
-const signed = (v: number) => (v > 0 ? `+${thousands(v)}` : thousands(v));
-const percent = (v: number) => formatPct(v / 100, 0);
 const sum = (box: GameTeamBox, of: (p: GamePlayerBox) => number) => box.players.reduce((n, p) => n + of(p), 0);
 
 interface Side {
@@ -59,93 +48,72 @@ const COLUMNS: { head: string; title: string; player: (p: GamePlayerBox) => stri
   { head: 'MVP', title: 'MVP score', player: (p) => p.mvpScore.toFixed(1), team: () => '' },
 ];
 
-/* Head to head */
+/* The grid of gaps */
 
-interface Stat<T> {
+/** A row of the grid. Rows with no team figure leave the last column empty. */
+interface Row {
   label: string;
-  of: (side: T) => number;
-  show: (v: number) => string;
-  /** `of` is already the left side's lead, so there are no two values to set side by side. */
-  lead?: boolean;
-  /** Neither more nor less is better, as with damage taken. */
-  neutral?: boolean;
-  /** Leaves the row out when it says no for both sides. */
-  when?: (side: T) => boolean;
+  player: Stat<GamePlayerBox>;
+  team?: (t: GameTeamBox) => number;
+  group?: string;
 }
 
+const teamSum = (of: (p: GamePlayerBox) => number) => (t: GameTeamBox) => sum(t, of);
+const stat = (label: string) => PLAYER_STATS.find((s) => s.label === label)!;
+const row = (label: string, team?: (t: GameTeamBox) => number, group?: string): Row => ({ label, player: stat(label), team, group });
+
+const ROWS: Row[] = [
+  row('Kills', (t) => t.kills, 'Fight'),
+  row('Deaths', (t) => t.deaths),
+  row('Assists', (t) => t.assists),
+  row('KDA', kdaRatio),
+  row('Damage', (t) => t.damage),
+  row('DPM', teamSum((p) => Math.round(p.dpm))),
+  row('Kill part.'),
+  row('Dmg taken', teamSum((p) => p.damageTaken ?? 0)),
+  row('Gold', (t) => t.gold, 'Economy'),
+  row('Gold at 15', teamSum((p) => p.goldDiff15)),
+  row('CS', teamSum((p) => p.cs)),
+  row('CS at 15', teamSum((p) => p.csAt15)),
+  row('Vision', teamSum((p) => p.visionScore), 'Vision'),
+  row('Wards put', teamSum((p) => p.wardsPlaced)),
+  row('Wards cleared', teamSum((p) => p.wardsCleared)),
+];
+
 const KILL_KINDS: [KillKind, string][] = [
-  ['solo', 'Solo kills'],
   ['gank', 'Ganks'],
   ['dive', 'Tower dives'],
   ['pick', 'Picks'],
   ['teamfight', 'Teamfights'],
 ];
 
-const TEAM_STATS: Stat<GameTeamBox>[] = [
-  { label: 'Gold', of: (t) => t.gold, show: thousands },
-  { label: 'Gold at 15', of: (t) => sum(t, (p) => p.goldDiff15), show: thousands, lead: true },
-  { label: 'Damage', of: (t) => t.damage, show: thousands },
-  { label: 'Dmg taken', of: (t) => sum(t, (p) => p.damageTaken ?? 0), show: thousands, neutral: true, when: (t) => t.players.some((p) => p.damageTaken !== undefined) },
-  { label: 'CS', of: (t) => sum(t, (p) => p.cs), show: whole },
-  { label: 'Vision', of: (t) => sum(t, (p) => p.visionScore), show: whole },
-  { label: 'Wards placed', of: (t) => sum(t, (p) => p.wardsPlaced), show: whole },
-  { label: 'Wards cleared', of: (t) => sum(t, (p) => p.wardsCleared), show: whole },
-  ...KILL_KINDS.map(([kind, label]): Stat<GameTeamBox> => ({
-    label,
-    of: (t) => sum(t, (p) => p.killKinds?.[kind] ?? 0),
-    show: whole,
-    when: (t) => t.players.some((p) => p.killKinds),
-  })),
-  { label: 'Saves', of: (t) => sum(t, (p) => p.saves ?? 0), show: whole, when: (t) => t.players.some((p) => p.saves !== undefined) },
-  { label: 'Steals', of: (t) => sum(t, (p) => p.steals ?? 0), show: whole, when: (t) => t.players.some((p) => p.steals) },
+const MORE_ROWS: Row[] = [
+  { ...row('Dmg share'), group: 'More' },
+  row('Solo kills', teamSum((p) => p.soloKills)),
+  ...KILL_KINDS.map(([kind, label]): Row => {
+    const of = (p: GamePlayerBox) => p.killKinds?.[kind] ?? 0;
+    return { label, player: { label, of, show: whole, when: (p) => p.killKinds !== undefined }, team: teamSum(of) };
+  }),
+  row('Saves', teamSum((p) => p.saves ?? 0)),
+  row('Steals', teamSum((p) => p.steals ?? 0)),
+  row('MVP score'),
 ];
 
-const PLAYER_STATS: Stat<GamePlayerBox>[] = [
-  { label: 'KDA', of: (p) => (p.kills + p.assists) / Math.max(1, p.deaths), show: (v) => v.toFixed(2) },
-  { label: 'Gold', of: (p) => p.gold, show: thousands },
-  { label: 'Gold at 15', of: (p) => p.goldDiff15, show: thousands, lead: true },
-  { label: 'CS', of: (p) => p.cs, show: whole },
-  { label: 'CS at 15', of: (p) => p.csAt15, show: whole },
-  { label: 'Damage', of: (p) => p.damage, show: thousands },
-  { label: 'DPM', of: (p) => Math.round(p.dpm), show: whole },
-  { label: 'Dmg share', of: (p) => Math.round(p.damageShare * 100), show: percent },
-  { label: 'Dmg taken', of: (p) => p.damageTaken ?? 0, show: thousands, neutral: true, when: (p) => p.damageTaken !== undefined },
-  { label: 'Kill part.', of: (p) => Math.round(p.kp * 100), show: percent },
-  { label: 'Solo kills', of: (p) => p.soloKills, show: whole },
-  { label: 'Vision', of: (p) => p.visionScore, show: whole },
-  { label: 'Wards placed', of: (p) => p.wardsPlaced, show: whole },
-  { label: 'Wards cleared', of: (p) => p.wardsCleared, show: whole },
-  { label: 'Saves', of: (p) => p.saves ?? 0, show: whole, when: (p) => p.saves !== undefined },
-  { label: 'Steals', of: (p) => p.steals ?? 0, show: whole, when: (p) => Boolean(p.steals) },
-  { label: 'MVP score', of: (p) => p.mvpScore, show: (v) => v.toFixed(1) },
-];
-
-/** The gap between the sides, coloured by whether the left one is ahead. */
-const Delta: React.FC<{ value: number; show: (v: number) => string; neutral?: boolean }> = ({ value, show, neutral }) => {
-  const size = show(Math.abs(value)).replace('%', '');
-  const even = Number(size) === 0;
-  return (
-    <span className={`box-delta ${even || neutral ? '' : value > 0 ? 'up' : 'down'}`}>
-      {even ? '0' : `${value > 0 ? '+' : '−'}${size}`}
-    </span>
-  );
-};
-
-function StatRows<T>({ stats, left, right }: { stats: Stat<T>[]; left: T; right: T }) {
-  return (
-    <>
-      {stats
-        .filter((s) => !s.when || s.when(left) || s.when(right))
-        .map((s) => (
-          <div key={s.label} className="box-row">
-            <span>{s.lead ? '' : s.show(s.of(left))}</span>
-            <span className="box-label">{s.label}</span>
-            <Delta value={s.lead ? s.of(left) : s.of(left) - s.of(right)} show={s.show} neutral={s.neutral} />
-            <span className="box-right">{s.lead ? '' : s.show(s.of(right))}</span>
-          </div>
-        ))}
-    </>
-  );
+/** One square: the gap, how to shade it, and both figures for the line under the grid. */
+function cellOf<T>(stat: Stat<T>, left: T, right: T, leadScale: number) {
+  const a = stat.of(left);
+  const b = stat.of(right);
+  const value = stat.lead ? a : a - b;
+  const { text, way } = gapOf(value, stat.show, stat.low);
+  const scale = stat.lead ? leadScale : (Math.abs(a) + Math.abs(b)) / 2;
+  return {
+    // Squares are narrow, so large figures drop their decimal
+    text: text.length > 5 ? text.replace(/\.\dk$/, 'k') : text,
+    full: text,
+    way: stat.neutral ? '' : way,
+    heat: Math.abs(value) / Math.max(1, scale) / 0.6,
+    values: stat.lead ? null : [stat.show(a), stat.show(b)],
+  };
 }
 
 export const BoxScore: React.FC<{
@@ -160,6 +128,30 @@ export const BoxScore: React.FC<{
   // Your club reads from the left and comes first, whichever side of the map it had
   const sides = game.red.tid === userTid && userTid >= 0 ? [redSide, blueSide] : [blueSide, redSide];
   const [left, right] = sides;
+  const [more, setMore] = useState(false);
+  const [picked, setPicked] = useState<{ row: string; col: number } | null>(null);
+  useEffect(() => setPicked(null), [game.gid]);
+
+  const lanes = ROLES.map((role) => ({
+    role,
+    a: left.box.players.find((p) => p.role === role),
+    b: right.box.players.find((p) => p.role === role),
+  })).filter((l): l is { role: (typeof ROLES)[number]; a: GamePlayerBox; b: GamePlayerBox } => Boolean(l.a && l.b));
+  const rows = more ? [...ROWS, ...MORE_ROWS] : ROWS;
+
+  /** The squares of one row: a lane each, then the teams. */
+  const cells = (r: Row) => [
+    ...lanes.map(({ a, b }) =>
+      r.player.when && !r.player.when(a) && !r.player.when(b) ? null : cellOf(r.player, a, b, a.gold * 0.15)
+    ),
+    r.team ? cellOf<GameTeamBox>({ ...r.player, of: r.team, when: undefined }, left.box, right.box, left.box.gold * 0.08) : null,
+  ];
+
+  const pickedRow = picked && rows.find((r) => r.label === picked.row);
+  const pickedCell = pickedRow ? cells(pickedRow)[picked!.col] : null;
+  const pickedNames = picked && picked.col < lanes.length
+    ? [lanes[picked.col].a.ign, lanes[picked.col].b.ign]
+    : [sideName(left), sideName(right)];
 
   const logo = (s: Side) =>
     s.team && (
@@ -174,16 +166,6 @@ export const BoxScore: React.FC<{
           <Star size={11} fill="#eab308" />
         </span>
       )}
-    </span>
-  );
-
-  const player = (p: GamePlayerBox, align: '' | 'box-right') => (
-    <span className={`box-player ${align}`}>
-      {name(p)}
-      <span className="box-muted">{p.champName}</span>
-      <span>
-        {p.kills}/{p.deaths}/{p.assists}
-      </span>
     </span>
   );
 
@@ -276,37 +258,83 @@ export const BoxScore: React.FC<{
         </div>
       ))}
 
-      <div className="card box-card">
-        <div className="box-matchup box-h2h-title">
-          <span className="box-team">
-            {logo(left)}
-            <strong>{sideName(left)}</strong>
-          </span>
-          <strong>Head to head</strong>
-          <span className="box-team box-right">
-            <strong>{sideName(right)}</strong>
-            {logo(right)}
-          </span>
+      <div className="card box-grid-card">
+        <div className="box-muted box-note">Head to head · + means {sideName(left)} has more</div>
+        <div className="box-key">
+          {lanes.map(({ role, a, b }) => (
+            <React.Fragment key={role}>
+              <span>
+                <strong>{a.ign}</strong> <span className="box-muted">{a.champName}</span>
+              </span>
+              <strong className="box-key-role" style={{ color: ROLE_COLORS[role] }}>
+                {role}
+              </strong>
+              <span className="box-right">
+                <span className="box-muted">{b.champName}</span> <strong>{b.ign}</strong>
+              </span>
+            </React.Fragment>
+          ))}
         </div>
-        <div className="box-muted box-note">+ means {sideName(left)} ahead</div>
 
-        <StatRows stats={TEAM_STATS} left={left.box} right={right.box} />
+        <table className="box-grid">
+          <thead>
+            <tr>
+              <th>{sideName(left)} gap</th>
+              {lanes.map(({ role }) => (
+                <th key={role} style={{ color: ROLE_COLORS[role] }}>
+                  {role}
+                </th>
+              ))}
+              <th>Team</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <React.Fragment key={r.label}>
+                {r.group && (
+                  <tr className="box-group">
+                    <td colSpan={lanes.length + 2}>{r.group}</td>
+                  </tr>
+                )}
+                <tr>
+                  <td>{r.label}</td>
+                  {cells(r).map((c, col) => (
+                    <td key={col}>
+                      {c && (
+                        <button
+                          type="button"
+                          className={`box-cell box-delta ${c.way} ${picked?.row === r.label && picked.col === col ? 'picked' : ''}`}
+                          style={shade(c.way, c.heat)}
+                          onClick={() => setPicked({ row: r.label, col })}
+                        >
+                          {c.text}
+                        </button>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              </React.Fragment>
+            ))}
+          </tbody>
+        </table>
 
-        {ROLES.map((role) => {
-          const a = left.box.players.find((p) => p.role === role);
-          const b = right.box.players.find((p) => p.role === role);
-          if (!a || !b) return null;
-          return (
-            <div key={role} className="box-lane">
-              <div className="box-matchup">
-                {player(a, '')}
-                <strong style={{ color: ROLE_COLORS[role] }}>{role}</strong>
-                {player(b, 'box-right')}
-              </div>
-              <StatRows stats={PLAYER_STATS} left={a} right={b} />
-            </div>
-          );
-        })}
+        <button type="button" className="btn btn-sm box-more-btn" aria-expanded={more} onClick={() => setMore((m) => !m)}>
+          {more ? 'Fewer stats' : 'More stats'}
+        </button>
+
+        <div className="box-detail" aria-live="polite">
+          {pickedRow && pickedCell ? (
+            <>
+              <strong>{pickedRow.label}</strong>
+              {pickedCell.values
+                ? ` · ${pickedNames[0]} ${pickedCell.values[0]} vs ${pickedNames[1]} ${pickedCell.values[1]} · `
+                : ` · ${pickedNames[0]} against ${pickedNames[1]} · `}
+              <span className={`box-delta ${pickedCell.way}`}>{pickedCell.full}</span>
+            </>
+          ) : (
+            <span className="box-muted">Tap any square to see both numbers.</span>
+          )}
+        </div>
       </div>
     </div>
   );

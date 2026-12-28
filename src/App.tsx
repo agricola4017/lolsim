@@ -1667,6 +1667,7 @@ export default function App({ boot }: { boot: BootResult }) {
               onGodModeSendToFA={(pid) => setState((prev) => releasePlayer(prev, pid, true))}
               actions={playerActions(selectedPid)}
               onSharePlayer={(pid) => setShareCard({ kind: 'player', pid })}
+              onSelectGame={(gid) => openGame(gid, false)}
             />
           )}
 

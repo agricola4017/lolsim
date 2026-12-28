@@ -20,6 +20,7 @@ import { getPlayerAdvancedStats } from '../engine/analytics';
 import { summarizeImpact } from '../engine/impact';
 import { ImpactCard } from '../components/ImpactCard';
 import { getPlayerLastNStats } from '../engine/trends';
+import { RecentMatchups } from '../components/RecentMatchups';
 import {
   ARCHETYPE_PROFILES,
   getPlayerDevStatus,
@@ -74,6 +75,7 @@ export interface PlayerViewProps {
   /** What can be done with this player now. */
   actions: PlayerAction[];
   onSharePlayer?: (pid: number) => void;
+  onSelectGame?: (gid: number) => void;
 }
 
 type PlayerTab = 'overview' | 'growth' | 'stats' | 'story';
@@ -221,6 +223,7 @@ function PlayerProfile({
   onToggleEditor,
   actions,
   onSharePlayer,
+  onSelectGame,
 }: PlayerViewProps & {
   player: Player;
   canEdit: boolean;
@@ -1039,39 +1042,13 @@ function PlayerProfile({
                   </div>
                 </div>
 
-                <div className="row-wrap" style={{ gap: 6 }}>
-                  {last5.games.map((g) => (
-                    <span
-                      key={g.gid}
-                      className="badge"
-                      title={`S${g.season} Day ${g.day} • ${g.dpm} DPM • ${g.csm} CS/m • GD@15 ${formatSigned(g.gd15)}`}
-                      style={{
-                        padding: '4px 9px',
-                        fontSize: 11.5,
-                        background: g.won
-                          ? 'rgba(34, 197, 94, 0.14)'
-                          : 'rgba(220, 53, 69, 0.14)',
-                        border: `1px solid ${
-                          g.won ? 'rgba(34, 197, 94, 0.38)' : 'rgba(220, 53, 69, 0.38)'
-                        }`,
-                        color: 'var(--text-main)',
-                        gap: 5,
-                      }}
-                    >
-                      <strong style={{ color: g.won ? 'var(--accent-green)' : 'var(--accent-red)' }}>
-                        {g.won ? 'W' : 'L'}
-                      </strong>
-                      <span>
-                        {g.kills}/{g.deaths}/{g.assists}
-                      </span>
-                      <span style={{ fontWeight: 600 }}>{g.champName}</span>
-                      <span style={{ color: 'var(--text-muted)' }}>vs {g.oppAbbrev}</span>
-                    </span>
-                  ))}
-                </div>
               </div>
             )}
           </div>
+
+          {last5.gp > 0 && (
+            <RecentMatchups state={state} pid={player.pid} gids={last5.games.map((g) => g.gid)} onSelectGame={onSelectGame} />
+          )}
 
           <ImpactCard state={state} player={player} />
         </>
