@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Star } from 'lucide-react';
+import { computeGameOpggRatings, opScoreTone } from '../engine/opggRatings';
 import { GamePlayerBox, GameRecord, GameTeamBox, KillKind, ROLES } from '../types';
-import { formatKda, formatPct } from '../utils/format';
+import { formatKda, formatPct, ordinal } from '../utils/format';
 import { MatchTeam } from '../utils/matchLookup';
 import { TeamLogo } from './TeamLogo';
 import { LaneCard } from './LaneCard';
@@ -47,7 +48,6 @@ const COLUMNS: { head: string; title: string; player: (p: GamePlayerBox) => stri
   { head: 'KP', title: 'Kill participation', player: (p) => formatPct(p.kp, 0), team: () => '' },
   { head: 'GD@15', title: 'Gold lead over the lane opponent at 15 minutes', player: (p) => signed(p.goldDiff15), team: (t) => signed(sum(t, (p) => p.goldDiff15)) },
   { head: 'Vis', title: 'Vision score', player: (p) => String(p.visionScore), team: (t) => String(sum(t, (p) => p.visionScore)) },
-  { head: 'MVP', title: 'MVP score', player: (p) => p.mvpScore.toFixed(1), team: () => '' },
 ];
 
 /* The grid of gaps */
@@ -133,10 +133,76 @@ export const BoxScore: React.FC<{
   const [more, setMore] = useState(false);
   const [picked, setPicked] = useState<{ row: string; col: number } | null>(null);
   const [chosenLane, setChosenLane] = useState<number | null>(null);
+  const [graphMetric, setGraphMetric] = useState<'damage' | 'taken' | 'gold' | 'vision'>('damage');
+  const opRatings = useMemo(() => computeGameOpggRatings(game), [game]);
   useEffect(() => {
     setPicked(null);
     setChosenLane(null);
   }, [game.gid]);
+
+  const hasTaken = [...left.box.players, ...right.box.players].some((p) => p.damageTaken !== undefined);
+  const metricDefs: {
+    id: 'damage' | 'taken' | 'gold' | 'vision';
+    label: string;
+    title: string;
+    of: (p: GamePlayerBox) => number;
+    step: number;
+    fmt: (v: number) => string;
+    fmtTick: (v: number) => string;
+  }[] = [
+    {
+      id: 'damage',
+      label: 'Damage',
+      title: 'Damage to Champions',
+      of: (p) => p.damage,
+      step: 5000,
+      fmt: (v) => Math.round(v).toLocaleString(),
+      fmtTick: (v) => (v === 0 ? '0' : `${Math.round(v / 1000)}k`),
+    },
+    ...(hasTaken
+      ? [{
+          id: 'taken' as const,
+          label: 'Dmg Taken',
+          title: 'Damage Taken',
+          of: (p: GamePlayerBox) => p.damageTaken ?? 0,
+          step: 5000,
+          fmt: (v: number) => Math.round(v).toLocaleString(),
+          fmtTick: (v: number) => (v === 0 ? '0' : `${Math.round(v / 1000)}k`),
+        }]
+      : []),
+    {
+      id: 'gold',
+      label: 'Gold',
+      title: 'Gold Earned',
+      of: (p) => p.gold,
+      step: 5000,
+      fmt: (v) => Math.round(v).toLocaleString(),
+      fmtTick: (v) => (v === 0 ? '0' : `${Math.round(v / 1000)}k`),
+    },
+    {
+      id: 'vision',
+      label: 'Vision',
+      title: 'Vision Score',
+      of: (p) => p.visionScore,
+      step: 20,
+      fmt: (v) => String(Math.round(v)),
+      fmtTick: (v) => String(Math.round(v)),
+    },
+  ];
+  const activeMetric = metricDefs.find((m) => m.id === graphMetric) ?? metricDefs[0];
+  const allGraphVals = [...left.box.players, ...right.box.players].map((p) => activeMetric.of(p));
+  const rawMax = Math.max(1, ...allGraphVals);
+  const dynamicStep =
+    activeMetric.id === 'vision'
+      ? rawMax > 100 ? 30 : 20
+      : rawMax > 55000 ? 15000 : rawMax > 28000 ? 10000 : 5000;
+  const axisMax = Math.max(dynamicStep, Math.ceil(rawMax / dynamicStep) * dynamicStep);
+  const axisTicks: number[] = [];
+  for (let v = 0; v <= axisMax; v += dynamicStep) axisTicks.push(v);
+  const topGraphVal = Math.max(...allGraphVals);
+  const leftMetricSum = left.box.players.reduce((s, p) => s + activeMetric.of(p), 0);
+  const rightMetricSum = right.box.players.reduce((s, p) => s + activeMetric.of(p), 0);
+  const formatSigned1 = (v: number) => (v > 0 ? `+${v.toFixed(1)}` : v < 0 ? `−${Math.abs(v).toFixed(1)}` : '0.0');
 
   const lanes = ROLES.map((role) => ({
     role,
@@ -214,6 +280,106 @@ export const BoxScore: React.FC<{
         </table>
       </div>
 
+      {lanes.length > 0 && (
+        <div className="card box-h2h-card">
+          <div className="card-title" style={{ marginBottom: 6, flexWrap: 'wrap', gap: 6 }}>
+            <span className="row-wrap" style={{ gap: 8 }}>
+              <span className="box-name">
+                {logo(left)}
+                <strong>{sideName(left)}</strong>
+                {left.box.won && <span className="box-won">W</span>}
+              </span>
+              <span className="box-muted">vs</span>
+              <span className="box-name">
+                {logo(right)}
+                <strong>{sideName(right)}</strong>
+                {right.box.won && <span className="box-won">W</span>}
+              </span>
+            </span>
+            <span className="box-muted">± OP = {sideName(left)} rating edge · tap a lane for details</span>
+          </div>
+          <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
+            <table className="z-table box-table box-h2h-table">
+              <thead>
+                <tr>
+                  <th>{sideName(left)}</th>
+                  <th className="num">K/D/A</th>
+                  <th className="num">OP</th>
+                  <th className="box-h2h-center">Pos</th>
+                  <th className="box-h2h-center" title={`OP rating edge (+ means ${sideName(left)} higher)`}>±</th>
+                  <th>OP</th>
+                  <th>K/D/A</th>
+                  <th className="box-right">{sideName(right)}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lanes.map(({ role, a, b }, idx) => {
+                  const ra = opRatings.get(a.pid);
+                  const rb = opRatings.get(b.pid);
+                  const opDiff = ra && rb ? Math.round((ra.score - rb.score) * 10) / 10 : 0;
+                  const mvpDiff = Math.round((a.mvpScore - b.mvpScore) * 10) / 10;
+                  const diffCls = opDiff > 0 ? 'up' : opDiff < 0 ? 'down' : '';
+                  const miniBadge = (r?: typeof ra) =>
+                    r && (
+                      <span className={`op-badge op-badge-${r.badge === 'rank' && r.struggled ? 'struggled' : r.badge}`}>
+                        {r.badge === 'rank' && r.struggled ? 'Struggled' : r.rankLabel}
+                      </span>
+                    );
+                  return (
+                    <tr
+                      key={role}
+                      className={`box-h2h-row${idx === shownIdx ? ' active' : ''}`}
+                      onClick={() => setChosenLane(idx)}
+                      title={`Show ${role} lane breakdown below`}
+                    >
+                      <td>
+                        <span className="box-h2h-player">
+                          {name(a)}
+                          <span className="box-muted">{a.champName}</span>
+                        </span>
+                      </td>
+                      <td className="num">{`${a.kills}/${a.deaths}/${a.assists}`}</td>
+                      <td className="num">
+                        {ra && (
+                          <span className="op-cell">
+                            <span className={`op-score op-score-${opScoreTone(ra.score)}`}>{ra.score.toFixed(1)}</span>
+                            {miniBadge(ra)}
+                          </span>
+                        )}
+                      </td>
+                      <td className="box-h2h-center" style={{ color: ROLE_COLORS[role], fontWeight: 800 }}>
+                        {role}
+                      </td>
+                      <td
+                        className="box-h2h-center"
+                        title={`OP edge ${formatSigned1(opDiff)} · MVP score edge ${formatSigned1(mvpDiff)} (${a.mvpScore.toFixed(1)} vs ${b.mvpScore.toFixed(1)})`}
+                      >
+                        <strong className={`box-delta ${diffCls}`}>{formatSigned1(opDiff)}</strong>
+                      </td>
+                      <td>
+                        {rb && (
+                          <span className="op-cell" style={{ justifyContent: 'flex-start' }}>
+                            {miniBadge(rb)}
+                            <span className={`op-score op-score-${opScoreTone(rb.score)}`}>{rb.score.toFixed(1)}</span>
+                          </span>
+                        )}
+                      </td>
+                      <td>{`${b.kills}/${b.deaths}/${b.assists}`}</td>
+                      <td className="box-right">
+                        <span className="box-h2h-player box-right">
+                          <span className="box-muted">{b.champName}</span>
+                          {name(b)}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {sides.map((s) => (
         <div key={s.side}>
           <div className="box-title">
@@ -235,21 +401,46 @@ export const BoxScore: React.FC<{
                       {c.head}
                     </th>
                   ))}
+                  <th className="num" title="OP.GG-style match rating (1.0–10.0), rank, MVP / ACE / Struggled">
+                    OP
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                {s.box.players.map((p) => (
-                  <tr key={p.pid}>
-                    <td className="sticky-col">{name(p)}</td>
-                    <td style={{ color: ROLE_COLORS[p.role], fontWeight: 700 }}>{p.role}</td>
-                    <td>{p.champName}</td>
-                    {COLUMNS.map((c) => (
-                      <td key={c.head} className="num">
-                        {c.player(p)}
+                {s.box.players.map((p) => {
+                  const rating = opRatings.get(p.pid);
+                  return (
+                    <tr key={p.pid}>
+                      <td className="sticky-col">{name(p)}</td>
+                      <td style={{ color: ROLE_COLORS[p.role], fontWeight: 700 }}>{p.role}</td>
+                      <td>{p.champName}</td>
+                      {COLUMNS.map((c) => (
+                        <td key={c.head} className="num">
+                          {c.player(p)}
+                        </td>
+                      ))}
+                      <td className="num">
+                        {rating && (
+                          <span
+                            className="op-cell"
+                            title={`OP Score ${rating.score.toFixed(1)} (${ordinal(rating.rank)} of ${opRatings.size}) · Lane ${Math.round(rating.breakdown.laning)} · Fight ${Math.round(rating.breakdown.fighting)} · Vision ${Math.round(rating.breakdown.vision)} · Impact ${Math.round(rating.breakdown.impact)}`}
+                          >
+                            <span className={`op-score op-score-${opScoreTone(rating.score)}`}>
+                              {rating.score.toFixed(1)}
+                            </span>
+                            <span className={`op-badge op-badge-${rating.badge}`}>{rating.rankLabel}</span>
+                            {rating.struggled && (
+                              <span className="op-badge op-badge-struggled">Struggled</span>
+                            )}
+                            {rating.unlucky && (
+                              <span className="op-badge op-badge-unlucky">Unlucky</span>
+                            )}
+                          </span>
+                        )}
                       </td>
-                    ))}
-                  </tr>
-                ))}
+                    </tr>
+                  );
+                })}
               </tbody>
               <tfoot>
                 <tr>
@@ -261,12 +452,99 @@ export const BoxScore: React.FC<{
                       {c.team(s.box)}
                     </td>
                   ))}
+                  <td />
                 </tr>
               </tfoot>
             </table>
           </div>
         </div>
       ))}
+
+      <div className="card box-dmg-card">
+        <div className="card-title" style={{ marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
+          <span className="row-wrap" style={{ gap: 8 }}>
+            <span>{activeMetric.title}</span>
+            <span className="box-muted">
+              {sideName(left)} {activeMetric.id === 'vision' ? leftMetricSum : thousands(leftMetricSum)} vs{' '}
+              {sideName(right)} {activeMetric.id === 'vision' ? rightMetricSum : thousands(rightMetricSum)}
+            </span>
+          </span>
+          <div className="row-wrap" style={{ gap: 4 }}>
+            {metricDefs.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                className={`btn btn-sm${activeMetric.id === m.id ? ' btn-primary' : ''}`}
+                style={{ padding: '2px 8px', minHeight: 24, fontSize: 11 }}
+                aria-pressed={activeMetric.id === m.id}
+                onClick={() => setGraphMetric(m.id)}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="box-dmg-body">
+          {sides.map((s, sideIdx) => {
+            const sideSum = s.box.players.reduce((sumVal, p) => sumVal + activeMetric.of(p), 0);
+            const barTone = s.side === 'Blue' ? 'blue' : 'red';
+            return (
+              <React.Fragment key={s.side}>
+                {sideIdx > 0 && <div className="box-dmg-divider" aria-hidden="true" />}
+                {s.box.players.map((p) => {
+                  const val = activeMetric.of(p);
+                  const pct = Math.max(1, (val / axisMax) * 100);
+                  const isTop = val === topGraphVal && val > 0;
+                  const share = sideSum > 0 ? Math.round((val / sideSum) * 100) : 0;
+                  const tip = `${p.ign} (${p.champName}, ${p.role}) · ${activeMetric.fmt(val)}${activeMetric.id === 'damage' ? ` (${share}% team dmg, ${Math.round(p.dpm)} DPM)` : activeMetric.id === 'gold' ? ` (${share}% team gold)` : ''}`;
+                  return (
+                    <div key={p.pid} className="box-dmg-row" title={tip}>
+                      <span className="box-dmg-who">
+                        <span className="box-dmg-role" style={{ backgroundColor: ROLE_COLORS[p.role] }}>
+                          {p.role}
+                        </span>
+                        <span className="box-dmg-name">{renderName(p)}</span>
+                        <span className="box-muted box-dmg-champ">{p.champName}</span>
+                      </span>
+                      <div className="box-dmg-track">
+                        <div className="box-dmg-grid" aria-hidden="true">
+                          {axisTicks.slice(1, -1).map((t) => (
+                            <span key={t} style={{ left: `${(t / axisMax) * 100}%` }} />
+                          ))}
+                        </div>
+                        <div
+                          className={`box-dmg-bar ${barTone}${isTop ? ' top-bar' : ''}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                        <span
+                          className="box-dmg-val"
+                          style={{ left: `min(calc(${pct}% + 6px), calc(100% - 76px))` }}
+                        >
+                          <strong>{activeMetric.fmt(val)}</strong>
+                          {(activeMetric.id === 'damage' || activeMetric.id === 'gold') && (
+                            <span className="box-muted"> {share}%</span>
+                          )}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </React.Fragment>
+            );
+          })}
+          <div className="box-dmg-row box-dmg-axis-row" aria-hidden="true">
+            <span />
+            <div className="box-dmg-axis">
+              {axisTicks.map((t) => (
+                <span key={t} style={{ left: `${(t / axisMax) * 100}%` }}>
+                  {activeMetric.fmtTick(t)}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
 
       <div className="box-gaps">
       <div className="card box-grid-card">
@@ -370,6 +648,8 @@ export const BoxScore: React.FC<{
             key={`${game.gid}-${shown.role}`}
             left={shown.a}
             right={shown.b}
+            leftRating={opRatings.get(shown.a.pid)}
+            rightRating={opRatings.get(shown.b.pid)}
             middle={<strong style={{ color: ROLE_COLORS[shown.role] }}>{shown.role}</strong>}
             rightTeam={sideName(right)}
             mvpPid={game.mvpPid}

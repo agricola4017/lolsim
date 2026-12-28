@@ -92,8 +92,8 @@ export const CHAPTER_QUESTIONS: Record<Exclude<CareerChapter, 'prospect'>, { ask
   star: {
     ask: 'is a star now and expects to be paid like one.',
     choices: [
-      { label: 'Give the raise', detail: 'Two years, 15% above the asking price', years: 2, price: 1.15, mood: 12 },
-      { label: 'Hold the line', detail: 'Keep the current deal', mood: -8 },
+      { label: 'Give the raise', detail: 'Lock in a 3-year star extension at market rate', years: 3, price: 1.0, mood: 14 },
+      { label: 'Hold the line', detail: 'Keep the current deal', mood: -14 },
     ],
   },
   icon: {
@@ -138,29 +138,86 @@ const CHAPTER_MEMORY: Record<Exclude<CareerChapter, 'prospect'>, [string, string
   twilight: ['You gave me one more year', ''],
 };
 
+export interface ChapterChoicePreview {
+  label: string;
+  newAmount: number;
+  newExp: number;
+  addedYears: number;
+  salaryDelta: number;
+  moodDelta: number;
+  memoryWeight: number;
+  givesExtension: boolean;
+}
+
+/** Exact contract and mood outcome of a chapter choice, shared by the card preview and resolver. */
+export function previewChapterChoice(
+  state: LeagueState,
+  p: Player,
+  chapter: Exclude<CareerChapter, 'prospect'>,
+  choice: 0 | 1
+): ChapterChoicePreview {
+  const picked = CHAPTER_QUESTIONS[chapter].choices[choice];
+  const memoryWeight =
+    picked.mood === 0 ? 0 : Math.abs(picked.mood) >= 12 ? 3 : Math.abs(picked.mood) >= 8 ? 2 : 1;
+
+  if (!picked.years || !picked.price) {
+    return {
+      label: picked.label,
+      newAmount: p.contract.amount,
+      newExp: p.contract.exp,
+      addedYears: 0,
+      salaryDelta: 0,
+      moodDelta: picked.mood,
+      memoryWeight,
+      givesExtension: false,
+    };
+  }
+
+  const demand = calcContractDemand(p, state.settings.minContract, state.settings.maxContract);
+  let newAmount = Math.round((demand.amount * picked.price) / 5) * 5;
+  if (chapter === 'star') {
+    newAmount = Math.max(newAmount, Math.min(state.settings.maxContract, p.contract.amount + 50));
+  }
+  const newExp =
+    chapter === 'breakout' || chapter === 'star'
+      ? Math.min(state.season + 4, Math.max(p.contract.exp + 1, state.season + picked.years - 1))
+      : Math.max(p.contract.exp, state.season + picked.years - 1);
+
+  return {
+    label: picked.label,
+    newAmount,
+    newExp,
+    addedYears: Math.max(0, newExp - p.contract.exp),
+    salaryDelta: newAmount - p.contract.amount,
+    moodDelta: picked.mood,
+    memoryWeight,
+    givesExtension: true,
+  };
+}
+
 export function answerChapter(state: LeagueState, choice: 0 | 1): LeagueState {
   const next = cloneState(state);
   const question = next.chapterQuestion;
   delete next.chapterQuestion;
   const p = next.players.find((x) => x.pid === question?.pid && x.tid === next.userTid);
   if (!p || !question || question.chapter === 'prospect') return next;
-  const picked = CHAPTER_QUESTIONS[question.chapter].choices[choice];
-  p.happiness = Math.max(0, Math.min(100, (p.happiness ?? 65) + picked.mood));
-  if (picked.mood !== 0) {
+  const preview = previewChapterChoice(next, p, question.chapter, choice);
+  p.happiness = Math.max(0, Math.min(100, (p.happiness ?? 65) + preview.moodDelta));
+  if (preview.moodDelta !== 0) {
     remember(next, p, {
       id: `chapter-${next.season}-${p.pid}`,
-      good: picked.mood > 0,
-      weight: Math.abs(picked.mood) >= 12 ? 3 : Math.abs(picked.mood) >= 8 ? 2 : 1,
+      good: preview.moodDelta > 0,
+      weight: preview.memoryWeight,
       text: `${CHAPTER_MEMORY[question.chapter][choice]} (${next.season}).`,
     });
   }
-  if (picked.years && picked.price) {
-    const demand = calcContractDemand(p, next.settings.minContract, next.settings.maxContract);
-    const amount = Math.round((demand.amount * picked.price) / 5) * 5;
+  if (preview.givesExtension) {
     const team = next.teams.find((t) => t.tid === next.userTid)!;
     // The extra salary for a season already paid comes out of cash
-    if (next.settings.realBudget && team.paidSeason === next.season) team.cash -= amount - p.contract.amount;
-    p.contract = { amount, exp: Math.max(p.contract.exp, next.season + picked.years - 1) };
+    if (next.settings.realBudget && team.paidSeason === next.season) {
+      team.cash -= preview.newAmount - p.contract.amount;
+    }
+    p.contract = { amount: preview.newAmount, exp: preview.newExp };
   }
   return next;
 }

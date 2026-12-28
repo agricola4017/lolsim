@@ -1,10 +1,19 @@
 import {
   LeagueState,
   Player,
+  ROLES,
+  Role,
+  TEAM_STRATEGY_LABELS,
   TeamStrategy,
   TimelineEvent,
 } from '../types';
-import { calcPlayerValue, calcTeamOvr, effectiveRating, getTeamStarters } from './ratings';
+import {
+  calcPlayerValue,
+  calcTeamOvr,
+  effectiveRating,
+  getRoleFitMultiplier,
+  getTeamStarters,
+} from './ratings';
 import { fadingLift, moodFromMemories } from './memories';
 
 /**
@@ -133,12 +142,12 @@ export function planLean(player: Player, strategy: TeamStrategy | undefined): nu
 export function wantsToKeep(player: Player, strategy: TeamStrategy | undefined): boolean {
   const { age, ratings } = player;
   const { ovr, pot } = ratings;
-  if (strategy === 'win_now') return ovr >= 50 || (age <= 21 && pot >= 62);
+  if (strategy === 'win_now') return ovr >= 54 || (age <= 21 && pot >= 66);
   if (strategy === 'rebuild_5y') {
-    return (age <= 23 && (ovr >= 46 || pot >= 58)) || (age <= 26 && ovr >= 52);
+    return (age <= 22 && (ovr >= 48 || pot >= 62)) || (age <= 25 && ovr >= 57);
   }
-  if (strategy === 'retool_2_3y') return (age <= 27 && ovr >= 49) || (age <= 22 && pot >= 58);
-  return ovr >= 49 || (age <= 21 && pot >= 60);
+  if (strategy === 'retool_2_3y') return (age <= 26 && ovr >= 53) || (age <= 22 && pot >= 62);
+  return ovr >= 53 || (age <= 21 && pot >= 63);
 }
 
 /**
@@ -262,10 +271,337 @@ export interface TradeCounterOffer {
   reason: string;
 }
 
+export type TradeDesperation = 0 | 1 | 2 | 3; // 0 Cap Room, 1 Cap-Tight, 2 Saving $, 3 Desperate $
+
+export interface TeamTradeProfile {
+  tid: number;
+  strategy: TeamStrategy;
+  rank: number;
+  payroll: number;
+  capRoom: number; // salaryCap - payroll (or Infinity when capType === 'none')
+  overCap: boolean;
+  cash: number;
+  isMidseason: boolean;
+  desperation: TradeDesperation;
+  desperationScore: number; // 0..100
+  desperationLabel: string;
+  stance: 'buying' | 'selling' | 'saving_money' | 'retooling' | 'balanced';
+  stanceLabel: string;
+  needRoles: Role[];
+  goalSummary: string;
+}
+
+const fmtK = (amount: number) =>
+  Math.abs(amount) >= 1000 ? `$${(amount / 1000).toFixed(2)}M` : `$${Math.round(amount)}K`;
+
+/**
+ * Snapshot a team's trade outlook, roster needs, cap/budget pressure, and mid-season urgency.
+ * Zero imports from league.ts so it stays safe from circular dependencies.
+ */
+export function getTeamTradeProfile(state: LeagueState, tid: number): TeamTradeProfile {
+  const team = state.teams.find((t) => t.tid === tid);
+  if (!team) {
+    return {
+      tid,
+      strategy: 'balanced',
+      rank: state.teams.length,
+      payroll: 0,
+      capRoom: Infinity,
+      overCap: false,
+      cash: 0,
+      isMidseason: false,
+      desperation: 0,
+      desperationScore: 0,
+      desperationLabel: 'Cap Room',
+      stance: 'balanced',
+      stanceLabel: 'Balanced',
+      needRoles: [],
+      goalSummary: 'Balanced outlook.',
+    };
+  }
+
+  const strategy = team.strategy ?? computeTeamStrategy(state, tid);
+  const payroll = state.players
+    .filter((p) => p.tid === tid)
+    .reduce((sum, p) => sum + p.contract.amount, 0);
+  const cap = state.settings.salaryCap;
+  const capType = state.settings.capType;
+  const overCap = capType !== 'none' && payroll > cap;
+  const capRoom = capType === 'none' ? Infinity : cap - payroll;
+  const capRatio = capType === 'none' || cap <= 0 ? 0.5 : payroll / cap;
+  const isMidseason = state.phase === 'REGULAR_SEASON' && state.day >= 6;
+  const rank =
+    1 +
+    state.teams.filter(
+      (t) => t.wins > team.wins || (t.wins === team.wins && t.losses < team.losses)
+    ).length;
+
+  let score = 0;
+  const softCapRich =
+    capType === 'soft' &&
+    (!state.settings.realBudget || team.cash >= payroll + 1000);
+  if (overCap) {
+    const capExcess = Math.min(35, ((payroll - cap) / 100) * 14);
+    score +=
+      capType === 'hard'
+        ? 60 + capExcess
+        : softCapRich
+          ? 12
+          : 45 + capExcess;
+  } else if (capRatio >= 0.95) {
+    score += softCapRich ? 6 : 28;
+  }
+
+  if (state.settings.realBudget) {
+    if (team.cash <= 100) score += 40;
+    else if (team.cash <= 250) score += 22;
+    else if (team.cash <= 450) score += 8;
+    else if (team.cash >= 1400 && (!overCap || softCapRich)) score -= 20;
+  }
+
+  if (
+    isMidseason &&
+    (strategy === 'rebuild_5y' || (rank >= 8 && strategy !== 'win_now')) &&
+    (capRatio >= 0.72 || (state.settings.realBudget && team.cash < 600))
+  ) {
+    score += 25;
+  }
+  if (
+    strategy === 'win_now' &&
+    rank <= 4 &&
+    !overCap &&
+    (!state.settings.realBudget || team.cash >= 400)
+  ) {
+    score -= 20;
+  }
+
+  const desperationScore = Math.max(0, Math.min(100, Math.round(score)));
+  const desperation: TradeDesperation =
+    desperationScore >= 70 ? 3 : desperationScore >= 42 ? 2 : desperationScore >= 20 ? 1 : 0;
+  const desperationLabel =
+    desperation === 3
+      ? 'Desperate $'
+      : desperation === 2
+        ? 'Saving $'
+        : desperation === 1
+          ? 'Cap-Tight'
+          : 'Cap Room';
+
+  const starters = getTeamStarters(state.players, tid);
+  const slotScores = ROLES.map((role, idx) => {
+    const p = starters[idx];
+    if (!p) return { role, eff: 0, priority: -20 };
+    const outOfRole = p.role !== role;
+    const eff = Math.round(p.ratings.ovr * getRoleFitMultiplier(p, role));
+    return { role, eff, priority: (outOfRole ? -20 : 0) + eff };
+  }).sort((a, b) => a.priority - b.priority);
+
+  const urgentSlots = slotScores.filter((s) => s.priority < 0);
+  const needRoles: Role[] =
+    urgentSlots.length > 0
+      ? urgentSlots.slice(0, 2).map((s) => s.role)
+      : slotScores
+          .filter((s, idx) => idx === 0 || s.eff < 58)
+          .slice(0, 2)
+          .map((s) => s.role);
+
+  let stance: TeamTradeProfile['stance'] = 'balanced';
+  let stanceLabel = 'Balanced';
+  if (desperation >= 3) {
+    stance = 'saving_money';
+    stanceLabel = 'Dumping $';
+  } else if (desperation === 2 && (isMidseason || overCap || strategy !== 'win_now')) {
+    stance = 'saving_money';
+    stanceLabel = 'Saving $';
+  } else if (strategy === 'win_now') {
+    stance = 'buying';
+    stanceLabel = 'Buying';
+  } else if (strategy === 'rebuild_5y') {
+    stance = 'selling';
+    stanceLabel = 'Selling';
+  } else if (strategy === 'retool_2_3y') {
+    stance = 'retooling';
+    stanceLabel = 'Retooling';
+  }
+
+  const stratName = TEAM_STRATEGY_LABELS[strategy].short;
+  const capText =
+    capType === 'none'
+      ? 'No cap'
+      : overCap
+        ? `${fmtK(payroll - cap)} over cap`
+        : `${fmtK(capRoom)} cap room`;
+  const needText = needRoles.length > 0 ? ` Looking to upgrade ${needRoles.join('/')}.` : '';
+  const moneyText =
+    desperation >= 3
+      ? ' Actively desperate to shed payroll.'
+      : desperation === 2
+        ? isMidseason
+          ? ' Looking to save contract money mid-season.'
+          : ' Trying to trim payroll.'
+        : desperation === 1
+          ? ' Watching cap space carefully.'
+          : ' Flexible payroll to take on contracts.';
+
+  return {
+    tid,
+    strategy,
+    rank,
+    payroll,
+    capRoom,
+    overCap,
+    cash: team.cash,
+    isMidseason,
+    desperation,
+    desperationScore,
+    desperationLabel,
+    stance,
+    stanceLabel,
+    needRoles,
+    goalSummary: `#${rank} · ${stratName} (${capText}).${moneyText}${needText}`,
+  };
+}
+
+/**
+ * Context adjustment added to Team A's value from Team B's (partnerProfile's) perspective:
+ * captures budget/cap relief desperation, mid-season expiring vet dumps, and role/outlook fit.
+ */
+export function calcTradeContextAdjustment(
+  state: LeagueState,
+  partnerProfile: TeamTradeProfile,
+  incoming: Player[],
+  outgoing: Player[]
+): { delta: number; notes: string[] } {
+  let delta = 0;
+  const notes: string[] = [];
+
+  const outgoingSalary = outgoing.reduce((s, p) => s + p.contract.amount, 0);
+  const incomingSalary = incoming.reduce((s, p) => s + p.contract.amount, 0);
+  const salarySaved = outgoingSalary - incomingSalary;
+
+  // 1. Salary relief / Budget desperation
+  if (salarySaved >= 50 && partnerProfile.desperation >= 1) {
+    const rate = partnerProfile.desperation === 3 ? 3.4 : partnerProfile.desperation === 2 ? 2.1 : 0.9;
+    const capLimit = partnerProfile.desperation === 3 ? 22 : partnerProfile.desperation === 2 ? 14 : 6;
+    let relief = Math.min(capLimit, (salarySaved / 100) * rate);
+    const clearsCap =
+      partnerProfile.overCap &&
+      partnerProfile.payroll - salarySaved <= state.settings.salaryCap;
+    if (clearsCap) relief += 3.5;
+    if (outgoing.some((p) => p.ratings.ovr >= 75 && p.age <= 24)) relief *= 0.5;
+    relief = Math.round(relief * 10) / 10;
+    if (relief >= 0.5) {
+      delta += relief;
+      notes.push(
+        `+${relief.toFixed(1)} Salary relief (${clearsCap ? 'clears cap' : partnerProfile.desperationLabel})`
+      );
+    }
+  } else if (salarySaved <= -75 && partnerProfile.desperation >= 1) {
+    const winNowStarExempt =
+      partnerProfile.strategy === 'win_now' &&
+      !partnerProfile.overCap &&
+      incoming.some((p) => p.ratings.ovr >= 64);
+    if (!winNowStarExempt) {
+      const rate = partnerProfile.desperation === 3 ? 3.0 : partnerProfile.desperation === 2 ? 1.8 : 0.7;
+      const capLimit = partnerProfile.desperation === 3 ? 18 : partnerProfile.desperation === 2 ? 12 : 5;
+      const pen = Math.round(Math.min(capLimit, (Math.abs(salarySaved) / 100) * rate) * 10) / 10;
+      if (pen >= 0.5) {
+        delta -= pen;
+        notes.push(`-${pen.toFixed(1)} Tight budget resists +${fmtK(Math.abs(salarySaved))} payroll`);
+      }
+    }
+  }
+
+  // 2. Mid-season expiring veteran dump
+  if (
+    partnerProfile.isMidseason &&
+    (partnerProfile.strategy === 'rebuild_5y' ||
+      (partnerProfile.rank >= 8 && partnerProfile.strategy !== 'win_now') ||
+      partnerProfile.desperation >= 2)
+  ) {
+    const expiringCount = outgoing.filter(
+      (p) =>
+        p.contract.exp <= state.season &&
+        p.age >= 24 &&
+        p.contract.amount >= 250 &&
+        !p.cornerstone
+    ).length;
+    if (expiringCount > 0) {
+      const expBonus = Math.round(
+        Math.min(7, expiringCount * (2.2 + partnerProfile.desperation * 1.1)) * 10
+      ) / 10;
+      delta += expBonus;
+      notes.push(`+${expBonus.toFixed(1)} Moving expiring vet mid-season`);
+    }
+  }
+
+  // 3. Role need / Outlook goal fit (skip for equal-or-worse 1-for-1 baseline trades)
+  const skipNeed =
+    incoming.length === 1 &&
+    outgoing.length === 1 &&
+    incoming[0].ratings.ovr <= outgoing[0].ratings.ovr &&
+    incoming[0].ratings.pot <= outgoing[0].ratings.pot &&
+    (partnerProfile.strategy === 'balanced' || incoming[0].role === outgoing[0].role);
+
+  if (!skipNeed && partnerProfile.needRoles.length > 0) {
+    const starters = getTeamStarters(state.players, partnerProfile.tid);
+    for (const p of incoming) {
+      if (!partnerProfile.needRoles.includes(p.role)) continue;
+      const roleIdx = ROLES.indexOf(p.role);
+      const curStarter = roleIdx >= 0 ? starters[roleIdx] : undefined;
+      const curEff = curStarter
+        ? Math.round(curStarter.ratings.ovr * getRoleFitMultiplier(curStarter, p.role))
+        : 0;
+      const minGap = partnerProfile.strategy === 'balanced' ? 3 : 2;
+      if (partnerProfile.strategy === 'win_now' || partnerProfile.strategy === 'balanced') {
+        if (!curStarter || p.ratings.ovr >= curEff + minGap) {
+          const b = Math.round(Math.min(4.5, Math.max(1.5, (p.ratings.ovr - curEff) * 0.45)) * 10) / 10;
+          delta += b;
+          notes.push(`+${b.toFixed(1)} Fills ${p.role} need`);
+        }
+      } else if (p.age <= 22 && p.ratings.pot >= 60) {
+        const b = Math.round(Math.min(5.0, 2.0 + (p.ratings.pot - 58) * 0.25) * 10) / 10;
+        delta += b;
+        notes.push(
+          `+${b.toFixed(1)} Young ${p.role} fit (${partnerProfile.strategy === 'rebuild_5y' ? 'Rebuild' : 'Retool'})`
+        );
+      }
+    }
+  }
+
+  // 4. Starter-hole reluctance (ignored when tanking or dumping salary for budget relief)
+  const ignoringStarterHole =
+    partnerProfile.strategy === 'rebuild_5y' ||
+    (partnerProfile.desperation >= 2 && salarySaved >= 100);
+  if (!ignoringStarterHole) {
+    const outgoingIds = new Set(outgoing.map((p) => p.pid));
+    const remainingRoster = state.players.filter(
+      (p) => p.tid === partnerProfile.tid && !outgoingIds.has(p.pid)
+    );
+    for (const p of outgoing) {
+      if (p.rosterSlot >= 5 || p.tradeRequested) continue;
+      const slotRole = ROLES[p.rosterSlot] ?? p.role;
+      const getsRoleBack = incoming.some(
+        (inc) => inc.role === slotRole || inc.secondaryRole === slotRole
+      );
+      const hasBackup = remainingRoster.some(
+        (r) => r.role === slotRole || r.secondaryRole === slotRole
+      );
+      if (!getsRoleBack && !hasBackup) {
+        const pen = partnerProfile.strategy === 'win_now' ? 6.5 : 4.5;
+        delta -= pen;
+        notes.push(`-${pen.toFixed(1)} Leaves ${slotRole} starter hole (no backup)`);
+      }
+    }
+  }
+
+  return { delta: Math.round(delta * 10) / 10, notes };
+}
+
 /**
  * BBGM-style "What Would Make This Work?" counter-offer generator!
  * Given a user's proposed trade (typically declined), finds up to 3 rational adjustments
- * that the AI partner (based on its franchise strategy) WOULD accept right now.
+ * that the AI partner (based on its franchise strategy, cap pressure, and needs) WOULD accept.
  */
 export function findTradeCounterOffers(
   state: LeagueState,
@@ -276,7 +612,8 @@ export function findTradeCounterOffers(
 ): TradeCounterOffer[] {
   const partner = state.teams.find((t) => t.tid === partnerTid);
   if (!partner) return [];
-  const strategy = partner.strategy ?? computeTeamStrategy(state, partnerTid);
+  const profile = getTeamTradeProfile(state, partnerTid);
+  const strategy = profile.strategy;
 
   const competitive = Boolean(state.settings.toughRivals);
   const ratio = tradeAcceptRatio(state);
@@ -289,38 +626,69 @@ export function findTradeCounterOffers(
 
   const outVal = partnerOut.reduce((s, p) => s + calcTradeValue(p, strategy, true, competitive), 0);
   const inVal = userOut.reduce((s, p) => s + calcTradeValue(p, strategy, false, competitive), 0);
+  const baseCtx = calcTradeContextAdjustment(state, profile, userOut, partnerOut);
 
-  const targetNeeded = outVal * (ratio + 0.01);
-  const gap = targetNeeded - inVal;
+  const targetNeeded = outVal * (ratio + 0.001);
+  const gap = Math.max(0, targetNeeded - (inVal + baseCtx.delta));
 
   // Never suggest a deal the league would then refuse
   const isLegal = (userPids: number[], partnerPids: number[]) =>
     isTradeCapOk(state, userTid, partnerTid, userPids, partnerPids) &&
     isTradeRosterOk(state, partnerTid, userPids.length, partnerPids.length);
 
+  const accepts = (userPids: number[], partnerPids: number[]) => {
+    if (!isLegal(userPids, partnerPids)) return false;
+    const uPlayers = userRoster.filter((p) => userPids.includes(p.pid));
+    const pPlayers = partnerRoster.filter((p) => partnerPids.includes(p.pid));
+    const uVal = uPlayers.reduce((s, p) => s + calcTradeValue(p, strategy, false, competitive), 0);
+    const pVal = pPlayers.reduce((s, p) => s + calcTradeValue(p, strategy, true, competitive), 0);
+    const ctx = calcTradeContextAdjustment(state, profile, uPlayers, pPlayers);
+    return Math.round((uVal + ctx.delta) * 10) / 10 >= Math.round(pVal * 10) / 10 * ratio;
+  };
+
+  const vacatedRoles = new Set<Role>(
+    partnerOut.filter((p) => p.rosterSlot < 5).map((p) => ROLES[p.rosterSlot] ?? p.role)
+  );
   const availableUserPlayers = userRoster
     .filter((p) => !userGivesPids.includes(p.pid))
     .map((p) => ({
       player: p,
       val: calcTradeValue(p, strategy, false, competitive),
+      fillsVacated:
+        vacatedRoles.has(p.role) || (p.secondaryRole ? vacatedRoles.has(p.secondaryRole) : false),
     }))
-    .sort((a, b) => Math.abs(a.val - gap) - Math.abs(b.val - gap));
+    .sort((a, b) => {
+      if (profile.desperation >= 2) {
+        const diff = a.player.contract.amount - b.player.contract.amount;
+        if (Math.abs(diff) >= 100) return diff;
+      }
+      if (profile.strategy !== 'rebuild_5y' && a.fillsVacated !== b.fillsVacated) {
+        return a.fillsVacated ? -1 : 1;
+      }
+      return Math.abs(a.val - gap) - Math.abs(b.val - gap);
+    });
 
   const offers: TradeCounterOffer[] = [];
 
   // Option 1 & 2: Add a single user player that bridges the value gap cleanly
   for (const cand of availableUserPlayers) {
     if (offers.length >= 2) break;
-    if (
-      inVal + cand.val >= targetNeeded &&
-      cand.val <= gap * 2.2 + 25 &&
-      isLegal([...userGivesPids, cand.player.pid], partnerGivesPids)
-    ) {
+    const userPids = [...userGivesPids, cand.player.pid];
+    if (cand.val <= gap * 2.5 + 30 && accepts(userPids, partnerGivesPids)) {
+      const ctx = calcTradeContextAdjustment(
+        state,
+        profile,
+        userRoster.filter((p) => userPids.includes(p.pid)),
+        partnerOut
+      );
       offers.push({
         label: `Add ${cand.player.ign} (${cand.player.role}, ${cand.player.ratings.ovr} OVR)`,
-        userGivesPids: [...userGivesPids, cand.player.pid],
+        userGivesPids: userPids,
         partnerGivesPids: [...partnerGivesPids],
-        reason: `${partner.abbrev} (${strategy.replace(/_/g, ' ')}) likes adding ${cand.player.ign} (+${cand.val} value).`,
+        reason:
+          ctx.notes.length > 0
+            ? `${partner.abbrev} (${profile.stanceLabel}) likes ${cand.player.ign} — ${ctx.notes[0]}.`
+            : `${partner.abbrev} (${strategy.replace(/_/g, ' ')}) likes adding ${cand.player.ign} (+${cand.val} value).`,
       });
     }
   }
@@ -331,12 +699,8 @@ export function findTradeCounterOffers(
       (a, b) => calcTradeValue(a, strategy, true, competitive) - calcTradeValue(b, strategy, true, competitive)
     );
     const dropped = sortedPartnerOut[0];
-    const reducedOut = outVal - calcTradeValue(dropped, strategy, true, competitive);
     const reducedPids = partnerGivesPids.filter((id) => id !== dropped.pid);
-    if (
-      inVal >= reducedOut * (ratio + 0.01) &&
-      isLegal(userGivesPids, reducedPids)
-    ) {
+    if (accepts(userGivesPids, reducedPids)) {
       offers.push({
         label: `Remove ${dropped.ign} from ${partner.abbrev}'s side`,
         userGivesPids: [...userGivesPids],
@@ -352,8 +716,7 @@ export function findTradeCounterOffers(
     for (let size = 2; size <= Math.min(4, topByVal.length); size++) {
       const pack = topByVal.slice(0, size);
       const userPids = [...userGivesPids, ...pack.map((c) => c.player.pid)];
-      if (inVal + pack.reduce((s, c) => s + c.val, 0) < targetNeeded) continue;
-      if (!isLegal(userPids, partnerGivesPids)) continue;
+      if (!accepts(userPids, partnerGivesPids)) continue;
       const names = pack.map((c) => c.player.ign).join(' + ');
       offers.push({
         label: `Add ${names}`,

@@ -59,6 +59,8 @@ export const MysteryCard: React.FC<Props> = ({ state, onChange, onSelectPlayer }
   const mystery = openCase(state);
   if (!mystery) return null;
   const info = MYSTERIES[mystery.kind];
+  const team = state.teams.find((t) => t.tid === state.userTid);
+  const teamGp = team ? team.wins + team.losses : 0;
   return (
     <div className="card">
       <div className="card-title">{info.title}</div>
@@ -73,17 +75,40 @@ export const MysteryCard: React.FC<Props> = ({ state, onChange, onSelectPlayer }
             ))}
           </ul>
           <p className="preview-sub" style={{ margin: '0 0 4px' }}>
-            {info.question} You get one conversation, and a wrong guess is remembered.
+            {info.question} You get one conversation, and a wrong guess is remembered. Hover any name for memories &amp; stats, or click to open their profile.
           </p>
           <ul className="preview-list">
-            {mystery.suspects.map((pid) => (
-              <li key={pid}>
-                <Name state={state} pid={pid} onSelectPlayer={onSelectPlayer} />
-                <button type="button" className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={() => onChange((s) => confront(s, pid))}>
-                  Talk to them
-                </button>
-              </li>
-            ))}
+            {mystery.suspects.map((pid) => {
+              const p = state.players.find((x) => x.pid === pid);
+              const gp = p
+                ? p.stats
+                    .filter((s) => s.season === state.season && !s.playoffs)
+                    .reduce((n, s) => n + s.gp, 0)
+                : 0;
+              const remembers = Boolean(p?.memories?.some((m) => m.tid === state.userTid));
+              return (
+                <li key={pid} style={{ alignItems: 'center' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
+                    <Name state={state} pid={pid} onSelectPlayer={onSelectPlayer} />
+                    {p && (
+                      <span className="preview-sub" style={{ fontSize: 11.5 }}>
+                        {p.role} · {p.rosterSlot < 5 ? 'Starter' : 'Bench'} · Age {p.age} · {gp}/{teamGp} GP ·{' '}
+                        {formatMoney(p.contract.amount)} to S{p.contract.exp}
+                        {remembers ? ' · remembers you' : ''}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ marginLeft: 'auto' }}
+                    onClick={() => onChange((s) => confront(s, pid))}
+                  >
+                    Talk to them
+                  </button>
+                </li>
+              );
+            })}
           </ul>
           <button type="button" className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => onChange((s) => confront(s))}>
             Let it be

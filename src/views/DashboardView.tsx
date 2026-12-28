@@ -1,6 +1,8 @@
 import React from 'react';
 import { ClashResult } from '../components/home/ClashResult';
+import { HomeHighlightsCard } from '../components/home/HomeHighlightsCard';
 import { HomeStatus } from '../components/home/HomeStatus';
+import { MiniStandingsCard } from '../components/home/MiniStandingsCard';
 import { NowHero, NowProps } from '../components/home/NowHero';
 import { QuickCallCard } from '../components/home/QuickCallCard';
 import { Questions } from '../components/home/Questions';
@@ -16,6 +18,7 @@ import { LeagueState } from '../types';
 export type DashboardViewProps = NowProps & {
   onSelectTeam: (tid: number) => void;
   playbook: React.ReactNode;
+  analyst?: React.ReactNode;
   /** The card that answers each question. */
   questions: Partial<Record<QuestionId, React.ReactNode>>;
   /** Folded lines of what happened, between the club's status and the results. */
@@ -28,7 +31,7 @@ export type DashboardViewProps = NowProps & {
  * what just happened. The right rail keeps four tight blocks: Club Pulse, Around the Rift (tabbed
  * League | World), Quick Call, and Results & News.
  */
-export const DashboardView: React.FC<DashboardViewProps> = ({ playbook, questions, lately, onChange, ...now }) => {
+export const DashboardView: React.FC<DashboardViewProps> = ({ playbook, analyst, questions, lately, onChange, ...now }) => {
   const { state, onSelectPlayer, onSelectTeam, onSelectGame, onNavigate } = now;
   const fired = getStage(state) === 'fired';
 
@@ -55,10 +58,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ playbook, question
               onAll={() => onNavigate('stats/storylines')}
             />
           )}
+          {!fired && <HomeHighlightsCard state={state} onNavigate={onNavigate} />}
+          {!fired && analyst}
           <NewsCard state={state} onSelectPlayer={onSelectPlayer} onSelectGame={onSelectGame} />
         </div>
         <div className="stack">
           <HomeStatus state={state} onSelectPlayer={onSelectPlayer} onSelectGame={onSelectGame} onNavigate={onNavigate} />
+          <MiniStandingsCard state={state} onNavigate={onNavigate} />
           {!fired && (
             <RiftPulse state={state} onSelectPlayer={onSelectPlayer} onSelectGame={onSelectGame} onNavigate={onNavigate} />
           )}

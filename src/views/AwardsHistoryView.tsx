@@ -18,6 +18,8 @@ import {
   evaluateHallOfFame,
   StatLeaderKey,
 } from '../engine/awards';
+import { buildCareerBlurb, getSeasonRetirements, RetirementEntry } from '../engine/retirements';
+import { getWorldsKnockoutMvps, resolveWorldsPlayerPid } from '../utils/worldsDisplay';
 import { ANALYSTS } from '../engine/analysts';
 import {
   ARCHETYPE_LABELS,
@@ -37,6 +39,7 @@ import {
 
 export interface AwardsHistoryViewProps {
   state: LeagueState;
+  initialTab?: AwardsTab;
   onSelectPlayer: (pid: number) => void;
   onSelectTeam: (tid: number) => void;
   onNavigate?: (view: string) => void;
@@ -100,19 +103,25 @@ function countPlayerHonors(p: Player): {
 
 export function AwardsHistoryView({
   state,
+  initialTab,
   onSelectPlayer,
   onSelectTeam,
   onNavigate,
 }: AwardsHistoryViewProps) {
   const [activeTab, setActiveTab] = useState<AwardsTab>(() =>
-    state.awards.length > 0 &&
+    initialTab ??
+    (state.awards.length > 0 &&
     ['WORLDS_PREP', 'WORLDS_QUALIFIER', 'WORLDS', 'RESIGNING', 'FREE_AGENCY'].includes(state.phase)
       ? 'history'
-      : 'races'
+      : 'races')
   );
   const [selectedSeason, setSelectedSeason] = useState<number>(() =>
     state.awards.length > 0 ? state.awards[state.awards.length - 1].season : state.season
   );
+
+  useEffect(() => {
+    if (initialTab) setActiveTab(initialTab);
+  }, [initialTab]);
 
   const latestAwardSeason = state.awards[state.awards.length - 1]?.season;
 
@@ -198,6 +207,94 @@ export function AwardsHistoryView({
 
     return { inducted, activeOrBubble };
   }, [state.players]);
+
+  const seasonRetirements = useMemo(
+    () => getSeasonRetirements(state, selectedSeason),
+    [state, selectedSeason]
+  );
+
+  const retirementsBySeason = useMemo(() => {
+    const map = new Map<number, ReturnType<typeof getSeasonRetirements>>();
+    for (const a of state.awards) {
+      map.set(a.season, getSeasonRetirements(state, a.season));
+    }
+    return map;
+  }, [state]);
+
+  const renderRetirementCard = (r: RetirementEntry) => {
+    const mainTeam = r.mainTid !== undefined ? teamMap.get(r.mainTid) : undefined;
+    const honors: string[] = [];
+    if (r.worldsTitles > 0) honors.push(`${r.worldsTitles}× Worlds`);
+    if (r.titles > 0) honors.push(`${r.titles}× Title`);
+    if (r.mvps > 0) honors.push(`${r.mvps}× MVP`);
+    if (r.finalsMvps > 0) honors.push(`${r.finalsMvps}× Finals MVP`);
+    if (r.allLeague > 0) honors.push(`${r.allLeague}× All-League`);
+    return (
+      <div key={r.pid} className={`retirement-card${r.hof ? ' retirement-hof' : ''}`}>
+        <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 8 }}>
+          <div className="row-wrap" style={{ gap: 8, minWidth: 0 }}>
+            <PlayerAvatar
+              avatar={r.player.avatar}
+              primaryColor={mainTeam?.color ?? '#475569'}
+              secondaryColor={mainTeam?.secondaryColor ?? '#1e293b'}
+              size={32}
+            />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+              <div className="row-wrap" style={{ gap: 6 }}>
+                <button
+                  type="button"
+                  className="player-link"
+                  style={{ fontSize: 14, fontWeight: 800 }}
+                  data-pid={r.pid}
+                  onClick={() => onSelectPlayer(r.pid)}
+                >
+                  {r.ign}
+                </button>
+                <span
+                  className={`badge role-badge ${getRoleColor(r.role)}`}
+                  style={{ background: ROLE_BG[r.role], fontSize: 10, minWidth: 28 }}
+                >
+                  {r.role}
+                </span>
+                <span className="preview-sub">Age {r.age}</span>
+                {mainTeam && renderTeamLink(mainTeam.tid)}
+                {r.hof && (
+                  <span
+                    className="badge"
+                    style={{
+                      background: 'rgba(245, 158, 11, 0.2)',
+                      color: 'var(--accent-amber)',
+                      fontSize: 10,
+                    }}
+                  >
+                    HALL OF FAME · {r.hofScore.toFixed(1)}
+                  </span>
+                )}
+                {!r.hof && r.hofScore >= 70 && (
+                  <span className="badge archetype-badge" style={{ fontSize: 10 }}>
+                    HoF Bubble ({r.hofScore.toFixed(1)})
+                  </span>
+                )}
+              </div>
+              {honors.length > 0 && (
+                <div className="row-wrap" style={{ gap: 4 }}>
+                  {honors.map((h) => (
+                    <span key={h} className="badge archetype-badge" style={{ fontSize: 10 }}>
+                      {h}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="preview-sub" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+            {r.gp} GP · {r.wins}-{r.losses} · KDA {r.kdaStr} · Impact {r.impact}
+          </div>
+        </div>
+        {r.blurb && <p className="retirement-blurb">{r.blurb}</p>}
+      </div>
+    );
+  };
 
   const renderTeamLink = (tid: number) => {
     const tm = teamMap.get(tid);
@@ -487,7 +584,7 @@ export function AwardsHistoryView({
           className={`tab-btn ${activeTab === 'hof' ? 'active' : ''}`}
           onClick={() => setActiveTab('hof')}
         >
-          Hall of Fame
+          Hall of Fame{hofData.inducted.length > 0 ? ` (${hofData.inducted.length})` : ''}
         </button>
       </div>
 
@@ -718,6 +815,64 @@ export function AwardsHistoryView({
             </div>
           ) : (
             <>
+              {/* Hall of Fame Spotlight Bar */}
+              <div className="card" style={{ borderColor: 'rgba(245, 158, 11, 0.45)', background: 'var(--row-warning)' }}>
+                <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 10 }}>
+                  <div className="stack" style={{ gap: 6, flex: '1 1 320px' }}>
+                    <div className="row-wrap" style={{ gap: 8 }}>
+                      <Crown size={16} color="var(--accent-amber)" />
+                      <strong>
+                        Hall of Fame ({hofData.inducted.length}{' '}
+                        {hofData.inducted.length === 1 ? 'inductee' : 'inductees'})
+                      </strong>
+                    </div>
+                    {hofData.inducted.length > 0 ? (
+                      <div className="row-wrap" style={{ gap: 6 }}>
+                        {hofData.inducted.slice(0, 4).map((row) => (
+                          <button
+                            key={row.player.pid}
+                            type="button"
+                            className="xref-chip"
+                            data-pid={row.player.pid}
+                            onClick={() => onSelectPlayer(row.player.pid)}
+                          >
+                            {row.player.ign}
+                            {row.player.retiredYear ? ` (S${row.player.retiredYear})` : ''} · {row.score.toFixed(1)}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="row-wrap" style={{ gap: 6 }}>
+                        <span className="preview-sub">
+                          No retired inductees yet. Active locks (100+):
+                        </span>
+                        {hofData.activeOrBubble
+                          .filter((r) => r.eligible)
+                          .slice(0, 3)
+                          .map((row) => (
+                            <button
+                              key={row.player.pid}
+                              type="button"
+                              className="xref-chip"
+                              data-pid={row.player.pid}
+                              onClick={() => onSelectPlayer(row.player.pid)}
+                            >
+                              {row.player.ign} · {row.score.toFixed(1)}
+                            </button>
+                          ))}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setActiveTab('hof')}
+                  >
+                    View Hall of Fame ›
+                  </button>
+                </div>
+              </div>
+
               <div className="card">
                 <div className="card-title" style={{ flexWrap: 'wrap' }}>
                   <span className="row-wrap">
@@ -1088,6 +1243,36 @@ export function AwardsHistoryView({
                                 )}
                               </div>
 
+                              {(() => {
+                                const koSf = getWorldsKnockoutMvps(w).semifinals;
+                                if (koSf.length === 0) return null;
+                                return (
+                                  <div className="grid-2">
+                                    {koSf.map((sf) => {
+                                      const sfPid = resolveWorldsPlayerPid(state, sf.ign, sf.club);
+                                      return (
+                                        <div key={sf.seriesId} className="kpi-tile">
+                                          <div className="kpi-label">Worlds {sf.label}</div>
+                                          <div
+                                            style={{
+                                              marginTop: 4,
+                                              display: 'flex',
+                                              alignItems: 'center',
+                                              gap: 6,
+                                              flexWrap: 'wrap',
+                                            }}
+                                          >
+                                            {renderWorldsPlayer(sfPid, sf.ign, 14)}
+                                            {sf.club && renderWorldsClub(w, sf.club.id, sf.club.abbrev)}
+                                          </div>
+                                          {sf.score && <div className="kpi-sub">Series {sf.score}</div>}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                );
+                              })()}
+
                               {allWorldsFive.length > 0 && (
                                 <div className="card">
                                   <div className="card-title">
@@ -1162,6 +1347,99 @@ export function AwardsHistoryView({
                         </p>
                       )
                     )}
+
+                    {/* Season Retirements & Hall of Fame Class */}
+                    <div className="card stack" style={{ gap: 8 }}>
+                      <div className="card-title" style={{ marginBottom: 0 }}>
+                        <span className="row-wrap">
+                          <Crown size={16} color="var(--accent-amber)" />
+                          Season {selectedSeason} Retirements &amp; Hall of Fame Class
+                        </span>
+                        <button
+                          type="button"
+                          className="player-link"
+                          style={{ fontSize: 12 }}
+                          onClick={() => setActiveTab('hof')}
+                        >
+                          Full Hall of Fame ›
+                        </button>
+                      </div>
+                      {seasonRetirements.total === 0 ? (
+                        <div className="stack" style={{ gap: 6 }}>
+                          <p className="page-subtitle" style={{ margin: 0 }}>
+                            {selectedSeason === state.season
+                              ? `Season ${selectedSeason} retirements and Hall of Fame inductions are finalized when Free Agency closes.`
+                              : `No league retirements recorded after Season ${selectedSeason}.`}
+                          </p>
+                          {selectedSeason === state.season && (
+                            <div className="row-wrap" style={{ gap: 6 }}>
+                              <span className="preview-sub">Active HoF locks (100+):</span>
+                              {hofData.activeOrBubble.filter((r) => r.eligible).slice(0, 4).length > 0 ? (
+                                hofData.activeOrBubble
+                                  .filter((r) => r.eligible)
+                                  .slice(0, 4)
+                                  .map((row) => (
+                                    <button
+                                      key={row.player.pid}
+                                      type="button"
+                                      className="xref-chip"
+                                      data-pid={row.player.pid}
+                                      onClick={() => onSelectPlayer(row.player.pid)}
+                                    >
+                                      {row.player.ign} ({row.score.toFixed(1)})
+                                    </button>
+                                  ))
+                              ) : (
+                                <span className="preview-sub">None yet.</span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="stack" style={{ gap: 8 }}>
+                          {seasonRetirements.hofClass.length > 0 && (
+                            <div className="stack" style={{ gap: 6 }}>
+                              <strong style={{ fontSize: 12, color: 'var(--accent-amber)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                Hall of Fame Inductees ({seasonRetirements.hofClass.length})
+                              </strong>
+                              {seasonRetirements.hofClass.map(renderRetirementCard)}
+                            </div>
+                          )}
+                          {seasonRetirements.notable.length > 0 && (
+                            <div className="stack" style={{ gap: 6 }}>
+                              <strong style={{ fontSize: 12, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                Notable Retirements ({seasonRetirements.notable.length})
+                              </strong>
+                              {seasonRetirements.notable.map(renderRetirementCard)}
+                            </div>
+                          )}
+                          {seasonRetirements.others.length > 0 && (
+                            <details className="fold">
+                              <summary style={{ fontSize: 12.5 }}>
+                                <strong>Also retired ({seasonRetirements.others.length})</strong>
+                              </summary>
+                              <div className="row-wrap" style={{ gap: 8, marginTop: 6, fontSize: 12.5 }}>
+                                {seasonRetirements.others.map((r) => (
+                                  <span key={r.pid}>
+                                    <button
+                                      type="button"
+                                      className="player-link"
+                                      data-pid={r.pid}
+                                      onClick={() => onSelectPlayer(r.pid)}
+                                    >
+                                      {r.ign}
+                                    </button>{' '}
+                                    <span className="preview-sub">
+                                      ({r.role}, {r.age}, {r.gp} GP)
+                                    </span>
+                                  </span>
+                                ))}
+                              </div>
+                            </details>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
@@ -1183,6 +1461,7 @@ export function AwardsHistoryView({
                         <th>Rookie of the Year</th>
                         <th>Worlds Champion</th>
                         <th>Worlds MVP</th>
+                        <th>HoF / Ret.</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1316,6 +1595,34 @@ export function AwardsHistoryView({
                                 '—'
                               )}
                             </td>
+                            <td>
+                              {(() => {
+                                const ret = retirementsBySeason.get(a.season);
+                                if (!ret || ret.total === 0) return '—';
+                                if (ret.hofClass.length > 0) {
+                                  return (
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                                      {ret.hofClass.map((r, i) => (
+                                        <React.Fragment key={r.pid}>
+                                          {i > 0 && ', '}
+                                          <button
+                                            type="button"
+                                            className="player-link"
+                                            style={{ color: 'var(--accent-amber)', fontWeight: 700 }}
+                                            data-pid={r.pid}
+                                            onClick={() => onSelectPlayer(r.pid)}
+                                          >
+                                            {r.ign}
+                                          </button>
+                                        </React.Fragment>
+                                      ))}
+                                      <span className="preview-sub">({ret.total})</span>
+                                    </span>
+                                  );
+                                }
+                                return <span className="preview-sub">{ret.total} ret.</span>;
+                              })()}
+                            </td>
                           </tr>
                         );
                       })}
@@ -1364,16 +1671,22 @@ export function AwardsHistoryView({
                   <tbody>
                     {hofData.inducted.map((row) => (
                       <tr key={row.player.pid}>
-                        <td className="sticky-col">
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <td className="sticky-col" style={{ minWidth: 220, whiteSpace: 'normal' }}>
+                          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                             <PlayerAvatar avatar={row.player.avatar} size={28} />
-                            <button
-                              type="button"
-                              className="player-link"
-                              data-pid={row.player.pid} onClick={() => onSelectPlayer(row.player.pid)}
-                            >
-                              {row.player.ign}
-                            </button>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                              <button
+                                type="button"
+                                className="player-link"
+                                style={{ alignSelf: 'flex-start' }}
+                                data-pid={row.player.pid} onClick={() => onSelectPlayer(row.player.pid)}
+                              >
+                                {row.player.ign}
+                              </button>
+                              <span className="preview-sub" style={{ fontSize: 11.5, lineHeight: 1.35 }}>
+                                {buildCareerBlurb(state, row.player)}
+                              </span>
+                            </div>
                           </div>
                         </td>
                         <td>
@@ -1431,6 +1744,7 @@ export function AwardsHistoryView({
                     <th className="num">HoF Score</th>
                     <th className="num">Peak OVR</th>
                     <th className="num">Titles</th>
+                    <th className="num">Worlds</th>
                     <th className="num">MVPs</th>
                     <th className="num">Career KDA</th>
                     <th className="num">Career DPM</th>

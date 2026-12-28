@@ -7,6 +7,7 @@ import {
   TEAM_PRESETS,
 } from '../data/names';
 import { generateAvatarSpec } from '../components/PlayerAvatar';
+import { updateHomeHighlights } from './homeHighlights';
 import {
   Champion,
   GamePlan,
@@ -30,15 +31,18 @@ import {
   WorldKind,
 } from '../types';
 import {
+  calcTradeContextAdjustment,
   calcTradeValue,
   computeTeamStrategy,
   evaluateStarAmbition,
+  getTeamTradeProfile,
   isTradeCapOk,
   isTradeRosterOk,
   MAX_AI_ROSTER,
   refreshAllTeamStrategies,
   reviewPlansMidseason,
   planLean,
+  TeamTradeProfile,
   wantsToKeep,
   pricedByMarket,
   tradeAcceptRatio,
@@ -88,7 +92,6 @@ import { withSeed } from '../utils/seededRandom';
 import {
   askingPrice,
   chargePremium,
-  legendDone,
   storyFarewell,
   storyFinals,
   storyRetrospective,
@@ -127,6 +130,7 @@ import {
   simRemainingWorlds,
   simWorldsGame,
 } from './international';
+import { buildCareerBlurb, calcRetirementChance, isNotableRetiree } from './retirements';
 import { runOffseasonProgression } from './progression';
 import { recordOffRoleGames } from './roleAdaptation';
 import { advanceQualifier, buildQualifier, QUALIFIER_PLACES, qualifierDone, qualifierStatus, worldsEntrants } from './qualifier';
@@ -1777,6 +1781,10 @@ export function simNextDay(state: LeagueState): LeagueState {
       const pr = computePowerRankings(next, 60);
       next.prevPowerRanks = Object.fromEntries(pr.map((r) => [r.tid, r.rank]));
     }
+    if (next.teams.some((t) => t.wins + t.losses > 0)) {
+      const beforeStandings = getStandings(next);
+      next.prevStandingsRanks = Object.fromEntries(beforeStandings.map((t, idx) => [t.tid, idx + 1]));
+    }
     next.day = targetDay;
     const todaysGames = next.schedule.filter((g) => g.day === targetDay && !g.played);
     settleSeasonPlans(next);
@@ -1870,6 +1878,7 @@ export function simNextDay(state: LeagueState): LeagueState {
 
     playAbroad(next, targetDay);
     if (targetDay === CLASH_DAY) openClash(next);
+    updateHomeHighlights(next);
 
     // Auto-transition to playoffs once regular season schedule finishes
     if (next.schedule.every((g) => g.played)) settleSquads(next);
@@ -1959,8 +1968,9 @@ export function simToPhaseEnd(state: LeagueState): LeagueState {
 
 /**
  * Optimal 5-slot roster auto-sorter:
- * Finds the exact permutation of up to the top 9 players on a team that maximizes
- * total effective starting-5 OVR across [TOP, JGL, MID, ADC, SUP], then sorts bench by OVR!
+ * Uses lossless per-slot dominance reduction and exact branch-and-bound DFS to find
+ * the globally optimal starting 5 across [TOP, JGL, MID, ADC, SUP] for the entire
+ * roster (respecting import limits when enforced), then sorts the bench by OVR.
  */
 export function autoSortTeamRosterInPlace(
   players: Player[],
@@ -1970,56 +1980,78 @@ export function autoSortTeamRosterInPlace(
   const roster = players.filter((p) => p.tid === tid);
   if (roster.length === 0) return;
 
-  const candSet = new Set<Player>();
-  for (const role of ROLES) {
-    const byRole = [...roster].sort(
-      (a, b) =>
-        b.ratings.ovr * getRoleFitMultiplier(b, role) -
-        a.ratings.ovr * getRoleFitMultiplier(a, role)
-    );
-    for (const p of byRole.slice(0, 2)) candSet.add(p);
-  }
-  const byOvr = [...roster].sort((a, b) => b.ratings.ovr - a.ratings.ovr);
-  for (const p of byOvr.slice(0, 6)) candSet.add(p);
   const enforceCap = Boolean(importOpts && importOpts.importLimit < UNLIMITED_IMPORTS);
-  if (enforceCap) {
-    for (const p of byOvr.filter((x) => isResident(x, importOpts!.team)).slice(0, 4)) {
-      candSet.add(p);
-    }
-  }
-  const candidates = Array.from(candSet).slice(0, enforceCap ? 11 : 9);
-  const isImp = enforceCap
-    ? candidates.map((p) => !isResident(p, importOpts!.team))
-    : candidates.map(() => false);
+  const slotsToFill = Math.min(5, roster.length);
 
-  const slotsToFill = Math.min(5, candidates.length);
+  type SlotOption = { p: Player; score: number; isNatural: boolean; isImp: boolean };
+
+  const scoreForSlot = (p: Player, role: Role): number =>
+    p.ratings.ovr * getRoleFitMultiplier(p, role) + (p.role === role ? 1.5 : 0);
+
+  const cmpOption = (a: SlotOption, b: SlotOption): number => {
+    if (Math.abs(b.score - a.score) > 1e-9) return b.score - a.score;
+    if (a.isNatural !== b.isNatural) return a.isNatural ? -1 : 1;
+    if (b.p.ratings.ovr !== a.p.ratings.ovr) return b.p.ratings.ovr - a.p.ratings.ovr;
+    return a.p.pid - b.p.pid;
+  };
+
+  const buildSlotOptions = (limit: number | null): SlotOption[][] => {
+    const out: SlotOption[][] = [];
+    for (let slot = 0; slot < slotsToFill; slot++) {
+      const role = ROLES[slot];
+      const all: SlotOption[] = roster
+        .map((p) => ({
+          p,
+          score: scoreForSlot(p, role),
+          isNatural: p.role === role,
+          isImp: limit !== null ? !isResident(p, importOpts!.team) : false,
+        }))
+        .sort(cmpOption);
+
+      if (limit === null) {
+        out.push(all.slice(0, slotsToFill));
+      } else {
+        const res = all.filter((o) => !o.isImp).slice(0, slotsToFill);
+        const maxImpKeep = limit > 0 ? Math.min(slotsToFill, limit) : 0;
+        const imps = maxImpKeep > 0 ? all.filter((o) => o.isImp).slice(0, maxImpKeep) : [];
+        out.push([...res, ...imps].sort(cmpOption));
+      }
+    }
+    return out;
+  };
+
   const solve = (limit: number | null): { score: number; assignment: Player[] } => {
-    let bestScore = -1;
+    const slotOptions = buildSlotOptions(limit);
+    const suffixMax = new Array<number>(slotsToFill + 1).fill(0);
+    for (let s = slotsToFill - 1; s >= 0; s--) {
+      suffixMax[s] = suffixMax[s + 1] + (slotOptions[s][0]?.score ?? 0);
+    }
+
+    let bestScore = -Infinity;
     let bestAssignment: Player[] = [];
-    const used = new Array<boolean>(candidates.length).fill(false);
+    const usedPids = new Set<number>();
     const current: Player[] = [];
 
     const dfs = (slot: number, scoreSoFar: number, importsUsed: number) => {
+      if (bestScore > -Infinity && scoreSoFar + suffixMax[slot] <= bestScore + 1e-9) return;
       if (slot === slotsToFill) {
-        if (scoreSoFar > bestScore) {
+        if (bestScore === -Infinity || scoreSoFar > bestScore + 1e-9) {
           bestScore = scoreSoFar;
           bestAssignment = [...current];
         }
         return;
       }
-      const role = ROLES[slot];
-      for (let i = 0; i < candidates.length; i++) {
-        if (used[i]) continue;
-        const nextImp = importsUsed + (isImp[i] ? 1 : 0);
+      const options = slotOptions[slot];
+      for (let i = 0; i < options.length; i++) {
+        const opt = options[i];
+        if (usedPids.has(opt.p.pid)) continue;
+        const nextImp = importsUsed + (opt.isImp ? 1 : 0);
         if (limit !== null && nextImp > limit) continue;
-        const p = candidates[i];
-        const fit = getRoleFitMultiplier(p, role);
-        const slotScore = p.ratings.ovr * fit + (p.role === role ? 1.5 : 0);
-        used[i] = true;
-        current.push(p);
-        dfs(slot + 1, scoreSoFar + slotScore, nextImp);
+        usedPids.add(opt.p.pid);
+        current.push(opt.p);
+        dfs(slot + 1, scoreSoFar + opt.score, nextImp);
         current.pop();
-        used[i] = false;
+        usedPids.delete(opt.p.pid);
       }
     };
 
@@ -2028,8 +2060,11 @@ export function autoSortTeamRosterInPlace(
   };
 
   let res = solve(enforceCap ? importOpts!.importLimit : null);
-  if (res.score < 0) res = solve(null);
-  const bestAssignment = res.assignment.length > 0 ? res.assignment : candidates.slice(0, slotsToFill);
+  if (res.assignment.length === 0) res = solve(null);
+  const bestAssignment =
+    res.assignment.length > 0
+      ? res.assignment
+      : [...roster].sort((a, b) => b.ratings.ovr - a.ratings.ovr).slice(0, slotsToFill);
 
   const assignedIds = new Set(bestAssignment.map((p) => p.pid));
   bestAssignment.forEach((p, idx) => {
@@ -2385,20 +2420,7 @@ export function advancePhase(state: LeagueState): LeagueState {
 
     // Process Retirements & Hall of Fame
     for (const p of next.players) {
-      if (p.tid === -2 || p.tid === ABROAD_TID || p.locked) continue;
-      const retireProb = p.legend
-        ? legendDone(p, next.season)
-          ? 1
-          : 0
-        : p.age >= 33
-          ? 0.75
-          : p.age >= 30
-            ? 0.35
-            : p.age >= 28 && p.ratings.ovr < 47
-              ? 0.45
-              : p.tid === -1 && p.age >= 23 && p.ratings.ovr < 46
-                ? 0.65
-                : 0;
+      const retireProb = calcRetirementChance(next, p);
 
       if (retireProb > 0 && Math.random() < retireProb) {
         const prevTid = p.tid;
@@ -2406,12 +2428,18 @@ export function advancePhase(state: LeagueState): LeagueState {
         p.retiredYear = next.season;
         const hofEval = evaluateHallOfFame(p);
         p.hof = hofEval.eligible;
+        const notable = isNotableRetiree(next, p);
+        const blurb = notable ? buildCareerBlurb(next, p) : '';
         const ev: TimelineEvent = {
           id: `ret-${next.season}-${p.pid}`,
           season: next.season + 1,
           day: 0,
           type: 'retirement',
-          text: `${p.ign} retired at age ${p.age} (Peak ${p.peakOvr} OVR)${p.hof ? ' — Inducted into the Hall of Fame!' : '.'}`,
+          text: p.hof
+            ? `${p.ign} retired at age ${p.age} — Inducted into the Hall of Fame! ${blurb}`
+            : notable
+              ? `${p.ign} retired at age ${p.age}. ${blurb}`
+              : `${p.ign} retired at age ${p.age}.`,
           pids: [p.pid],
           tids: prevTid >= 0 ? [prevTid] : undefined,
         };
@@ -2420,7 +2448,7 @@ export function advancePhase(state: LeagueState): LeagueState {
         const club = legacyClub(p);
         if (club !== undefined) retireNumber(next, p, club);
         onRetire(next, p, prevTid);
-        if (p.hof || p.peakOvr >= 72 || prevTid === next.userTid) {
+        if (p.hof || notable || prevTid === next.userTid) {
           next.events.push(ev);
         }
       }
@@ -2454,6 +2482,8 @@ export function advancePhase(state: LeagueState): LeagueState {
     // Advance to next season!
     next.season += 1;
     next.day = 0;
+    delete next.prevStandingsRanks;
+    delete next.homeHighlights;
     for (const t of next.teams) {
       t.wins = 0;
       t.losses = 0;
@@ -2738,7 +2768,16 @@ export function evaluateTrade(
   teamBTid: number,
   aGivesPids: number[],
   bGivesPids: number[]
-): { accepted: boolean; reason: string; aValue: number; bValue: number; capOk: boolean } {
+): {
+  accepted: boolean;
+  reason: string;
+  aValue: number;
+  bValue: number;
+  capOk: boolean;
+  contextDelta?: number;
+  contextNotes?: string[];
+  partnerProfile?: TeamTradeProfile;
+} {
   if (aGivesPids.length === 0 && bGivesPids.length === 0) {
     return { accepted: false, reason: 'Select players on at least one side.', aValue: 0, bValue: 0, capOk: true };
   }
@@ -2757,7 +2796,8 @@ export function evaluateTrade(
   }
 
   const partnerTeam = state.teams.find((t) => t.tid === teamBTid);
-  const partnerStrategy = partnerTeam?.strategy ?? computeTeamStrategy(state, teamBTid);
+  const partnerProfile = getTeamTradeProfile(state, teamBTid);
+  const partnerStrategy = partnerProfile.strategy ?? computeTeamStrategy(state, teamBTid);
 
   const competitive = isCompetitive(state);
   // Strategy-aware valuation from AI partner's perspective!
@@ -2769,6 +2809,8 @@ export function evaluateTrade(
     Math.round(
       bPlayers.reduce((s, p) => s + calcTradeValue(p, partnerStrategy, true, competitive), 0) * 10
     ) / 10;
+  const ctx = calcTradeContextAdjustment(state, partnerProfile, aPlayers, bPlayers);
+  const effectiveA = Math.round((aValue + ctx.delta) * 10) / 10;
 
   const ratio = tradeAcceptRatio(state);
   const capOk = isTradeCapOk(state, teamATid, teamBTid, aGivesPids, bGivesPids);
@@ -2780,6 +2822,9 @@ export function evaluateTrade(
       aValue,
       bValue,
       capOk: true,
+      contextDelta: ctx.delta,
+      contextNotes: ctx.notes,
+      partnerProfile,
     };
   }
 
@@ -2790,6 +2835,9 @@ export function evaluateTrade(
       aValue,
       bValue,
       capOk: false,
+      contextDelta: ctx.delta,
+      contextNotes: ctx.notes,
+      partnerProfile,
     };
   }
 
@@ -2800,20 +2848,29 @@ export function evaluateTrade(
       aValue,
       bValue,
       capOk: true,
+      contextDelta: ctx.delta,
+      contextNotes: ctx.notes,
+      partnerProfile,
     };
   }
 
-  // AI (Team B) accepts if what it gets is worth enough of what it gives up
-  if (aValue >= bValue * ratio) {
+  // AI (Team B) accepts if what it gets (+ cap/outlook/need context) meets its asking threshold
+  if (effectiveA >= bValue * ratio) {
     return {
       accepted: true,
-      reason: 'Both front offices like the value of this deal!',
+      reason:
+        ctx.notes.length > 0
+          ? `Both front offices like this deal (${ctx.notes[0]}).`
+          : 'Both front offices like the value of this deal!',
       aValue,
       bValue,
       capOk: true,
+      contextDelta: ctx.delta,
+      contextNotes: ctx.notes,
+      partnerProfile,
     };
   }
-  const gap = Math.max(0.1, Math.round((bValue * ratio - aValue) * 10) / 10);
+  const gap = Math.max(0.1, Math.round((bValue * ratio - effectiveA) * 10) / 10);
   const contested = competitive ? bPlayers.find((p) => pricedByMarket(p, partnerStrategy)) : undefined;
   return {
     accepted: false,
@@ -2821,6 +2878,9 @@ export function evaluateTrade(
     aValue,
     bValue,
     capOk: true,
+    contextDelta: ctx.delta,
+    contextNotes: ctx.notes,
+    partnerProfile,
   };
 }
 

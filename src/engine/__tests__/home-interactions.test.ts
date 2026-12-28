@@ -1,8 +1,16 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { HomeHighlightsCard } from '../../components/home/HomeHighlightsCard';
+import { MiniStandingsCard } from '../../components/home/MiniStandingsCard';
+import { RiftPulse } from '../../components/home/RiftPulse';
+import { buildPlayerHoverSummary } from '../../components/PlayerHoverCard';
+import { MysteryCard } from '../../components/StoryCards';
 import { LeagueState } from '../../types';
 import { withSeed } from '../../utils/seededRandom';
 import { sightsOf } from '../explore';
-import { createNewLeague, simNextDay } from '../league';
+import { getVisibleHomeHighlights, updateHomeHighlights } from '../homeHighlights';
+import { advancePhase, createNewLeague, simDays, simNextDay, simToPhaseEnd } from '../league';
 import { starters, talksOf } from '../lockerRoom';
 import { answerCall, callResult, callScore, callWaiting, openCall } from '../quickCall';
 import { GROUPS } from '../stages';
@@ -100,5 +108,153 @@ describe('Things to explore', () => {
       expect(new Set(views).size).toBe(views.length);
     }
     expect(sightsOf(s, 'offseason').sights.some((x) => x.view === 'draft')).toBe(Boolean(s.draft));
+  });
+});
+
+describe('Mini standings & Home spotlight', () => {
+  it('tracks prevStandingsRanks after day 1, renders all 12 clubs, and clears on new season', () => {
+    const fresh = league(21);
+    const preseason = { ...fresh, phase: 'PRESEASON' as const };
+    expect(renderToStaticMarkup(createElement(MiniStandingsCard, { state: preseason, onNavigate: () => {} }))).toBe('');
+
+    const d1 = withSeed(21, () => simNextDay(fresh));
+    expect(d1.prevStandingsRanks).toBeUndefined();
+
+    const d3 = withSeed(22, () => simDays(d1, 2));
+    expect(Object.keys(d3.prevStandingsRanks ?? {})).toHaveLength(12);
+
+    const html = renderToStaticMarkup(
+      createElement(MiniStandingsCard, { state: d3, onNavigate: () => {} })
+    );
+    expect(html).toContain('Playoffs');
+    expect(html).toContain('Outside');
+    for (const t of d3.teams) {
+      expect(html).toContain(t.abbrev);
+      expect(html).toContain(`${t.wins}-${t.losses}`);
+    }
+    expect(html).toMatch(/▲|▼/);
+
+    let rolled: LeagueState = withSeed(23, () => simToPhaseEnd(d3));
+    while (rolled.season === fresh.season) rolled = withSeed(24, () => advancePhase(rolled));
+    expect(rolled.prevStandingsRanks).toBeUndefined();
+    expect(rolled.homeHighlights).toBeUndefined();
+  });
+
+  it('rate-limits cross-page highlights and deduplicates milestones even for dominant clubs', () => {
+    let s = league(31);
+    // Boost user starters so they flood leaderboards if anti-spam failed
+    for (const p of s.players.filter((x) => x.tid === s.userTid && x.rosterSlot < 5)) {
+      p.ratings = { ...p.ratings, ovr: 86, pot: 90, laning: 88, teamFighting: 88, lastHitting: 88 };
+    }
+    const perDayAdds: number[] = [];
+    const seenIds = new Set<string>();
+    for (let d = 0; d < 12; d++) {
+      const before = s.homeHighlights?.items.length ?? 0;
+      const beforeIds = new Set((s.homeHighlights?.items ?? []).map((it) => it.id));
+      s = withSeed(31 + d, () => simNextDay(s));
+      const newItems = (s.homeHighlights?.items ?? []).filter((it) => !beforeIds.has(it.id));
+      perDayAdds.push(newItems.length);
+      expect(newItems.length).toBeLessThanOrEqual(2);
+      expect(newItems.filter((it) => it.source === 'Stats').length).toBeLessThanOrEqual(1);
+      for (const it of newItems) {
+        expect(seenIds.has(it.id)).toBe(false);
+        seenIds.add(it.id);
+      }
+      expect(getVisibleHomeHighlights(s).length).toBeLessThanOrEqual(3);
+      if (s.phase !== 'REGULAR_SEASON') break;
+      void before;
+    }
+
+    expect(perDayAdds.some((n) => n > 0)).toBe(true);
+    const seenKeys = s.homeHighlights?.seen ?? [];
+    expect(new Set(seenKeys).size).toBe(seenKeys.length);
+
+    // Calling twice on the same day never re-fires
+    const countBefore = s.homeHighlights!.items.length;
+    updateHomeHighlights(s);
+    expect(s.homeHighlights!.items.length).toBe(countBefore);
+
+    const cardHtml = renderToStaticMarkup(
+      createElement(HomeHighlightsCard, { state: s, onNavigate: () => {} })
+    );
+    if (getVisibleHomeHighlights(s).length > 0) {
+      expect(cardHtml).toContain('Spotlight');
+    }
+  });
+});
+
+describe('Merged RiftPulse, hover card & MysteryCard clarity', () => {
+  it('folds season event stories, rumours, and urgent next-match tags into RiftPulse', () => {
+    const s = withSeed(44, () => simDays(league(44), 3));
+    const next = s.schedule.find((g) => !g.played && [g.blueTid, g.redTid].includes(s.userTid))!;
+    const rival = next.blueTid === s.userTid ? next.redTid : next.blueTid;
+    s.seasonEvents = {
+      ...(s.seasonEvents ?? {
+        season: s.season,
+        seed: 1,
+        done: [],
+        edges: [],
+        plan: [],
+        asked: [],
+        queue: [],
+        out: [],
+        bounty: [],
+        rumours: [],
+        stories: [],
+      }),
+      season: s.season,
+      bounty: [rival],
+      rumours: [{ text: 'Scout buzz: a trade could drop before deadline.' }],
+      stories: [{ season: s.season, day: s.day, text: 'The league title race is heating up.' }],
+    } as LeagueState['seasonEvents'];
+
+    const html = renderToStaticMarkup(
+      createElement(RiftPulse, {
+        state: s,
+        onSelectPlayer: () => {},
+        onSelectGame: () => {},
+        onNavigate: () => {},
+      })
+    );
+    expect(html).toContain('Bounty');
+    expect(html).toContain('League buzz &amp; rumours');
+    expect(html).toContain('The league title race is heating up.');
+    expect(html).toContain('Scout buzz: a trade could drop before deadline.');
+  });
+
+  it('builds rich player hover summaries and renders inline suspect facts on MysteryCard', () => {
+    const s = withSeed(45, () => simDays(league(45), 3));
+    const p = s.players.find((x) => x.tid === s.userTid && x.rosterSlot < 5)!;
+    p.memories = [{ id: 'm1', season: s.season, day: s.day, tid: s.userTid, good: false, weight: 2, text: 'Benched me in finals.' }];
+
+    const summary = buildPlayerHoverSummary(s, p.pid)!;
+    expect(summary.gp).toBeGreaterThan(0);
+    expect(summary.teamGp).toBeGreaterThanOrEqual(summary.gp);
+    expect(summary.kda).toBeTruthy();
+    expect(summary.memories[0]?.text).toBe('Benched me in finals.');
+
+    // Unseen draft prospect masks ratings
+    const prospect = s.players.find((x) => x.tid === -1)!;
+    prospect.origin = { season: s.season, wish: 'champion' as any, cards: [], step: 0 } as any;
+    s.originRun = { season: s.season, pid: prospect.pid } as any;
+    s.draft = { season: s.season, next: 0, picks: [{ tid: s.userTid, round: 1 }], pool: [prospect.pid] } as any;
+    expect(buildPlayerHoverSummary(s, prospect.pid)?.unseen).toBe(true);
+
+    // MysteryCard inline suspect facts
+    const suspects = s.players.filter((x) => x.tid === s.userTid).slice(0, 4).map((x) => x.pid);
+    s.mystery = {
+      season: s.season,
+      kind: 'burnout',
+      culprit: suspects[0],
+      suspects,
+      clues: ['The one you want is in the starting five.'],
+    };
+    const mysteryHtml = renderToStaticMarkup(
+      createElement(MysteryCard, { state: s, onChange: (fn) => fn(s), onSelectPlayer: () => {} })
+    );
+    expect(mysteryHtml).toContain('Someone is burnt out');
+    expect(mysteryHtml).toContain('Hover any name for memories');
+    expect(mysteryHtml).toContain('remembers you');
+    expect(mysteryHtml).toContain(`/${s.teams[s.userTid].wins + s.teams[s.userTid].losses} GP`);
   });
 });

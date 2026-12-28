@@ -1,7 +1,11 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { FreeAgentsView } from '../../views/FreeAgentsView';
 import {
   breakFaPromise,
   buildAdvisorBrief,
+  buildAdvisorOutlook,
   canSignFreeAgentToday,
   FA_WINDOW_DAYS,
   faSigningChance,
@@ -16,6 +20,7 @@ import {
   PROMISE_REVOKE_TRUST,
   SCOUT_ADVISOR_COST,
   settleFreeAgencyPromises,
+  suggestSalaryRelief,
 } from '../freeAgency';
 import {
   adjustFaTrust,
@@ -29,10 +34,12 @@ import {
   advanceFreeAgencyDay,
   advancePhase,
   createNewLeague,
+  getTeamPayroll,
   signFreeAgent,
 } from '../league';
 import { runOffseasonProgression } from '../progression';
-import { rivalsAnswer } from '../rivalClubs';
+import { calcContractDemand } from '../ratings';
+import { rivalsAnswer, rivalSignings } from '../rivalClubs';
 import { getYearsStarted } from '../veterancy';
 import { withSeed } from '../../utils/seededRandom';
 import { LeagueState } from '../../types';
@@ -318,5 +325,143 @@ describe('FA Trust, appeal balancing, contract requests, cart projections & advi
     const brief = buildAdvisorBrief(hired.state, [topFas[0].pid]);
     expect(brief.length).toBeGreaterThanOrEqual(2);
     expect(brief.some((idea) => idea.pids.length > 0)).toBe(true);
+    expect(brief.every((idea) => Boolean(idea.reason && idea.reason.length > 10))).toBe(true);
+  });
+
+  it('computes exact cap/cash shortfalls, suggests tradeable singles or pairs, and respects locks/cornerstones', () => {
+    const s = faLeague(false);
+    s.settings.capType = 'hard';
+    s.settings.salaryCap = 2000;
+    const roster = s.players.filter((p) => p.tid === s.userTid);
+    roster.forEach((p, idx) => {
+      p.contract = { amount: idx === 0 ? 700 : idx === 1 ? 500 : idx === 2 ? 400 : idx === 5 ? 450 : 150, exp: s.season + 1 };
+      p.locked = false;
+      p.cornerstone = undefined;
+      p.rosterSlot = idx;
+      if (idx === 0) p.role = 'TOP';
+      if (idx === 1) p.role = 'JGL';
+      if (idx === 2) p.role = 'MID';
+      if (idx === 5) p.role = 'ADC';
+    });
+    // Total payroll (matches getTeamPayroll including any academy/reserve costs)
+    const payroll = getTeamPayroll(s, s.userTid);
+    const targetCost = 2000 - payroll + 300; // exact hard cap shortfall = 300
+    roster[0].cornerstone = { tid: s.userTid, until: s.season + 2 }; // exclude
+    roster[1].locked = true; // exclude
+
+    const relief = suggestSalaryRelief(s, targetCost, { replaceRoles: ['ADC'] });
+    expect(relief.capShortfall).toBe(300);
+    expect(relief.need).toBe(300);
+    expect(relief.singles.length).toBeGreaterThan(0);
+    // Cornerstone and locked players must never be suggested
+    const ids = relief.singles.map((x) => x.player.pid);
+    expect(ids).not.toContain(roster[0].pid);
+    expect(ids).not.toContain(roster[1].pid);
+    // Replaced role + bench salary (roster[5], ADC, 450) should lead
+    expect(relief.singles[0].player.pid).toBe(roster[5].pid);
+
+    // Larger shortfall requiring a 2-player pair (no single >= need)
+    const bigCost = 2000 - payroll + 600;
+    const pairRelief = suggestSalaryRelief(s, bigCost);
+    expect(pairRelief.need).toBe(600);
+    expect(pairRelief.singles).toHaveLength(0);
+    expect(pairRelief.pair).toBeDefined();
+    expect(pairRelief.pair!.combinedSalary).toBeGreaterThanOrEqual(600);
+  });
+
+  it('weights Scout Advisor outlook and recommendations to team goals, timeline, and academy pipeline', () => {
+    const s = faLeague(false);
+    s.teams[s.userTid].strategy = 'rebuild_5y';
+    s.teams[s.userTid].academyLevel = 3;
+    s.owner = {
+      type: 'youth',
+      security: 60,
+      reports: [],
+      meeting: {
+        season: s.season,
+        type: 'youth',
+        expectedRank: 9,
+        aim: 'build',
+        imperative: { kind: 'budget' },
+        teamGoal: { kind: 'beat_rank', value: 9 },
+        playerGoal: { kind: 'bot_lane', value: 95 },
+      },
+    };
+    const outlook = buildAdvisorOutlook(s);
+    expect(outlook.timeline).toBe('rebuild');
+    expect(outlook.horizons.year1.length).toBeGreaterThan(10);
+    expect(outlook.horizons.year3.length).toBeGreaterThan(10);
+    expect(outlook.horizons.year5.length).toBeGreaterThan(10);
+    expect(outlook.ownerGoals.some((g) => g.toLowerCase().includes('bot lane'))).toBe(true);
+
+    // Isolate a young high-POT ADC vs an older slight-better ADC in FA pool
+    const fas = s.players.filter((p) => p.tid === -1);
+    for (const fa of fas.slice(2)) {
+      fa.ratings = { ...fa.ratings, ovr: 44, pot: 50 };
+    }
+    fas[0].role = 'ADC';
+    fas[0].age = 19;
+    fas[0].ratings = { ...fas[0].ratings, ovr: 68, pot: 82 };
+    fas[0].contract = { amount: 250, exp: s.season + 1 };
+    fas[1].role = 'ADC';
+    fas[1].age = 30;
+    fas[1].ratings = { ...fas[1].ratings, ovr: 69, pot: 69 };
+    fas[1].contract = { amount: 450, exp: s.season + 1 };
+    const brief = buildAdvisorBrief(s);
+    expect(brief[0].pids).toContain(fas[0].pid);
+    expect(brief[0].reason).toContain('bot-lane');
+    expect(brief[0].reason).toContain('Rebuild');
+
+    // Render FreeAgentsView with Transfers (Live) tab, Outlook, Why reasoning, and Need +$ delta
+    s.settings.capType = 'hard';
+    s.settings.salaryCap = 1200;
+    const html = renderToStaticMarkup(
+      React.createElement(FreeAgentsView, {
+        state: s,
+        onSignPlayer: () => ({ ok: false }),
+        onSelectPlayer: () => {},
+        onComparePlayer: () => {},
+        onBuyoutAbroad: () => {},
+        onNavigate: () => {},
+      })
+    );
+    expect(html).toContain('Transfers (Live)');
+    expect(html).toContain('1-Year Outlook');
+    expect(html).toContain('3-Year Outlook');
+    expect(html).toContain('5-Year Outlook');
+    expect(html).toContain('Why:');
+    expect(html).toContain('Need +');
+  });
+
+  it('prices low-OVR and unproven players far below stars and drives active FA bidding', () => {
+    const s = createNewLeague({ competitive: true });
+    const base = s.players.find((p) => p.tid === -1)!;
+    const mk = (ovr: number, pot: number, age: number, role: 'MID' | 'TOP' | 'SUP' = 'MID') => ({
+      ...base,
+      role,
+      age,
+      archetype: 'lane_bully' as const,
+      awardRaise: undefined,
+      ratings: { ...base.ratings, ovr, pot },
+    });
+
+    expect(calcContractDemand(mk(44, 46, 23), 50, 1200).amount).toBeLessThanOrEqual(65);
+    expect(calcContractDemand(mk(45, 66, 19), 50, 1200).amount).toBeLessThanOrEqual(100);
+    expect(calcContractDemand(mk(55, 56, 24, 'MID'), 50, 1200).amount).toBeLessThanOrEqual(200);
+    expect(calcContractDemand(mk(70, 72, 24, 'MID'), 50, 1200).amount).toBeGreaterThanOrEqual(620);
+    expect(calcContractDemand(mk(76, 78, 24, 'MID'), 50, 1200).amount).toBeGreaterThanOrEqual(950);
+
+    // Run a simulated competitive offseason into FA and advance through all 5 FA days
+    const fa = withSeed(314, () => {
+      let cur = createNewLeague({ competitive: true });
+      cur.settings.realBudget = true;
+      cur.phase = 'RESIGNING';
+      for (const t of cur.teams) t.cash = 3500;
+      cur = advancePhase(cur); // moves into FREE_AGENCY and runs rivalsGoFirst
+      for (let d = 0; d < 4; d++) cur = advanceFreeAgencyDay(cur);
+      return cur;
+    });
+
+    expect(rivalSignings(fa).length).toBeGreaterThanOrEqual(8);
   });
 });

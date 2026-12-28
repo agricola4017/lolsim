@@ -10,6 +10,7 @@ import { WorldsStage } from '../components/WorldsStage';
 import { WorldsAwardsCard } from '../components/WorldsAwardsCard';
 import { WorldsTeamCards } from '../components/WorldsTeamCards';
 import { currentRound, isSwiss, SWISS_ROUNDS } from '../engine/worldsFormat';
+import { getWorldsKnockoutMvps } from '../utils/worldsDisplay';
 import { listWorldsSeasons } from '../engine/worldsReport';
 import { HOME_LEAGUE, HOME_PLACES, placesFor } from '../engine/worldLeagues';
 import { LeagueState } from '../types';
@@ -261,7 +262,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
           {isCurrent && <SeriesCallsCard state={state} />}
           {ladder}
           {playoffs}
-          {isCurrent && <WorldsPreview state={state} onSelectTeam={onSelectTeam} onNavigate={onNavigate} />}
+          {isCurrent && <WorldsPreview state={state} onSelectTeam={onSelectTeam} onSelectPlayer={onSelectPlayer} onNavigate={onNavigate} />}
         </>
       )}
       {tab === 'bracket' && worlds && (
@@ -279,6 +280,7 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
             <WorldsBracket
               key={season}
               worlds={worlds}
+              state={state}
               userTid={state.userTid}
               canPlay={worldsLive}
               onSimGame={onSimWorldsGame}
@@ -286,10 +288,16 @@ export const PostseasonView: React.FC<PostseasonViewProps> = ({
               onSelectGame={onSelectGame}
               onSelectTeam={onSelectTeam}
               onSelectWorldClub={(id) => onNavigate(`world/${id}`)}
+              onSelectPlayer={onSelectPlayer}
             />
           </div>
-          {worlds.awards && <WorldsAwardsCard awards={worlds.awards} />}
-          <WorldsTeamCards state={state} worlds={worlds} userTid={state.userTid} onSelectTeam={onSelectTeam} onNavigate={onNavigate} />
+          {(() => {
+            const ko = getWorldsKnockoutMvps(worlds);
+            return (worlds.awards || ko.finals || ko.semifinals.length > 0) ? (
+              <WorldsAwardsCard awards={worlds.awards} worlds={worlds} state={state} onSelectPlayer={onSelectPlayer} />
+            ) : null;
+          })()}
+          <WorldsTeamCards state={state} worlds={worlds} userTid={state.userTid} onSelectTeam={onSelectTeam} onSelectPlayer={onSelectPlayer} onNavigate={onNavigate} />
           <button
             type="button"
             className="card playoffs-fold"

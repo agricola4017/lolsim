@@ -21,11 +21,11 @@ import { calcContractDemand, calcPlayerValue, getRoleFitMultiplier, getTeamStart
  */
 
 /** A rival replaces a starter when a free agent is at least this much better. */
-const UPGRADE = 3;
+const UPGRADE = 2;
 /** Rebuilding clubs only sign players this young. */
 const REBUILD_AGE = 24;
-/** Free agents below this are bench players, which the usual end of free agency covers. */
-const SIGNABLE_OVR = 50;
+/** Free agents below this are filler; 44+ lets clubs sign cheap prospects & depth fills. */
+const SIGNABLE_OVR = 44;
 /** Cash a rival keeps back. */
 const RESERVE = 100;
 /** Share of a contract still owed after letting a player go. */
@@ -51,16 +51,52 @@ function planFor(state: LeagueState, team: Team, p: Player): Plan | undefined {
   const starter = getTeamStarters(state.players, team.tid)[ROLES.indexOf(p.role)];
   if (!canAiSignImport(state, team, p, starter)) return undefined;
   const now = starter ? starter.ratings.ovr * getRoleFitMultiplier(starter, p.role) : 0;
-  const gain = p.ratings.ovr - now;
-  if (gain < UPGRADE) return undefined;
+  const rawGain = p.ratings.ovr - now;
+  const roster = state.players.filter((x) => x.tid === team.tid);
 
   const { minContract, maxContract, salaryCap, capType } = state.settings;
   const { amount } = calcContractDemand(p, minContract, maxContract);
-  const canGo = starter && starter.role === p.role && starter.age >= 23 && !starter.locked ? starter : undefined;
+  if (hasBudget(state) && team.cash < amount) return undefined;
+
+  let gain: number | undefined;
+  if (rawGain >= UPGRADE || ((!starter || starter.role !== p.role) && rawGain >= 0)) {
+    gain = Math.max(UPGRADE, rawGain);
+  } else if (
+    (team.strategy === 'rebuild_5y' || team.strategy === 'retool_2_3y') &&
+    p.age <= 21 &&
+    p.ratings.pot >= 64 &&
+    roster.length < 8 &&
+    rawGain >= -4
+  ) {
+    gain = Math.max(2, (p.ratings.pot - 56) * 0.4);
+  } else if (roster.length < 6 && p.ratings.ovr >= 46 && amount <= minContract * 2) {
+    gain = 1.5;
+  }
+  if (gain === undefined) return undefined;
+
   // Outside a real budget, a club lets nobody go: there is no cash to free up
   const room = hasBudget(state) ? spendable(state, team.tid) - RESERVE : Infinity;
-  const out = room < amount ? canGo : undefined;
-  if (room < amount && (!out || room + out.contract.amount * (1 - RELEASE_SHARE) < amount)) return undefined;
+  let out: Player | undefined;
+  if (room < amount) {
+    const starterCut =
+      starter &&
+      starter.role === p.role &&
+      starter.age >= 22 &&
+      !starter.locked &&
+      !starter.cornerstone &&
+      rawGain >= 2
+        ? starter
+        : undefined;
+    if (starterCut && room + starterCut.contract.amount * (1 - RELEASE_SHARE) >= amount) {
+      out = starterCut;
+    } else if (rawGain >= 3) {
+      out = roster
+        .filter((x) => x.rosterSlot >= 5 && !x.locked && !x.cornerstone)
+        .filter((x) => room + x.contract.amount * (1 - RELEASE_SHARE) >= amount)
+        .sort((a, b) => b.contract.amount - a.contract.amount)[0];
+    }
+    if (!out) return undefined;
+  }
   const payroll = getTeamPayroll(state, team.tid) - (out?.contract.amount ?? 0);
   if (capType === 'hard' && payroll + amount > salaryCap) return undefined;
   return { gain, amount, out };

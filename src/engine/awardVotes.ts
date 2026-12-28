@@ -49,8 +49,16 @@ function createTaste(state: LeagueState, field: AwardCandidate[]) {
     switch (voter) {
       case 'numbers':
         return c.impact;
-      case 'star':
-        return c.impact + 0.6 * (c.impact - teammates(c)) - tired;
+      case 'star': {
+        const starHonours = c.player.awards.filter(
+          (a) =>
+            a.season < state.season &&
+            /^(regular season mvp|mvp|finals mvp|worlds mvp|worlds finals mvp|outstanding player|1st team all-league|all-worlds)$/i.test(
+              a.type
+            )
+        ).length;
+        return c.impact + 0.6 * (c.impact - teammates(c)) + 2 * Math.min(4, starHonours) - tired;
+      }
       case 'form': {
         const recent = c.player.recentImpact?.length ? average(c.player.recentImpact) : c.impact;
         return (c.impact + recent) / 2 + 40 * (c.winPct - 0.5) - tired;

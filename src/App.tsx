@@ -91,6 +91,7 @@ import { PaletteQuickAction } from './utils/paletteSearch';
 import { CommandPalette } from './components/CommandPalette';
 import { LeagueUpgradeCards } from './components/LeagueUpgradeCards';
 import { TeamLogo } from './components/TeamLogo';
+import { PlayerHoverCard } from './components/PlayerHoverCard';
 import { QuickPlayerModal } from './components/QuickPlayerModal';
 import { Notices } from './components/Notices';
 import { SaveStatus } from './components/SaveStatus';
@@ -140,6 +141,7 @@ import { Banners, ChapterCard, Retirements } from './components/CareerCards';
 import { answerChapter } from './engine/dynasty';
 import { MetaCard } from './components/MetaCard';
 import { OwnerCard } from './components/OwnerCard';
+import { TeamAnalystCardView } from './components/TeamAnalystCard';
 import { acceptJob, chooseAim, demandsAtRisk } from './engine/owner';
 import { MidseasonCard, SeasonReviewCard, SeriesPlanCard, StaffCard } from './components/ChoiceCards';
 import { chooseMentor, chooseStaff, planSeries, toggleToken } from './engine/decisions';
@@ -914,7 +916,22 @@ export default function App({ boot }: { boot: BootResult }) {
 
   const change = (make: (prev: LeagueState) => LeagueState) => setState((prev) => make(prev));
   const story = { state, onChange: change, onSelectPlayer: openPlayer };
-  const ownerCard = <OwnerCard state={state} onAim={(aim) => setState((prev) => chooseAim(prev, aim))} />;
+  const handleHireAnalyst = () => {
+    const res = hireScoutAdvisor(state);
+    if (res.ok) {
+      setState(res.state);
+      showToast('info', 'Team Analyst hired', 'Season brief, owner plan advice, and FA Scout Advisor are now active.');
+    } else if (res.error) {
+      showToast('info', 'Analyst unavailable', res.error, '#dc3545');
+    }
+  };
+  const ownerCard = (
+    <OwnerCard
+      state={state}
+      onAim={(aim) => setState((prev) => chooseAim(prev, aim))}
+      onHireAnalyst={handleHireAnalyst}
+    />
+  );
   const staffCard = (
     <StaffCard
       state={state}
@@ -1364,6 +1381,15 @@ export default function App({ boot }: { boot: BootResult }) {
                 />
               }
               playbook={seriesCard}
+              analyst={
+                <TeamAnalystCardView
+                  state={state}
+                  compact
+                  onHire={handleHireAnalyst}
+                  onSelectPlayer={openPlayer}
+                  onNavigate={navigate}
+                />
+              }
               onChange={change}
               questions={{
                 press: <PressQuoteCard state={state} onChange={change} />,
@@ -1442,10 +1468,9 @@ export default function App({ boot }: { boot: BootResult }) {
                   {['PRESEASON', 'RESIGNING', 'FREE_AGENCY'].includes(state.phase) && (
                     <>
                       <OffseasonNews state={state} onSelectPlayer={openPlayer} />
-                      <Retirements state={state} onSelectPlayer={openPlayer} />
+                      <Retirements state={state} onSelectPlayer={openPlayer} onNavigate={navigate} />
                     </>
                   )}
-                  <SeasonEventsCard state={state} />
                 </>
               }
             />
@@ -1461,6 +1486,14 @@ export default function App({ boot }: { boot: BootResult }) {
               banners={<Banners state={state} />}
               goals={<GoalsCard state={state} onOpenQuests={() => navigate('quests')} />}
               owner={ownerCard}
+              analyst={
+                <TeamAnalystCardView
+                  state={state}
+                  onHire={handleHireAnalyst}
+                  onSelectPlayer={openPlayer}
+                  onNavigate={navigate}
+                />
+              }
               staff={staffCard}
               review={<SeasonReviewCard state={state} />}
               meta={<MetaCard state={state} />}
@@ -1713,6 +1746,7 @@ export default function App({ boot }: { boot: BootResult }) {
           {view === 'awards' && (
             <AwardsHistoryView
               state={state}
+              initialTab={activeTab === 'history' || activeTab === 'hof' || activeTab === 'races' ? activeTab : undefined}
               onSelectPlayer={openPlayer}
               onSelectTeam={(tid) => navigate('roster', tid)}
               onNavigate={navigate}
@@ -1772,6 +1806,7 @@ export default function App({ boot }: { boot: BootResult }) {
               onSelectPlayer={openPlayer}
               onComparePlayer={addComparePlayer}
               onQuickScoutPlayer={setQuickScoutPid}
+              onBuyoutAbroad={handleBuyoutAbroad}
               onNavigate={navigate}
             />
           )}
@@ -1917,6 +1952,10 @@ export default function App({ boot }: { boot: BootResult }) {
         onCompare={addComparePlayer}
         onToggleWatch={handleToggleWatch}
         actions={quickScoutPid === null ? [] : playerActions(quickScoutPid)}
+      />
+      <PlayerHoverCard
+        state={state}
+        routeKey={`${view}:${activeTab ?? ''}:${selectedTid}:${selectedPid ?? ''}:${selectedGid ?? ''}`}
       />
 
       <TapTips />

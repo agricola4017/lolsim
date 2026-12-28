@@ -9,10 +9,12 @@ import {
   SeriesCall,
   Team,
 } from '../types';
+import { computeAdvancedMetrics } from './analytics';
 import { forecastSeason, TeamForecast } from './forecast';
+import { seasonPerformance } from './impact';
 import { teamEdge } from './meta';
 import { estimateWinChance } from './odds';
-import { calcTeamOvr, getTeamStarters } from './ratings';
+import { getTeamStarters } from './ratings';
 
 export type AnalystId = 'loyalist' | 'star' | 'historian' | 'form' | 'numbers';
 
@@ -42,8 +44,8 @@ export const ANALYSTS: Analyst[] = [
     id: 'star',
     name: 'Jules Tanaka',
     type: 'Star watcher',
-    voice: 'Show me your best player and I’ll show you your season.',
-    trusts: 'the best players, who is on form among them and who wins that duel',
+    voice: 'Show me your MVPs and 1st Team stars and I’ll show you your season.',
+    trusts: 'MVPs, 1st Team All-League stars, who is on form among them and who wins the star duel',
     mistake: 'ignores a weak lane or a thin bench',
     says: ['Stars deliver.', 'One big game from the stars changes this.', 'Even stars need help, it turns out.'],
   },
@@ -70,7 +72,7 @@ export const ANALYSTS: Analyst[] = [
     name: 'Priya Sand',
     type: 'Numbers analyst',
     voice: 'The table lies early. The numbers don’t.',
-    trusts: 'lane matchups, the weakest link, gold leads and the meta',
+    trusts: 'advanced stats (Impact, VORP, gold leads at 15, efficiency), lane numbers and the meta',
     mistake: 'misses rivalries and momentum',
     says: ['The numbers check out.', 'The sample is still small.', 'My model missed something.'],
   },
@@ -94,6 +96,132 @@ const standardise = (values: number[]) => {
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const joinNames = (players: Player[]) => players.map((p) => p.ign).join(' and ');
 
+const clampRange = (v: number, min: number, max: number) =>
+  Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : min;
+
+const MVP_AWARD_TYPES = new Set([
+  'regular season mvp',
+  'mvp',
+  'finals mvp',
+  'worlds mvp',
+  'worlds finals mvp',
+  'outstanding player',
+]);
+
+const FIRST_TEAM_AWARD_TYPES = new Set([
+  '1st team all-league',
+  'all-worlds',
+]);
+
+const isMvpAward = (type: string) => MVP_AWARD_TYPES.has(type.toLowerCase().trim());
+const isFirstTeamAward = (type: string) => FIRST_TEAM_AWARD_TYPES.has(type.toLowerCase().trim());
+
+interface StarterAdv {
+  hasStats: boolean;
+  impact: number;
+  vorp18: number;
+  ws18: number;
+  laneRating: number;
+  teamfightRating: number;
+  macroRating: number;
+  dmgPerGold: number;
+  gd15: number;
+}
+
+interface StarMeta {
+  mvps: number;
+  firstTeams: number;
+  starScore: number;
+  liveStar: boolean;
+}
+
+function starterAdvancedStats(
+  state: LeagueState,
+  player: Player,
+  sideGames: GameRecord[]
+): StarterAdv {
+  const curLines = player.stats.filter((s) => s.season === state.season && s.gp > 0);
+  const curGp = curLines.reduce((sum, s) => sum + s.gp, 0);
+  const prevLines = player.stats.filter((s) => s.season === state.season - 1 && s.gp > 0);
+  const prevGp = prevLines.reduce((sum, s) => sum + s.gp, 0);
+
+  let lines = curLines;
+  let impactSeason = state.season;
+  if (curGp >= 3) {
+    lines = curLines;
+    impactSeason = state.season;
+  } else if (curGp > 0 && prevGp > 0) {
+    lines = [...prevLines, ...curLines];
+    impactSeason = state.season - 1;
+  } else if (prevGp > 0) {
+    lines = prevLines;
+    impactSeason = state.season - 1;
+  } else {
+    const latestSeason = player.stats.reduce(
+      (max, s) => (s.gp > 0 && s.season > max ? s.season : max),
+      -1
+    );
+    if (latestSeason >= 0) {
+      lines = player.stats.filter((s) => s.season === latestSeason && s.gp > 0);
+      impactSeason = latestSeason;
+    } else {
+      lines = [];
+    }
+  }
+
+  const totalGp = lines.reduce((sum, s) => sum + s.gp, 0);
+  if (totalGp > 0) {
+    const m = computeAdvancedMetrics(player, lines, player.stats);
+    const curPerf = curGp >= 3 ? seasonPerformance(player.stats, state.season) : undefined;
+    const perf = curPerf && curPerf.gp > 0 ? curPerf : seasonPerformance(lines, impactSeason);
+    const gd15 = lines.reduce((sum, s) => sum + s.goldDiff15, 0) / totalGp;
+    return {
+      hasStats: true,
+      impact: perf.gp > 0 ? perf.impact : 100,
+      vorp18: (m.vorp / Math.max(1, m.gp)) * 18,
+      ws18: m.wsPer18,
+      laneRating: m.laneRating,
+      teamfightRating: m.teamfightRating,
+      macroRating: m.macroRating,
+      dmgPerGold: m.dmgPerGold,
+      gd15,
+    };
+  }
+
+  const boxes = sideGames.flatMap((g) =>
+    [...g.blue.players, ...g.red.players].filter((b) => b.pid === player.pid)
+  );
+  if (boxes.length > 0) {
+    const impact = average(boxes.map((b) => b.impact ?? 100));
+    const gd15 = average(boxes.map((b) => b.goldDiff15));
+    const totalDmg = boxes.reduce((sum, b) => sum + b.damage, 0);
+    const totalGold = boxes.reduce((sum, b) => sum + b.gold, 0);
+    return {
+      hasStats: true,
+      impact,
+      vorp18: ((impact - 90) / 10) * 1.8,
+      ws18: Math.max(0, (impact - 70) / 20),
+      laneRating: 50 + clampRange(gd15 / 38, -22, 32),
+      teamfightRating: 50,
+      macroRating: 50,
+      dmgPerGold: totalDmg / Math.max(1, totalGold),
+      gd15,
+    };
+  }
+
+  return {
+    hasStats: false,
+    impact: 100,
+    vorp18: 0,
+    ws18: 1.5,
+    laneRating: 50,
+    teamfightRating: 50,
+    macroRating: 50,
+    dmgPerGold: 1.2,
+    gd15: 0,
+  };
+}
+
 /** A league team by tid, or a Worlds club by id. */
 export type SideKey = number | string;
 
@@ -105,9 +233,23 @@ interface SideView {
   starters: Player[];
   ovr: number;
   stars: Player[];
-  starGap: number; // how far the best two stand above the team average
-  weakest?: Player;
-  bench: number;
+  starMeta: Map<number, StarMeta>;
+  teamMvps: number;
+  teamFirstTeams: number;
+  starPedigree: number;
+  starCarryGap: number;
+  liveStarNames: string[];
+  starterAdv: StarterAdv[];
+  hasStats: boolean;
+  avgImpact: number;
+  teamVorp: number;
+  teamWs: number;
+  avgTeamfight: number;
+  avgMacro: number;
+  dmgPerGold: number;
+  advScore: number;
+  weakestByStats?: Player;
+  weakestImpact: number;
   pedigree: number;
   titles: number;
   worldsTitles: number;
@@ -124,11 +266,12 @@ interface SideView {
   recent: { wins: number; games: number };
   form: number; // -0.5 to 0.5
   starForm: number; // the two stars' match rating against everyone's average
-  rising: number; // OVR gained by the starters since last season
+  rising: number; // rating change gained by the starters since last season
   lead15: number;
   metaEdge: number;
   era?: 'rise' | 'peak' | 'fade' | 'rebuild';
   lastRecord?: { wins: number; losses: number };
+  bench: number;
 }
 
 const TROPHY_AWARDS = /MVP|All-League|Champion|Rookie of the Year|All-Star/;
@@ -152,13 +295,89 @@ interface SideSource {
   visitor?: InternationalTeam;
 }
 
-function viewSide(state: LeagueState, source: SideSource, allGames: GameRecord[]): SideView {
+function viewSide(
+  state: LeagueState,
+  source: SideSource,
+  allGames: GameRecord[],
+  starterAdv: StarterAdv[],
+  liveMvpPids: Set<number>,
+  liveFirstTeamPids: Set<number>
+): SideView {
   const { team, starters, games, visitor } = source;
   const tid = team?.tid;
   const starting = new Set(starters.map((p) => p.pid));
   const ovr = average(starters.map((p) => p.ratings.ovr));
-  const stars = [...starters].sort((a, b) => b.ratings.ovr - a.ratings.ovr).slice(0, 2);
   const bench = source.roster.filter((p) => !starting.has(p.pid)).map((p) => p.ratings.ovr);
+
+  const starMeta = new Map<number, StarMeta>();
+  let teamMvps = 0;
+  let teamFirstTeams = 0;
+  const liveStarNames: string[] = [];
+  starters.forEach((p, idx) => {
+    const adv = starterAdv[idx];
+    const mvps = p.awards.filter((a) => isMvpAward(a.type)).length;
+    const firstTeams = p.awards.filter((a) => isFirstTeamAward(a.type)).length;
+    const recentMvps = p.awards.filter(
+      (a) => a.season >= state.season - 2 && isMvpAward(a.type)
+    ).length;
+    const recentFirstTeams = p.awards.filter(
+      (a) => a.season >= state.season - 2 && isFirstTeamAward(a.type)
+    ).length;
+    const liveMvp = liveMvpPids.has(p.pid);
+    const liveFirst = liveFirstTeamPids.has(p.pid);
+    const liveStar = liveMvp || liveFirst;
+    if (liveStar) liveStarNames.push(p.ign);
+    const starScore =
+      mvps * 4.5 +
+      firstTeams * 2.5 +
+      recentMvps * 2 +
+      recentFirstTeams * 1.2 +
+      (liveMvp ? 3 : 0) +
+      (liveFirst ? 2 : 0) +
+      (adv.hasStats ? Math.max(0, (adv.impact - 98) * 0.15) : 0);
+    starMeta.set(p.pid, { mvps, firstTeams, starScore, liveStar });
+    teamMvps += mvps;
+    teamFirstTeams += firstTeams;
+  });
+
+  const rankedByStar = [...starters].sort((a, b) => {
+    const diff = (starMeta.get(b.pid)?.starScore ?? 0) - (starMeta.get(a.pid)?.starScore ?? 0);
+    return Math.abs(diff) > 1e-6 ? diff : b.ratings.ovr - a.ratings.ovr;
+  });
+  const stars = rankedByStar.slice(0, 2);
+  const topTwoScores = stars.map((p) => starMeta.get(p.pid)?.starScore ?? 0);
+  const restScores = rankedByStar.slice(2).map((p) => starMeta.get(p.pid)?.starScore ?? 0);
+  const allStarScores = rankedByStar.map((p) => starMeta.get(p.pid)?.starScore ?? 0);
+  const starPedigree =
+    topTwoScores.reduce((sum, s) => sum + s, 0) +
+    restScores.reduce((sum, s) => sum + s, 0) * 0.35;
+  const starCarryGap = average(topTwoScores) - average(allStarScores);
+
+  const hasStats = starterAdv.some((a) => a.hasStats);
+  const avgImpact = average(starterAdv.map((a) => a.impact));
+  const teamVorp = starterAdv.reduce((sum, a) => sum + a.vorp18, 0);
+  const teamWs = starterAdv.reduce((sum, a) => sum + a.ws18, 0);
+  const avgTeamfight = average(starterAdv.map((a) => a.teamfightRating));
+  const avgMacro = average(starterAdv.map((a) => a.macroRating));
+  const dmgPerGold = average(starterAdv.map((a) => a.dmgPerGold));
+  const advScore =
+    (avgImpact - 100) +
+    teamVorp * 1.6 +
+    (teamWs - 7.5) * 1.2 +
+    (avgTeamfight - 50) * 0.35 +
+    (avgMacro - 50) * 0.35;
+
+  let weakestIdx = 0;
+  let weakestGrade = Infinity;
+  starterAdv.forEach((a, idx) => {
+    const grade = a.impact + a.vorp18 * 4;
+    if (grade < weakestGrade) {
+      weakestGrade = grade;
+      weakestIdx = idx;
+    }
+  });
+  const weakestByStats = starters[weakestIdx];
+  const weakestImpact = starterAdv[weakestIdx]?.impact ?? 100;
 
   const past = team ? team.history.filter((h) => h.season < state.season) : [];
   const worth: Record<string, number> = { Champion: 3, Finals: 1.5, Semifinals: 0.6 };
@@ -216,8 +435,23 @@ function viewSide(state: LeagueState, source: SideSource, allGames: GameRecord[]
     starters,
     ovr,
     stars,
-    starGap: average(stars.map((p) => p.ratings.ovr)) - ovr,
-    weakest: [...starters].sort((a, b) => a.ratings.ovr - b.ratings.ovr)[0],
+    starMeta,
+    teamMvps,
+    teamFirstTeams,
+    starPedigree,
+    starCarryGap,
+    liveStarNames,
+    starterAdv,
+    hasStats,
+    avgImpact,
+    teamVorp,
+    teamWs,
+    avgTeamfight,
+    avgMacro,
+    dmgPerGold,
+    advScore,
+    weakestByStats,
+    weakestImpact,
     bench: bench.length > 0 ? Math.max(...bench) : 30,
     pedigree,
     titles: past.filter((h) => h.playoffResult === 'Champion').length,
@@ -244,7 +478,9 @@ function viewSide(state: LeagueState, source: SideSource, allGames: GameRecord[]
     lead15:
       games.length >= 3
         ? average(games.map((g) => sideOf(g).players.reduce((sum, p) => sum + p.goldDiff15, 0)))
-        : 0,
+        : hasStats
+          ? starterAdv.reduce((sum, a) => sum + a.gd15, 0)
+          : 0,
     metaEdge: tid !== undefined ? teamEdge(state, tid).season : 0,
     era: visitor?.era?.phase,
     lastRecord,
@@ -288,17 +524,25 @@ const seasonMeetings = (a: SideView, b: SideView, state: LeagueState) => {
   return { won, lost: met.length - won };
 };
 
-/** Lanes where each side's player is clearly better. */
-function lanes(a: SideView, b: SideView) {
-  const gaps = ROLES.map((role, i) => ({
-    role,
-    mine: a.starters[i],
-    theirs: b.starters[i],
-    gap: (a.starters[i]?.ratings.ovr ?? 40) - (b.starters[i]?.ratings.ovr ?? 40),
-  }));
+/** Lanes where each side's starter grades clearly higher by advanced stats (OVR-blind). */
+function statLanes(a: SideView, b: SideView) {
+  const gaps = ROLES.map((role, i) => {
+    const aAdv = a.starterAdv[i];
+    const bAdv = b.starterAdv[i];
+    const active = Boolean(aAdv?.hasStats || bAdv?.hasStats);
+    const gap = active && aAdv && bAdv
+      ? (aAdv.impact - bAdv.impact) + (aAdv.laneRating - bAdv.laneRating) * 0.4
+      : 0;
+    return {
+      role,
+      mine: a.starters[i],
+      theirs: b.starters[i],
+      gap,
+    };
+  });
   return {
-    won: gaps.filter((g) => g.gap >= 2),
-    lost: gaps.filter((g) => g.gap <= -2),
+    won: gaps.filter((g) => g.gap >= 4),
+    lost: gaps.filter((g) => g.gap <= -4),
   };
 }
 
@@ -344,37 +588,73 @@ const THEMES: Record<AnalystId, { traits: Trait[]; matchups: Matchup[] }> = {
   star: {
     traits: [
       {
-        weight: 0.4,
-        value: (v) => v.stars[0]?.ratings.ovr ?? 40,
-        has: (v) => (v.stars[0] ? `has ${v.stars[0].ign} at ${v.stars[0].ratings.ovr} OVR` : undefined),
+        weight: 0.5,
+        value: (v) => v.starPedigree,
+        has: (v) => {
+          const top = v.stars[0];
+          const meta = top ? v.starMeta.get(top.pid) : undefined;
+          if (top && meta && meta.mvps > 0 && meta.firstTeams > 0) {
+            return `has ${top.ign} (${plural(meta.mvps, 'MVP')}, ${plural(meta.firstTeams, '1st Team All-League')})`;
+          }
+          if (top && meta && meta.mvps > 0) {
+            return `has ${plural(meta.mvps, 'MVP')} winner ${top.ign}`;
+          }
+          if (v.teamMvps > 0) {
+            return `rosters ${plural(v.teamMvps, 'MVP award')} among its starters`;
+          }
+          if (top && meta && meta.firstTeams > 0) {
+            return `has ${plural(meta.firstTeams, '1st Team All-League')} star ${top.ign}`;
+          }
+          if (v.teamFirstTeams > 0) {
+            return `has ${plural(v.teamFirstTeams, '1st Team All-League selection')} in its lineup`;
+          }
+          if (v.liveStarNames.length > 0) {
+            return `has ${v.liveStarNames.slice(0, 2).join(' and ')} playing at a 1st Team All-League level`;
+          }
+          return top ? `leans on ${top.ign} as its franchise star` : undefined;
+        },
+      },
+      {
+        weight: 0.35,
+        value: (v) => v.starCarryGap,
+        has: (v) => (v.stars.length === 2 ? `has ${joinNames(v.stars)}, who can carry a series on their own` : undefined),
       },
       {
         weight: 0.4,
-        value: (v) => v.starGap,
-        has: (v) => (v.stars.length === 2 ? `has ${joinNames(v.stars)}, who can win games on their own` : undefined),
-      },
-      {
-        weight: 0.45,
         value: (v) => v.starForm,
-        has: (v) => (v.starForm > 0.3 ? `has its stars playing well right now` : undefined),
+        has: (v) => (v.starForm > 0.3 ? 'has its stars playing at an MVP level right now' : undefined),
       },
     ],
     matchups: [
       {
         weight: 0.5,
-        // Each side's best player against whoever stands opposite
+        // Each side's marquee star against whoever stands opposite, by MVP/1st-Team pedigree and Impact
         edge: (a, b) => {
+          const scoreFor = (v: SideView, idx: number) => {
+            const p = v.starters[idx];
+            const adv = v.starterAdv[idx];
+            const s = p ? (v.starMeta.get(p.pid)?.starScore ?? 0) : 0;
+            return s * 2.2 + (adv?.hasStats ? (adv.impact - 100) * 0.25 : 0);
+          };
           const duel = (x: SideView, y: SideView) => {
             const i = x.starters.indexOf(x.stars[0]);
-            return (x.stars[0]?.ratings.ovr ?? 40) - (y.starters[i]?.ratings.ovr ?? 40);
+            return i >= 0 ? scoreFor(x, i) - scoreFor(y, i) : 0;
           };
-          return clamp((duel(a, b) - duel(b, a)) / 16);
+          return clamp((duel(a, b) - duel(b, a)) / 18);
         },
         has: (a, b) => {
           const star = a.stars[0];
-          const foe = star && b.starters[a.starters.indexOf(star)];
-          return star && foe && star.ratings.ovr - foe.ratings.ovr >= 2
-            ? `has ${star.ign} winning the ${ROLES[a.starters.indexOf(star)]} duel with ${foe.ign}`
+          const slot = star ? a.starters.indexOf(star) : -1;
+          const foe = slot >= 0 ? b.starters[slot] : undefined;
+          if (!star || !foe) return undefined;
+          const starPts =
+            (a.starMeta.get(star.pid)?.starScore ?? 0) * 2.2 +
+            (a.starterAdv[slot]?.hasStats ? (a.starterAdv[slot].impact - 100) * 0.25 : 0);
+          const foePts =
+            (b.starMeta.get(foe.pid)?.starScore ?? 0) * 2.2 +
+            (b.starterAdv[slot]?.hasStats ? (b.starterAdv[slot].impact - 100) * 0.25 : 0);
+          return starPts - foePts >= 2.5
+            ? `has ${star.ign} owning the ${ROLES[slot]} star duel against ${foe.ign}`
             : undefined;
         },
       },
@@ -455,37 +735,47 @@ const THEMES: Record<AnalystId, { traits: Trait[]; matchups: Matchup[] }> = {
   numbers: {
     traits: [
       {
-        weight: 0.35,
-        value: (v) => v.weakest?.ratings.ovr ?? 40,
-        has: (v) => (v.weakest ? `has no soft spot (its weakest starter is ${v.weakest.ratings.ovr} OVR)` : undefined),
+        weight: 0.45,
+        value: (v) => v.advScore,
+        has: (v) =>
+          v.hasStats && v.teamVorp >= 2
+            ? `posts +${v.teamVorp.toFixed(1)} starter VORP (${Math.round(v.avgImpact)} avg Impact)`
+            : v.hasStats && v.avgImpact >= 103
+              ? `averages ${Math.round(v.avgImpact)} Impact across its five`
+              : undefined,
       },
       {
-        weight: 0.45,
-        value: (v) => v.lead15,
+        weight: 0.3,
+        value: (v) => v.weakestImpact,
+        has: (v) =>
+          v.hasStats && v.weakestByStats && v.weakestImpact >= 95
+            ? `has no statistical weak link (${v.weakestByStats.ign} still grades at ${Math.round(v.weakestImpact)} Impact)`
+            : undefined,
+      },
+      {
+        weight: 0.4,
+        value: (v) => v.lead15 + (v.avgMacro - 50) * 40 + (v.dmgPerGold - 1.2) * 350,
         has: (v) =>
           v.lead15 >= 300
             ? `leads by ${(Math.round(v.lead15 / 100) * 100).toLocaleString('en-US')} gold at 15 minutes on average`
-            : undefined,
+            : v.hasStats && v.avgMacro >= 55
+              ? `grades at ${Math.round(v.avgMacro)} Macro and ${v.dmgPerGold.toFixed(2)} DMG/G`
+              : undefined,
       },
       {
         weight: 0.3,
         value: (v) => v.metaEdge,
         has: (v) => (v.metaEdge > 0 ? 'plays a style that suits the meta' : undefined),
       },
-      {
-        weight: 0.15,
-        value: (v) => v.bench,
-        has: () => 'has the better bench',
-      },
     ],
     matchups: [
       {
         weight: 0.55,
-        edge: (a, b) => clamp((lanes(a, b).won.length - lanes(a, b).lost.length) / 3),
+        edge: (a, b) => clamp((statLanes(a, b).won.length - statLanes(a, b).lost.length) / 3),
         has: (a, b) => {
-          const { won, lost } = lanes(a, b);
+          const { won, lost } = statLanes(a, b);
           return won.length > lost.length
-            ? `is ahead in ${won.length} of five lanes (${won.map((g) => g.role).join(', ')})`
+            ? `leads in ${won.length} of five lanes by Impact (${won.map((g) => g.role).join(', ')})`
             : undefined;
         },
       },
@@ -493,27 +783,58 @@ const THEMES: Record<AnalystId, { traits: Trait[]; matchups: Matchup[] }> = {
   },
 };
 
-/** How much an analyst goes by OVR, and how much by their own theme. */
+/** How much an analyst goes by lineup rating, and how much by their own theme. Numbers is rating-blind. */
 const OVR_WEIGHT = 0.4;
 const THEME_WEIGHT = 0.8;
+const NUMBERS_UNIT = 4;
 
 export interface AnalystDesk<K extends SideKey = number> {
   state: LeagueState;
   views: Map<K, SideView>;
-  /** Each analyst's team strengths in OVR points, in the order of ANALYSTS. */
+  /** Each analyst's team strengths on a common rating scale, in the order of ANALYSTS. */
   strengths: Map<K, number>[];
-  /** OVR points that one standard deviation of the field is worth. */
+  /** Scale points that one standard deviation of the field is worth. */
   unit: number;
   /** Each analyst's standardised traits for each side. */
   marks: Map<K, number[]>[];
 }
 
 function openDesk<K extends SideKey>(state: LeagueState, sources: SideSource[], games: GameRecord[]): AnalystDesk<K> {
-  const views = sources.map((s) => viewSide(state, s, games));
+  const allAdv = sources.map((s) => s.starters.map((p) => starterAdvancedStats(state, p, s.games)));
+
+  // Live MVP and 1st Team All-League pace from current-season/tournament stats
+  const liveMvpPids = new Set<number>();
+  const liveFirstTeamPids = new Set<number>();
+  const liveCandidates = sources.flatMap((s, si) =>
+    s.games.length >= 3
+      ? s.starters.flatMap((p, pi) => (allAdv[si][pi].hasStats ? [{ p, adv: allAdv[si][pi] }] : []))
+      : []
+  );
+  if (liveCandidates.length > 0) {
+    [...liveCandidates]
+      .sort((a, b) => b.adv.impact - a.adv.impact)
+      .slice(0, 5)
+      .forEach((c) => {
+        if (c.adv.impact >= 106) liveMvpPids.add(c.p.pid);
+      });
+    for (const role of ROLES) {
+      const top = liveCandidates
+        .filter((c) => c.p.role === role)
+        .sort((a, b) => b.adv.impact - a.adv.impact)[0];
+      if (top && top.adv.impact >= 104) liveFirstTeamPids.add(top.p.pid);
+    }
+  }
+
+  const views = sources.map((s, si) =>
+    viewSide(state, s, games, allAdv[si], liveMvpPids, liveFirstTeamPids)
+  );
   const ovrs = views.map((v) => v.ovr);
   const mean = average(ovrs);
   const unit = Math.max(2.5, spreadOf(ovrs));
   const ovrZ = standardise(ovrs);
+  const hasStarHardware = views.some(
+    (v) => v.teamMvps > 0 || v.teamFirstTeams > 0 || v.liveStarNames.length > 0
+  );
 
   const marks: Map<K, number[]>[] = [];
   const strengths = ANALYSTS.map((a) => {
@@ -521,8 +842,15 @@ function openDesk<K extends SideKey>(state: LeagueState, sources: SideSource[], 
     const columns = traits.map((t) => standardise(views.map(t.value)));
     const theme = standardise(views.map((_, i) => traits.reduce((sum, t, k) => sum + t.weight * columns[k][i], 0)));
     marks.push(new Map(views.map((v, i) => [v.key as K, columns.map((c) => c[i])])));
+    if (a.id === 'numbers') {
+      return new Map(
+        views.map((v, i) => [v.key as K, 50 + NUMBERS_UNIT * (OVR_WEIGHT + THEME_WEIGHT) * theme[i]])
+      );
+    }
+    const ovrW = a.id === 'star' && hasStarHardware ? 0.25 : OVR_WEIGHT;
+    const themeW = a.id === 'star' && hasStarHardware ? 0.95 : THEME_WEIGHT;
     return new Map(
-      views.map((v, i) => [v.key as K, mean + unit * (OVR_WEIGHT * ovrZ[i] + THEME_WEIGHT * theme[i])])
+      views.map((v, i) => [v.key as K, mean + unit * (ovrW * ovrZ[i] + themeW * theme[i])])
     );
   });
   return { state, views: new Map(views.map((v) => [v.key as K, v])), strengths, unit, marks };
@@ -545,33 +873,137 @@ export function openAnalystDesk(state: LeagueState): AnalystDesk {
   );
 }
 
-/** The same five, looking over the sixteen clubs at Worlds. */
-function openWorldsDesk(state: LeagueState): AnalystDesk<string> {
-  const worlds = state.worlds!;
+/** Shared analyst desk builder over any club tournament field (Worlds or Midseason Clash). */
+function openClubDesk(
+  state: LeagueState,
+  participants: InternationalTeam[],
+  extraGames: GameRecord[]
+): AnalystDesk<string> {
   const league = state.games.filter((g) => g.season === state.season);
   return openDesk<string>(
     state,
-    worlds.participants.map((club) => {
+    participants.map((club) => {
       const team = state.teams.find((t) => t.tid === club.tid);
       const starters = team ? getTeamStarters(state.players, team.tid) : club.starters;
       const pids = new Set(starters.map((p) => p.pid));
       // A visitor's tid in a match box is made up, so its matches are found by its players
-      const played = (g: GameRecord) => [...g.blue.players, ...g.red.players].some((p) => pids.has(p.pid));
+      const played = (g: GameRecord) =>
+        [...g.blue.players, ...g.red.players].some((p) => pids.has(p.pid));
       return {
         key: club.id,
         abbrev: club.abbrev,
         team,
         roster: team ? state.players.filter((p) => p.tid === team.tid) : starters,
         starters,
-        games: [...(team ? league.filter(played) : []), ...worlds.games.filter(played)],
+        games: [...(team ? league.filter(played) : []), ...extraGames.filter(played)],
         visitor: team ? undefined : club,
       };
     }),
-    [...league, ...worlds.games]
+    [...league, ...extraGames]
   );
 }
 
-/** How much each analyst favours side a over side b, in OVR points. */
+/** The same five, looking over the sixteen clubs at Worlds. */
+export function openWorldsDesk(state: LeagueState): AnalystDesk<string> {
+  return openClubDesk(state, state.worlds!.participants, state.worlds!.games);
+}
+
+function clashParticipants(state: LeagueState): InternationalTeam[] {
+  const clash = state.clash;
+  if (!clash) return [];
+  const out: InternationalTeam[] = [];
+  for (const id of clash.clubs) {
+    if (id.startsWith('reg-')) {
+      const tid = Number(id.slice(4));
+      const team = state.teams.find((t) => t.tid === tid);
+      if (team) {
+        out.push({
+          id,
+          tid: team.tid,
+          name: team.name,
+          abbrev: team.abbrev,
+          region: team.region,
+          color: team.color,
+          secondaryColor: team.secondaryColor,
+          icon: team.icon,
+          seedLabel: '',
+          worldsTitles: 0,
+          starters: getTeamStarters(state.players, team.tid),
+        });
+      }
+      continue;
+    }
+    const rival = state.internationalRivals?.find((r) => r.id === id);
+    if (rival) out.push(rival);
+  }
+  return out;
+}
+
+/** The same five, looking over the eight clubs at the Midseason Clash. */
+export function openClashDesk(state: LeagueState): AnalystDesk<string> {
+  return openClubDesk(state, clashParticipants(state), state.clash!.games);
+}
+
+function matchClubId(
+  participants: InternationalTeam[],
+  box: GameRecord['blue']
+): string | undefined {
+  const byTid =
+    box.tid >= 0 && box.tid < 5000
+      ? participants.find((c) => c.tid === box.tid)
+      : undefined;
+  if (byTid) return byTid.id;
+  const pids = new Set(box.players.map((p) => p.pid));
+  let bestId: string | undefined;
+  let bestHits = 0;
+  for (const c of participants) {
+    const hits = c.starters.filter((p) => pids.has(p.pid)).length;
+    if (hits > bestHits) {
+      bestHits = hits;
+      bestId = c.id;
+    }
+  }
+  return bestHits >= 2 ? bestId : undefined;
+}
+
+/**
+ * Resolve each analyst's pre-game blue-side win chance (%) for any match.
+ * Prefers the stored `game.analystOdds`, and falls back to live desk computation
+ * for current-season matches saved before odds were recorded for Worlds/Clash.
+ */
+export function resolveGameAnalystOdds(
+  state: LeagueState,
+  game: GameRecord
+): number[] | undefined {
+  if (game.analystOdds && game.analystOdds.length === ANALYSTS.length) {
+    return game.analystOdds;
+  }
+  if (state.worlds?.season === game.season && state.worlds.games.some((g) => g.gid === game.gid)) {
+    const blueId = matchClubId(state.worlds.participants, game.blue);
+    const redId = matchClubId(state.worlds.participants, game.red);
+    if (blueId && redId) {
+      return getAnalystOdds(openWorldsDesk(state), blueId, redId);
+    }
+  }
+  if (state.clash?.season === game.season && state.clash.games.some((g) => g.gid === game.gid)) {
+    const participants = clashParticipants(state);
+    const blueId = matchClubId(participants, game.blue);
+    const redId = matchClubId(participants, game.red);
+    if (blueId && redId) {
+      return getAnalystOdds(openClashDesk(state), blueId, redId);
+    }
+  }
+  if (
+    game.season === state.season &&
+    state.teams.some((t) => t.tid === game.blue.tid) &&
+    state.teams.some((t) => t.tid === game.red.tid)
+  ) {
+    return getAnalystOdds(openAnalystDesk(state), game.blue.tid, game.red.tid);
+  }
+  return undefined;
+}
+
+/** How much each analyst favours side a over side b on a common scale. */
 function leanBetween<K extends SideKey>(desk: AnalystDesk<K>, i: number, a: K, b: K): number {
   const viewA = desk.views.get(a);
   const viewB = desk.views.get(b);
@@ -581,7 +1013,8 @@ function leanBetween<K extends SideKey>(desk: AnalystDesk<K>, i: number, a: K, b
     (sum, m) => sum + m.weight * m.edge(viewA, viewB, desk.state),
     0
   );
-  return base + desk.unit * THEME_WEIGHT * extra;
+  const unit = ANALYSTS[i].id === 'numbers' ? NUMBERS_UNIT : desk.unit;
+  return base + unit * THEME_WEIGHT * extra;
 }
 
 const chanceFor = <K extends SideKey>(desk: AnalystDesk<K>, i: number, a: K, b: K) =>
@@ -647,9 +1080,11 @@ export function explainPick<K extends SideKey>(
   const field = other ? other.abbrev : 'the field';
   const main = first
     ? `${v.abbrev} ${first}${second ? `, and ${second}` : ''}.`
-    : gap >= 1
-      ? `${v.abbrev}’s lineup is ${gap} OVR better than ${field}.`
-      : `It’s close, but ${v.abbrev} edges it.`;
+    : analyst.id === 'numbers'
+      ? `My numbers give ${v.abbrev} a narrow edge over ${field}.`
+      : gap >= 1
+        ? `${v.abbrev} has the stronger lineup than ${field}.`
+        : `It’s close, but ${v.abbrev} edges it.`;
   return against ? `${main} ${other!.abbrev} ${against}, but I’m not swayed.` : main;
 }
 
@@ -747,17 +1182,24 @@ export function buildSeasonPreview(state: LeagueState): SeasonPreview {
   const byTitle = [...ranked].sort((a, b) => b.forecast.title - a.forecast.title);
 
   // Awards. Good players on good teams win them, and each analyst leans their own way
-  const starters = [...desk.views.values()].flatMap((v) => v.starters.map((p) => ({ p, v })));
+  const starters = [...desk.views.values()].flatMap((v) =>
+    v.starters.map((p, slot) => ({ p, v, adv: v.starterAdv[slot] }))
+  );
   const awardScore = ({ p, v }: (typeof starters)[number]) => p.ratings.ovr + v.ovr * 0.5;
   const mvpLean: Record<AnalystId, (x: (typeof starters)[number]) => number> = {
     loyalist: (x) => awardScore(x) + x.v.pedigree * 0.8,
-    star: ({ p }) => p.ratings.ovr,
+    star: ({ p, adv }) =>
+      p.awards.filter((a) => isMvpAward(a.type)).length * 12 +
+      p.awards.filter((a) => isFirstTeamAward(a.type)).length * 7 +
+      (adv.hasStats ? (adv.impact - 100) * 0.5 : 0) +
+      p.ratings.ovr * 0.2,
     historian: (x) => awardScore(x) + Math.min(6, x.p.awards.length) - (isRookie(state, x.p) ? 6 : 0),
     form: (x) =>
       awardScore(x) +
       x.v.form * 8 +
       x.p.awards.filter((a) => a.season === state.season - 1 && TROPHY_AWARDS.test(a.type)).length * 1.5,
-    numbers: awardScore,
+    numbers: ({ v, adv }) =>
+      (adv.impact - 100) + adv.vorp18 * 4 + adv.ws18 * 3 + v.metaEdge * 2,
   };
   const best = <T>(items: T[], score: (x: T) => number) =>
     items.reduce((top, x) => (score(x) > score(top) ? x : top));
@@ -814,7 +1256,7 @@ export function buildSeasonPreview(state: LeagueState): SeasonPreview {
       const young = v.starters.filter((p) => p.age <= 21 && p.ratings.pot >= p.ratings.ovr + 8);
       const talent = young.reduce((sum, p) => sum + (p.ratings.pot - p.ratings.ovr) / 10, 0);
       const parts = [
-        ...(change >= 1 ? [`The lineup is ${change} OVR stronger than last season`] : []),
+        ...(change >= 1 ? ['The starting five looks clearly stronger than last season'] : []),
         ...(young.length > 0
           ? [`${joinNames(young.sort((a, b) => b.ratings.pot - a.ratings.pot).slice(0, 2))} ${young.length === 1 ? 'is' : 'are'} still improving`]
           : []),
@@ -844,8 +1286,13 @@ export function buildSeasonPreview(state: LeagueState): SeasonPreview {
   const strong = best(gaps, (g) => g.gap);
   const weak = best(gaps, (g) => -g.gap);
   const oldest = mine.starters.length > 0 ? best(mine.starters, (p) => p.age) : undefined;
-  const describeGap = (g: (typeof gaps)[number]) =>
-    `${g.p?.ign ?? 'An empty spot'} (${g.role}) is ${Math.abs(g.gap)} OVR ${g.gap >= 0 ? 'above' : 'below'} the league average for the role.`;
+  const describeGap = (g: (typeof gaps)[number]) => {
+    const name = g.p?.ign ?? 'An empty spot';
+    if (g.gap >= 6) return `${name} (${g.role}) is one of the standout starters in the league at the role.`;
+    if (g.gap > 0) return `${name} (${g.role}) grades well above the league average for the role.`;
+    if (g.gap <= -6) return `${name} (${g.role}) looks like a clear weak spot compared to the league average for the role.`;
+    return `${name} (${g.role}) trails the league average for the role.`;
+  };
 
   return {
     season: state.season,

@@ -14,6 +14,7 @@ export interface ClubViewProps {
   banners: React.ReactNode;
   goals: React.ReactNode;
   owner: React.ReactNode;
+  analyst?: React.ReactNode;
   staff: React.ReactNode;
   /** What last season's choices did. */
   review: React.ReactNode;
@@ -148,6 +149,7 @@ export const ClubView: React.FC<ClubViewProps> = ({
             <div className="stack">
               {slot('goals', cards.goals)}
               {slot('owner', cards.owner)}
+              {cards.analyst && slot('analyst', cards.analyst)}
             </div>
             <div className="stack">
               {slot('staff', cards.staff)}

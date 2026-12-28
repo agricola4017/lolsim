@@ -4,12 +4,14 @@ import {
   Player,
   ROLES,
   Role,
+  TEAM_STRATEGY_LABELS,
   Team,
 } from '../types';
-import { academyLevel } from './academy';
+import { academyLevel, getAcademy } from './academy';
 import { canAfford, hasBudget, spendable } from './budget';
 import { cloneState } from './cloneState';
 import { bonusTerms } from './contracts';
+import { isCornerstone } from './decisions';
 import { isDraftOpen } from './draft';
 import {
   adjustFaTrust,
@@ -30,7 +32,8 @@ import {
   NEW_ARRIVAL_SLOT,
 } from './league';
 import { remember } from './memories';
-import { calcTeamOvr } from './ratings';
+import { describeGoal, expectedRank, OWNER_NAMES } from './owner';
+import { calcTeamOvr, getRoleFitMultiplier, getTeamStarters } from './ratings';
 import { rivalInterest } from './rivalClubs';
 import { potEstimate } from './scouting';
 import { askingPrice } from './storyline';
@@ -100,8 +103,321 @@ export interface AdvisorIdea {
   tag: string;
   title: string;
   detail: string;
+  reason?: string;
   pids: number[];
   actionLabel?: string;
+}
+
+export interface SalaryReliefOption {
+  player: Player;
+  salary: number;
+  surplus: number;
+  note: string;
+}
+
+export interface SalaryReliefPlan {
+  need: number;
+  capShortfall: number;
+  cashShortfall: number;
+  reason: 'cap' | 'cash' | 'both' | 'none';
+  singles: SalaryReliefOption[];
+  pair?: {
+    players: [Player, Player];
+    combinedSalary: number;
+    surplus: number;
+  };
+}
+
+export interface AdvisorOutlook {
+  timeline: 'win_now' | 'retool' | 'rebuild' | 'balanced';
+  timelineLabel: string;
+  ownerSummary: string;
+  ownerGoals: string[];
+  activeQuestHooks: string[];
+  rosterNeeds: {
+    teamOvr: number;
+    expectedRank: number;
+    avgStarterAge: number;
+    weakestRole: Role;
+    weakestEff: number;
+    outOfRole: Role[];
+    missingSlots: number;
+    expiringSoon: number;
+    agingStarters: number;
+    youngCoreCount: number;
+    academyProspects: { role: Role; ign: string; pot: number }[];
+    importsUsed: number;
+    importLimit: number;
+    unlimitedImports: boolean;
+  };
+  horizons: {
+    year1: string;
+    year3: string;
+    year5: string;
+  };
+}
+
+/**
+ * Compute exact dollar shortfall to afford `cost` (matching signFreeAgent rules)
+ * and suggest tradeable roster contracts (single or 2-player package) to free up the money.
+ */
+export function suggestSalaryRelief(
+  state: LeagueState,
+  cost: number,
+  opts?: { replaceRoles?: Role[]; excludePids?: number[]; isResignPid?: number }
+): SalaryReliefPlan {
+  const tid = state.userTid;
+  const resignCur = opts?.isResignPid
+    ? (state.players.find((p) => p.pid === opts.isResignPid && p.tid === tid)?.contract.amount ?? 0)
+    : 0;
+  const payroll = getTeamPayroll(state, tid) - resignCur;
+  const capShortfall =
+    state.settings.capType === 'hard'
+      ? Math.max(0, payroll + cost - state.settings.salaryCap)
+      : 0;
+  const rosterCount = state.players.filter((p) => p.tid === tid).length;
+  const shortRosterBypass = rosterCount < 5 && cost <= state.settings.minContract * 2;
+  const curFree = hasBudget(state) ? Math.max(0, spendable(state, tid)) : Infinity;
+  const cashShortfall =
+    hasBudget(state) && !shortRosterBypass ? Math.max(0, cost - curFree) : 0;
+  const need = Math.max(capShortfall, cashShortfall);
+
+  if (need <= 0) {
+    return { need: 0, capShortfall: 0, cashShortfall: 0, reason: 'none', singles: [] };
+  }
+  const reason: SalaryReliefPlan['reason'] =
+    capShortfall > 0 && cashShortfall > 0 ? 'both' : capShortfall > 0 ? 'cap' : 'cash';
+
+  const excluded = new Set(opts?.excludePids ?? []);
+  if (opts?.isResignPid !== undefined) excluded.add(opts.isResignPid);
+  const keepStarPid =
+    state.owner?.meeting?.season === state.season &&
+    state.owner.meeting.imperative.kind === 'keep_star'
+      ? state.owner.meeting.imperative.pid
+      : undefined;
+  const replaceRoles = new Set(opts?.replaceRoles ?? []);
+
+  const candidates = state.players
+    .filter((p) => p.tid === tid)
+    .filter((p) => !excluded.has(p.pid))
+    .filter((p) => !p.locked && !isCornerstone(state, p) && p.pid !== keepStarPid)
+    .filter((p) => p.contract.amount > 0)
+    .map((p) => {
+      let score = 0;
+      let note = 'Tradeable contract';
+      if (replaceRoles.has(p.role)) {
+        score += 40;
+        note = `Replaced at ${p.role}`;
+      } else if (p.rosterSlot >= 5) {
+        score += 32;
+        note = 'Bench salary';
+      } else if (p.contract.exp <= state.season) {
+        score += 20;
+        note = `Expiring S${p.contract.exp}`;
+      } else if (p.contract.amount >= 450 && p.ratings.ovr < 58) {
+        score += 18;
+        note = 'High salary vs OVR';
+      }
+      const valueRatio = p.contract.amount / Math.max(1, p.ratings.ovr);
+      score += Math.min(20, valueRatio * 2);
+      if (p.age >= 27) score += 6;
+      return { p, score, note };
+    })
+    .sort((a, b) => b.score - a.score || a.p.ratings.ovr - b.p.ratings.ovr);
+
+  const singles: SalaryReliefOption[] = candidates
+    .filter((c) => c.p.contract.amount >= need)
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        a.p.contract.amount - need - (b.p.contract.amount - need)
+    )
+    .slice(0, 3)
+    .map((c) => ({
+      player: c.p,
+      salary: c.p.contract.amount,
+      surplus: c.p.contract.amount - need,
+      note: c.note,
+    }));
+
+  let pair: SalaryReliefPlan['pair'];
+  if (singles.length === 0 && candidates.length >= 2) {
+    let bestScore = -Infinity;
+    for (let i = 0; i < candidates.length; i++) {
+      for (let j = i + 1; j < candidates.length; j++) {
+        const a = candidates[i];
+        const b = candidates[j];
+        const combined = a.p.contract.amount + b.p.contract.amount;
+        if (combined < need) continue;
+        const pairScore = a.score + b.score - (a.p.ratings.ovr + b.p.ratings.ovr) * 0.4;
+        if (pairScore > bestScore) {
+          bestScore = pairScore;
+          pair = {
+            players: [a.p, b.p],
+            combinedSalary: combined,
+            surplus: combined - need,
+          };
+        }
+      }
+    }
+  }
+
+  return { need, capShortfall, cashShortfall, reason, singles, pair };
+}
+
+const TIMELINE_LABELS: Record<AdvisorOutlook['timeline'], string> = {
+  win_now: 'Win Now',
+  retool: '2–3yr Retool',
+  rebuild: '5yr Rebuild',
+  balanced: 'Balanced',
+};
+
+const AIM_LABELS: Record<string, string> = {
+  all_in: 'All-In',
+  compete: 'Compete',
+  build: 'Build',
+};
+
+const FA_QUEST_TYPES = new Set([
+  'sign_rookie',
+  'sign_veteran',
+  'bench_depth',
+  'youth_breakthrough',
+  'pass_torch',
+  'prove_wrong',
+  'giant_slayer',
+]);
+
+/** Synthesize team goals, roster gaps, academy pipeline, and 1/3/5-year outlook for Scout Advisor. */
+export function buildAdvisorOutlook(state: LeagueState): AdvisorOutlook {
+  const userTeam = state.teams.find((t) => t.tid === state.userTid)!;
+  const roster = state.players.filter((p) => p.tid === userTeam.tid);
+  const starters = getTeamStarters(state.players, userTeam.tid);
+  const teamOvr = calcTeamOvr(state.players, userTeam.tid);
+  const expRank = expectedRank(state, userTeam.tid);
+  const avgStarterAge =
+    starters.length > 0
+      ? Number((starters.reduce((sum, p) => sum + p.age, 0) / starters.length).toFixed(1))
+      : 21;
+
+  const meeting = state.owner?.meeting;
+  const aim = meeting?.aim;
+  const ownerType = state.owner?.type;
+  const strategy = userTeam.strategy ?? 'balanced';
+
+  let timeline: AdvisorOutlook['timeline'] = 'balanced';
+  if (aim === 'all_in' || strategy === 'win_now' || (ownerType === 'win_now' && expRank <= 6)) {
+    timeline = 'win_now';
+  } else if (aim === 'build' || strategy === 'rebuild_5y' || (ownerType === 'youth' && avgStarterAge <= 22)) {
+    timeline = 'rebuild';
+  } else if (strategy === 'retool_2_3y' || (expRank >= 5 && expRank <= 9 && avgStarterAge <= 24)) {
+    timeline = 'retool';
+  }
+
+  const ownerSummary = ownerType
+    ? `${OWNER_NAMES[ownerType]}${aim ? ` · ${AIM_LABELS[aim] ?? aim} aim` : ''}`
+    : `${TEAM_STRATEGY_LABELS[strategy].short} plan`;
+
+  const ownerGoals: string[] = meeting
+    ? [
+        describeGoal(state, meeting.imperative),
+        describeGoal(state, meeting.teamGoal),
+        describeGoal(state, meeting.playerGoal),
+      ]
+    : [];
+
+  const activeQuestHooks = (state.quests ?? [])
+    .filter((q) => !q.completed && FA_QUEST_TYPES.has(q.type))
+    .slice(0, 3)
+    .map((q) => q.title);
+
+  const outOfRole: Role[] = [];
+  let missingSlots = 0;
+  let weakestRole: Role = ROLES[0];
+  let weakestEff = Infinity;
+  for (let slot = 0; slot < 5; slot++) {
+    const role = ROLES[slot];
+    const p = starters[slot];
+    if (!p) {
+      missingSlots += 1;
+      weakestRole = role;
+      weakestEff = 0;
+      continue;
+    }
+    if (p.role !== role) outOfRole.push(role);
+    const eff = Math.round(p.ratings.ovr * getRoleFitMultiplier(p, role));
+    if (eff < weakestEff) {
+      weakestEff = eff;
+      weakestRole = role;
+    }
+  }
+  if (!Number.isFinite(weakestEff)) weakestEff = 0;
+
+  const expiringSoon = starters.filter((p) => p.contract.exp <= state.season + 1).length;
+  const agingStarters = starters.filter((p) => p.age >= 28).length;
+  const academy = getAcademy(state, userTeam.tid);
+  const academyProspects = academy
+    .map((p) => ({ role: p.role, ign: p.ign, pot: potEstimate(state, p) }))
+    .filter((x) => x.pot >= 68)
+    .sort((a, b) => b.pot - a.pot);
+  const youngCoreCount =
+    roster.filter((p) => p.age <= 22 && potEstimate(state, p) >= 68).length +
+    academyProspects.length;
+
+  const importsUsed = importsUnlimited(state) ? 0 : starterImportCount(state.players, userTeam);
+  const importLimit = importCap(state);
+  const unlimitedImports = importsUnlimited(state);
+  const curCash = hasBudget(state) ? Math.max(0, spendable(state, userTeam.tid)) : userTeam.cash;
+
+  const holeNote =
+    missingSlots > 0
+      ? `${missingSlots} empty starter slot${missingSlots > 1 ? 's' : ''} (fill ${weakestRole} first)`
+      : outOfRole.length > 0
+        ? `out-of-role starter${outOfRole.length > 1 ? 's' : ''} at ${outOfRole.join('/')}`
+        : `weakest spot is ${weakestRole} (${weakestEff} eff.)`;
+  const capNote =
+    state.settings.capType === 'none'
+      ? 'open cap'
+      : `$${Math.max(0, state.settings.salaryCap - getTeamPayroll(state, userTeam.tid))}K cap / $${curCash}K cash`;
+  const goalTie = ownerGoals[0] ? ` Owner priority: ${ownerGoals[0]}.` : '';
+  const year1 = `Team OVR ${teamOvr} (proj. #${expRank}); fix ${holeNote} with ${capNote}.${goalTie}`;
+
+  const academyNote =
+    academyProspects.length > 0
+      ? ` Academy has ${academyProspects.slice(0, 2).map((a) => `${a.ign} (${a.role}, ${a.pot} POT)`).join(', ')} coming up — avoid blocking with long deals.`
+      : ' Academy has no 68+ POT call-ups ready yet.';
+  const year3 = `Avg starter age ${avgStarterAge} (${agingStarters} aged 28+, ${expiringSoon} deal${expiringSoon === 1 ? '' : 's'} ending within 2 yrs).${academyNote}`;
+
+  const stratLabel = TEAM_STRATEGY_LABELS[strategy].label;
+  const year5 =
+    youngCoreCount >= 3
+      ? `${youngCoreCount} players aged ≤22 with 68+ POT give a strong 5-year foundation (${stratLabel}).`
+      : `Only ${youngCoreCount} u22 68+ POT core piece${youngCoreCount === 1 ? '' : 's'} under ${stratLabel} — target high-ceiling youth or draft capital to avoid a cliff.`;
+
+  return {
+    timeline,
+    timelineLabel: TIMELINE_LABELS[timeline],
+    ownerSummary,
+    ownerGoals,
+    activeQuestHooks,
+    rosterNeeds: {
+      teamOvr,
+      expectedRank: expRank,
+      avgStarterAge,
+      weakestRole,
+      weakestEff,
+      outOfRole,
+      missingSlots,
+      expiringSoon,
+      agingStarters,
+      youngCoreCount,
+      academyProspects,
+      importsUsed,
+      importLimit,
+      unlimitedImports,
+    },
+    horizons: { year1, year3, year5 },
+  };
 }
 
 function pushFaLog(fa: FreeAgencyState, text: string): void {
@@ -548,7 +864,7 @@ export function hireScoutAdvisor(
   return { ok: true, state: next };
 }
 
-/** Deterministic, zero-RNG scouting recommendations for Free Agency. */
+/** Deterministic, goal/roster/outlook-aware scouting recommendations for Free Agency. */
 export function buildAdvisorBrief(
   state: LeagueState,
   cartPids: number[] = []
@@ -557,33 +873,113 @@ export function buildAdvisorBrief(
   const draftOpen = isDraftOpen(state);
   const draftPool = draftOpen ? new Set(state.draft!.pool) : undefined;
   const userTeam = state.teams.find((t) => t.tid === state.userTid)!;
+  const outlook = buildAdvisorOutlook(state);
   const pool = state.players
     .filter((p) => p.tid === -1 && !draftPool?.has(p.pid) && p.refusesTid !== state.userTid)
     .sort((a, b) => b.ratings.ovr - a.ratings.ovr || a.pid - b.pid);
 
   if (pool.length === 0) return ideas;
 
-  const evalPool = pool.slice(0, 35).map((p) => {
+  const starters = getTeamStarters(state.players, userTeam.tid);
+  const owner = state.owner;
+  const meeting = owner?.meeting;
+  const needsBot = meeting?.playerGoal.kind === 'bot_lane';
+  const wantsRookie =
+    meeting?.playerGoal.kind === 'rookie_impact' ||
+    (state.quests ?? []).some((q) => !q.completed && q.type === 'sign_rookie');
+  const wantsVet = (state.quests ?? []).some((q) => !q.completed && q.type === 'sign_veteran');
+  const academyTopByRole = new Map<Role, { ign: string; pot: number }>();
+  for (const ap of outlook.rosterNeeds.academyProspects) {
+    if (!academyTopByRole.has(ap.role) || ap.pot > academyTopByRole.get(ap.role)!.pot) {
+      academyTopByRole.set(ap.role, { ign: ap.ign, pot: ap.pot });
+    }
+  }
+  const holeRoles = new Set<Role>([
+    ...outlook.rosterNeeds.outOfRole,
+    outlook.rosterNeeds.weakestRole,
+  ]);
+  const isRookie = (p: Player) => p.age <= 21 && p.stats.every((s) => s.season >= state.season);
+
+  const evalPool = pool.slice(0, 40).map((p) => {
     const proj = projectRosterWithTargets(state, [p.pid]);
     const ask = askingPrice(state, p).amount;
     const pot = potEstimate(state, p);
     const metrics = getPrevSeasonMetrics(state, p);
     const req = getContractRequest(state, p);
-    return { p, proj, ask, pot, metrics, req };
+    const acBlock = academyTopByRole.get(p.role);
+
+    // Goal & 1/3/5-year timeline weighted suitability score
+    let fitScore = proj.ovrDelta * 4 + proj.rankDelta * 2.5;
+    if (holeRoles.has(p.role)) fitScore += 5;
+    if (outlook.rosterNeeds.outOfRole.includes(p.role)) fitScore += 4;
+    if (needsBot && (p.role === 'ADC' || p.role === 'SUP')) fitScore += 6;
+    if (wantsRookie && isRookie(p)) fitScore += 6;
+    if (wantsVet && p.age >= 26) fitScore += 5;
+    if (outlook.timeline === 'rebuild') {
+      fitScore += p.age <= 22 ? (pot - p.ratings.ovr) * 0.9 + 10 : p.age >= 27 ? -10 : -2;
+    } else if (outlook.timeline === 'win_now') {
+      fitScore += proj.ovrDelta * 3 + ((metrics?.impact ?? 100) >= 104 ? 4 : 0);
+    } else if (outlook.timeline === 'retool') {
+      fitScore += p.age <= 24 ? 5 + (pot - p.ratings.ovr) * 0.35 : p.age >= 28 ? -4 : 1;
+    }
+    if (owner?.type === 'accountant' || state.settings.capType === 'hard') {
+      fitScore += (p.ratings.ovr / Math.max(100, ask)) * 18;
+    }
+    if (acBlock && acBlock.pot >= 72 && outlook.timeline !== 'win_now' && p.age >= 23) {
+      fitScore -= 5;
+    }
+    return { p, proj, ask, pot, metrics, req, fitScore, acBlock };
   });
 
   const affordable = evalPool.filter(
     (x) => x.proj.fitsCap && x.proj.fitsBudget && x.proj.fitsImports
   );
 
-  // 1. Top immediate upgrade / hole fix
+  const buildReason = (x: (typeof evalPool)[number]): string => {
+    const bits: string[] = [];
+    const roleIdx = ROLES.indexOf(x.p.role);
+    const curStarter = roleIdx >= 0 ? starters[roleIdx] : undefined;
+    if (!curStarter) {
+      bits.push(`Fills an empty ${x.p.role} starter slot`);
+    } else if (curStarter.role !== x.p.role) {
+      bits.push(`Replaces out-of-role ${curStarter.ign} (${curStarter.role}) at ${x.p.role}`);
+    } else if (x.p.role === outlook.rosterNeeds.weakestRole && x.proj.ovrDelta > 0) {
+      bits.push(`Upgrades your weakest spot (${x.p.role}, ${curStarter.ign})`);
+    } else if (x.proj.ovrDelta > 0) {
+      bits.push(`Clear ${x.p.role} lift over ${curStarter.ign} (${curStarter.ratings.ovr} OVR)`);
+    } else {
+      bits.push(`Adds ${x.p.role} depth behind ${curStarter.ign}`);
+    }
+
+    if (needsBot && (x.p.role === 'ADC' || x.p.role === 'SUP')) {
+      bits.push('directly targets your owner’s bot-lane Impact goal');
+    } else if (wantsRookie && isRookie(x.p)) {
+      bits.push('advances your rookie goal');
+    } else if (wantsVet && x.p.age >= 26) {
+      bits.push('checks off your veteran signing quest');
+    } else if (owner?.type === 'accountant') {
+      bits.push(`fits an Accountant owner budget at $${x.ask}K/yr`);
+    }
+
+    if (outlook.timeline === 'rebuild' && x.p.age <= 22) {
+      bits.push(`matches your 5yr Rebuild curve (Age ${x.p.age}, ${x.pot} POT est.)`);
+    } else if (outlook.timeline === 'win_now') {
+      bits.push(`supports your Win-Now window (proj. #${x.proj.projectedRank})`);
+    } else if (outlook.timeline === 'retool') {
+      bits.push(`fits a 2–3yr Retool window (Age ${x.p.age})`);
+    }
+
+    if (x.acBlock && x.acBlock.pot >= 72 && outlook.timeline !== 'win_now') {
+      bits.push(`note: academy prospect ${x.acBlock.ign} (${x.acBlock.pot} POT) also plays ${x.p.role}`);
+    }
+    return `${bits.join('; ')}.`;
+  };
+
+  // 1. Top goal- and timeline-matched primary target
   const topUpgrade = [...affordable].sort(
-    (a, b) =>
-      b.proj.ovrDelta - a.proj.ovrDelta ||
-      b.proj.rankDelta - a.proj.rankDelta ||
-      a.ask - b.ask
+    (a, b) => b.fitScore - a.fitScore || b.proj.ovrDelta - a.proj.ovrDelta || a.ask - b.ask
   )[0];
-  if (topUpgrade && (topUpgrade.proj.ovrDelta > 0 || topUpgrade.proj.remainingHoles.length === 0)) {
+  if (topUpgrade) {
     const { p, proj, ask } = topUpgrade;
     const rankStr =
       proj.rankDelta > 0
@@ -591,15 +987,16 @@ export function buildAdvisorBrief(
         : ` · Rank #${proj.projectedRank}`;
     ideas.push({
       id: `upgrade-${p.pid}`,
-      tag: 'Top Upgrade',
+      tag: outlook.timeline === 'rebuild' ? 'Core Fit' : 'Top Fit',
       title: `Target ${p.ign} (${p.role}, ${p.ratings.ovr} OVR)`,
       detail: `$${ask}K/yr · Team OVR ${proj.currentTeamOvr} → ${proj.projectedTeamOvr} (${proj.ovrDelta >= 0 ? '+' : ''}${proj.ovrDelta})${rankStr}.`,
+      reason: buildReason(topUpgrade),
       pids: [p.pid],
       actionLabel: 'Add to cart',
     });
   }
 
-  // 2. Best value / development target
+  // 2. Best value / timeline development target
   const valuePick = [...affordable]
     .filter(
       (x) =>
@@ -607,8 +1004,10 @@ export function buildAdvisorBrief(
         ((x.p.age <= 22 && x.pot >= 62) || (x.metrics?.impact ?? 0) >= 105)
     )
     .sort((a, b) => {
-      const scoreA = (a.pot - a.p.ratings.ovr) * 1.4 + ((a.metrics?.impact ?? 100) - 95) - a.ask * 0.015;
-      const scoreB = (b.pot - b.p.ratings.ovr) * 1.4 + ((b.metrics?.impact ?? 100) - 95) - b.ask * 0.015;
+      const bonusA = outlook.timeline === 'rebuild' ? (a.p.age <= 21 ? 10 : 0) : 0;
+      const bonusB = outlook.timeline === 'rebuild' ? (b.p.age <= 21 ? 10 : 0) : 0;
+      const scoreA = bonusA + (a.pot - a.p.ratings.ovr) * 1.4 + ((a.metrics?.impact ?? 100) - 95) - a.ask * 0.015;
+      const scoreB = bonusB + (b.pot - b.p.ratings.ovr) * 1.4 + ((b.metrics?.impact ?? 100) - 95) - b.ask * 0.015;
       return scoreB - scoreA;
     })[0];
   if (valuePick) {
@@ -622,13 +1021,14 @@ export function buildAdvisorBrief(
       tag: 'Value & Growth',
       title: `Buy low on ${p.ign} (${p.role}, ${p.ratings.ovr} OVR)`,
       detail: `${why} for $${ask}K/yr.`,
+      reason: buildReason(valuePick),
       pids: [p.pid],
       actionLabel: 'Add to cart',
     });
   }
 
   // 3. Best 2-player package / combo deal
-  let comboPair: { p1: Player; p2: Player; label: string; proj: RosterProjection } | undefined;
+  let comboPair: { p1: Player; p2: Player; label: string; proj: RosterProjection; why: string } | undefined;
   for (const x of affordable) {
     if (x.req?.kind === 'combo_sign' && x.req.partnerPid) {
       const partner = findComboPartner(state, x.p);
@@ -640,6 +1040,7 @@ export function buildAdvisorBrief(
           p2: partner,
           label: 'Combo Package',
           proj,
+          why: `Satisfies ${x.p.ign}'s combo request while keeping you compliant with cap, budget, and imports under your ${outlook.timelineLabel} plan.`,
         };
         break;
       }
@@ -647,34 +1048,38 @@ export function buildAdvisorBrief(
   }
   if (!comboPair && affordable.length >= 2) {
     const topCands = affordable.slice(0, 10);
-    let best: { p1: Player; p2: Player; proj: RosterProjection } | undefined;
+    let best: { p1: Player; p2: Player; proj: RosterProjection; score: number } | undefined;
     for (let i = 0; i < topCands.length; i++) {
       for (let j = i + 1; j < topCands.length; j++) {
-        const a = topCands[i].p;
-        const b = topCands[j].p;
-        if (a.role === b.role) continue;
-        const proj = projectRosterWithTargets(state, [a.pid, b.pid]);
+        const a = topCands[i];
+        const b = topCands[j];
+        if (a.p.role === b.p.role) continue;
+        const proj = projectRosterWithTargets(state, [a.p.pid, b.p.pid]);
         if (!proj.fitsCap || !proj.fitsBudget || !proj.fitsImports) continue;
-        if (
-          !best ||
-          proj.ovrDelta > best.proj.ovrDelta ||
-          (proj.ovrDelta === best.proj.ovrDelta && proj.totalCost < best.proj.totalCost)
-        ) {
-          best = { p1: a, p2: b, proj };
+        const score = a.fitScore + b.fitScore + proj.ovrDelta * 2;
+        if (!best || score > best.score) {
+          best = { p1: a.p, p2: b.p, proj, score };
         }
       }
     }
     if (best && best.proj.ovrDelta > (topUpgrade?.proj.ovrDelta ?? 0)) {
-      comboPair = { ...best, label: '2-Player Plan' };
+      comboPair = {
+        p1: best.p1,
+        p2: best.p2,
+        proj: best.proj,
+        label: '2-Player Plan',
+        why: `Addresses ${best.p1.role} and ${best.p2.role} together within your ${outlook.timelineLabel} cap/import envelope, boosting projected rank to #${best.proj.projectedRank}.`,
+      };
     }
   }
   if (comboPair) {
-    const { p1, p2, label, proj } = comboPair;
+    const { p1, p2, label, proj, why } = comboPair;
     ideas.push({
       id: `pkg-${p1.pid}-${p2.pid}`,
       tag: label,
       title: `Pair ${p1.ign} (${p1.role}) + ${p2.ign} (${p2.role})`,
       detail: `Combined $${proj.totalCost}K/yr · Team OVR ${proj.currentTeamOvr} → ${proj.projectedTeamOvr} (${proj.ovrDelta >= 0 ? '+' : ''}${proj.ovrDelta}) · Rank #${proj.currentRank} → #${proj.projectedRank}.`,
+      reason: why,
       pids: [p1.pid, p2.pid],
       actionLabel: 'Load package to cart',
     });
@@ -706,6 +1111,7 @@ export function buildAdvisorBrief(
       tag: 'Next Move',
       title: `Protect ${threatened.ign} with a verbal promise`,
       detail: `${n} rival ${n === 1 ? 'club wants' : 'clubs want'} them. A verbal promise improves odds they wait while you sign your other targets (not guaranteed).`,
+      reason: `With a 1-signing-per-day window, locking ${threatened.ign} in protects your ${outlook.timelineLabel} plan if you sign another priority first.`,
       pids: [threatened.pid],
     });
   } else if (comboPromise && comboPromise.partnerIgn && comboPromise.partnerPid !== undefined) {
@@ -714,6 +1120,7 @@ export function buildAdvisorBrief(
       tag: 'Promise Due',
       title: `Still need ${comboPromise.partnerIgn} for combo promise`,
       detail: `Signing ${comboPromise.partnerIgn} keeps your promise intact and avoids a fine and FA Trust hit.`,
+      reason: 'Breaking a contract combo promise hurts cash and FA Trust heading into future windows.',
       pids: [comboPromise.partnerPid],
       actionLabel: 'Add to cart',
     });
@@ -723,6 +1130,7 @@ export function buildAdvisorBrief(
       tag: 'Promise Due',
       title: 'Plan a Build or Growth season next year',
       detail: `You promised a growth commitment. Pick Build aim or Staff Growth focus before opening day to raise FA Trust (+6) instead of paying a fine.`,
+      reason: 'Aligning your club aim and staff focus turns this contract obligation into free reputation upside.',
       pids: [],
     });
   } else if (trust < 70) {
@@ -732,6 +1140,7 @@ export function buildAdvisorBrief(
       tag: 'Reputation',
       title: `Rebuild FA Trust (${trust}/100)`,
       detail: `Target contenders’ veterans (${appeal.prestigeLabel}) or academy youth (${appeal.devLabel}), and avoid breaking verbal promises to recover trust.`,
+      reason: 'Low FA Trust reduces signing odds across future markets unless offset by prestige or development appeal.',
       pids: [],
     });
   } else if (!importsUnlimited(state) && starterImportCount(state.players, userTeam) >= importCap(state)) {
@@ -742,16 +1151,31 @@ export function buildAdvisorBrief(
         tag: 'Import Cap',
         title: `Import slots full — check resident ${resident.p.ign}`,
         detail: `${userTeam.abbrev} is at ${importCap(state)}/${importCap(state)} starter imports. ${resident.p.ign} (${resident.p.region}, $${resident.ask}K) keeps you compliant.`,
+        reason: buildReason(resident),
         pids: [resident.p.pid],
         actionLabel: 'Add to cart',
       });
     }
+  } else if (affordable.length === 0 && evalPool[0]) {
+    const relief = suggestSalaryRelief(state, evalPool[0].ask, { replaceRoles: [evalPool[0].p.role] });
+    ideas.push({
+      id: 'warn-budget',
+      tag: 'Cap Relief',
+      title: `Short $${relief.need}K for top target ${evalPool[0].p.ign}`,
+      detail:
+        relief.singles.length > 0
+          ? `Consider trading ${relief.singles[0].player.ign} ($${relief.singles[0].salary}K) to open space.`
+          : 'You may need to move multiple contracts or target lower-salary FAs.',
+      reason: `Opening $${relief.need}K lets you pursue higher-tier upgrades for your ${outlook.timelineLabel} roster.`,
+      pids: [],
+    });
   } else if (trust >= DEFAULT_FA_TRUST) {
     ideas.push({
       id: 'status-ok',
       tag: 'Market Read',
       title: `Strong reputation (${trust}/100 FA Trust)`,
       detail: `All free agents will accept offers at face value — use verbal promises only for players you plan to sign before Day ${state.freeAgency?.totalDays ?? FA_WINDOW_DAYS} closes.`,
+      reason: `Good trust gives you flexibility to execute your ${outlook.timelineLabel} plan cleanly without overpaying.`,
       pids: [],
     });
   }

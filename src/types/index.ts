@@ -1634,6 +1634,8 @@ export interface LeagueState {
   playoffHistory?: Record<number, PlayoffSeries[]>;
   loreProgress?: LoreProgress;
   prevPowerRanks?: Record<number, number>;
+  prevStandingsRanks?: Record<number, number>;
+  homeHighlights?: HomeHighlightsState;
   seasonPreviews?: SeasonPreview[];
   /** The analysts' winner and score for each of this season's series. */
   seriesCalls?: SeriesCall[];
@@ -1822,4 +1824,20 @@ export interface TransferRecord {
   to: string;
   direction: 'in' | 'out' | 'loan';
   fee: number;
+}
+
+export interface HomeHighlight {
+  id: string;
+  day: number;
+  source: 'Stats' | 'Awards' | 'Scouting' | 'Academy' | 'Rankings' | 'Roster';
+  text: string;
+  target: string;
+  pid?: number;
+}
+
+export interface HomeHighlightsState {
+  season: number;
+  seen: string[];
+  prevStatRanks?: Record<string, number>;
+  items: HomeHighlight[];
 }

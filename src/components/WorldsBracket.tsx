@@ -1,13 +1,15 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Award, ChevronLeft, ChevronRight, Eye, FastForward, Play } from 'lucide-react';
-import { InternationalTeam, WorldsSeries, WorldsTournament } from '../types';
+import { InternationalTeam, LeagueState, WorldsSeries, WorldsTournament } from '../types';
+import { ANALYSTS, combineOdds, getAnalystOdds, openWorldsDesk } from '../engine/analysts';
 import { currentRound, isSwiss, isSwissRound, swissRecord, SWISS_ROUNDS } from '../engine/worldsFormat';
 import { buildElbowPath } from '../utils/bracket';
+import { formatWorldsSeed, resolveWorldsPlayerPid } from '../utils/worldsDisplay';
 import { SeriesGameChip } from './SeriesGameChip';
 import { TeamLogo } from './TeamLogo';
 
-const CARD_W = 216;
-const CARD_H = 158;
+const CARD_W = 250;
+const CARD_H = 184;
 const GAP_X = 26;
 const STEP = CARD_H + 12;
 const LOWER_TOP = STEP * 4 + 34;
@@ -56,6 +58,8 @@ function shortName(series: WorldsSeries): string {
 export interface WorldsBracketProps {
   worlds: WorldsTournament;
   userTid: number;
+  /** Optional league state for pre-game analyst odds & clickable player profiles. */
+  state?: LeagueState;
   /** Whether matches can still be played, which is only true for this season's Worlds. */
   canPlay: boolean;
   onSimGame: (seriesId: string, live: boolean) => void;
@@ -63,6 +67,7 @@ export interface WorldsBracketProps {
   onSelectGame: (gid: number) => void;
   onSelectTeam: (tid: number) => void;
   onSelectWorldClub?: (id: string) => void;
+  onSelectPlayer?: (pid: number) => void;
 }
 
 /**
@@ -72,20 +77,39 @@ export interface WorldsBracketProps {
 export const WorldsBracket: React.FC<WorldsBracketProps> = ({
   worlds,
   userTid,
+  state,
   canPlay,
   onSimGame,
   onSimSeries,
   onSelectGame,
   onSelectTeam,
   onSelectWorldClub,
+  onSelectPlayer,
 }) => {
   const [tracedId, setTracedId] = useState<string | null>(null);
   const [pickedRound, setPickedRound] = useState<number | null>(null);
+
+  const worldsDesk = useMemo(
+    () => (state && state.worlds?.season === worlds.season ? openWorldsDesk(state) : undefined),
+    [state, worlds.season]
+  );
 
   const teams = new Map(worlds.participants.map((p) => [p.id, p]));
   const games = new Map(worlds.games.map((g) => [g.gid, g]));
   const traced = tracedId ? teams.get(tracedId) : undefined;
   const hasLower = worlds.series.some((s) => s.loserSeriesId);
+
+  const seriesGameOdds = (series: WorldsSeries): number[] | undefined => {
+    if (!series.blueId || !series.redId) return undefined;
+    if (!series.winnerId && worldsDesk) {
+      return getAnalystOdds(worldsDesk, series.blueId, series.redId);
+    }
+    for (const gid of series.gids) {
+      const odds = games.get(gid)?.analystOdds;
+      if (odds && odds.length === ANALYSTS.length) return odds;
+    }
+    return worldsDesk ? getAnalystOdds(worldsDesk, series.blueId, series.redId) : undefined;
+  };
 
   const swiss = isSwiss(worlds);
   const drawn = swiss ? worlds.series.filter((s) => s.round >= SWISS_ROUNDS) : worlds.series;
@@ -121,8 +145,23 @@ export const WorldsBracket: React.FC<WorldsBracketProps> = ({
     }
     const won = series.winnerId === id;
     const isUser = team.tid !== undefined && team.tid === userTid;
+    const seed = formatWorldsSeed(team);
+    const odds = seriesGameOdds(series);
+    const blueClub = teams.get(series.blueId);
+    const redClub = teams.get(series.redId);
+    const pct = odds
+      ? slot === 'blue'
+        ? combineOdds(odds)
+        : 100 - combineOdds(odds)
+      : undefined;
+    const oddsTip = odds
+      ? ANALYSTS.map(
+          (a, i) =>
+            `${a.name}: ${blueClub?.abbrev ?? 'BLU'} ${odds[i]}% / ${redClub?.abbrev ?? 'RED'} ${100 - odds[i]}%`
+        ).join(' · ')
+      : undefined;
     const name = (
-      <span className="worlds-team-name" title={`${team.name} (${team.seedLabel})`}>
+      <span className="worlds-team-name" title={`${team.name} (${seed})`}>
         {team.name}
       </span>
     );
@@ -140,19 +179,32 @@ export const WorldsBracket: React.FC<WorldsBracketProps> = ({
           color={team.color}
           secondaryColor={team.secondaryColor}
           icon={team.icon}
-          size={18}
+          size={20}
         />
-        {team.tid !== undefined ? (
-          <button type="button" className="worlds-team-link" onClick={() => onSelectTeam(team.tid!)}>
-            {name}
-          </button>
-        ) : onSelectWorldClub && team.id.startsWith('intl-') ? (
-          <button type="button" className="worlds-team-link" onClick={() => onSelectWorldClub(team.id)}>
-            {name}
-          </button>
-        ) : (
-          name
-        )}
+        <div className="worlds-team-col">
+          {team.tid !== undefined ? (
+            <button type="button" className="worlds-team-link" onClick={() => onSelectTeam(team.tid!)}>
+              {name}
+            </button>
+          ) : onSelectWorldClub && team.id.startsWith('intl-') ? (
+            <button type="button" className="worlds-team-link" onClick={() => onSelectWorldClub(team.id)}>
+              {name}
+            </button>
+          ) : (
+            name
+          )}
+          <div className="worlds-team-meta">
+            <span className="worlds-seed-tag">{seed}</span>
+            {pct !== undefined && (
+              <span
+                className={pct >= 55 ? 'worlds-odds fav' : 'worlds-odds'}
+                title={oddsTip}
+              >
+                · Analysts {pct}%
+              </span>
+            )}
+          </div>
+        </div>
         <strong className="worlds-team-wins">{wins}</strong>
       </div>
     );
@@ -168,6 +220,15 @@ export const WorldsBracket: React.FC<WorldsBracketProps> = ({
   const renderCard = (series: WorldsSeries, compact: boolean) => {
     const playable = canPlay && !series.winnerId && Boolean(series.blueId && series.redId);
     const isTraced = Boolean(tracedId && [series.blueId, series.redId].includes(tracedId));
+    const skey = keyOf(series);
+    const mvpPrefix =
+      skey === 'fin' || skey === 'gf'
+        ? 'Finals MVP'
+        : skey.startsWith('sf') || skey.startsWith('us') || skey === 'uf' || skey === 'lf'
+          ? 'SF MVP'
+          : 'MVP';
+    const winnerClub = series.winnerId ? teams.get(series.winnerId) : undefined;
+    const mvpPid = series.mvpIgn ? resolveWorldsPlayerPid(state, series.mvpIgn, winnerClub) : undefined;
     return (
       <div
         className="series-card worlds-series"
@@ -176,9 +237,22 @@ export const WorldsBracket: React.FC<WorldsBracketProps> = ({
         <div className="series-header">
           <span>{titleOf(series)}</span>
           {series.winnerId && series.mvpIgn ? (
-            <span className="worlds-series-mvp" title={`Series MVP: ${series.mvpIgn}`}>
+            <span className="worlds-series-mvp" title={`${mvpPrefix}: ${series.mvpIgn}`}>
               <Award size={11} />
-              {series.mvpIgn}
+              {mvpPrefix}:{' '}
+              {onSelectPlayer && mvpPid !== undefined ? (
+                <button
+                  type="button"
+                  className="worlds-team-link"
+                  style={{ display: 'inline', textDecoration: 'underline' }}
+                  data-pid={mvpPid}
+                  onClick={() => onSelectPlayer(mvpPid)}
+                >
+                  {series.mvpIgn}
+                </button>
+              ) : (
+                series.mvpIgn
+              )}
             </span>
           ) : (
             <span>Bo{series.bestOf}</span>

@@ -1,10 +1,17 @@
 import React from 'react';
+import { hasScoutAdvisor, SCOUT_ADVISOR_COST } from '../engine/freeAgency';
 import { aimProblem, AIMS, canChooseAim, describeGoal, OWNER_NAMES } from '../engine/owner';
+import { recommendSeasonAim } from '../engine/teamAnalyst';
 import { LeagueState, SeasonAim } from '../types';
+import { formatMoney } from '../utils/format';
 import { Option } from './ChoiceCards';
 
 /** What the owner wants, what the season is for, and the last report card. */
-export const OwnerCard: React.FC<{ state: LeagueState; onAim: (aim: SeasonAim) => void }> = ({ state, onAim }) => {
+export const OwnerCard: React.FC<{
+  state: LeagueState;
+  onAim: (aim: SeasonAim) => void;
+  onHireAnalyst?: () => void;
+}> = ({ state, onAim, onHireAnalyst }) => {
   const owner = state.owner;
   // The job offers are on Home's own screen
   if (!owner || state.settings.spectatorMode || owner.jobOffers) return null;
@@ -12,6 +19,8 @@ export const OwnerCard: React.FC<{ state: LeagueState; onAim: (aim: SeasonAim) =
   const meeting = owner.meeting?.season === state.season ? owner.meeting : undefined;
   const report = owner.reports[owner.reports.length - 1];
   const open = canChooseAim(state);
+  const analystActive = hasScoutAdvisor(state);
+  const aimAdvice = open && analystActive ? recommendSeasonAim(state) : undefined;
 
   return (
     <div className="card">
@@ -21,6 +30,21 @@ export const OwnerCard: React.FC<{ state: LeagueState; onAim: (aim: SeasonAim) =
       </div>
       {meeting && open && (
         <>
+          {aimAdvice ? (
+            <div className="analyst-aim-banner">
+              <strong>Analyst recommends: {aimAdvice.label}</strong>
+              <span>{aimAdvice.reason}</span>
+            </div>
+          ) : (
+            onHireAnalyst && (
+              <div className="analyst-aim-upsell">
+                <span className="preview-sub">Want a plan recommendation tied to your roster &amp; owner?</span>
+                <button type="button" className="btn btn-sm" onClick={onHireAnalyst}>
+                  Hire Team Analyst ({formatMoney(SCOUT_ADVISOR_COST)})
+                </button>
+              </div>
+            )
+          )}
           {(Object.keys(AIMS) as SeasonAim[]).map((aim) => (
             <Option key={aim} {...AIMS[aim]} problem={aimProblem(state, aim)} onPick={() => onAim(aim)} />
           ))}

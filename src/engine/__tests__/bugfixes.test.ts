@@ -66,7 +66,7 @@ describe('Worlds', () => {
     expect(after).toHaveLength(INTERNATIONAL_PRESETS.length * 5);
     expect(new Set(after.map((p) => p.pid)).size).toBe(after.length);
     expect(after.some((p) => !before.includes(p.pid))).toBe(true);
-    expect(Math.max(...after.map((p) => p.age))).toBeLessThan(30);
+    expect(Math.max(...after.map((p) => p.age))).toBeLessThan(33);
 
     const mean = (ps: Player[]) => ps.reduce((s, p) => s + p.ratings.ovr, 0) / ps.length;
     const leagueBest = Math.max(...state.teams.map((t) => mean(roster(state, t.tid).slice(0, 5))));
@@ -138,6 +138,7 @@ describe('Trades', () => {
     const theirs = roster(state, 1)[0];
     roster(state, 0).forEach((p) => (p.contract.amount = 300));
     roster(state, 1).forEach((p) => (p.contract.amount = 50));
+    state.teams[1].cash = 2000;
     // Same quality both ways, so only the cap can decide
     theirs.ratings = { ...mine.ratings };
     theirs.age = mine.age;

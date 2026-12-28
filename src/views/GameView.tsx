@@ -28,6 +28,7 @@ import { getLiveGame } from '../utils/liveGame';
 import { LiveClock } from '../components/LiveClock';
 import { eventDelays, eventSeconds, LIVE_SPEEDS, LiveSpeed, loadLiveSpeed, saveLiveSpeed } from '../utils/livePace';
 import { findGame, getMatchTeams, isClashGame, isWorldsGame, MatchTeam } from '../utils/matchLookup';
+import { ANALYSTS, combineOdds, resolveGameAnalystOdds } from '../engine/analysts';
 import { listWorldsSeasons } from '../engine/worldsReport';
 
 export interface GameViewProps {
@@ -195,6 +196,10 @@ export const GameView: React.FC<GameViewProps> = ({
   }, [liveGid, game?.gid, liveFinished, onLiveFinished]);
 
   const live = useMemo(() => (game ? getLiveGame(game, eventIdx) : null), [game, eventIdx]);
+  const analystOdds = useMemo(
+    () => (game ? resolveGameAnalystOdds(state, game) : undefined),
+    [state, game]
+  );
 
   if (!game || !live) {
     const latestGame = recentGames[0];
@@ -567,7 +572,13 @@ export const GameView: React.FC<GameViewProps> = ({
   );
 
   /** Score, gold and objectives so far, while a match is being watched. */
-  const renderScoreHeader = () => (
+  const renderScoreHeader = () => {
+    const bluePct = analystOdds ? combineOdds(analystOdds) : undefined;
+    const redPct = bluePct !== undefined ? 100 - bluePct : undefined;
+    const analystTip = analystOdds
+      ? ANALYSTS.map((a, i) => `${a.name}: ${blueTeam?.abbrev ?? 'BLU'} ${analystOdds[i]}% / ${redTeam?.abbrev ?? 'RED'} ${100 - analystOdds[i]}%`).join(' · ')
+      : undefined;
+    return (
       <div className="card">
         <div
           className="grid-3"
@@ -602,6 +613,11 @@ export const GameView: React.FC<GameViewProps> = ({
                 </span>
               )}
             </div>
+            {bluePct !== undefined && (
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }} title={analystTip}>
+                Analysts: <strong>{bluePct}%</strong>
+              </div>
+            )}
             <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
               Gold: <strong>{formatGoldShort(displayBlue.gold)}</strong> · Towers:{' '}
               <strong>{displayBlue.towers}</strong> · Dragons:{' '}
@@ -678,6 +694,11 @@ export const GameView: React.FC<GameViewProps> = ({
                 />
               )}
             </div>
+            {redPct !== undefined && (
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }} title={analystTip}>
+                Analysts: <strong>{redPct}%</strong>
+              </div>
+            )}
             <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
               Gold: <strong>{formatGoldShort(displayRed.gold)}</strong> · Towers:{' '}
               <strong>{displayRed.towers}</strong> · Dragons:{' '}
@@ -688,7 +709,8 @@ export const GameView: React.FC<GameViewProps> = ({
           </div>
         </div>
       </div>
-  );
+    );
+  };
 
   const renderDraft = () => (
       <Fold title="Picks &amp; bans">

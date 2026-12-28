@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Star } from 'lucide-react';
+import { opScoreTone, PlayerOpggRating } from '../engine/opggRatings';
 import { GamePlayerBox } from '../types';
+import { ordinal } from '../utils/format';
 import { gapOf, kdaRatio, PLAYER_STATS, shade, thousands, whole } from './matchStats';
 
 /** One lane matchup: five gaps at a glance, and every stat once tapped. A plus means the left player has more. */
@@ -13,17 +15,44 @@ const TILES: { label: string; of: (p: GamePlayerBox) => number; show: (v: number
   { label: 'Vis', of: (p) => p.visionScore, show: whole },
 ];
 
-const Summary: React.FC<{ player: GamePlayerBox; sub: string; mvp: boolean; right?: boolean }> = ({ player: p, sub, mvp, right }) => {
+const Summary: React.FC<{
+  player: GamePlayerBox;
+  sub: string;
+  mvp: boolean;
+  rating?: PlayerOpggRating;
+  right?: boolean;
+}> = ({ player: p, sub, mvp, rating, right }) => {
   const kda = <span>{`${p.kills}/${p.deaths}/${p.assists}`}</span>;
+  const opChip = rating && (
+    <span
+      className="lane-op-chip"
+      title={`OP Score ${rating.score.toFixed(1)} (${ordinal(rating.rank)} of 10) · Lane ${Math.round(rating.breakdown.laning)} · Fight ${Math.round(rating.breakdown.fighting)} · Vision ${Math.round(rating.breakdown.vision)} · Impact ${Math.round(rating.breakdown.impact)}`}
+    >
+      <span className={`op-score op-score-${opScoreTone(rating.score)}`}>{rating.score.toFixed(1)}</span>
+      {rating.badge === 'mvp' ? (
+        <span className="op-badge op-badge-mvp">MVP</span>
+      ) : rating.badge === 'ace' ? (
+        <span className="op-badge op-badge-ace">ACE</span>
+      ) : rating.struggled ? (
+        <span className="op-badge op-badge-struggled">Struggled</span>
+      ) : (
+        <span className="op-badge op-badge-rank">{rating.rankLabel}</span>
+      )}
+    </span>
+  );
   return (
     <span className={`box-player ${right ? 'box-right' : ''}`}>
       <span className="box-name">
         {right && kda}
         {p.ign}
-        {mvp && <Star size={11} fill="#eab308" color="#eab308" aria-label="Game MVP" />}
+        {mvp && !rating && <Star size={11} fill="#eab308" color="#eab308" aria-label="Game MVP" />}
         {!right && kda}
       </span>
-      <span className="box-muted">{sub}</span>
+      <span className="box-muted lane-sub-row">
+        {right && opChip}
+        <span>{sub}</span>
+        {!right && opChip}
+      </span>
     </span>
   );
 };
@@ -31,6 +60,8 @@ const Summary: React.FC<{ player: GamePlayerBox; sub: string; mvp: boolean; righ
 export const LaneCard: React.FC<{
   left: GamePlayerBox;
   right: GamePlayerBox;
+  leftRating?: PlayerOpggRating;
+  rightRating?: PlayerOpggRating;
   /** Between the two names, such as the result. */
   middle: React.ReactNode;
   rightTeam: string;
@@ -38,16 +69,16 @@ export const LaneCard: React.FC<{
   /** Shown under the stats once the card is open. */
   footer?: React.ReactNode;
   startOpen?: boolean;
-}> = ({ left, right, middle, rightTeam, mvpPid, footer, startOpen = false }) => {
+}> = ({ left, right, leftRating, rightRating, middle, rightTeam, mvpPid, footer, startOpen = false }) => {
   const [open, setOpen] = useState(startOpen);
   const goldGap = left.gold - right.gold;
   return (
     <div className={`card lane-card ${goldGap > 0 ? 'up' : goldGap < 0 ? 'down' : ''}`}>
       <button type="button" className="lane-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <span className="lane-matchup">
-          <Summary player={left} sub={left.champName} mvp={left.pid === mvpPid} />
+          <Summary player={left} sub={left.champName} mvp={left.pid === mvpPid} rating={leftRating} />
           <span className="lane-middle">{middle}</span>
-          <Summary player={right} sub={`${right.champName} · ${rightTeam}`} mvp={right.pid === mvpPid} right />
+          <Summary player={right} sub={`${right.champName} · ${rightTeam}`} mvp={right.pid === mvpPid} rating={rightRating} right />
         </span>
         <span className="lane-tiles">
           {TILES.map((t) => {

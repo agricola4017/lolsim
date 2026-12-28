@@ -1,5 +1,6 @@
 import { CLASH_PLACES } from '../data/rivals';
 import { Clash, ClashPlan, GameRecord, InternationalTeam, LeagueState, TimelineEvent, WorldsSeries } from '../types';
+import { getAnalystOdds, openClashDesk } from './analysts';
 import { hasBudget } from './budget';
 import { cloneState } from './cloneState';
 import { clubKey } from './following';
@@ -184,6 +185,7 @@ function playGame(state: LeagueState, s: WorldsSeries): void {
   const { blue, red, blueTid, redTid, sides, edges, weBlue } = prepare(state, s);
   const best = clashPlan(state, s.id) === 'best' ? BEST_PLANS : 0;
   const gameNumber = s.blueWins + s.redWins + 1;
+  const analystOdds = getAnalystOdds(openClashDesk(state), blue.id, red.id);
   const game: GameRecord = simulateGame({
     gid: state.nextGid++,
     season: state.season,
@@ -215,6 +217,7 @@ function playGame(state: LeagueState, s: WorldsSeries): void {
     visitor: foe.tid === undefined ? sides[weBlue ? 1 : 0] : undefined,
     ...(best && { extra: [{ text: 'You used your best plans', points: best }] }),
   });
+  game.analystOdds = analystOdds;
   clash.games.push(game);
   s.gids.push(game.gid);
   finishGame(state, s, game.winnerTid === blueTid);

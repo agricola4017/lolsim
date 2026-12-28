@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { Star } from 'lucide-react';
+import { ANALYSTS, combineOdds, resolveGameAnalystOdds, UPSET_CHANCE } from '../engine/analysts';
+import { computeGameOpggRatings, getGameAce, opScoreTone } from '../engine/opggRatings';
 import { GameRecord, LeagueState } from '../types';
 import { formatDuration, ordinal } from '../utils/format';
 import { getMatchTeams, getSeriesScore } from '../utils/matchLookup';
@@ -50,10 +52,25 @@ export const ResultBanner: React.FC<{
   const series = getSeriesScore(state, game);
   const verdict = getGameVerdict(game);
   const story = getGameStory(state, game, (box) => (box === game.blue ? teams.blue : teams.red)?.abbrev ?? (box === game.blue ? 'Blue' : 'Red'));
+  const mvp = [...game.blue.players, ...game.red.players].find((p) => p.pid === game.mvpPid);
+  const mvpInLeague = state.players.some((p) => p.pid === game.mvpPid);
+  const opRatings = useMemo(() => computeGameOpggRatings(game), [game]);
+  const mvpRating = mvp ? opRatings.get(mvp.pid) : undefined;
+  const ace = useMemo(() => getGameAce(game), [game]);
+  const aceInLeague = ace ? state.players.some((p) => p.pid === ace.player.pid) : false;
+  const [showAnalysts, setShowAnalysts] = useState(false);
+  const analystOdds = useMemo(() => resolveGameAnalystOdds(state, game), [state, game]);
+  const bluePct = analystOdds ? combineOdds(analystOdds) : undefined;
+  const redPct = bluePct !== undefined ? 100 - bluePct : undefined;
+  const analystTooltip = analystOdds
+    ? ANALYSTS.map((a, i) => `${a.name}: ${teams.blue?.abbrev ?? 'BLU'} ${analystOdds[i]}% / ${teams.red?.abbrev ?? 'RED'} ${100 - analystOdds[i]}%`).join(' · ')
+    : undefined;
 
   const renderSide = (which: 'blue' | 'red') => {
     const team = teams[which];
     const { won } = game[which];
+    const pct = which === 'blue' ? bluePct : redPct;
+    const isUpsetSide = Boolean(won && pct !== undefined && pct <= UPSET_CHANCE);
     const openClub =
       team?.tid !== undefined && onSelectTeam
         ? () => onSelectTeam(team.tid!)
@@ -77,18 +94,6 @@ export const ResultBanner: React.FC<{
         </span>
       </>
     );
-    if (openClub) {
-      return (
-        <button
-          type="button"
-          className="home-side"
-          style={{ gap: 4, opacity: won ? 1 : 0.6, minWidth: 0 }}
-          onClick={openClub}
-        >
-          {inner}
-        </button>
-      );
-    }
     return (
       <div
         style={{
@@ -96,11 +101,44 @@ export const ResultBanner: React.FC<{
           flexDirection: 'column',
           alignItems: 'center',
           gap: 4,
-          opacity: won ? 1 : 0.6,
           minWidth: 0,
         }}
       >
-        {inner}
+        {openClub ? (
+          <button
+            type="button"
+            className="home-side"
+            style={{ gap: 4, opacity: won ? 1 : 0.6, minWidth: 0 }}
+            onClick={openClub}
+          >
+            {inner}
+          </button>
+        ) : (
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 4,
+              opacity: won ? 1 : 0.6,
+              minWidth: 0,
+            }}
+          >
+            {inner}
+          </div>
+        )}
+        {pct !== undefined && (
+          <button
+            type="button"
+            className="analyst-side-pill"
+            aria-expanded={showAnalysts}
+            title={analystTooltip}
+            onClick={() => setShowAnalysts((v) => !v)}
+          >
+            <span>Analysts: {pct}%</span>
+            {isUpsetSide && <span className="badge upset-badge">Upset</span>}
+          </button>
+        )}
       </div>
     );
   };
@@ -150,6 +188,18 @@ export const ResultBanner: React.FC<{
           </span>
         ))}
       </div>
+      {showAnalysts && analystOdds && (
+        <div className="analyst-breakdown-strip" aria-label="Analyst pre-game probabilities">
+          {ANALYSTS.map((analyst, i) => (
+            <div key={analyst.id} className="analyst-breakdown-item">
+              <span className="preview-sub">{analyst.name}</span>
+              <strong>
+                {teams.blue?.abbrev ?? 'BLU'} {analystOdds[i]}% / {teams.red?.abbrev ?? 'RED'} {100 - analystOdds[i]}%
+              </strong>
+            </div>
+          ))}
+        </div>
+      )}
       {game.cards?.map((card) => (
         <div key={card.name} className={`play-card play-result play-${card.grade}`}>
           <span className="play-grade">{card.grade} card</span>
@@ -204,6 +254,54 @@ export const ResultBanner: React.FC<{
           );
         })}
       </div>
+      {(mvp || ace) && (
+        <div className="banner-honors">
+          {mvp && (
+            <span className="banner-honor-item">
+              <span className="op-badge op-badge-mvp">MVP</span>
+              {mvpRating && (
+                <strong className={`op-score op-score-${opScoreTone(mvpRating.score)}`}>
+                  {mvpRating.score.toFixed(1)}
+                </strong>
+              )}
+              {mvpInLeague ? (
+                <button type="button" className="player-link" data-pid={mvp.pid} onClick={() => onSelectPlayer(mvp.pid)}>
+                  {mvp.ign}
+                </button>
+              ) : (
+                <strong>{mvp.ign}</strong>
+              )}
+              <span style={{ color: 'var(--text-muted)' }}>
+                {mvp.champName} · {mvp.kills}/{mvp.deaths}/{mvp.assists} · {mvp.dpm} DPM
+              </span>
+            </span>
+          )}
+          {ace && (
+            <span className="banner-honor-item">
+              <span className="op-badge op-badge-ace">ACE</span>
+              <strong className={`op-score op-score-${opScoreTone(ace.rating.score)}`}>
+                {ace.rating.score.toFixed(1)}
+              </strong>
+              {ace.rating.unlucky && <span className="op-badge op-badge-unlucky">Unlucky</span>}
+              {aceInLeague ? (
+                <button
+                  type="button"
+                  className="player-link"
+                  data-pid={ace.player.pid}
+                  onClick={() => onSelectPlayer(ace.player.pid)}
+                >
+                  {ace.player.ign}
+                </button>
+              ) : (
+                <strong>{ace.player.ign}</strong>
+              )}
+              <span style={{ color: 'var(--text-muted)' }}>
+                {ace.player.champName} · {ace.player.kills}/{ace.player.deaths}/{ace.player.assists}
+              </span>
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 };

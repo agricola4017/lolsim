@@ -18,6 +18,8 @@ import {
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { getPlayerAdvancedStats } from '../engine/analytics';
 import { summarizeImpact } from '../engine/impact';
+import { buildCareerBlurb, isNotableRetiree } from '../engine/retirements';
+import { evaluateHallOfFame } from '../engine/awards';
 import { ImpactCard } from '../components/ImpactCard';
 import { getPlayerLastNStats } from '../engine/trends';
 import { RecentMatchups } from '../components/RecentMatchups';
@@ -779,6 +781,28 @@ function PlayerProfile({
                   })}
                 </div>
               )}
+
+              {player.tid === -2 && isNotableRetiree(state, player) && (() => {
+                const hofEval = evaluateHallOfFame(player);
+                return (
+                  <div
+                    className={`retirement-card${player.hof ? ' retirement-hof' : ''}`}
+                    style={{ marginTop: 8 }}
+                  >
+                    <div className="row-wrap" style={{ gap: 6 }}>
+                      <strong style={{ fontSize: 11.5, color: player.hof ? 'var(--accent-amber)' : 'var(--text-main)' }}>
+                        {player.hof ? 'Hall of Fame Career' : 'Career Summary'}
+                      </strong>
+                      {(player.hof || hofEval.score >= 70) && (
+                        <span className="badge archetype-badge" style={{ fontSize: 10 }}>
+                          HoF {hofEval.score.toFixed(1)}
+                        </span>
+                      )}
+                    </div>
+                    <p className="retirement-blurb">{buildCareerBlurb(state, player)}</p>
+                  </div>
+                );
+              })()}
 
               {onNavigate && (() => {
                 const draftEntry = (state.draftLog ?? []).find((d) =>

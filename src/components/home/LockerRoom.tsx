@@ -52,6 +52,7 @@ export const LockerRoom: React.FC<Pick<HeroProps, 'state' | 'onSelectPlayer' | '
             <button
               key={p.pid}
               type="button"
+              data-hover-pid={p.pid}
               className={on ? 'on' : undefined}
               aria-pressed={on}
               aria-label={`Talk to ${p.ign}, ${word.toLowerCase()}`}

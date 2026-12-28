@@ -270,12 +270,13 @@ export const RosterView: React.FC<RosterViewProps> = ({
   const renderRank = (pid: number, key: RankKey) => {
     const info = leagueRanks.get(pid);
     const rank = info?.[key];
-    if (!rank || rank > 25) return null;
+    if (!rank || rank > 25) return <span className="roster-rank-spacer" aria-hidden="true">&nbsp;</span>;
     const hot =
       rank <= 5 ? 'var(--accent-amber)' : rank <= 10 ? 'var(--accent-green)' : 'var(--text-muted)';
     return (
       <button
         type="button"
+        className="roster-rank-btn"
         title={`#${rank} of ${info?.total} in the league in ${RANK_LABELS[key]} - click to open the league leaderboard`}
         onClick={() => {
           try {
@@ -285,9 +286,9 @@ export const RosterView: React.FC<RosterViewProps> = ({
           }
           onNavigate?.('stats/players');
         }}
-        style={{ background: 'none', border: 0, padding: 0, marginLeft: 3, cursor: 'pointer', fontSize: 9.5, fontWeight: 800, color: hot, verticalAlign: 'super' }}
+        style={{ color: hot }}
       >
-        {rank}
+        #{rank}
       </button>
     );
   };
@@ -446,45 +447,50 @@ export const RosterView: React.FC<RosterViewProps> = ({
                   </span>
                 )}
               </div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                {p.firstName} {p.lastName}
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                <span>{p.firstName} {p.lastName}</span>
+                <ArchetypeBadge archetype={p.archetype} compact />
               </div>
             </div>
           </div>
         </td>
 
-        <td>
-          <div className="cell-inline">
+        <td className="roster-act-cell">
+          <div className="roster-role-cell">
             <span
               className="badge role-badge"
               style={{ backgroundColor: ROLE_COLORS[p.role] }}
             >
               {p.role}
             </span>
-            {p.secondaryRole && (
-              <span className="badge archetype-badge" title="Secondary Role">
-                /{p.secondaryRole}
-              </span>
-            )}
-            {outOfRole && (
-              <span
-                className="badge"
-                title={`${
-                  isSecondaryRole
-                    ? `Playing secondary role ${slotRole} (-10% penalty)`
-                    : `Out of primary role (${p.role} in ${slotRole}, -28% penalty)`
-                }${slotRole ? ` — ${roleAdaptHint(state, p, slotRole)}` : ''}`}
-                style={{
-                  backgroundColor: isSecondaryRole
-                    ? 'rgba(245, 158, 11, 0.18)'
-                    : 'rgba(220, 53, 69, 0.16)',
-                  color: isSecondaryRole ? 'var(--accent-amber)' : 'var(--accent-red)',
-                  gap: 3,
-                }}
-              >
-                <AlertTriangle size={11} />
-                {isSecondaryRole ? 'Flex -10%' : 'OOP -28%'}
-              </span>
+            {(p.secondaryRole || outOfRole) && (
+              <div className="cell-inline" style={{ gap: 3 }}>
+                {p.secondaryRole && (
+                  <span className="badge archetype-badge" title="Secondary Role">
+                    /{p.secondaryRole}
+                  </span>
+                )}
+                {outOfRole && (
+                  <span
+                    className="badge"
+                    title={`${
+                      isSecondaryRole
+                        ? `Playing secondary role ${slotRole} (-10% penalty)`
+                        : `Out of primary role (${p.role} in ${slotRole}, -28% penalty)`
+                    }${slotRole ? ` — ${roleAdaptHint(state, p, slotRole)}` : ''}`}
+                    style={{
+                      backgroundColor: isSecondaryRole
+                        ? 'rgba(245, 158, 11, 0.18)'
+                        : 'rgba(220, 53, 69, 0.16)',
+                      color: isSecondaryRole ? 'var(--accent-amber)' : 'var(--accent-red)',
+                      gap: 2,
+                    }}
+                  >
+                    <AlertTriangle size={10} />
+                    {isSecondaryRole ? '-10%' : '-28%'}
+                  </span>
+                )}
+              </div>
             )}
           </div>
         </td>
@@ -498,10 +504,6 @@ export const RosterView: React.FC<RosterViewProps> = ({
         </td>
         <td className="num" title="Years started with this club (seasons with 11+ GP)">
           {getYearsStarted(p)}
-        </td>
-
-        <td>
-          <ArchetypeBadge archetype={p.archetype} />
         </td>
 
         <td className="num">
@@ -522,8 +524,8 @@ export const RosterView: React.FC<RosterViewProps> = ({
           </span><OvrDelta player={p} stat="pot" />
         </td>
 
-        <td>
-          <div className="cell-inline">
+        <td className="roster-act-cell">
+          <div className="cell-inline" style={{ gap: 3 }}>
             {p.skills.length === 0 ? (
               <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>—</span>
             ) : (
@@ -554,34 +556,59 @@ export const RosterView: React.FC<RosterViewProps> = ({
           </div>
         </td>
 
-        <td>
-          <div className="cell-inline">
+        <td className="roster-act-cell">
+          <div className="roster-contract-cell">
             <span style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
               {formatMoney(p.contract.amount)}
             </span>
-            <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-              &apos;{String(p.contract.exp).slice(-2)}
+            <span className="cell-inline" style={{ gap: 3 }}>
+              <span className="roster-sub-line">&apos;{String(p.contract.exp).slice(-2)}</span>
+              {isExpiring && (
+                <span
+                  className="badge roster-exp-badge"
+                  style={{
+                    backgroundColor: 'rgba(245, 158, 11, 0.18)',
+                    color: 'var(--accent-amber)',
+                  }}
+                >
+                  EXP
+                </span>
+              )}
             </span>
-            {isExpiring && (
-              <span
-                className="badge"
-                style={{
-                  backgroundColor: 'rgba(245, 158, 11, 0.18)',
-                  color: 'var(--accent-amber)',
-                }}
-              >
-                EXP
-              </span>
-            )}
           </div>
         </td>
 
         <td className="num">{agg.gp}</td>
         <td className="num" style={{ fontWeight: 600 }}>
-          {agg.gp > 0 ? formatKda(agg.kills, agg.deaths, agg.assists) : '—'}{renderRank(p.pid, 'kda')}
+          {agg.gp > 0 ? (
+            <div className="roster-stat-cell">
+              <span>{formatKda(agg.kills, agg.deaths, agg.assists)}</span>
+              {renderRank(p.pid, 'kda')}
+            </div>
+          ) : (
+            '—'
+          )}
         </td>
-        <td className="num">{agg.gp > 0 ? Math.round(agg.dpm) : '—'}{renderRank(p.pid, 'dpm')}</td>
-        <td className="num">{agg.gp > 0 ? agg.csm.toFixed(1) : '—'}{renderRank(p.pid, 'csm')}</td>
+        <td className="num">
+          {agg.gp > 0 ? (
+            <div className="roster-stat-cell">
+              <span>{Math.round(agg.dpm)}</span>
+              {renderRank(p.pid, 'dpm')}
+            </div>
+          ) : (
+            '—'
+          )}
+        </td>
+        <td className="num">
+          {agg.gp > 0 ? (
+            <div className="roster-stat-cell">
+              <span>{agg.csm.toFixed(1)}</span>
+              {renderRank(p.pid, 'csm')}
+            </div>
+          ) : (
+            '—'
+          )}
+        </td>
         <td
           className="num"
           style={{
@@ -594,14 +621,33 @@ export const RosterView: React.FC<RosterViewProps> = ({
                   : 'var(--accent-red)',
           }}
         >
-          {agg.gp > 0 ? formatSigned(gd15Avg) : '—'}{renderRank(p.pid, 'goldDiff15')}
+          {agg.gp > 0 ? (
+            <div className="roster-stat-cell">
+              <span>{formatSigned(gd15Avg)}</span>
+              {renderRank(p.pid, 'goldDiff15')}
+            </div>
+          ) : (
+            '—'
+          )}
         </td>
         <td className="num" style={{ fontWeight: 600, whiteSpace: 'nowrap' }} title={l5.gp > 0 ? `Last ${l5.gp}: ${l5.wins}-${l5.losses}, ${l5.kda.toFixed(2)} KDA, ${l5.avgDpm} DPM` : 'No games yet'}>
-          {l5.gp > 0 ? (<><span style={{ color: l5.wins >= l5.losses ? 'var(--accent-green)' : 'var(--accent-red)' }}>{l5.wins}-{l5.losses}</span> <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>{l5.kda.toFixed(1)}{l5.trend === 'hot' ? ' 🔥' : l5.trend === 'cold' ? ' 🧊' : ''}</span></>) : '—'}
+          {l5.gp > 0 ? (
+            <div className="roster-stat-cell">
+              <span>
+                <span style={{ color: l5.wins >= l5.losses ? 'var(--accent-green)' : 'var(--accent-red)' }}>
+                  {l5.wins}-{l5.losses}
+                </span>
+                {l5.trend === 'hot' ? ' 🔥' : l5.trend === 'cold' ? ' 🧊' : ''}
+              </span>
+              <span className="roster-sub-line">{l5.kda.toFixed(1)} KDA</span>
+            </div>
+          ) : (
+            '—'
+          )}
         </td>
 
-        <td>
-          <div className="cell-inline">
+        <td className="roster-act-cell">
+          <div className="cell-inline" style={{ gap: 3 }}>
             <button
               type="button"
               className="btn btn-sm"
@@ -1088,7 +1134,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
 
         <div className="desktop-only-table">
           <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
-            <table className="z-table">
+            <table className="z-table roster-table">
               <thead>
                 <tr>
                   <th>Slot</th>
@@ -1097,17 +1143,16 @@ export const RosterView: React.FC<RosterViewProps> = ({
                   <th className="num">Age</th>
                   <th className="num" title={`Years with team (+0.8 match rating/yr, max +4.0 at ${VETERAN_YEARS} yrs)`}>YWT</th>
                   <th className="num" title="Years started with this club (seasons with 11+ games played)">YSt</th>
-                  <th>Archetype</th>
                   <th className="num">OVR</th>
                   <th className="num">POT</th>
                   <th>Skills</th>
                   <th>Contract</th>
                   <th className="num">GP</th>
-                  <th className="num">KDA</th>
-                  <th className="num">DPM</th>
-                  <th className="num">CS/m</th>
-                  <th className="num">GD@15</th>
-                <th className="num" title="Last 5 games: W-L and KDA">L5</th>
+                  <th className="num" title="Kills + assists per death (league # rank shown below — click to open leaderboard)">KDA</th>
+                  <th className="num" title="Damage per minute (league # rank shown below — click to open leaderboard)">DPM</th>
+                  <th className="num" title="CS per minute (league # rank shown below — click to open leaderboard)">CS/m</th>
+                  <th className="num" title="Average gold diff at 15 minutes (league # rank shown below — click to open leaderboard)">GD@15</th>
+                  <th className="num" title="Last 5 games: W-L record on top, KDA below">L5</th>
                   <th>Actions</th>
                 </tr>
               </thead>

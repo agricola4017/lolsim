@@ -156,6 +156,7 @@ export const PALETTE_TAB_TARGETS: PaletteTabTarget[] = [
   { id: 'tab-draft-lookback', label: 'Draft Look-Back', subtitle: 'Draft', target: 'draft/lookback', keywords: 'redraft rookies' },
   { id: 'tab-watch-list', label: 'Watch List', subtitle: 'Scouting', target: 'compare/watch', keywords: 'flagged starred players' },
   { id: 'tab-awards-races', label: 'Live Award Races', subtitle: 'Awards & HOF', target: 'awards', keywords: 'mvp roy mip all league' },
+  { id: 'tab-awards-hof', label: 'Hall of Fame', subtitle: 'Awards & HOF', target: 'awards/hof', keywords: 'hof legends retired inductees' },
   {
     id: 'tab-puzzles',
     label: 'Puzzles & Trivia',
@@ -195,6 +196,7 @@ const STATS_TABS = new Set(['players', 'ratings', 'archive', 'review', 'storylin
 const ROSTER_TABS = new Set(['lineup', 'academy', 'dev']);
 const CLUB_TABS = new Set(['office', 'stories', 'trophies', 'history', 'museum']);
 const DRAFT_TABS = new Set(['room', 'lookback']);
+const AWARDS_TABS = new Set(['races', 'history', 'hof']);
 const OTHER_WORLD_TABS = new Set(['world', 'puzzles']);
 
 function normalizeAlias(rawName: string, fallbackTid: number): ParsedRoute | null {
@@ -287,6 +289,10 @@ export function parseHashRoute(hash: string, fallbackTid: number): ParsedRoute {
     const tab = param && DRAFT_TABS.has(param) ? param : undefined;
     return withContext(tab ? { view, tab } : { view });
   }
+  if (view === 'awards') {
+    const tab = param && AWARDS_TABS.has(param) ? param : undefined;
+    return withContext(tab ? { view, tab } : { view });
+  }
   if (view === 'other_world') {
     const tab = param && OTHER_WORLD_TABS.has(param) ? param : 'world';
     return withContext({ view, tab });
@@ -366,6 +372,9 @@ export function buildHashUrl(route: ParsedRoute): string {
     return route.tab && route.tab !== 'office' ? `#/${slug}/${route.tab}${suffix}` : `#/${slug}${suffix}`;
   }
   if (route.view === 'draft' && route.tab) {
+    return `#/${slug}/${route.tab}${suffix}`;
+  }
+  if (route.view === 'awards' && route.tab) {
     return `#/${slug}/${route.tab}${suffix}`;
   }
   if (route.view === 'other_world' && route.tab && route.tab !== 'world') {

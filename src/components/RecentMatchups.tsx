@@ -1,4 +1,5 @@
 import React from 'react';
+import { computeGameOpggRatings } from '../engine/opggRatings';
 import { GameRecord, LeagueState } from '../types';
 import { getMatchTeams } from '../utils/matchLookup';
 import { LaneCard } from './LaneCard';
@@ -21,7 +22,8 @@ export const RecentMatchups: React.FC<{
     if (!me || !them) return [];
     const teams = getMatchTeams(state, game);
     const opponent = (blue ? teams.red : teams.blue)?.abbrev ?? 'OPP';
-    return [{ game, me, them, won: mine.won, opponent }];
+    const ratings = computeGameOpggRatings(game);
+    return [{ game, me, them, won: mine.won, opponent, ratings }];
   });
   if (matchups.length === 0) return null;
 
@@ -30,11 +32,13 @@ export const RecentMatchups: React.FC<{
       <div className="box-muted">
         Last {matchups.length} against their lane · + means {matchups[0].me.ign} has more · tap for every stat
       </div>
-      {matchups.map(({ game, me, them, won, opponent }) => (
+      {matchups.map(({ game, me, them, won, opponent, ratings }) => (
         <LaneCard
           key={`${pid}-${game.gid}`}
           left={me}
           right={them}
+          leftRating={ratings.get(me.pid)}
+          rightRating={ratings.get(them.pid)}
           rightTeam={opponent}
           mvpPid={game.mvpPid}
           middle={

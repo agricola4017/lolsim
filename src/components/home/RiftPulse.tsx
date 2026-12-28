@@ -14,6 +14,7 @@ import {
 } from '../../engine/worldLeagues';
 import { LeagueState } from '../../types';
 import { Fold } from '../Fold';
+import { getSeasonEventBuzz } from '../SeasonEventsCard';
 import { Crest, openWorldClub } from '../world/ClubRow';
 import { HeroProps, Logo, PlayerName } from './shared';
 
@@ -26,6 +27,7 @@ export const RiftPulse: React.FC<
   const [tab, setTab] = useState<'league' | 'world'>('league');
   const worldLive = state.phase === 'REGULAR_SEASON' && abroadDay(state) > 0;
   const rows = aroundLeague(state);
+  const visibleRows = rows.slice(0, 3);
   const old = alumni(state);
   const rank = useMemo(
     () => (worldLive ? worldRanking(state).find((r) => r.club.id === clubKey(state.userTid)) : undefined),
@@ -34,10 +36,15 @@ export const RiftPulse: React.FC<
   const news = useMemo(() => (worldLive ? worldNews(state, WORLD_NEWS) : []), [state, worldLive]);
   const worldStarred = news.some((n) => isFollowing(state, n.club) || Boolean(n.foe && isFollowing(state, n.foe)));
   const leagueStarred = rows.some((r) => r.followed);
+  const buzz = getSeasonEventBuzz(state);
+  const hasFoldBuzz = Boolean(
+    buzz && (buzz.raceLines.length > 0 || buzz.rumours.length > 0 || buzz.stories.length > 0)
+  );
+  const hasLeagueContent = rows.length > 0 || old.length > 0 || Boolean(buzz);
 
-  if (rows.length === 0 && !worldLive) return null;
+  if (!hasLeagueContent && !worldLive) return null;
 
-  const activeTab: 'league' | 'world' = worldLive ? (rows.length === 0 ? 'world' : tab) : 'league';
+  const activeTab: 'league' | 'world' = worldLive ? (!hasLeagueContent ? 'world' : tab) : 'league';
 
   const leagues =
     worldLive && activeTab === 'world'
@@ -54,7 +61,7 @@ export const RiftPulse: React.FC<
     <div className="card home-lines" aria-label="Around the Rift">
       <div className="rift-pulse-head">
         <strong style={{ fontSize: 13 }}>Around the Rift</strong>
-        {worldLive && rows.length > 0 ? (
+        {worldLive && hasLeagueContent ? (
           <div className="rift-pulse-tabs" role="tablist" aria-label="Around the Rift">
             <button
               type="button"
@@ -84,7 +91,22 @@ export const RiftPulse: React.FC<
 
       {activeTab === 'league' && (
         <>
-          {rows.map(({ team, story, followed, last }) => (
+          {buzz && (buzz.tags.length > 0 || buzz.absent.length > 0) && (
+            <div className="rift-urgent">
+              {buzz.tags.length > 0 && (
+                <div>
+                  <strong style={{ color: 'var(--accent-blue)' }}>Next match:</strong>{' '}
+                  {buzz.tags.join(' · ')}
+                </div>
+              )}
+              {buzz.absent.map((line) => (
+                <div key={line}>
+                  <strong>{line}</strong>
+                </div>
+              ))}
+            </div>
+          )}
+          {visibleRows.map(({ team, story, followed, last }) => (
             <React.Fragment key={team.tid}>
               <button type="button" className="home-row" onClick={() => onNavigate('roster', team.tid)}>
                 <Logo team={team} size={28} />
@@ -120,7 +142,13 @@ export const RiftPulse: React.FC<
           ))}
           {old.length > 0 && (
             <div style={{ paddingTop: 6 }}>
-              <Fold title="Your old players" note={old.map((a) => a.player.ign).join(', ')}>
+              <Fold
+                title="Your old players"
+                note={
+                  old.slice(0, 3).map((a) => a.player.ign).join(', ') +
+                  (old.length > 3 ? ` +${old.length - 3}` : '')
+                }
+              >
                 <ul className="preview-list">
                   {old.map((a) => (
                     <li key={a.player.pid}>
@@ -134,6 +162,38 @@ export const RiftPulse: React.FC<
                     </li>
                   ))}
                 </ul>
+              </Fold>
+            </div>
+          )}
+          {hasFoldBuzz && buzz && (
+            <div style={{ paddingTop: 6 }}>
+              <Fold title="League buzz & rumours" note={buzz.latest}>
+                {buzz.raceLines.length > 0 && (
+                  <div style={{ marginBottom: 8, fontSize: 13 }}>
+                    <p style={{ margin: '0 0 2px', fontWeight: 700 }}>The race</p>
+                    {buzz.raceLines.map(([label, teams]) => (
+                      <p key={label} style={{ margin: 0 }}>
+                        <span className="preview-sub">{label}:</span> {teams}
+                      </p>
+                    ))}
+                  </div>
+                )}
+                {buzz.rumours.length > 0 && (
+                  <div style={{ marginBottom: 8, fontSize: 13 }}>
+                    <p style={{ margin: '0 0 2px', fontWeight: 700 }}>Rumours</p>
+                    {buzz.rumours.map((r) => (
+                      <p key={r.text} style={{ margin: 0 }}>
+                        {r.text}
+                      </p>
+                    ))}
+                  </div>
+                )}
+                {buzz.stories.map((s) => (
+                  <p key={`${s.season}-${s.day}-${s.text}`} style={{ margin: '0 0 4px', fontSize: 13 }}>
+                    <span className="preview-sub">{s.day ? `Day ${s.day}` : 'Preseason'}: </span>
+                    {s.text}
+                  </p>
+                ))}
               </Fold>
             </div>
           )}

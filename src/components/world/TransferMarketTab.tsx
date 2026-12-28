@@ -4,6 +4,8 @@ import { Crest, Navigate } from './ClubRow';
 import { RegionPill } from '../RegionPill';
 import { PlayerLine } from '../PlayerLine';
 import { spendable, hasBudget } from '../../engine/budget';
+import { suggestSalaryRelief } from '../../engine/freeAgency';
+import { getTeamPayroll } from '../../engine/league';
 import {
   estimateRampGames,
   importCap,
@@ -62,15 +64,30 @@ export const TransferMarketTab: React.FC<TransferMarketTabProps> = ({
 
   const allTargets = useMemo(() => {
     if (!windowOpen) return [];
+    const curPayroll = userTeam ? getTeamPayroll(state, userTeam.tid) : 0;
     return abroadTargets(state).map((target) => {
       const problem = userTeam
         ? abroadTransferProblem(state, userTeam.tid, target.club.id, target.player.pid)
         : 'No club';
       const ramp = userTeam ? estimateRampGames(state, target.player, userTeam) : 0;
       const resident = userTeam ? isResident(target.player, userTeam) : true;
-      return { target, problem, ramp, resident };
+      const feeCashNeed = hasBudget(state)
+        ? Math.max(0, target.fee + target.demand.amount - cashAvail)
+        : Math.max(0, target.fee - cashAvail);
+      const capNeed =
+        state.settings.capType === 'hard'
+          ? Math.max(0, curPayroll + target.demand.amount - state.settings.salaryCap)
+          : 0;
+      const need = userTeam ? Math.max(feeCashNeed, capNeed) : 0;
+      const relief =
+        need > 0 && userTeam
+          ? suggestSalaryRelief(state, target.fee + target.demand.amount, {
+              replaceRoles: [target.player.role],
+            })
+          : undefined;
+      return { target, problem, ramp, resident, need, relief };
     });
-  }, [state, windowOpen, userTeam]);
+  }, [state, windowOpen, userTeam, cashAvail]);
 
   const targets = useMemo(() => {
     if (!windowOpen) return [];
@@ -420,7 +437,7 @@ export const TransferMarketTab: React.FC<TransferMarketTabProps> = ({
                       </td>
                     </tr>
                   ) : (
-                    targets.map(({ target: t, problem, ramp, resident }) => (
+                    targets.map(({ target: t, problem, ramp, resident, need, relief }) => (
                       <tr key={`${t.club.id}-${t.player.pid}`}>
                         <td className="sticky-col">
                           <strong>{t.player.ign}</strong>
@@ -457,7 +474,19 @@ export const TransferMarketTab: React.FC<TransferMarketTabProps> = ({
                         </td>
                         <td className="num">{t.player.ratings.pot}</td>
                         <td className="num" style={{ fontWeight: 700 }}>
-                          {formatMoney(t.fee)}
+                          <div>{formatMoney(t.fee)}</div>
+                          {problem && need > 0 && (
+                            <div
+                              style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--accent-red)' }}
+                              title={
+                                relief?.singles.length
+                                  ? `Move: ${relief.singles.slice(0, 2).map((s) => `${s.player.ign} (${formatMoney(s.salary)})`).join(' or ')}`
+                                  : undefined
+                              }
+                            >
+                              Need +{formatMoney(need)}
+                            </div>
+                          )}
                         </td>
                         <td className="num">
                           {formatMoney(t.demand.amount)}/{t.demand.years}y
@@ -470,15 +499,27 @@ export const TransferMarketTab: React.FC<TransferMarketTabProps> = ({
                           )}
                         </td>
                         <td>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-primary"
-                            disabled={Boolean(problem)}
-                            title={problem}
-                            onClick={() => onBuyout(t.club.id, t.player.pid)}
-                          >
-                            {t.available ? 'Negotiate Buyout' : 'Locked'}
-                          </button>
+                          <div className="cell-inline" style={{ gap: 4 }}>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-primary"
+                              disabled={Boolean(problem)}
+                              title={problem}
+                              onClick={() => onBuyout(t.club.id, t.player.pid)}
+                            >
+                              {t.available ? 'Negotiate Buyout' : 'Locked'}
+                            </button>
+                            {problem && need > 0 && (
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                title="Open Trade screen to free cash/cap space"
+                                onClick={() => onNavigate('trade')}
+                              >
+                                Trade ›
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))

@@ -1,7 +1,7 @@
 import React from 'react';
 import { currentRound, isKnockedOut, isSwiss, SWISS_ROUNDS, SWISS_TARGET, swissRecord } from '../engine/worldsFormat';
 import { InternationalTeam, WorldsTournament } from '../types';
-import { RegionPill } from './RegionPill';
+import { formatWorldsSeed } from '../utils/worldsDisplay';
 import { TeamLogo } from './TeamLogo';
 
 /** Where Worlds stands: the round, how your club is doing, and all sixteen clubs by record. */
@@ -35,7 +35,9 @@ export const WorldsStage: React.FC<{ worlds: WorldsTournament; userTid: number; 
     <li key={club.id} className={`${r.out && club.id !== worlds.championId ? 'out' : ''}${club.tid === userTid && !spectating ? ' mine' : ''}`}>
       <TeamLogo abbrev={club.abbrev} color={club.color} secondaryColor={club.secondaryColor} icon={club.icon} size={18} />
       <span className="worlds-stage-name">{club.name}</span>
-      <RegionPill region={club.region} />
+      <span className="worlds-stage-seed" title={club.region}>
+        {formatWorldsSeed(club)}
+      </span>
       <strong title={status(r)}>
         {r.wins}–{r.losses}
       </strong>

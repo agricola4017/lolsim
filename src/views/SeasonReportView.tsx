@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { GameLink, Jumps, SeasonPicker, Section, Table, Tiles } from '../components/report/parts';
+import { getSeasonRetirements } from '../engine/retirements';
 import { ChampionLine, Record2, ReportPlayer, SeasonReport, SeriesLine, buildSeasonReport } from '../engine/seasonReport';
 import { getSeasonSummary, listSummarySeasons } from '../engine/seasonSummary';
 import { listOtherWorlds, seenYears } from '../engine/otherWorld';
@@ -114,11 +115,6 @@ export const SeasonReportView: React.FC<Props> = ({ state, onSelectPlayer, onSel
       />
 
       <Section id="sr-story" title="How it went">
-        <div className="card report-story">
-          {report.story.map((line) => (
-            <p key={line}>{line}</p>
-          ))}
-        </div>
         <Tiles
           tiles={[
             ['Finish', report.place ? `${ordinal(report.place)} of ${report.teams}` : '—', report.predicted && `Predicted ${ordinal(report.predicted)}`],
@@ -129,7 +125,14 @@ export const SeasonReportView: React.FC<Props> = ({ state, onSelectPlayer, onSel
             ['Red side', rec(report.red)],
           ]}
         />
-        {report.form.length > 1 && <FormChart form={report.form} onSelectGame={onSelectGame} />}
+        <div className={report.form.length > 1 ? 'report-pair-grid' : 'stack'}>
+          <div className="card report-story">
+            {report.story.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </div>
+          {report.form.length > 1 && <FormChart form={report.form} onSelectGame={onSelectGame} />}
+        </div>
         {choices && (
           <div className="card">
             <div className="card-title">What your choices did</div>
@@ -176,30 +179,38 @@ export const SeasonReportView: React.FC<Props> = ({ state, onSelectPlayer, onSel
       </Section>
 
       <Section id="sr-team" title="Your team">
-        {report.ranks.length > 0 && (
-          <Table
-            head={['Strength', 'You', 'League', 'Rank']}
-            rows={report.ranks.map((r) => {
-              const show = (v: number) => (r.signed ? formatSigned(Math.round(v)) : v.toFixed(r.digits));
-              return {
-                key: r.label,
-                cells: [
-                  r.label,
-                  show(r.value),
-                  show(r.average),
-                  <strong style={{ color: r.rank <= 3 ? 'var(--accent-green)' : r.rank > r.of - 3 ? 'var(--accent-red)' : undefined }}>
-                    {ordinal(r.rank)}
-                  </strong>,
-                ],
-              };
-            })}
-          />
-        )}
-        <Table
-          head={['Against', 'Won–lost', 'Avg gold @15']}
-          rows={report.opponents.map((o) => ({ key: o.team, cells: [o.team, rec(o), formatSigned(o.gold15)] }))}
-        />
-        <Champions title="Champions your team played" lines={report.clubChampions.slice(0, 10)} />
+        <div className="report-team-grid">
+          {report.ranks.length > 0 && (
+            <div className="card">
+              <div className="card-title">Team profile</div>
+              <Table
+                head={['Strength', 'You', 'League', 'Rank']}
+                rows={report.ranks.map((r) => {
+                  const show = (v: number) => (r.signed ? formatSigned(Math.round(v)) : v.toFixed(r.digits));
+                  return {
+                    key: r.label,
+                    cells: [
+                      r.label,
+                      show(r.value),
+                      show(r.average),
+                      <strong style={{ color: r.rank <= 3 ? 'var(--accent-green)' : r.rank > r.of - 3 ? 'var(--accent-red)' : undefined }}>
+                        {ordinal(r.rank)}
+                      </strong>,
+                    ],
+                  };
+                })}
+              />
+            </div>
+          )}
+          <div className="card">
+            <div className="card-title">Head-to-head</div>
+            <Table
+              head={['Against', 'W–L', 'GD@15']}
+              rows={report.opponents.map((o) => ({ key: o.team, cells: [o.team, rec(o), formatSigned(o.gold15)] }))}
+            />
+          </div>
+          <Champions title="Champions your team played" lines={report.clubChampions.slice(0, 10)} />
+        </div>
         {report.news.length > 0 && (
           <div className="card">
             <div className="card-title">Club news</div>
@@ -214,48 +225,112 @@ export const SeasonReportView: React.FC<Props> = ({ state, onSelectPlayer, onSel
 
       <Section id="sr-playoffs" title="Playoffs and qualifier">
         {report.playoffs.length === 0 && <div className="card">The playoffs haven’t been played yet.</div>}
-        <SeriesList title="Playoffs" series={report.playoffs} onSelectGame={onSelectGame} />
-        <SeriesList title="Worlds qualifier" series={report.qualifier} onSelectGame={onSelectGame} />
+        <div className={report.playoffs.length > 0 && report.qualifier.length > 0 ? 'report-pair-grid' : 'stack'}>
+          <SeriesList title="Playoffs" series={report.playoffs} onSelectGame={onSelectGame} />
+          <SeriesList title="Worlds qualifier" series={report.qualifier} onSelectGame={onSelectGame} />
+        </div>
       </Section>
 
-      <League report={report} summary={summary} state={state} awards={awards} player={player} onSelectGame={onSelectGame} />
+      <League report={report} summary={summary} state={state} season={season} awards={awards} player={player} onSelectGame={onSelectGame} onNavigate={onNavigate} />
     </div>
   );
 };
 
-/** Wins minus losses after each match, so a run of form shows as a climb or a slide. */
+/** Compact wins-minus-losses sparkline with peak/low, midpoint divider, and clickable match-by-match strip. */
 const FormChart: React.FC<{ form: SeasonReport['form']; onSelectGame: (gid: number) => void }> = ({ form, onSelectGame }) => {
-  const W = 320;
-  const H = 110;
+  if (form.length === 0) return null;
+  const W = 520;
+  const H = 92;
+  const LEFT = 28;
+  const RIGHT = 10;
+  const TOP = 10;
+  const BOT = 12;
   const top = Math.max(1, ...form.map((f) => f.net));
   const bottom = Math.min(-1, ...form.map((f) => f.net));
-  const x = (i: number) => 4 + (i / Math.max(1, form.length - 1)) * (W - 8);
-  const y = (v: number) => 6 + ((top - v) / (top - bottom)) * (H - 12);
+  const span = Math.max(1, top - bottom);
+  const x = (i: number) => LEFT + (i / Math.max(1, form.length - 1)) * (W - LEFT - RIGHT);
+  const y = (v: number) => TOP + ((top - v) / span) * (H - TOP - BOT);
   const last = form[form.length - 1].net;
+  const peak = form.reduce((best, f) => (f.net > best.net ? f : best), form[0]);
+  const low = form.reduce((worst, f) => (f.net < worst.net ? f : worst), form[0]);
+  const midIdx = form.length >= 6 ? Math.floor(form.length / 2) : -1;
+  const midX = midIdx > 0 ? (x(midIdx - 1) + x(midIdx)) / 2 : -1;
+  const zeroY = y(0);
+  const linePts = form.map((f, i) => `${x(i)},${y(f.net)}`).join(' ');
+  const areaPts = `${x(0)},${zeroY} ${linePts} ${x(form.length - 1)},${zeroY}`;
+  const ticks = [top, ...(bottom < 0 && top > 0 ? [0] : []), bottom];
+
   return (
     <div className="card">
-      <div className="card-title">
+      <div className="card-title" style={{ marginBottom: 4, flexWrap: 'wrap', gap: 4 }}>
         <span>Form through the season</span>
-        <span className="preview-sub">Wins minus losses, now {formatSigned(last)}</span>
+        <span className="preview-sub">
+          Peak {formatSigned(peak.net)} (D{peak.day}) · Low {formatSigned(low.net)} (D{low.day}) · End {formatSigned(last)}
+        </span>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`Wins minus losses over ${form.length} matches, ending at ${last}`}>
-        <line x1={0} x2={W} y1={y(0)} y2={y(0)} stroke="var(--border-strong)" strokeDasharray="4 3" />
-        <polyline points={form.map((f, i) => `${x(i)},${y(f.net)}`).join(' ')} fill="none" stroke="var(--accent-blue)" strokeWidth={2} />
-        {form.map((f, i) => (
-          <circle
+      <svg
+        className="report-form-svg"
+        viewBox={`0 0 ${W} ${H}`}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={`Wins minus losses over ${form.length} matches, peak ${peak.net}, low ${low.net}, ending at ${last}`}
+      >
+        {ticks.map((t) => (
+          <g key={t}>
+            <text
+              x={LEFT - 4}
+              y={y(t) + 3}
+              textAnchor="end"
+              fontSize={9}
+              fill="var(--text-muted)"
+            >
+              {t === 0 ? '0' : formatSigned(t)}
+            </text>
+          </g>
+        ))}
+        <line x1={LEFT} x2={W - RIGHT} y1={zeroY} y2={zeroY} stroke="var(--border-strong)" strokeDasharray="4 3" />
+        {midX > 0 && (
+          <g>
+            <line x1={midX} x2={midX} y1={TOP - 2} y2={H - BOT + 2} stroke="var(--border-strong)" strokeDasharray="2 3" opacity={0.8} />
+            <text x={midX + 3} y={TOP + 6} fontSize={8} fontWeight={700} fill="var(--text-muted)">
+              H2
+            </text>
+          </g>
+        )}
+        <polygon points={areaPts} fill="var(--accent-blue)" opacity={0.09} />
+        <polyline points={linePts} fill="none" stroke="var(--accent-blue)" strokeWidth={1.8} />
+        {form.map((f, i) => {
+          const isExtreme = f.gid === peak.gid || f.gid === low.gid;
+          return (
+            <circle
+              key={f.gid}
+              cx={x(i)}
+              cy={y(f.net)}
+              r={isExtreme ? 3.8 : 2.8}
+              fill={f.won ? 'var(--accent-green)' : 'var(--accent-red)'}
+              stroke={isExtreme ? 'var(--bg-surface)' : 'none'}
+              strokeWidth={isExtreme ? 1.2 : 0}
+              style={{ cursor: 'pointer' }}
+              onClick={() => onSelectGame(f.gid)}
+            >
+              <title>{`Day ${f.day}: ${f.won ? 'Won' : 'Lost'} vs ${f.opponent} (${formatSigned(f.net)})`}</title>
+            </circle>
+          );
+        })}
+      </svg>
+      <div className="report-form-strip" aria-label="Match-by-match results">
+        {form.map((f) => (
+          <button
             key={f.gid}
-            cx={x(i)}
-            cy={y(f.net)}
-            r={3}
-            fill={f.won ? 'var(--accent-green)' : 'var(--accent-red)'}
-            style={{ cursor: 'pointer' }}
+            type="button"
+            className={`form-chip ${f.won ? 'win' : 'loss'}`}
+            title={`Day ${f.day}: ${f.won ? 'Won' : 'Lost'} vs ${f.opponent} (net ${formatSigned(f.net)}) — open box score`}
             onClick={() => onSelectGame(f.gid)}
           >
-            <title>{`Day ${f.day}: ${f.won ? 'beat' : 'lost to'} ${f.opponent}`}</title>
-          </circle>
+            {f.won ? 'W' : 'L'} {f.opponent}
+          </button>
         ))}
-      </svg>
-      <p className="preview-sub">Each dot is a match, green for a win.</p>
+      </div>
     </div>
   );
 };
@@ -370,11 +445,15 @@ const League: React.FC<{
   report: SeasonReport;
   summary: SeasonSummary;
   state: LeagueState;
+  season: number;
   awards: LeagueState['awards'][number] | undefined;
   player: (p: { pid: number; ign: string }) => React.ReactNode;
   onSelectGame: (gid: number) => void;
-}> = ({ report, summary, state, awards, player, onSelectGame }) => {
+  onNavigate: (view: string) => void;
+}> = ({ report, summary, state, season, awards, player, onSelectGame, onNavigate }) => {
   const abbrev = (tid: number) => state.teams.find((t) => t.tid === tid)?.abbrev ?? '???';
+  const retirements = getSeasonRetirements(state, season);
+  const featuredRet = [...retirements.hofClass, ...retirements.notable];
   const all = summary.players.regular;
   const minGames = Math.ceil(Math.max(0, ...all.map((p) => p.gp)) * 0.4);
   const qualified = all.filter((p) => p.gp >= minGames);
@@ -388,43 +467,90 @@ const League: React.FC<{
   ];
   return (
     <Section id="sr-league" title="Around the league">
-      <Table
-        head={['Team', 'Record', 'Gold @15', 'Playoffs']}
-        text={[3]}
-        rows={summary.teams.map((t, i) => ({
-          key: t.tid,
-          mine: t.tid === summary.userTid,
-          cells: [`${i + 1}. ${t.abbrev}`, `${t.wins}–${t.losses}`, formatSigned(t.gold15), t.finish],
-        }))}
-      />
-      {awards && (
+      <div className="report-pair-grid">
         <div className="card">
-          <div className="card-title">Awards</div>
-          {summary.awards.map((a) => (
-            <div key={a.label} className="home-award">
-              <span className="preview-sub">{a.label}</span>
-              <span>
-                {player(a)} <span className="preview-sub">{a.team}</span>
-              </span>
+          <div className="card-title">Standings</div>
+          <Table
+            head={['Team', 'Record', 'Gold @15', 'Playoffs']}
+            text={[3]}
+            rows={summary.teams.map((t, i) => ({
+              key: t.tid,
+              mine: t.tid === summary.userTid,
+              cells: [`${i + 1}. ${t.abbrev}`, `${t.wins}–${t.losses}`, formatSigned(t.gold15), t.finish],
+            }))}
+          />
+        </div>
+        <div className="stack">
+          {awards && (
+            <div className="card">
+              <div className="card-title">Awards</div>
+              {summary.awards.map((a) => (
+                <div key={a.label} className="home-award">
+                  <span className="preview-sub">{a.label}</span>
+                  <span>
+                    {player(a)} <span className="preview-sub">{a.team}</span>
+                  </span>
+                </div>
+              ))}
+              {([['1st team', awards.allLeagueFirst], ['2nd team', awards.allLeagueSecond], ['3rd team', awards.allLeagueThird]] as const).map(
+                ([label, list]) => (
+                  <div key={label} className="home-award">
+                    <span className="preview-sub">{label}</span>
+                    <span>
+                      {list.map((r, i) => (
+                        <React.Fragment key={r.pid}>
+                          {i > 0 && ', '}
+                          {player(r)} <span className="preview-sub">{abbrev(r.tid)}</span>
+                        </React.Fragment>
+                      ))}
+                    </span>
+                  </div>
+                )
+              )}
             </div>
-          ))}
-          {([['1st team', awards.allLeagueFirst], ['2nd team', awards.allLeagueSecond], ['3rd team', awards.allLeagueThird]] as const).map(
-            ([label, list]) => (
-              <div key={label} className="home-award">
-                <span className="preview-sub">{label}</span>
-                <span>
-                  {list.map((r, i) => (
+          )}
+          {retirements.total > 0 && (
+            <div className="card stack" style={{ gap: 6 }}>
+              <div className="card-title" style={{ marginBottom: 0 }}>
+                <span>Retirements &amp; Hall of Fame</span>
+                <button type="button" className="player-link" style={{ fontSize: 12 }} onClick={() => onNavigate('awards/hof')}>
+                  Awards &amp; HOF ›
+                </button>
+              </div>
+              {featuredRet.length === 0 ? (
+                <p className="preview-sub">
+                  {retirements.others.map((r, i) => (
                     <React.Fragment key={r.pid}>
                       {i > 0 && ', '}
-                      {player(r)} <span className="preview-sub">{abbrev(r.tid)}</span>
+                      {player(r)} ({r.role}, {r.age})
                     </React.Fragment>
                   ))}
-                </span>
-              </div>
-            )
+                </p>
+              ) : (
+                featuredRet.slice(0, 6).map((r) => (
+                  <div key={r.pid} className={`retirement-card${r.hof ? ' retirement-hof' : ''}`}>
+                    <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 6 }}>
+                      <span className="row-wrap" style={{ gap: 6 }}>
+                        {player(r)}
+                        <span className="preview-sub">
+                          {r.role} · Age {r.age}
+                        </span>
+                        {r.hof && (
+                          <span className="badge" style={{ background: 'rgba(245, 158, 11, 0.2)', color: 'var(--accent-amber)', fontSize: 10 }}>
+                            HOF {r.hofScore.toFixed(1)}
+                          </span>
+                        )}
+                      </span>
+                      <span className="preview-sub">{r.gp} GP</span>
+                    </div>
+                    {r.blurb && <p className="retirement-blurb">{r.blurb}</p>}
+                  </div>
+                ))
+              )}
+            </div>
           )}
         </div>
-      )}
+      </div>
       <div className="preview-grid">
         {leaders.map(([label, of, show]) => (
           <div key={label} className="card">
@@ -473,24 +599,26 @@ const League: React.FC<{
           </ul>
         </div>
       </div>
-      <Champions title="The meta: most picked champions" lines={report.leagueChampions.slice(0, 12)} bans />
-      {summary.picks && (
-        <div className="card">
-          <div className="card-title">How the analysts did</div>
-          <ul className="preview-list">
-            {summary.picks.map((p) => (
-              <li key={p.name}>
-                <span style={{ minWidth: 100 }}>{p.name}</span>
-                <span>picked {p.champion}</span>
-                {p.championRight !== undefined && (
-                  <span className={`pick-result ${p.championRight ? 'right' : 'wrong'}`}>{p.championRight ? '✓ Right' : '✗ Wrong'}</span>
-                )}
-                {p.matchPct !== undefined && <span className="preview-sub">{p.matchPct}% of matches</span>}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <div className={summary.picks ? 'report-pair-grid' : 'stack'}>
+        <Champions title="The meta: most picked champions" lines={report.leagueChampions.slice(0, 12)} bans />
+        {summary.picks && (
+          <div className="card">
+            <div className="card-title">How the analysts did</div>
+            <ul className="preview-list">
+              {summary.picks.map((p) => (
+                <li key={p.name}>
+                  <span style={{ minWidth: 100 }}>{p.name}</span>
+                  <span>picked {p.champion}</span>
+                  {p.championRight !== undefined && (
+                    <span className={`pick-result ${p.championRight ? 'right' : 'wrong'}`}>{p.championRight ? '✓ Right' : '✗ Wrong'}</span>
+                  )}
+                  {p.matchPct !== undefined && <span className="preview-sub">{p.matchPct}% of matches</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
     </Section>
   );
 };

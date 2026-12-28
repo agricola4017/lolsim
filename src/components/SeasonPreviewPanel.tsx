@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ANALYSTS } from '../engine/analysts';
 import { LeagueState, SeasonPreview, Team } from '../types';
-import { getRatingColor, ordinal } from '../utils/format';
+import { ordinal } from '../utils/format';
 import { TeamLogo } from './TeamLogo';
 
 interface Props {
@@ -157,15 +157,24 @@ export const SeasonPreviewPanel: React.FC<Props> = ({ state, onSelectTeam, onSel
           <div className="card-title">Promising rookies</div>
           <ul className="preview-list">
             {preview.rookies.length === 0 && <li>No standouts this year.</li>}
-            {preview.rookies.map((p) => (
-              <li key={p.pid}>
-                {playerName(p)}
-                <span className="preview-sub">
-                  {p.role} · {p.age} · {abbrev(p.tid)} · <span className={getRatingColor(p.ovr)}>{p.ovr} OVR</span>, could reach {Math.round((p.low + p.high) / 2)}
-                </span>
-                <Result right={awards?.roy?.pid === p.pid ? true : undefined} />
-              </li>
-            ))}
+            {preview.rookies.map((p) => {
+              const ceiling = Math.round((p.low + p.high) / 2);
+              const upside =
+                ceiling >= 78
+                  ? 'Franchise upside'
+                  : ceiling >= 70
+                    ? 'All-League upside'
+                    : 'Starter upside';
+              return (
+                <li key={p.pid}>
+                  {playerName(p)}
+                  <span className="preview-sub">
+                    {p.role} · {p.age} · {abbrev(p.tid)} · {upside}
+                  </span>
+                  <Result right={awards?.roy?.pid === p.pid ? true : undefined} />
+                </li>
+              );
+            })}
           </ul>
         </div>
         <div className="card">

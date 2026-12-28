@@ -1,5 +1,5 @@
 import { LeagueState, Player, Team, TradeOffer } from '../types';
-import { calcTradeValue } from './aiStrategy';
+import { calcTradeValue, getTeamTradeProfile } from './aiStrategy';
 import { cloneState } from './cloneState';
 import { answerMidseason } from './decisions';
 import { rumouredFirst } from './events/rumours';
@@ -10,8 +10,10 @@ import { isCompetitive } from './rivalClubs';
 export const TRADE_DAYS = [11, 17];
 const MAX_OFFERS = 2;
 
-/** Whether swapping `out` for `into` moves a team toward its plan. */
-function suitsPlan(team: Team, into: Player, out: Player): boolean {
+/** Whether swapping `out` for `into` moves a team toward its plan or relieves tight budget/cap pressure. */
+function suitsPlan(state: LeagueState, team: Team, into: Player, out: Player): boolean {
+  const profile = getTeamTradeProfile(state, team.tid);
+  if (profile.desperation >= 2 && out.contract.amount - into.contract.amount >= 120) return true;
   if (team.strategy === 'win_now') return into.ratings.ovr > out.ratings.ovr;
   if (team.strategy === 'rebuild_5y') return into.age < out.age && into.ratings.pot > out.ratings.pot;
   return into.age <= 24 && into.ratings.pot > out.ratings.pot;
@@ -36,7 +38,7 @@ function findSwap(
   const swaps: [Player, Player][] = [];
   for (const get of theirs) {
     for (const give of mine) {
-      if (give.role !== get.role || !suits(give, get) || !suitsPlan(team, get, give) || !fairFor(give, get, isCompetitive(state))) continue;
+      if (give.role !== get.role || !suits(give, get) || !suitsPlan(state, team, get, give) || !fairFor(give, get, isCompetitive(state))) continue;
       // The proposer must itself be content with the price, by the same rule it uses on offers
       if (!evaluateTrade(state, otherTid, team.tid, [get.pid], [give.pid]).accepted) continue;
       swaps.push([give, get]);
@@ -102,9 +104,12 @@ export function runTradeWindow(state: LeagueState): void {
     state.tradeOffers = stance === 'hold' ? [] : offersFor(state, rumouredFirst(state, ai), stance);
   }
 
-  // One deal a window between a rebuilding team and a contender
-  for (const seller of ai.filter((t) => t.strategy === 'rebuild_5y')) {
-    for (const buyer of ai.filter((t) => t.strategy === 'win_now')) {
+  // One deal a window between a rebuilding or money-saving team and a contender or cap-flexible club
+  const sellers = ai.filter((t) => t.strategy === 'rebuild_5y' || getTeamTradeProfile(state, t.tid).desperation >= 2);
+  const buyers = ai.filter((t) => t.strategy === 'win_now' || getTeamTradeProfile(state, t.tid).desperation === 0);
+  for (const seller of sellers) {
+    for (const buyer of buyers) {
+      if (seller.tid === buyer.tid) continue;
       const swap = findSwap(state, seller, buyer.tid);
       if (!swap) continue;
       const [give, get] = swap;

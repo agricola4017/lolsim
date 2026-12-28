@@ -8,7 +8,7 @@ import {
   Team,
   WorldsTournament,
 } from '../types';
-import { syncSeriesCalls } from './analysts';
+import { getAnalystOdds, openWorldsDesk, syncSeriesCalls } from './analysts';
 import { INTERNATIONAL_PRESETS, RivalPreset, WILDCARDS } from '../data/rivals';
 import { academySeasonEnd } from './academy';
 import { evaluateHallOfFame } from './awards';
@@ -229,7 +229,10 @@ export function evolveInternationalRivals(state: LeagueState): void {
       const age = p.age + 1;
       const isNew = rival.year!.joined.some((m) => m.ign === p.ign);
       // A star stays until the end, unless someone buys them
-      const leaves = age >= 30 || (!isStar(rival, p) && !isNew && Math.random() < (age >= 27 ? 0.35 : turnover));
+      const leaves =
+        age >= 32 ||
+        (age >= 30 && (!isStar(rival, p) || p.ratings.ovr < 65)) ||
+        (!isStar(rival, p) && !isNew && Math.random() < (age >= 27 ? 0.35 : turnover));
       if (leaves) {
         const abroadRec = state.players.find((x) => x.tid === ABROAD_TID && x.pid === p.pid);
         if (abroadRec) {
@@ -585,6 +588,7 @@ export function simWorldsGame(
   const foeClub = own < 0 ? undefined : [redP, blueP][own];
   const clash = foeClub && foeClub.tid === undefined ? clashEffects(next, foeClub.id) : [];
   const learned = clash.reduce((sum, e) => sum + e.points, 0);
+  const analystOdds = getAnalystOdds(openWorldsDesk(next), blueP.id, redP.id);
   const game = simulateGame({
     gid: next.nextGid++,
     season: next.season,
@@ -624,6 +628,7 @@ export function simWorldsGame(
       extra: clash,
     });
   }
+  game.analystOdds = analystOdds;
   if (play?.cards) game.cards = play.cards;
   spendPlay(next, ser.id);
   spendPressEdges(next, game, foeClub?.tid === undefined ? foeClub?.id : undefined);

@@ -14,6 +14,7 @@ import {
   calcTradeValue,
   computeTeamStrategy,
   findTradeCounterOffers,
+  getTeamTradeProfile,
   TradeCounterOffer,
 } from '../engine/aiStrategy';
 import { evaluateTrade, getTeamPayroll } from '../engine/league';
@@ -226,6 +227,38 @@ export function TradeView({
   const [partnerGivesRaw, setPartnerGivesRaw] = useState<number[]>([]);
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
   const [counterOffers, setCounterOffers] = useState<TradeCounterOffer[] | null>(null);
+  const [partnerSort, setPartnerSort] = useState<'rank' | 'desperate' | 'cap'>('rank');
+
+  const partnerProfiles = useMemo(
+    () => new Map(otherTeams.map((t) => [t.tid, getTeamTradeProfile(state, t.tid)])),
+    [state, otherTeams]
+  );
+
+  const sortedPartners = useMemo(() => {
+    const list = [...otherTeams];
+    if (partnerSort === 'desperate') {
+      list.sort(
+        (a, b) =>
+          (partnerProfiles.get(b.tid)?.desperationScore ?? 0) -
+            (partnerProfiles.get(a.tid)?.desperationScore ?? 0) ||
+          a.tid - b.tid
+      );
+    } else if (partnerSort === 'cap') {
+      list.sort(
+        (a, b) =>
+          (partnerProfiles.get(b.tid)?.capRoom ?? 0) -
+            (partnerProfiles.get(a.tid)?.capRoom ?? 0) ||
+          a.tid - b.tid
+      );
+    } else {
+      list.sort(
+        (a, b) =>
+          (partnerProfiles.get(a.tid)?.rank ?? 99) - (partnerProfiles.get(b.tid)?.rank ?? 99) ||
+          a.tid - b.tid
+      );
+    }
+    return list;
+  }, [otherTeams, partnerProfiles, partnerSort]);
 
   const partnerTid = otherTeams.some((t) => t.tid === selectedPartnerTid)
     ? selectedPartnerTid
@@ -233,9 +266,12 @@ export function TradeView({
 
   const userTeam = state.teams.find((t) => t.tid === state.userTid);
   const partnerTeam = state.teams.find((t) => t.tid === partnerTid);
-  const partnerStrategy = partnerTeam
-    ? (partnerTeam.strategy ?? computeTeamStrategy(state, partnerTid))
-    : 'balanced';
+  const partnerProfile = partnerProfiles.get(partnerTid);
+  const partnerStrategy = partnerProfile
+    ? partnerProfile.strategy
+    : partnerTeam
+      ? (partnerTeam.strategy ?? computeTeamStrategy(state, partnerTid))
+      : 'balanced';
   const partnerStrategyMeta = TEAM_STRATEGY_LABELS[partnerStrategy];
 
   const userRoster = useMemo(
@@ -381,37 +417,6 @@ export function TradeView({
               : `${formatMoney(state.settings.salaryCap)} (${state.settings.capType})`}
           </p>
         </div>
-
-        <div className="row-wrap">
-          <label htmlFor="trade-partner-select" style={{ fontSize: 13, fontWeight: 700 }}>
-            Trade Partner:
-          </label>
-          <select
-            id="trade-partner-select"
-            className="select"
-            value={partnerTid}
-            onChange={(e) => handlePartnerChange(Number(e.target.value))}
-          >
-            {otherTeams.map((t) => (
-              <option key={t.tid} value={t.tid}>
-                {t.name} ({t.abbrev}) — {t.wins}-{t.losses}
-              </option>
-            ))}
-          </select>
-          <span
-            className="badge"
-            title={`${partnerStrategyMeta.label}: ${partnerStrategyMeta.desc}`}
-            style={{
-              backgroundColor: partnerStrategyMeta.color,
-              color: '#fff',
-              fontSize: 11.5,
-              padding: '3px 8px',
-              cursor: 'help',
-            }}
-          >
-            {partnerStrategyMeta.short}
-          </span>
-        </div>
       </div>
 
       {toast && (
@@ -439,12 +444,91 @@ export function TradeView({
         </div>
       )}
 
+      <div className="trade-layout">
+        <aside className="card trade-partner-rail" aria-label="Trade Partners">
+          <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 6, marginBottom: 6 }}>
+            <strong style={{ fontSize: 13 }}>Trade Partners ({otherTeams.length})</strong>
+            <div className="row-wrap" style={{ gap: 3 }}>
+              {([
+                ['rank', 'Rank'],
+                ['desperate', 'Saving $'],
+                ['cap', 'Cap'],
+              ] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={`btn btn-sm trade-sort-btn${partnerSort === key ? ' btn-primary' : ''}`}
+                  aria-pressed={partnerSort === key}
+                  onClick={() => setPartnerSort(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="trade-partner-list">
+            {sortedPartners.map((t) => {
+              const prof = partnerProfiles.get(t.tid)!;
+              const meta = TEAM_STRATEGY_LABELS[prof.strategy];
+              const active = t.tid === partnerTid;
+              return (
+                <button
+                  key={t.tid}
+                  type="button"
+                  className={`trade-partner-btn${active ? ' active' : ''}`}
+                  aria-pressed={active}
+                  onClick={() => handlePartnerChange(t.tid)}
+                >
+                  <div className="trade-partner-top">
+                    <span className="cell-inline" style={{ gap: 6, minWidth: 0 }}>
+                      <TeamLogo
+                        abbrev={t.abbrev}
+                        color={t.color}
+                        secondaryColor={t.secondaryColor}
+                        icon={t.icon}
+                        size={18}
+                      />
+                      <strong className="trade-partner-name">{t.abbrev} · {t.name.split(' ').slice(-1)[0]}</strong>
+                    </span>
+                    <span className="preview-sub" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                      {t.wins}-{t.losses}
+                    </span>
+                  </div>
+                  <div className="row-wrap" style={{ gap: 4 }}>
+                    <span
+                      className="badge trade-mini-badge"
+                      style={{ backgroundColor: meta.color, color: '#fff' }}
+                    >
+                      {meta.short}
+                    </span>
+                    <span className={`badge trade-mini-badge trade-desp-${prof.desperation}`}>
+                      {prof.desperationLabel}
+                    </span>
+                  </div>
+                  <div className="trade-partner-meta">
+                    {formatMoney(prof.payroll)}
+                    {prof.overCap ? ' · Over cap' : ''}
+                    {prof.needRoles.length > 0 ? ` · Needs ${prof.needRoles.join('/')}` : ''}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+
+        <div className="stack trade-workspace">
       {/* Trade Summary Card */}
       <div className={`card ${isGodForce ? 'god-card' : ''}`}>
         <div className="card-title">
-          <div className="row-wrap">
+          <div className="row-wrap" style={{ gap: 8 }}>
             <ArrowLeftRight size={16} />
             <span>Trade Summary</span>
+            {partnerProfile && (
+              <span className={`badge trade-mini-badge trade-desp-${partnerProfile.desperation}`}>
+                {partnerProfile.stanceLabel}
+              </span>
+            )}
           </div>
           {isGodForce && (
             <span className="badge god-badge">
@@ -453,6 +537,35 @@ export function TradeView({
             </span>
           )}
         </div>
+
+        {partnerProfile && (
+          <div className="trade-outlook-banner">
+            <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 6 }}>
+              <span className="cell-inline" style={{ gap: 6 }}>
+                <TeamLogo
+                  abbrev={partnerTeam.abbrev}
+                  color={partnerTeam.color}
+                  secondaryColor={partnerTeam.secondaryColor}
+                  icon={partnerTeam.icon}
+                  size={18}
+                />
+                <strong>{partnerTeam.name}</strong>
+                <span className="badge trade-mini-badge" style={{ backgroundColor: partnerStrategyMeta.color, color: '#fff' }}>
+                  {partnerStrategyMeta.short}
+                </span>
+                <span className={`badge trade-mini-badge trade-desp-${partnerProfile.desperation}`}>
+                  {partnerProfile.desperationLabel}
+                </span>
+              </span>
+              <span className="preview-sub">
+                Payroll {formatMoney(partnerProfile.payroll)}
+                {state.settings.realBudget ? ` · Cash ${formatMoney(partnerProfile.cash)}` : ''}
+                {partnerProfile.needRoles.length > 0 ? ` · Needs ${partnerProfile.needRoles.join('/')}` : ''}
+              </span>
+            </div>
+            <div className="preview-sub" style={{ fontSize: 12 }}>{partnerProfile.goalSummary}</div>
+          </div>
+        )}
 
         <div className="grid-4" style={{ marginBottom: 12 }}>
           <div className="kpi-tile">
@@ -538,13 +651,27 @@ export function TradeView({
             gap: 8,
           }}
         >
-          <div className="row-wrap">
-            {evalRes.accepted ? (
-              <CheckCircle2 size={16} color="var(--accent-green)" />
-            ) : (
-              <AlertCircle size={16} color="var(--accent-amber)" />
+          <div className="stack" style={{ gap: 4 }}>
+            <div className="row-wrap">
+              {evalRes.accepted ? (
+                <CheckCircle2 size={16} color="var(--accent-green)" />
+              ) : (
+                <AlertCircle size={16} color="var(--accent-amber)" />
+              )}
+              <span style={{ fontWeight: 600, fontSize: 13 }}>{evalRes.reason}</span>
+            </div>
+            {evalRes.contextNotes && evalRes.contextNotes.length > 0 && (
+              <div className="trade-factor-strip">
+                {evalRes.contextNotes.map((note) => (
+                  <span
+                    key={note}
+                    className={`badge trade-mini-badge ${note.startsWith('-') ? 'trade-desp-3' : 'trade-desp-0'}`}
+                  >
+                    {note}
+                  </span>
+                ))}
+              </div>
             )}
-            <span style={{ fontWeight: 600, fontSize: 13 }}>{evalRes.reason}</span>
           </div>
 
           <div className="row-wrap">
@@ -703,6 +830,8 @@ export function TradeView({
           isUser={false}
           partnerStrategy={partnerStrategy}
         />
+      </div>
+        </div>
       </div>
     </div>
   );

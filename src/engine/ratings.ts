@@ -279,10 +279,19 @@ export function calcContractDemand(
     JGL: 1.0,
     SUP: 0.85,
   };
+  const cur = effectiveRating(p.ratings.ovr);
+  const pot = effectiveRating(p.ratings.pot);
   const val = calcPlayerValue(p);
-  // Rebalanced for BBGM scale: 50s average (~$180K-$320K), 60s great (~$400K-$650K), 70s star ($750K-$1.05M), 80s+ max
-  const normalized = Math.max(0, (val - 32) / 48);
-  let raw = minContract + Math.pow(normalized, 2.2) * (maxContract - minContract) * roleMult[p.role];
+  // Unproven low-OVR players shouldn't ask starter money purely off POT
+  const salaryVal =
+    cur < 56 ? Math.min(val, cur + Math.max(0, pot - cur) * 0.22) : val;
+  // Steep star-weighted curve above replacement level (41):
+  // <=44 OVR -> $50K-$55K | 48 OVR -> $60K-$70K | 52 OVR -> $85K-$110K
+  // 55 OVR -> $140K-$185K | 60 OVR -> $265K-$350K | 65 OVR -> $450K-$590K | 70+ -> $680K-$1.2M
+  const normalized = Math.max(0, (salaryVal - 41) / 41);
+  let raw =
+    minContract +
+    Math.pow(normalized, 2.55) * (maxContract - minContract) * roleMult[p.role];
   if (p.archetype === 'mercenary') raw *= 1.18;
   raw *= 1 + (p.awardRaise ?? 0);
   const amount = Math.round(Math.max(minContract, Math.min(maxContract, raw)) / 5) * 5;

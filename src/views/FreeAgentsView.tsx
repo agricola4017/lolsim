@@ -14,12 +14,14 @@ import {
 } from 'lucide-react';
 import { ArchetypeBadge } from '../components/ArchetypeBadge';
 import { FreeAgentCompare } from '../components/FreeAgentCompare';
+import { TransferMarketTab } from '../components/world/TransferMarketTab';
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { PlayerLine } from '../components/PlayerLine';
 import { RegionPill } from '../components/RegionPill';
 import { useShowMore } from '../components/ShowMore';
 import {
   buildAdvisorBrief,
+  buildAdvisorOutlook,
   canSignFreeAgentToday,
   computeClubAppeal,
   faSigningChance,
@@ -28,8 +30,11 @@ import {
   isMultiDayFaActive,
   MAX_FA_PROMISES,
   projectRosterWithTargets,
+  SalaryReliefPlan,
   SCOUT_ADVISOR_COST,
+  suggestSalaryRelief,
 } from '../engine/freeAgency';
+import { abroadTargets } from '../engine/transfers';
 import { getContractRequest, getFaTrust } from '../engine/frontOffice';
 import { importCap, importsUnlimited, isResident, starterImportCount } from '../engine/imports';
 import { getTeamPayroll } from '../engine/league';
@@ -94,6 +99,7 @@ export interface FreeAgentsViewProps {
   onSelectPlayer: (pid: number) => void;
   onComparePlayer: (pid: number) => void;
   onQuickScoutPlayer?: (pid: number) => void;
+  onBuyoutAbroad?: (clubId: string, rivalPid: number) => void;
   onNavigate?: (target: string) => void;
 }
 
@@ -141,6 +147,7 @@ export function FreeAgentsView({
   onSelectPlayer,
   onComparePlayer,
   onQuickScoutPlayer,
+  onBuyoutAbroad,
   onNavigate,
 }: FreeAgentsViewProps) {
   const [localUi, setLocalUi] = useState<FreeAgentsUiState>(() => ({
@@ -168,6 +175,23 @@ export function FreeAgentsView({
 
   const [comparePid, setComparePid] = useState<number | null>(null);
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
+  const [marketTab, setMarketTab] = useState<'free_agents' | 'transfers'>('free_agents');
+  const [blockedPlan, setBlockedPlan] = useState<{
+    targetName: string;
+    targetRole: Role;
+    ask: number;
+    relief: SalaryReliefPlan;
+  } | null>(null);
+
+  const transferWindowOpen = state.phase === 'FREE_AGENCY';
+  const totalPoolCount = useMemo(
+    () => state.players.filter((p) => p.tid === -1).length,
+    [state.players]
+  );
+  const availableTransferCount = useMemo(
+    () => (transferWindowOpen ? abroadTargets(state).filter((t) => t.available).length : 0),
+    [state, transferWindowOpen]
+  );
 
   const userTeam = state.teams.find((t) => t.tid === state.userTid);
   const unlimitedImports = importsUnlimited(state);
@@ -227,10 +251,21 @@ export function FreeAgentsView({
   );
 
   const advisorActive = hasScoutAdvisor(state);
+  const advisorOutlook = useMemo(
+    () => (advisorActive ? buildAdvisorOutlook(state) : undefined),
+    [advisorActive, state]
+  );
   const advisorIdeas = useMemo(
     () => (advisorActive ? buildAdvisorBrief(state, cartPids) : []),
     [advisorActive, state, cartPids]
   );
+  const cartRelief = useMemo(() => {
+    if (!cartProjection || (cartProjection.fitsCap && cartProjection.fitsBudget)) return undefined;
+    const replaceRoles = cartPids
+      .map((pid) => state.players.find((p) => p.pid === pid)?.role)
+      .filter((r): r is Role => Boolean(r));
+    return suggestSalaryRelief(state, cartProjection.totalCost, { replaceRoles });
+  }, [cartProjection, cartPids, state]);
 
   const expiringPlayers = useMemo(() => {
     if (state.phase !== 'RESIGNING') return [];
@@ -340,6 +375,7 @@ export function FreeAgentsView({
       if (cartSet.has(p.pid)) {
         patchUi({ cartPids: cartPids.filter((id) => id !== p.pid) });
       }
+      setBlockedPlan(null);
       setToast({
         ok: true,
         text:
@@ -348,6 +384,15 @@ export function FreeAgentsView({
             : `${isResign ? 'Re-signed' : 'Signed'} ${p.ign} for ${formatMoney(amount)}/yr (${years}yr).`,
       });
     } else {
+      const relief = suggestSalaryRelief(state, amount, {
+        replaceRoles: [p.role],
+        isResignPid: isResign ? p.pid : undefined,
+      });
+      if (relief.need > 0) {
+        setBlockedPlan({ targetName: p.ign, targetRole: p.role, ask: amount, relief });
+      } else {
+        setBlockedPlan(null);
+      }
       setToast({
         ok: false,
         text: res.error ?? `Unable to ${isResign ? 're-sign' : 'sign'} ${p.ign}.`,
@@ -414,6 +459,52 @@ export function FreeAgentsView({
         </div>
       </div>
 
+      {/* Market Tabs: Free Agents | Transfers (Live) */}
+      {onBuyoutAbroad && onNavigate && (
+        <div className="tabs" role="tablist" aria-label="Market">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={marketTab === 'free_agents'}
+            className={`tab-btn${marketTab === 'free_agents' ? ' active' : ''}`}
+            onClick={() => setMarketTab('free_agents')}
+          >
+            Free Agents ({totalPoolCount})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={marketTab === 'transfers'}
+            className={`tab-btn${marketTab === 'transfers' ? ' active' : ''}`}
+            onClick={() => setMarketTab('transfers')}
+          >
+            {transferWindowOpen ? 'Transfers (Live)' : 'Transfers'}
+            {transferWindowOpen && (
+              <span
+                className="badge"
+                style={{
+                  marginLeft: 6,
+                  background: 'var(--accent-green)',
+                  color: '#fff',
+                  fontSize: 10,
+                }}
+              >
+                LIVE · {availableTransferCount}
+              </span>
+            )}
+          </button>
+        </div>
+      )}
+
+      {marketTab === 'transfers' && onBuyoutAbroad && onNavigate ? (
+        <TransferMarketTab
+          state={state}
+          onNavigate={onNavigate}
+          onBuyout={onBuyoutAbroad}
+          onSelectPlayer={onSelectPlayer}
+        />
+      ) : (
+        <>
       {/* Multi-Day FA Window & Club Trust Banner */}
       {(fa || trust < 70) && (
         <div
@@ -620,50 +711,120 @@ export function FreeAgentsView({
             <p className="preview-sub" style={{ margin: '6px 0 0' }}>
               Get tailored upgrade picks, value/youth targets, combo packages, and promise/trust advice for this market. Free with a Level 3 Academy.
             </p>
-          ) : advisorIdeas.length === 0 ? (
-            <p className="preview-sub" style={{ margin: '6px 0 0' }}>
-              No standout recommendations remain in the current pool.
-            </p>
           ) : (
-            <div className="stack" style={{ gap: 6, marginTop: 8 }}>
-              {advisorIdeas.map((idea) => {
-                const allInCart = idea.pids.length > 0 && idea.pids.every((id) => cartSet.has(id));
-                return (
-                  <div
-                    key={idea.id}
-                    className="row-wrap"
-                    style={{
-                      justifyContent: 'space-between',
-                      gap: 8,
-                      padding: '7px 10px',
-                      borderRadius: 'var(--radius)',
-                      background: 'var(--bg-surface-alt)',
-                      border: '1px solid var(--border)',
-                    }}
-                  >
-                    <div style={{ flex: '1 1 200px', minWidth: 0 }}>
-                      <div className="row-wrap" style={{ gap: 6 }}>
-                        <span className="badge" style={{ fontSize: 10, background: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
-                          {idea.tag}
-                        </span>
-                        <strong style={{ fontSize: 12.5 }}>{idea.title}</strong>
-                      </div>
-                      <div className="preview-sub" style={{ marginTop: 2 }}>{idea.detail}</div>
-                    </div>
-                    {idea.actionLabel && idea.pids.length > 0 && (
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        style={{ minHeight: 36 }}
-                        disabled={allInCart}
-                        onClick={() => addMultipleToCart(idea.pids)}
-                      >
-                        {allInCart ? 'In cart' : idea.actionLabel}
-                      </button>
-                    )}
+            <div className="stack" style={{ gap: 8, marginTop: 8 }}>
+              {advisorOutlook && (
+                <div
+                  className="stack"
+                  style={{
+                    gap: 6,
+                    padding: '8px 10px',
+                    borderRadius: 'var(--radius)',
+                    background: 'var(--bg-surface-alt)',
+                    border: '1px solid var(--border)',
+                  }}
+                >
+                  <div className="row-wrap" style={{ gap: 6, fontSize: 11.5 }}>
+                    <span className="badge" style={{ background: 'rgba(37,99,235,0.14)', color: 'var(--accent-blue)', fontWeight: 700 }}>
+                      {advisorOutlook.timelineLabel}
+                    </span>
+                    <span className="badge archetype-badge">{advisorOutlook.ownerSummary}</span>
+                    <span className="preview-sub">
+                      Avg Starter Age {advisorOutlook.rosterNeeds.avgStarterAge} · Proj. #{advisorOutlook.rosterNeeds.expectedRank}
+                    </span>
                   </div>
-                );
-              })}
+                  {(advisorOutlook.ownerGoals.length > 0 || advisorOutlook.activeQuestHooks.length > 0) && (
+                    <div className="preview-sub" style={{ fontSize: 11.5 }}>
+                      {advisorOutlook.ownerGoals.length > 0 && (
+                        <span>
+                          <strong>Goals:</strong> {advisorOutlook.ownerGoals.join(' · ')}
+                        </span>
+                      )}
+                      {advisorOutlook.ownerGoals.length > 0 && advisorOutlook.activeQuestHooks.length > 0 && ' · '}
+                      {advisorOutlook.activeQuestHooks.length > 0 && (
+                        <span>
+                          <strong>Quests:</strong> {advisorOutlook.activeQuestHooks.join(', ')}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  <div className="report-team-grid">
+                    {(
+                      [
+                        ['1-Year Outlook', advisorOutlook.horizons.year1],
+                        ['3-Year Outlook', advisorOutlook.horizons.year3],
+                        ['5-Year Outlook', advisorOutlook.horizons.year5],
+                      ] as const
+                    ).map(([label, text]) => (
+                      <div
+                        key={label}
+                        style={{
+                          padding: '6px 8px',
+                          borderRadius: 'var(--radius)',
+                          background: 'var(--bg-surface)',
+                          border: '1px solid var(--border)',
+                          fontSize: 11.5,
+                          lineHeight: 1.35,
+                        }}
+                      >
+                        <strong style={{ display: 'block', marginBottom: 2, fontSize: 10.5, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
+                          {label}
+                        </strong>
+                        <span>{text}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {advisorIdeas.length === 0 ? (
+                <p className="preview-sub" style={{ margin: 0 }}>
+                  No standout recommendations remain in the current pool.
+                </p>
+              ) : (
+                advisorIdeas.map((idea) => {
+                  const allInCart = idea.pids.length > 0 && idea.pids.every((id) => cartSet.has(id));
+                  return (
+                    <div
+                      key={idea.id}
+                      className="row-wrap"
+                      style={{
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        padding: '7px 10px',
+                        borderRadius: 'var(--radius)',
+                        background: 'var(--bg-surface-alt)',
+                        border: '1px solid var(--border)',
+                      }}
+                    >
+                      <div style={{ flex: '1 1 200px', minWidth: 0 }}>
+                        <div className="row-wrap" style={{ gap: 6 }}>
+                          <span className="badge" style={{ fontSize: 10, background: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
+                            {idea.tag}
+                          </span>
+                          <strong style={{ fontSize: 12.5 }}>{idea.title}</strong>
+                        </div>
+                        <div className="preview-sub" style={{ marginTop: 2 }}>{idea.detail}</div>
+                        {idea.reason && (
+                          <div style={{ marginTop: 2, fontSize: 11.5, color: 'var(--text-main)' }}>
+                            <strong>Why:</strong> {idea.reason}
+                          </div>
+                        )}
+                      </div>
+                      {idea.actionLabel && idea.pids.length > 0 && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          style={{ minHeight: 36 }}
+                          disabled={allInCart}
+                          onClick={() => addMultipleToCart(idea.pids)}
+                        >
+                          {allInCart ? 'In cart' : idea.actionLabel}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })
+              )}
             </div>
           )}
         </div>
@@ -813,6 +974,53 @@ export function FreeAgentsView({
                   • Remaining roster hole(s): {cartProjection.remainingHoles.join(', ')}.
                 </span>
               )}
+              {cartRelief && cartRelief.need > 0 && (
+                <div
+                  style={{
+                    marginTop: 4,
+                    padding: '6px 8px',
+                    borderRadius: 'var(--radius)',
+                    background: 'var(--row-danger)',
+                    border: '1px solid var(--accent-red)',
+                  }}
+                >
+                  <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 6 }}>
+                    <strong style={{ color: 'var(--accent-red)' }}>
+                      Need +{formatMoney(cartRelief.need)} more {cartRelief.reason === 'cap' ? 'cap space' : cartRelief.reason === 'cash' ? 'cash' : 'cap & cash'} to afford this cart
+                    </strong>
+                    {onNavigate && (
+                      <button type="button" className="btn btn-sm" onClick={() => onNavigate('trade')}>
+                        Open Trade ›
+                      </button>
+                    )}
+                  </div>
+                  {cartRelief.singles.length > 0 ? (
+                    <div className="row-wrap" style={{ gap: 6, marginTop: 4, fontSize: 11.5 }}>
+                      <span className="preview-sub">Trade one:</span>
+                      {cartRelief.singles.map((s) => (
+                        <span key={s.player.pid} className="badge archetype-badge">
+                          <button type="button" className="player-link" data-pid={s.player.pid} onClick={() => onSelectPlayer(s.player.pid)}>
+                            {s.player.ign}
+                          </button>{' '}
+                          ({s.player.role}, {formatMoney(s.salary)} · +{formatMoney(s.surplus)} spare · {s.note})
+                        </span>
+                      ))}
+                    </div>
+                  ) : cartRelief.pair ? (
+                    <div className="preview-sub" style={{ marginTop: 4, fontSize: 11.5 }}>
+                      Trade pair:{' '}
+                      <button type="button" className="player-link" data-pid={cartRelief.pair.players[0].pid} onClick={() => onSelectPlayer(cartRelief.pair!.players[0].pid)}>
+                        {cartRelief.pair.players[0].ign}
+                      </button>{' '}
+                      +{' '}
+                      <button type="button" className="player-link" data-pid={cartRelief.pair.players[1].pid} onClick={() => onSelectPlayer(cartRelief.pair!.players[1].pid)}>
+                        {cartRelief.pair.players[1].ign}
+                      </button>{' '}
+                      (frees {formatMoney(cartRelief.pair.combinedSalary)}, +{formatMoney(cartRelief.pair.surplus)} spare)
+                    </div>
+                  ) : null}
+                </div>
+              )}
             </div>
           )}
 
@@ -926,6 +1134,81 @@ export function FreeAgentsView({
               Dismiss
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Affordability Shortfall & Trade Relief Card */}
+      {blockedPlan && blockedPlan.relief.need > 0 && (
+        <div
+          className="card stack"
+          style={{
+            gap: 6,
+            background: 'var(--row-danger)',
+            borderColor: 'var(--accent-red)',
+            borderLeftWidth: 4,
+          }}
+        >
+          <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 8 }}>
+            <strong style={{ color: 'var(--accent-red)', fontSize: 13 }}>
+              Need +{formatMoney(blockedPlan.relief.need)} more{' '}
+              {blockedPlan.relief.reason === 'cap'
+                ? 'cap space'
+                : blockedPlan.relief.reason === 'cash'
+                  ? 'cash'
+                  : 'cap & cash'}{' '}
+              to sign {blockedPlan.targetName} ({formatMoney(blockedPlan.ask)}/yr)
+            </strong>
+            <div className="row-wrap" style={{ gap: 6 }}>
+              {onNavigate && (
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => onNavigate('trade')}>
+                  Open Trade ›
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-sm"
+                aria-label="Dismiss shortfall suggestions"
+                onClick={() => setBlockedPlan(null)}
+              >
+                <X size={12} />
+              </button>
+            </div>
+          </div>
+          {blockedPlan.relief.singles.length > 0 ? (
+            <div className="row-wrap" style={{ gap: 6, fontSize: 12 }}>
+              <span style={{ fontWeight: 600 }}>Suggested trades:</span>
+              {blockedPlan.relief.singles.map((s) => (
+                <span key={s.player.pid} className="badge" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
+                  <button
+                    type="button"
+                    className="player-link"
+                    data-pid={s.player.pid}
+                    onClick={() => onSelectPlayer(s.player.pid)}
+                  >
+                    <strong>{s.player.ign}</strong>
+                  </button>{' '}
+                  ({s.player.role} · {s.player.ratings.ovr} OVR · frees {formatMoney(s.salary)}, +{formatMoney(s.surplus)} spare · {s.note})
+                </span>
+              ))}
+            </div>
+          ) : blockedPlan.relief.pair ? (
+            <div style={{ fontSize: 12 }}>
+              <strong>Suggested 2-player trade:</strong>{' '}
+              <button type="button" className="player-link" data-pid={blockedPlan.relief.pair.players[0].pid} onClick={() => onSelectPlayer(blockedPlan.relief.pair!.players[0].pid)}>
+                <strong>{blockedPlan.relief.pair.players[0].ign}</strong>
+              </button>{' '}
+              ({formatMoney(blockedPlan.relief.pair.players[0].contract.amount)}) +{' '}
+              <button type="button" className="player-link" data-pid={blockedPlan.relief.pair.players[1].pid} onClick={() => onSelectPlayer(blockedPlan.relief.pair!.players[1].pid)}>
+                <strong>{blockedPlan.relief.pair.players[1].ign}</strong>
+              </button>{' '}
+              ({formatMoney(blockedPlan.relief.pair.players[1].contract.amount)}) — frees{' '}
+              {formatMoney(blockedPlan.relief.pair.combinedSalary)} (+{formatMoney(blockedPlan.relief.pair.surplus)} spare).
+            </div>
+          ) : (
+            <span className="preview-sub">
+              No tradeable roster contracts cover the gap (cornerstones and locked players are excluded).
+            </span>
+          )}
         </div>
       )}
 
@@ -1234,7 +1517,7 @@ export function FreeAgentsView({
                 <th className="num sortable" onClick={() => handleSortHeader('ask')}>
                   Asking{sortIndicator('ask')}
                 </th>
-                <th>Actions</th>
+                <th title="Sign · Cart · Promise · Compare">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -1394,37 +1677,28 @@ export function FreeAgentsView({
                               : undefined,
                         }}
                       >
-                        {formatMoney(demand.amount)} / {demand.years}yr
+                        <div>{formatMoney(demand.amount)} / {demand.years}yr</div>
+                        {(() => {
+                          const rel = suggestSalaryRelief(state, demand.amount, { replaceRoles: [p.role] });
+                          if (rel.need <= 0) return null;
+                          return (
+                            <div
+                              style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--accent-red)' }}
+                              title={
+                                rel.singles.length > 0
+                                  ? `Trade: ${rel.singles.slice(0, 2).map((s) => `${s.player.ign} (${formatMoney(s.salary)})`).join(' or ')}`
+                                  : undefined
+                              }
+                            >
+                              Need +{formatMoney(rel.need)}
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td>
-                        <div className="cell-inline" style={{ gap: 5, flexWrap: 'wrap' }}>
+                        <div className="fa-actions-row">
                           <button
-                            className={`btn btn-sm ${inCart ? 'btn-primary' : ''}`}
-                            onClick={() => toggleCart(p.pid)}
-                            title={inCart ? 'Remove from signing cart' : 'Add to signing cart'}
-                          >
-                            <ShoppingBag size={12} />
-                            {inCart ? 'In Cart' : 'Cart'}
-                          </button>
-                          {fa && onMakePromise && (
-                            <button
-                              className={`btn btn-sm ${promised ? 'btn-primary' : ''}`}
-                              onClick={() => handlePromiseToggle(p)}
-                              title={promised ? 'Withdraw verbal promise (-10 FA Trust)' : 'Make verbal promise (not guaranteed)'}
-                            >
-                              <Handshake size={12} />
-                              {promised ? 'Promised' : 'Promise'}
-                            </button>
-                          )}
-                          <button
-                            className="btn btn-sm"
-                            onClick={() => setComparePid(p.pid)}
-                            title={`Compare with your ${p.role}`}
-                          >
-                            <Scale size={12} />
-                            Cmp
-                          </button>
-                          <button
+                            type="button"
                             className="btn btn-sm btn-success"
                             disabled={fa ? !dailyCheck.ok : false}
                             onClick={() => handleSign(p, demand.amount, demand.years, false)}
@@ -1438,6 +1712,37 @@ export function FreeAgentsView({
                           >
                             <UserPlus size={12} />
                             Sign
+                          </button>
+                          <button
+                            type="button"
+                            className={`btn btn-sm fa-icon-btn${inCart ? ' btn-primary' : ''}`}
+                            aria-pressed={inCart}
+                            aria-label={inCart ? `Remove ${p.ign} from cart` : `Add ${p.ign} to cart`}
+                            onClick={() => toggleCart(p.pid)}
+                            title={inCart ? 'Remove from signing cart' : 'Add to signing cart'}
+                          >
+                            <ShoppingBag size={13} />
+                          </button>
+                          {fa && onMakePromise && (
+                            <button
+                              type="button"
+                              className={`btn btn-sm fa-icon-btn${promised ? ' btn-primary' : ''}`}
+                              aria-pressed={promised}
+                              aria-label={promised ? `Withdraw promise to ${p.ign}` : `Make verbal promise to ${p.ign}`}
+                              onClick={() => handlePromiseToggle(p)}
+                              title={promised ? 'Withdraw verbal promise (-10 FA Trust)' : 'Make verbal promise (not guaranteed)'}
+                            >
+                              <Handshake size={13} />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="btn btn-sm fa-icon-btn"
+                            aria-label={`Compare ${p.ign} with your ${p.role}`}
+                            onClick={() => setComparePid(p.pid)}
+                            title={`Compare with your ${p.role}`}
+                          >
+                            <Scale size={13} />
                           </button>
                         </div>
                       </td>
@@ -1502,6 +1807,15 @@ export function FreeAgentsView({
                       {odds.chance}% odds
                     </span>
                   )}
+                  {(() => {
+                    const rel = suggestSalaryRelief(state, demand.amount, { replaceRoles: [p.role] });
+                    if (rel.need <= 0) return null;
+                    return (
+                      <span className="badge" style={{ fontSize: 10.5, background: 'var(--row-danger)', color: 'var(--accent-red)' }}>
+                        Need +{formatMoney(rel.need)}
+                      </span>
+                    );
+                  })()}
                 </div>
 
                 {metrics && (
@@ -1627,6 +1941,8 @@ export function FreeAgentsView({
       </div>
 
       {more}
+        </>
+      )}
 
       {comparePid !== null && (
         <FreeAgentCompare
