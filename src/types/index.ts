@@ -351,6 +351,8 @@ export interface Player {
   /** The last very bad match, until the player's next one. */
   roughGame?: { season: number; line: string; seriesId?: string };
   duo?: { pid: number; ign: string; play: string };
+  /** A nickname the league has given this player, and why. A higher tier replaces a lower one. */
+  epithet?: { name: string; why: string; season: number; tier: number };
   /** An object from the user's shelf that this player carries. */
   heirloom?: { id: string; trait: TraitId };
   letter?: PlayerLetter;
@@ -757,7 +759,9 @@ export interface PlayByPlayEvent {
     | 'baron'
     | 'inhibitor'
     | 'teamfight'
-    | 'nexus';
+    | 'nexus'
+    /** A booth note about the match or its players. */
+    | 'story';
   tid: number; // -1 for neutral/draft
   text: string;
   goldDiff: number; // blue - red in gold
@@ -1574,7 +1578,28 @@ export interface FreeAgencyState {
   dailyLog?: string[];
 }
 
+/** One story of a season, ready to read. */
+export interface Storyline {
+  id: string;
+  kind: string;
+  headline: string;
+  line: string;
+  tids?: number[];
+  pids?: number[];
+  gid?: number;
+}
+
+/** A finished season's stories, kept for good. */
+export interface SeasonChronicle {
+  season: number;
+  title: string;
+  entries: Pick<Storyline, 'kind' | 'headline' | 'line' | 'tids' | 'pids'>[];
+}
+
 export interface LeagueState {
+  chronicle?: SeasonChronicle[];
+  /** Set once a league from before nicknames has had them handed out. */
+  epithetsSeeded?: boolean;
   version: number;
   name: string;
   season: number;

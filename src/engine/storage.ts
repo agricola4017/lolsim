@@ -1,3 +1,4 @@
+import { awardEpithets } from './story/nicknames';
 import { TEAM_PRESETS } from '../data/names';
 import { LeagueState, OtherYear, PHASE_LABELS } from '../types';
 import { refreshAllTeamStrategies } from './aiStrategy';
@@ -267,6 +268,15 @@ export function hydrateLeague(parsed: LeagueState): LeagueState {
     openOwnerMeeting(migrated);
   }
   openMeta(migrated);
+  if (!migrated.epithetsSeeded) {
+    // A league with history gets its nicknames from the last full season, without a wall of news
+    for (const [pid, nick] of Object.entries(migrated.r2?.nicknames ?? {})) {
+      const p = migrated.players.find((x) => x.pid === Number(pid));
+      if (p) p.epithet = { name: nick, why: 'the fans’ name for them', season: migrated.season, tier: 9 };
+    }
+    for (const season of [migrated.season - 1, migrated.season]) awardEpithets(migrated, season, true);
+    migrated.epithetsSeeded = true;
+  }
   refreshAllTeamStrategies(migrated);
   // Picks made after results are in would not be predictions, so a season under way gets none
   if (!migrated.games.some((g) => g.season === migrated.season)) addSeasonPreview(migrated);

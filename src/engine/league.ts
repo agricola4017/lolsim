@@ -169,6 +169,8 @@ import {
   RATING_KEYS,
 } from './ratings';
 import { recordBonds, settleDuos } from './duos';
+import { awardEpithets } from './story/nicknames';
+import { writeChronicle } from './story/seasonStory';
 import { remember, rememberDeparture, rememberMatch, rememberTitle, wontTakeCall } from './memories';
 import { openEvening } from './evenings';
 import { findHeirlooms, learnFromHeirlooms, settleHeirlooms } from './heirlooms';
@@ -1832,6 +1834,7 @@ export function simNextDay(state: LeagueState): LeagueState {
 
     if (targetDay === 11) {
       next.events.push(...holdMidseason(next));
+      awardEpithets(next);
       reviewPlansMidseason(next);
       academyMidseason(next);
       aiCallUps(next);
@@ -2439,6 +2442,8 @@ export function advancePhase(state: LeagueState): LeagueState {
     storyRetrospective(next);
 
     // Keep this season's stats before rosters and the calendar move on
+    awardEpithets(next);
+    writeChronicle(next);
     saveSeasonSummary(next);
     graduateAcademies(next);
 

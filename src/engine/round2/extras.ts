@@ -46,7 +46,7 @@ export function offerNickname(state: LeagueState): void {
     if (hashText(`${pid}-${nick}-${season}`) % 2 === 0) adopt(state, pid, nick);
     delete r2(state).nickOffer;
   }
-  const taken = new Set(Object.values(state.r2?.nicknames ?? {}));
+  const taken = new Set([...Object.values(state.r2?.nicknames ?? {}), ...state.players.flatMap((p) => p.epithet?.name ?? [])]);
   for (const p of roster(state).sort((a, b) => b.ratings.ovr - a.ratings.ovr)) {
     if (state.r2?.nicknames?.[p.pid]) continue;
     const found = earned(state, p);
@@ -60,6 +60,8 @@ function adopt(state: LeagueState, pid: number, nick: string): void {
   (r2(state).nicknames ??= {})[pid] = nick;
   const p = state.players.find((x) => x.pid === pid);
   if (!p) return;
+  // The name the user’s fans settle on outranks any the league gave
+  p.epithet = { name: nick, why: 'the fans’ name for them', season: state.season, tier: 9 };
   const text = `They call ${p.ign} “${nick}” now.`;
   say(state, `nick-${pid}`, text, [pid]);
   p.storyline.push({ id: `nick-${pid}`, season: state.season, day: state.day, type: 'feat', text, pids: [pid] });

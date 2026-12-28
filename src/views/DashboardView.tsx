@@ -8,11 +8,13 @@ import { NewsCard, Recap } from '../components/home/Recap';
 import { RiftPulse } from '../components/home/RiftPulse';
 import { SeriesCallsCard } from '../components/SeriesCallsCard';
 import { StageStrip } from '../components/home/StageStrip';
+import { StorylinesCard } from '../components/story/Storylines';
 import { homeQuestions, QuestionId } from '../engine/pendingQuestions';
 import { getStage } from '../engine/stages';
 import { LeagueState } from '../types';
 
 export type DashboardViewProps = NowProps & {
+  onSelectTeam: (tid: number) => void;
   playbook: React.ReactNode;
   /** The card that answers each question. */
   questions: Partial<Record<QuestionId, React.ReactNode>>;
@@ -27,7 +29,7 @@ export type DashboardViewProps = NowProps & {
  * League | World), Quick Call, and Results & News.
  */
 export const DashboardView: React.FC<DashboardViewProps> = ({ playbook, questions, lately, onChange, ...now }) => {
-  const { state, onSelectPlayer, onSelectGame, onNavigate } = now;
+  const { state, onSelectPlayer, onSelectTeam, onSelectGame, onNavigate } = now;
   const fired = getStage(state) === 'fired';
 
   return (
@@ -43,6 +45,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ playbook, question
           <Questions state={state} asked={homeQuestions(state)} cards={questions} />
           {!fired && ['PLAYOFFS', 'WORLDS_QUALIFIER', 'WORLDS'].includes(state.phase) && (
             <SeriesCallsCard state={state} />
+          )}
+          {!fired && (
+            <StorylinesCard
+              state={state}
+              onSelectPlayer={onSelectPlayer}
+              onSelectTeam={onSelectTeam}
+              onSelectGame={onSelectGame}
+              onAll={() => onNavigate('stats/storylines')}
+            />
           )}
           <NewsCard state={state} onSelectPlayer={onSelectPlayer} onSelectGame={onSelectGame} />
         </div>

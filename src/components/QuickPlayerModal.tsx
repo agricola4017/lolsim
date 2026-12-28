@@ -1,3 +1,4 @@
+import { Nick } from './story/Nick';
 import { summarizeImpact } from '../engine/impact';
 import React from 'react';
 import { ExternalLink, GitCompare, Star, X } from 'lucide-react';
@@ -64,7 +65,7 @@ export const QuickPlayerModal: React.FC<QuickPlayerModalProps> = ({
             <div>
               <div className="row-wrap" style={{ gap: 6 }}>
                 <span className={`badge role-badge ${getRoleColor(player.role)}`}>{player.role}</span>
-                <strong style={{ fontSize: 17 }}>{player.ign}</strong>
+                <strong style={{ fontSize: 17 }}>{player.ign}</strong> <Nick player={player} />
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
                 {team ? team.name : player.tid === -1 ? 'Free Agent' : 'Retired'} · Age {player.age} · {player.region}

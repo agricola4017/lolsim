@@ -68,6 +68,7 @@ const EVENT_META: Record<
   tower: { label: 'Tower', bg: '#d97706', color: '#fff' },
   inhibitor: { label: 'Inhibitor', bg: '#b45309', color: '#fff' },
   nexus: { label: 'Nexus', bg: '#16a34a', color: '#fff' },
+  story: { label: 'Story', bg: 'var(--bg-surface-alt)', color: 'var(--accent-amber)' },
 };
 
 function formatGoldShort(gold: number): string {

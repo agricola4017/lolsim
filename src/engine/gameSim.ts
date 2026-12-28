@@ -19,6 +19,7 @@ import { RATING_PER_EDGE } from './meta';
 import { SIGNATURE_BOOST } from './signatures';
 import { TEAM_TRAIT_CAP, TRAIT_SIZE, TRAITS } from './traits';
 import { duoIn } from './duos';
+import { createBooth } from './story/commentary';
 import { averageRampPenalty, importRampPenalty } from './imports';
 import { averageBonus, veteranBonus } from './veterancy';
 import { estimateLiveWinChance, LiveSnapshot } from './odds';
@@ -639,6 +640,9 @@ export function simulateGame(params: {
     },
   ];
   const goldTimeline: GameRecord['goldTimeline'] = [];
+  const booth = createBooth({
+    gid, season, blueTeam, redTeam, blueStarters, redStarters, playoffs, decider: Boolean(context.decider), foes: context.foes,
+  });
 
   const goldDiff = () => Math.round(getTeamGold(blue) - getTeamGold(red));
   const winChance = () => Math.round(100 * estimateLiveWinChance(liveSnapshot(blue, red, minute)));
@@ -661,6 +665,11 @@ export function simulateGame(params: {
   };
 
   goldTimeline.push({ min: 0, diff: 0, win: winChance() });
+  log('story', -1, booth.pregame());
+  /** The deepest each side has trailed, blue then red, for comebacks. */
+  const trailed = [0, 0];
+  let turnaroundTold = false;
+  const jungler = (side: SimTeamState) => side.players.find((p) => p.role === 'JGL');
 
   let firstBloodTaken = false;
   let firstTowerTaken = false;
@@ -699,7 +708,7 @@ export function simulateGame(params: {
       if (both.some((sp) => sp.deadUntil > minute)) continue;
       side.surge = true;
       for (const sp of both) sp.gold += 300;
-      log('teamfight', side.team.tid, `${pair[0].ign} and ${pair[1].ign} hit the ${pair[0].duo!.play}! ${side.team.abbrev} surge.`);
+      log('teamfight', side.team.tid, booth.duoPlay(side.team, pair[0], pair[1]));
     }
 
     const blueLead = getTeamGold(blue) - getTeamGold(red);
@@ -785,6 +794,11 @@ export function simulateGame(params: {
         blue.players[slot].goldAt15 = Math.round(blue.players[slot].gold);
         red.players[slot].goldAt15 = Math.round(red.players[slot].gold);
       }
+      const report = booth.laneReport(blue.players.map((p, i) => p.goldAt15 - red.players[i].goldAt15));
+      if (report) {
+        const tid = report.blue === undefined ? -1 : report.blue ? blueTeam.tid : redTeam.tid;
+        log('story', tid, report.text);
+      }
     }
 
     // 2. Skirmishes, Solo Kills, or Teamfights
@@ -836,7 +850,7 @@ export function simulateGame(params: {
             helper.gold += assistPool / helpers.length;
           }
           noteKill(killer, victim, ...helpers);
-          return first;
+          return { first, note: booth.record(killer, victim) };
         };
 
         let leadKiller: SimPlayerState | null = null;
@@ -865,7 +879,7 @@ export function simulateGame(params: {
             pool,
             isTeamfight ? 2 + Math.floor(Math.random() * 3) : kind === 'gank' ? pool.length : 1 + Math.floor(Math.random() * 2)
           );
-          const isFirstBlood = score(killer, victim, helpers, winSide, loseSide);
+          const { first: isFirstBlood, note } = score(killer, victim, helpers, winSide, loseSide);
           killed += 1;
           leadKiller ??= killer;
 
@@ -877,30 +891,15 @@ export function simulateGame(params: {
             dealDamage(foe, burst * 0.26 * foe.damageWeight, attackers);
           }
 
-          const who = `${killer.player.ign} (${killer.champ.name})`;
-          const whom = `${victim.player.ign} (${victim.champ.name})`;
+          const lead = getTeamGold(winSide) - getTeamGold(loseSide);
+          const extra = () => booth.tail(note, killer, victim, helpers, winSide.team.tid, -lead, minute);
           if (isFirstBlood) {
-            const how: Record<KillKind, string> = {
-              solo: ' in a solo kill!',
-              gank: ' in a gank!',
-              dive: ' under their own tower!',
-              pick: '!',
-              teamfight: '!',
-            };
-            log('first_blood', winSide.team.tid, `FIRST BLOOD! ${who} takes down ${whom}${how[kind]}`);
+            log('first_blood', winSide.team.tid, booth.firstBlood(kind, killer, victim, winSide.team.tid));
           } else if (kind === 'solo') {
-            log('kill', winSide.team.tid, `Solo kill! ${who} outplays ${whom}!`);
+            log('kill', winSide.team.tid, booth.kill(kind, killer, victim, undefined) + extra());
           } else if (!isTeamfight && Math.random() < 0.35) {
             const caller = attackers.find((p) => p.role === 'JGL');
-            log(
-              'kill',
-              winSide.team.tid,
-              kind === 'gank' && caller
-                ? `${caller.player.ign} ganks ${victim.player.ign}. The kill goes to ${who}.`
-                : kind === 'dive'
-                  ? `${winSide.team.abbrev} dive ${victim.player.ign} under the tower. The kill goes to ${who}.`
-                  : `${winSide.team.abbrev} pick off ${victim.player.ign}. The kill goes to ${who}.`
-            );
+            log('kill', winSide.team.tid, booth.kill(kind, killer, victim, caller) + extra());
           }
         }
 
@@ -917,7 +916,7 @@ export function simulateGame(params: {
 
         if (isTeamfight && leadKiller && killed >= 2) {
           const isAce = loseSide.players.every((p) => p.deadUntil > minute);
-          log('teamfight', winSide.team.tid, `${isAce ? 'ACE! ' : ''}${winSide.team.abbrev} wins a decisive 5v5 teamfight (${killed}-${tradeBack}), led by ${leadKiller.player.ign} (${leadKiller.champ.name})!`);
+          log('teamfight', winSide.team.tid, booth.teamfight(winSide.team.tid, leadKiller, killed, tradeBack, isAce));
         }
       }
     }
@@ -934,7 +933,7 @@ export function simulateGame(params: {
       const thief = findStealer(alive(other), alive(side));
       if (!thief) return { side, stolen: '' };
       thief.steals += 1;
-      return { side: other, stolen: ` ${thief.player.ign} (${thief.champ.name}) steals it from ${side.team.abbrev}!` };
+      return { side: other, stolen: booth.steal(thief, side.team) };
     };
 
     // Rift Herald (10..19 min, max 2)
@@ -944,7 +943,7 @@ export function simulateGame(params: {
       const side = Math.random() < blueObjProb ? blue : red;
       side.heralds += 1;
       for (const p of side.players) p.gold += 50;
-      log('herald', side.team.tid, `${side.team.abbrev} secures the Rift Herald for early tower pressure.`);
+      log('herald', side.team.tid, booth.herald(side.team, jungler(side)));
     }
 
     // Dragon (5+ min, 5-min respawn)
@@ -953,14 +952,9 @@ export function simulateGame(params: {
       const { side, stolen } = contest();
       side.dragons += 1;
       for (const p of side.players) p.gold += 25;
-      const isSoul = side.dragons === 4;
       const isElder = side.dragons >= 5;
       if (isElder) side.elderUntil = minute + 3;
-      log('dragon', side.team.tid, (isElder
-          ? `${side.team.abbrev} claims ELDER DRAGON! Massive execute buff active.`
-          : isSoul
-            ? `${side.team.abbrev} locks in DRAGON SOUL (Dragon #4)!`
-            : `${side.team.abbrev} secures Dragon #${side.dragons}.`) + stolen);
+      log('dragon', side.team.tid, booth.dragon(side.team, jungler(side), side.dragons) + stolen);
     }
 
     // Baron Nashor (spawns at 20:00, 6-min respawn + setup; no 2nd Baron before 30:00)
@@ -971,7 +965,7 @@ export function simulateGame(params: {
       side.barons += 1;
       side.baronUntil = minute + 3;
       for (const p of side.players) p.gold += 300;
-      log('baron', side.team.tid, `${side.team.abbrev} slays BARON NASHOR! Power play siege begins.${stolen}`);
+      log('baron', side.team.tid, booth.baron(side.team, jungler(side)) + stolen);
     }
 
     // 4. Structure Progression (Outer -> Inner -> Inhib Tower -> Inhibitor -> Nexus Towers -> Nexus)
@@ -1005,38 +999,48 @@ export function simulateGame(params: {
           if (!firstTowerTaken) {
             firstTowerTaken = true;
             for (const p of atk.players) p.gold += 50;
-            log('tower', atk.team.tid, `${atk.team.abbrev} takes First Tower gold!`);
+            log('tower', atk.team.tid, booth.tower(atk.team, 'first', atk.towers));
           } else {
-            log('tower', atk.team.tid, `${atk.team.abbrev} knocks down an outer turret (Towers: ${atk.towers}).`);
+            log('tower', atk.team.tid, booth.tower(atk.team, 'outer', atk.towers));
           }
         } else if (def.innerTowersLeft > 0) {
           def.innerTowersLeft -= 1;
           atk.towers += 1;
           for (const p of atk.players) p.gold += 125;
-          log('tower', atk.team.tid, `${atk.team.abbrev} destroys a Tier-2 inner turret (Towers: ${atk.towers}).`);
+          log('tower', atk.team.tid, booth.tower(atk.team, 'inner', atk.towers));
         } else if (def.inhibTowersLeft > 0) {
           def.inhibTowersLeft -= 1;
           atk.towers += 1;
           for (const p of atk.players) p.gold += 85;
-          log('tower', atk.team.tid, `${atk.team.abbrev} cracks the base and takes an Inhibitor turret!`);
+          log('tower', atk.team.tid, booth.tower(atk.team, 'base', atk.towers));
         } else if (def.inhibitorsDown === 0) {
           def.inhibitorsDown += 1;
           atk.inhibitorsDestroyed += 1;
           for (const p of atk.players) p.gold += 15;
-          log('inhibitor', atk.team.tid, `${atk.team.abbrev} destroys an Inhibitor! Super minions marching in.`);
+          log('inhibitor', atk.team.tid, booth.tower(atk.team, 'inhibitor', atk.towers));
         } else if (def.nexusTowersLeft > 0) {
           def.nexusTowersLeft -= 1;
           atk.towers += 1;
           for (const p of atk.players) p.gold += 25;
-          log('tower', atk.team.tid, `${atk.team.abbrev} drops a Nexus turret! Base is wide open!`);
+          log('tower', atk.team.tid, booth.tower(atk.team, 'nexus', atk.towers));
         } else {
           // NEXUS DESTROYED!
           winner = bluePush ? 'blue' : 'red';
-          log('nexus', atk.team.tid, `VICTORY! ${atk.team.name} destroys the Nexus at ${minute}:00!`);
+          log('nexus', atk.team.tid, booth.victory(atk.team, minute, trailed[bluePush ? 0 : 1]));
           break;
         }
       }
       if (winner) break;
+    }
+
+    const diffNow = goldDiff();
+    trailed[0] = Math.max(trailed[0], -diffNow);
+    trailed[1] = Math.max(trailed[1], diffNow);
+    const turned = diffNow >= 0 && trailed[0] >= 4000 ? 0 : diffNow <= 0 && trailed[1] >= 4000 ? 1 : -1;
+    if (turned >= 0 && !turnaroundTold) {
+      turnaroundTold = true;
+      const side = turned === 0 ? blue : red;
+      log('story', side.team.tid, booth.turnaround(side.team, trailed[turned]));
     }
 
     if (minute % 2 === 0) {
@@ -1051,7 +1055,7 @@ export function simulateGame(params: {
     const rGold = getTeamGold(red);
     winner = bGold >= rGold ? 'blue' : 'red';
     const atk = winner === 'blue' ? blue : red;
-    log('nexus', atk.team.tid, `VICTORY! ${atk.team.name} closes out a marathon clash and destroys the Nexus at ${finalMin}:00!`);
+    log('nexus', atk.team.tid, booth.victory(atk.team, finalMin, trailed[winner === 'blue' ? 0 : 1]));
   }
 
   goldTimeline.push({ min: finalMin, diff: goldDiff(), win: winner === 'blue' ? 100 : 0 });

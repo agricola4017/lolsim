@@ -5,6 +5,7 @@ import { formatDuration, ordinal } from '../utils/format';
 import { getMatchTeams, getSeriesScore } from '../utils/matchLookup';
 import { TeamLogo } from './TeamLogo';
 import { getGameVerdict } from '../engine/gameTags';
+import { getGameStory } from '../engine/story/gameStory';
 
 /** Short reasons for a result, most telling first. */
 function explainResult(game: GameRecord, winner: string): string[] {
@@ -48,8 +49,7 @@ export const ResultBanner: React.FC<{
   const why = game.why?.filter((line) => !game.cards?.some((card) => card.text === line.text)) ?? [];
   const series = getSeriesScore(state, game);
   const verdict = getGameVerdict(game);
-  const mvp = [...game.blue.players, ...game.red.players].find((p) => p.pid === game.mvpPid);
-  const mvpInLeague = state.players.some((p) => p.pid === game.mvpPid);
+  const story = getGameStory(state, game, (box) => (box === game.blue ? teams.blue : teams.red)?.abbrev ?? (box === game.blue ? 'Blue' : 'Red'));
 
   const renderSide = (which: 'blue' | 'red') => {
     const team = teams[which];
@@ -186,22 +186,24 @@ export const ResultBanner: React.FC<{
           )}
         </div>
       )}
-      {mvp && (
-        <div style={{ fontSize: 13, marginTop: 10 }}>
-          <Star size={13} fill="#eab308" color="#eab308" style={{ verticalAlign: -2 }} /> Player of
-          the game:{' '}
-          {mvpInLeague ? (
-            <button type="button" className="player-link" data-pid={mvp.pid} onClick={() => onSelectPlayer(mvp.pid)}>
-              {mvp.ign}
+      <div className="game-story">
+        <strong className="game-story-head">{story.headline}</strong>
+        {story.lines.map((line) => {
+          const text = (
+            <>
+              {line.kind === 'hero' && <Star size={13} fill="#eab308" color="#eab308" style={{ verticalAlign: -2, marginRight: 4 }} />}
+              {line.text}
+            </>
+          );
+          return line.pid !== undefined && state.players.some((p) => p.pid === line.pid) ? (
+            <button key={line.kind} type="button" className="game-story-line" data-pid={line.pid} onClick={() => onSelectPlayer(line.pid!)}>
+              {text}
             </button>
           ) : (
-            <strong>{mvp.ign}</strong>
-          )}{' '}
-          <span style={{ color: 'var(--text-muted)' }}>
-            {mvp.champName} · {mvp.kills}/{mvp.deaths}/{mvp.assists} · {mvp.dpm} DPM
-          </span>
-        </div>
-      )}
+            <span key={line.kind} className="game-story-line">{text}</span>
+          );
+        })}
+      </div>
     </div>
   );
 };

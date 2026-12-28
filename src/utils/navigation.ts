@@ -140,6 +140,7 @@ export const PALETTE_TAB_TARGETS: PaletteTabTarget[] = [
   { id: 'tab-player-ratings', label: 'Player Ratings', subtitle: 'Stats & Reviews', target: 'stats/ratings', keywords: 'ovr pot' },
   { id: 'tab-season-archive', label: 'Season Archive', subtitle: 'Stats & Reviews', target: 'stats/archive', keywords: 'season stats leaders' },
   { id: 'tab-season-review', label: 'Season Review', subtitle: 'Stats & Reviews', target: 'stats/review', keywords: 'season report recap story' },
+  { id: 'tab-storylines', label: 'Storylines', subtitle: 'Stats & Reviews', target: 'stats/storylines', keywords: 'narrative chronicle duos nicknames history' },
   { id: 'tab-worlds-history', label: 'Worlds History', subtitle: 'Playoffs & Worlds', target: 'playoffs/history', keywords: 'past champions' },
   { id: 'tab-worlds-review', label: 'Worlds Review', subtitle: 'Playoffs & Worlds', target: 'playoffs/review', keywords: 'worlds report recap' },
   { id: 'tab-world-ranking', label: 'World Ranking', subtitle: 'World', target: 'world/ranking', keywords: 'global clubs' },
@@ -190,7 +191,7 @@ const VALID_VIEWS = new Set<ViewId>([
 
 const PLAYOFFS_TABS = new Set(['bracket', 'history', 'review']);
 const STANDINGS_TABS = new Set(['table', 'rankings', 'preview', 'analysts']);
-const STATS_TABS = new Set(['players', 'ratings', 'archive', 'review']);
+const STATS_TABS = new Set(['players', 'ratings', 'archive', 'review', 'storylines']);
 const ROSTER_TABS = new Set(['lineup', 'academy', 'dev']);
 const CLUB_TABS = new Set(['office', 'stories', 'trophies', 'history', 'museum']);
 const DRAFT_TABS = new Set(['room', 'lookback']);

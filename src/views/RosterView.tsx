@@ -12,6 +12,8 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { PlayerLine, playerMarks, PlayerNotes } from '../components/PlayerLine';
+import { DuoCard } from '../components/story/DuoCard';
+import { Nick } from '../components/story/Nick';
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { RegionPill } from '../components/RegionPill';
 import { Term } from '../components/Term';
@@ -392,6 +394,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                   {p.ign}
                 </button>
                 {p.number !== undefined && <span className="preview-sub">#{p.number}</span>}
+                <Nick player={p} />
                 <RegionPill region={p.region} />
                 {!unlimitedImports && (() => {
                   const tag = residencyTag(p, team);
@@ -663,6 +666,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
         className={isUserTeam && isStarter ? 'mine' : ''}
         marks={
           <>
+            <Nick player={p} />
             {outOfRole && (
               <span
                 className={`player-mark ${isSecondaryRole ? 'amber' : 'red'}`}
@@ -1173,6 +1177,8 @@ export const RosterView: React.FC<RosterViewProps> = ({
           )}
         </div>
       </div>
+
+      <DuoCard state={state} tid={team.tid} onSelectPlayer={onSelectPlayer} />
     </div>
   );
 };

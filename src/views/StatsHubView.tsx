@@ -3,8 +3,9 @@ import { LeagueState } from '../types';
 import { SeasonReportView } from './SeasonReportView';
 import { SeasonStatsView } from './SeasonStatsView';
 import { StandingsView } from './StandingsView';
+import { StoriesPage } from '../components/story/StoriesPage';
 
-export type StatsHubTab = 'players' | 'ratings' | 'archive' | 'review';
+export type StatsHubTab = 'players' | 'ratings' | 'archive' | 'review' | 'storylines';
 
 export interface StatsHubViewProps {
   state: LeagueState;
@@ -25,6 +26,7 @@ const TABS: { id: StatsHubTab; label: string }[] = [
   { id: 'ratings', label: 'Player Ratings' },
   { id: 'archive', label: 'Season Archive' },
   { id: 'review', label: 'Season Review' },
+  { id: 'storylines', label: 'Storylines' },
 ];
 
 const SUBTITLES: Record<StatsHubTab, string> = {
@@ -32,6 +34,7 @@ const SUBTITLES: Record<StatsHubTab, string> = {
   ratings: 'League-wide skill ratings, archetypes, OVR/POT and contracts.',
   archive: 'Year-by-year leaders, team totals and comparisons across every season.',
   review: 'The narrative recap of how each season unfolded.',
+  storylines: 'What the league is talking about, and what it remembers.',
 };
 
 /** Unified Stats & Reviews hub replacing separate Standings stats, Season Stats, and Season Review pages. */
@@ -73,6 +76,9 @@ export const StatsHubView: React.FC<StatsHubViewProps> = ({
       ))}
     </div>
 
+    {tab === 'storylines' && (
+      <StoriesPage state={state} onSelectPlayer={onSelectPlayer} onSelectTeam={onSelectTeam} onSelectGame={onSelectGame} />
+    )}
     {tab === 'players' && (
       <StandingsView
         state={state}

@@ -1325,6 +1325,7 @@ export default function App({ boot }: { boot: BootResult }) {
               badge={navBadges.pendingCount}
               onSelectPlayer={openPlayer}
               onSelectGame={(gid) => openGame(gid, false)}
+              onSelectTeam={(tid) => navigate('roster', tid)}
               onNavigate={navigate}
               onSkipToFinal={() => finishSim(simToFinal(state))}
               onToMyMatch={() => finishSim(simToMyMatch(state))}
@@ -1557,7 +1558,7 @@ export default function App({ boot }: { boot: BootResult }) {
           {view === 'stats' && (
             <StatsHubView
               state={state}
-              tab={((activeTab === 'ratings' || activeTab === 'archive' || activeTab === 'review') ? activeTab : 'players') as StatsHubTab}
+              tab={((activeTab === 'ratings' || activeTab === 'archive' || activeTab === 'review' || activeTab === 'storylines') ? activeTab : 'players') as StatsHubTab}
               initialSeason={routeSeason}
               onTabChange={(next) => pushRoute({ view: 'stats', tab: next, season: routeSeason })}
               onSelectTeam={(tid) => navigate('roster', tid)}

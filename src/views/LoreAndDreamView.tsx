@@ -114,6 +114,7 @@ const EVENT_META: Record<
   tower: { label: 'Tower', bg: '#d97706', color: '#fff', isKey: false },
   inhibitor: { label: 'Inhibitor', bg: '#b45309', color: '#fff', isKey: true },
   nexus: { label: 'Nexus', bg: '#16a34a', color: '#fff', isKey: true },
+  story: { label: 'Story', bg: 'var(--bg-surface-alt)', color: 'var(--accent-amber)', isKey: true },
 };
 
 function getOvrPillStyle(val: number): React.CSSProperties | undefined {

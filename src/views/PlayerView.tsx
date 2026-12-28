@@ -51,6 +51,9 @@ import { getRoleAdaptStatus } from '../engine/roleAdaptation';
 import { bonusText, getYearsStarted } from '../engine/veterancy';
 import { OtherLifeCard } from '../components/OtherLifeCard';
 import { PlayerStory } from '../components/PlayerStory';
+import { CareerCard } from '../components/story/CareerCard';
+import { Nick } from '../components/story/Nick';
+import { personaOf } from '../engine/story/persona';
 import { PlayerAction, PlayerActions } from '../components/PlayerActions';
 import { RegionPill } from '../components/RegionPill';
 import { importRampPenalty, importsUnlimited, residencyTag } from '../engine/imports';
@@ -563,6 +566,7 @@ function PlayerProfile({
                 <h1 className="page-title" style={{ margin: 0 }}>
                   {player.ign}
                 </h1>
+                <Nick player={player} />
                 <span
                   className={`badge role-badge ${getRoleColor(player.role)}`}
                   style={{ background: ROLE_BG[player.role] }}
@@ -967,6 +971,18 @@ function PlayerProfile({
             <div className="card" style={{ fontSize: 13 }}>
               <strong>{mood.word}</strong>
               {mood.reason && ` ${mood.reason}`}.
+            </div>
+          )}
+
+          {player.tid !== -2 && (
+            <div className="card persona">
+              <strong>{personaOf(player).title}</strong>
+              <span className="preview-sub">{personaOf(player).line}</span>
+              {player.epithet && (
+                <span className="preview-sub">
+                  “{player.epithet.name}”: {player.epithet.why}.
+                </span>
+              )}
             </div>
           )}
 
@@ -1902,6 +1918,7 @@ function PlayerProfile({
       {tab === 'story' && (
         <>
           <OtherLifeCard state={state} player={player} />
+          <CareerCard state={state} player={player} />
           <PlayerStory state={state} player={player} onSelectPlayer={onSelectPlayer} />
 
           {/* Awards Shelf & Storyline Timeline */}
