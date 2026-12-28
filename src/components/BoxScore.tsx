@@ -1,44 +1,70 @@
 import React, { useState } from 'react';
 import { Star } from 'lucide-react';
-import { GamePlayerBox, GameRecord, GameTeamBox, Role } from '../types';
-import { formatKda, formatPct, formatSigned } from '../utils/format';
+import { GamePlayerBox, GameRecord, GameTeamBox, ROLES } from '../types';
+import { formatPct } from '../utils/format';
 import { MatchTeam } from '../utils/matchLookup';
 import { TeamLogo } from './TeamLogo';
 
-/** A finished match as one short table per side, narrow enough to read on a phone without scrolling. */
-
-const ROLE_COLORS: Record<Role, string> = {
-  TOP: '#d97706',
-  JGL: '#059669',
-  MID: '#2563eb',
-  ADC: '#dc2626',
-  SUP: '#7c3aed',
-};
+/**
+ * A finished match head to head: your side on the left, theirs on the right, and the gap between
+ * them down the middle. A plus means the left side has more.
+ */
 
 const thousands = (v: number) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v)));
-const signedThousands = (v: number) => (v > 0 ? `+${thousands(v)}` : thousands(v));
+const whole = (v: number) => String(Math.round(v));
 const sum = (box: GameTeamBox, of: (p: GamePlayerBox) => number) => box.players.reduce((n, p) => n + of(p), 0);
 
-interface Column {
-  head: string;
-  title: string;
-  player: (p: GamePlayerBox) => string;
-  team: (t: GameTeamBox) => string;
+interface Stat<T> {
+  label: string;
+  of: (side: T) => number;
+  show: (v: number) => string;
 }
 
-const BASIC: Column[] = [
-  { head: 'K/D/A', title: 'Kills, deaths, assists', player: (p) => `${p.kills}/${p.deaths}/${p.assists}`, team: (t) => `${t.kills}/${t.deaths}/${t.assists}` },
-  { head: 'CS', title: 'Creep score', player: (p) => String(p.cs), team: (t) => String(sum(t, (p) => p.cs)) },
-  { head: 'Gold', title: 'Gold earned', player: (p) => thousands(p.gold), team: (t) => thousands(t.gold) },
-  { head: 'Dmg', title: 'Damage to champions', player: (p) => thousands(p.damage), team: (t) => thousands(t.damage) },
+const TEAM_STATS: Stat<GameTeamBox>[] = [
+  { label: 'Gold', of: (t) => t.gold, show: thousands },
+  { label: 'Damage', of: (t) => t.damage, show: thousands },
+  { label: 'CS', of: (t) => sum(t, (p) => p.cs), show: whole },
+  { label: 'Towers', of: (t) => t.towers, show: whole },
+  { label: 'Dragons', of: (t) => t.dragons, show: whole },
+  { label: 'Barons', of: (t) => t.barons, show: whole },
 ];
 
-const MORE: Column[] = [
-  { head: 'KDA', title: 'Kills and assists per death', player: (p) => formatKda(p.kills, p.deaths, p.assists), team: (t) => formatKda(t.kills, t.deaths, t.assists) },
-  { head: 'GD@15', title: 'Gold lead over the lane opponent at 15 minutes', player: (p) => signedThousands(p.goldDiff15), team: (t) => signedThousands(sum(t, (p) => p.goldDiff15)) },
-  { head: 'KP', title: 'Kill participation', player: (p) => formatPct(p.kp, 0), team: () => '' },
-  { head: 'Vis', title: 'Vision score', player: (p) => String(p.visionScore), team: (t) => String(sum(t, (p) => p.visionScore)) },
+const PLAYER_STATS: Stat<GamePlayerBox>[] = [
+  { label: 'Gold', of: (p) => p.gold, show: thousands },
+  { label: 'Damage', of: (p) => p.damage, show: thousands },
+  { label: 'CS', of: (p) => p.cs, show: whole },
 ];
+
+const MORE_STATS: Stat<GamePlayerBox>[] = [
+  { label: 'Kill part.', of: (p) => Math.round(p.kp * 100), show: (v) => formatPct(v / 100, 0) },
+  { label: 'Vision', of: (p) => p.visionScore, show: whole },
+];
+
+/** The gap between the sides, coloured by whether the left one is ahead. */
+const Delta: React.FC<{ value: number; show: (v: number) => string }> = ({ value, show }) => (
+  <span className={`box-delta ${value > 0 ? 'up' : value < 0 ? 'down' : ''}`}>
+    {value === 0 ? '0' : `${value > 0 ? '+' : '−'}${show(Math.abs(value)).replace('%', '')}`}
+  </span>
+);
+
+function StatRows<T>({ stats, left, right }: { stats: Stat<T>[]; left: T; right: T }) {
+  return (
+    <>
+      {stats.map((s) => {
+        const a = s.of(left);
+        const b = s.of(right);
+        return (
+          <div key={s.label} className="box-row">
+            <span>{s.show(a)}</span>
+            <span className="box-label">{s.label}</span>
+            <Delta value={a - b} show={s.show} />
+            <span className="box-right">{s.show(b)}</span>
+          </div>
+        );
+      })}
+    </>
+  );
+}
 
 export const BoxScore: React.FC<{
   game: GameRecord;
@@ -48,88 +74,84 @@ export const BoxScore: React.FC<{
   renderName: (p: GamePlayerBox) => React.ReactNode;
 }> = ({ game, blue, red, userTid, renderName }) => {
   const [more, setMore] = useState(false);
-  const columns = more ? MORE : BASIC;
   const blueSide = { box: game.blue, team: blue, side: 'Blue' };
   const redSide = { box: game.red, team: red, side: 'Red' };
-  // Your club comes first, whichever side of the map it had
-  const sides = game.red.tid === userTid && userTid >= 0 ? [redSide, blueSide] : [blueSide, redSide];
+  // Your club reads from the left, whichever side of the map it had
+  const [left, right] = game.red.tid === userTid && userTid >= 0 ? [redSide, blueSide] : [blueSide, redSide];
+  const leftName = left.team?.abbrev ?? left.side;
+
+  const teamHead = (s: typeof left, align: '' | 'box-right') => (
+    <span className={`box-team ${align}`}>
+      {s.team && (
+        <TeamLogo abbrev={s.team.abbrev} color={s.team.color} secondaryColor={s.team.secondaryColor} icon={s.team.icon} size={22} />
+      )}
+      <strong>{s.team?.abbrev ?? s.side}</strong>
+      {s.box.won && <span className="preview-sub">Won</span>}
+    </span>
+  );
+
+  const player = (p: GamePlayerBox, align: '' | 'box-right') => (
+    <span className={`box-player ${align}`}>
+      <span className="box-name">
+        {renderName(p)}
+        {p.pid === game.mvpPid && (
+          <span title="Game MVP" aria-label="Game MVP" style={{ display: 'inline-flex', color: '#eab308' }}>
+            <Star size={12} fill="#eab308" />
+          </span>
+        )}
+      </span>
+      <span className="preview-sub">{p.champName}</span>
+      <strong className="box-kda">
+        {p.kills}/{p.deaths}/{p.assists}
+      </strong>
+    </span>
+  );
 
   return (
-    <div className="stack">
-      <div className="box-switch">
-        {([['Basics', false], ['More stats', true]] as const).map(([label, value]) => (
-          <button
-            key={label}
-            type="button"
-            className={`btn btn-sm ${more === value ? 'btn-primary' : ''}`}
-            aria-pressed={more === value}
-            onClick={() => setMore(value)}
-          >
-            {label}
-          </button>
-        ))}
+    <div className="card box-card">
+      <div className="box-head">
+        {teamHead(left, '')}
+        <strong className="box-score">
+          {left.box.kills}–{right.box.kills}
+        </strong>
+        {teamHead(right, 'box-right')}
+      </div>
+      <div className="box-note">
+        <span className="preview-sub">+ means {leftName} ahead</span>
+        <button type="button" className={`btn btn-sm ${more ? 'btn-primary' : ''}`} aria-pressed={more} onClick={() => setMore((m) => !m)}>
+          More stats
+        </button>
       </div>
 
-      <div className="box-sides">
-        {sides.map(({ box, team, side }) => (
-          <div key={side} className="card box-card">
-            <div className="box-head">
-              {team && (
-                <TeamLogo abbrev={team.abbrev} color={team.color} secondaryColor={team.secondaryColor} icon={team.icon} size={22} />
-              )}
-              <strong>{team?.abbrev ?? side}</strong>
-              <span className="preview-sub">
-                {side} side{box.won ? ' · Won' : ''}
-              </span>
-              <span className="preview-sub box-objectives">
-                Towers {box.towers} · Dragons {box.dragons} · Barons {box.barons}
-              </span>
+      <StatRows stats={TEAM_STATS} left={left.box} right={right.box} />
+
+      {ROLES.map((role) => {
+        const a = left.box.players.find((p) => p.role === role);
+        const b = right.box.players.find((p) => p.role === role);
+        if (!a || !b) return null;
+        return (
+          <div key={role} className="box-lane">
+            <div className="box-matchup">
+              {player(a, '')}
+              <span className="badge">{role}</span>
+              {player(b, 'box-right')}
             </div>
-            <table className="box-table">
-              <thead>
-                <tr>
-                  <th>Player</th>
-                  {columns.map((c) => (
-                    <th key={c.head} title={c.title}>
-                      {c.head}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {box.players.map((p) => (
-                  <tr key={p.pid}>
-                    <td>
-                      <span className="box-name">
-                        {renderName(p)}
-                        {p.pid === game.mvpPid && (
-                          <span title="Game MVP" aria-label="Game MVP" style={{ display: 'inline-flex', color: '#eab308' }}>
-                            <Star size={12} fill="#eab308" />
-                          </span>
-                        )}
-                      </span>
-                      <span className="box-champ">
-                        <b style={{ color: ROLE_COLORS[p.role] }}>{p.role}</b> {p.champName}
-                      </span>
-                    </td>
-                    {columns.map((c) => (
-                      <td key={c.head}>{c.player(p)}</td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td>Team</td>
-                  {columns.map((c) => (
-                    <td key={c.head}>{c.team(box)}</td>
-                  ))}
-                </tr>
-              </tfoot>
-            </table>
+            <StatRows stats={PLAYER_STATS} left={a} right={b} />
+            {more && (
+              <>
+                <StatRows stats={MORE_STATS} left={a} right={b} />
+                <div className="box-row">
+                  <span />
+                  <span className="box-label">Gold at 15</span>
+                  {/* One side's lead is the other's deficit, so only the gap is shown */}
+                  <Delta value={a.goldDiff15} show={thousands} />
+                  <span />
+                </div>
+              </>
+            )}
           </div>
-        ))}
-      </div>
+        );
+      })}
     </div>
   );
 };

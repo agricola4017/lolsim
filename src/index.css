@@ -2095,18 +2095,24 @@ button.home-row { cursor: pointer; }
 }
 
 /* Box score */
-.box-switch { display: flex; gap: 6px; }
-.box-sides { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: start; }
-.box-card { padding: 10px 8px; }
-.box-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-bottom: 6px; }
-.box-objectives { margin-left: auto; }
-.box-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
-.box-table th, .box-table td { padding: 5px 0 5px 8px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
-.box-table th:first-child, .box-table td:first-child { padding-left: 0; text-align: left; white-space: normal; width: 100%; }
-.box-table th { font-size: 11px; font-weight: 700; color: var(--text-muted); }
-.box-table tfoot td { font-weight: 700; border-bottom: 0; }
+.box-card { width: 100%; max-width: 560px; padding: 10px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.box-head, .box-matchup { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; }
+.box-team { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.box-team.box-right { justify-content: flex-end; }
+.box-score { font-size: 24px; font-weight: 800; }
+.box-note { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 4px; }
+.box-row { display: grid; grid-template-columns: minmax(0, 1fr) 66px 54px minmax(0, 1fr); align-items: baseline; gap: 6px; padding: 1px 0; }
+.box-right { text-align: right; }
+.box-label { font-size: 11px; color: var(--text-muted); }
+.box-delta { text-align: right; font-weight: 800; color: var(--text-muted); }
+.box-delta.up { color: var(--accent-green); }
+.box-delta.down { color: var(--accent-red); }
+.box-lane { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 8px; }
+.box-matchup { align-items: start; margin-bottom: 4px; }
+.box-player { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; line-height: 1.25; }
+.box-player.box-right { align-items: flex-end; }
 .box-name { display: flex; align-items: center; gap: 4px; font-weight: 700; overflow-wrap: anywhere; }
-.box-champ { display: block; font-size: 11px; color: var(--text-muted); line-height: 1.3; }
+.box-kda { font-size: 15px; }
 
 /* Season and Worlds reviews */
 .report-section { display: flex; flex-direction: column; gap: 10px; scroll-margin-top: calc(var(--topbar-total-h) + 8px); }
