@@ -1,5 +1,6 @@
 import React from 'react';
 import { GamePlayerBox, GameRecord } from '../types';
+import { Fold } from './Fold';
 import { getGameBadges } from '../engine/playerGameBadges';
 
 /** Standout performances of a finished match, shown with its box score. */
@@ -14,11 +15,7 @@ export const GameHighlights: React.FC<{
     .sort((a, b) => b.badges[0].weight - a.badges[0].weight);
   if (rows.length === 0) return null;
   return (
-    <div className="card">
-      <div className="card-title">
-        <span>Game Highlights</span>
-        <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 500 }}>Standout performances</span>
-      </div>
+    <Fold title="Game highlights" note={`${rows.length} standout ${rows.length === 1 ? 'player' : 'players'}`}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 10 }}>
         {rows.map((r) => (
           <div key={r.pid} style={{ border: '1px solid var(--border)', borderRadius: 8, padding: '8px 10px', background: 'var(--bg-surface-alt)' }}>
@@ -38,6 +35,6 @@ export const GameHighlights: React.FC<{
           </div>
         ))}
       </div>
-    </div>
+    </Fold>
   );
 };

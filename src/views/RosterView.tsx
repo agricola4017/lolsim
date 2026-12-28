@@ -667,7 +667,16 @@ export const RosterView: React.FC<RosterViewProps> = ({
             {playerMarks(state, p)}
           </>
         }
-        sub={`${isStarter ? '' : `${p.role} · `}Age ${p.age} · YWT ${p.yearsWithTeam} (${bonusText(p)}) · ${formatMoney(p.contract.amount)} to S${p.contract.exp}`}
+        sub={
+          <>
+            {`${isStarter ? '' : `${p.role} · `}Age ${p.age} · YWT ${p.yearsWithTeam} (${bonusText(p)}) · ${formatMoney(p.contract.amount)} to S${p.contract.exp}`}
+            <span className="player-line-stats">
+              {agg.gp > 0
+                ? `${agg.gp} GP · ${formatKda(agg.kills, agg.deaths, agg.assists)} KDA · ${formatSigned(gd15Avg)} gold@15`
+                : 'No games this season'}
+            </span>
+          </>
+        }
         right={
           <>
             <strong>{p.ratings.ovr}</strong> <OvrDelta player={p} stat="ovr" />

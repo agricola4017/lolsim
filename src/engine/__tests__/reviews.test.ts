@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { HeadToHead } from '../../components/HeadToHead';
+import { BoxScore } from '../../components/BoxScore';
 import { LeagueState } from '../../types';
 import { withSeed } from '../../utils/seededRandom';
 import { SeasonReportView } from '../../views/SeasonReportView';
@@ -72,9 +72,9 @@ describe('Season and Worlds reviews', () => {
     expect(renderToStaticMarkup(createElement(WorldsReportView, { state: fresh, ...props }))).toContain('once a World Championship');
   });
 
-  it('puts both sides of a match head to head, and says what kind of game it was', () => {
+  it('gives both sides of a match a box score, and says what kind of game it was', () => {
     const game = ended.games[0];
-    const page = renderToStaticMarkup(createElement(HeadToHead, { game, userTid: ended.userTid, renderName: (p) => p.ign }));
+    const page = renderToStaticMarkup(createElement(BoxScore, { game, userTid: ended.userTid, renderName: (p) => p.ign }));
     for (const p of [...game.blue.players, ...game.red.players]) expect(page).toContain(p.ign);
     const kinds = new Set(ended.games.map((g) => getGameVerdict(g).id));
     expect(kinds.size).toBeGreaterThanOrEqual(4);

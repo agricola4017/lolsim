@@ -1,5 +1,6 @@
 import { GameHighlights } from '../components/GameHighlights';
-import { HeadToHead } from '../components/HeadToHead';
+import { BoxScore } from '../components/BoxScore';
+import { Fold } from '../components/Fold';
 import { MatchTimeline } from '../components/MatchTimeline';
 import { ResultBanner } from '../components/ResultBanner';
 import { PressQuoteCard } from '../components/PressQuoteCard';
@@ -689,8 +690,7 @@ export const GameView: React.FC<GameViewProps> = ({
   );
 
   const renderDraft = () => (
-      <div className="card">
-        <div className="card-title">Picks &amp; Bans</div>
+      <Fold title="Picks &amp; bans">
         {/* Bans & Picks */}
         <div
           className="grid-2"
@@ -717,7 +717,7 @@ export const GameView: React.FC<GameViewProps> = ({
             </div>
           </div>
         </div>
-      </div>
+      </Fold>
   );
 
   const renderWinChart = () => (
@@ -920,7 +920,7 @@ export const GameView: React.FC<GameViewProps> = ({
           />
           {onChange && <PressQuoteCard state={state} gid={game.gid} onChange={onChange} />}
           <div className="tabs">
-            {([['summary', 'Summary'], ['box', 'Head to head'], ['log', 'Play-by-Play']] as const).map(
+            {([['summary', 'Summary'], ['box', 'Box score'], ['log', 'Play-by-Play']] as const).map(
               ([id, label]) => (
                 <button
                   key={id}
@@ -955,7 +955,7 @@ export const GameView: React.FC<GameViewProps> = ({
 
       {liveFinished && tab === 'box' && (
         <div className="stack">
-          <HeadToHead game={game} blue={blueTeam} red={redTeam} userTid={state.userTid} renderName={renderPlayerName} />
+          <BoxScore game={game} blue={blueTeam} red={redTeam} userTid={state.userTid} renderName={renderPlayerName} />
           <GameHighlights game={game} abbrevOf={(tid) => (tid === game.blue.tid ? blueTeam : redTeam)?.abbrev ?? ''} renderName={renderPlayerName} />
           {renderDraft()}
         </div>
