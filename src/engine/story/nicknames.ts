@@ -9,9 +9,9 @@ import { hashSeed, pick } from './text';
 /** Matches in a season before its numbers say anything. */
 const MIN_GAMES = 14;
 /** New names handed out at one time, and the most active players who may hold one, per club. */
-const NEW_AT_ONCE = 6;
-const PER_CLUB = 2;
-const ANNOUNCED = 3;
+const NEW_AT_ONCE = 2;
+const PER_CLUB = 1;
+const ANNOUNCED = 2;
 
 interface Season {
   gp: number;
@@ -112,64 +112,64 @@ export const DEEDS: Deed[] = [
     why: (p) => `${p.yearsWithTeam} years at one club`,
     names: ['The Cornerstone', 'Old Faithful', 'The Lifer', 'Homegrown Heart', 'The Landmark', 'The Fixture', 'Anchor', 'The Evergreen'],
   },
-  // What one season looked like
+  // What one season looked like (strict bars so nicknames stay rare and memorable)
   {
-    id: 'deathless', tier: 1, score: (_, s) => (s.gp >= MIN_GAMES ? over(2, s.deaths / s.gp) : 0),
+    id: 'deathless', tier: 1, score: (_, s) => (s.gp >= MIN_GAMES ? over(1.4, s.deaths / s.gp) : 0),
     why: (_, s, n) => `only ${(s.deaths / s.gp).toFixed(1)} deaths a game in S${n}`,
     names: ['Untouchable', 'The Ghost', 'Smoke', 'The Cockroach', 'Vanishing Act', 'Teflon', 'The Escape Artist', 'Still Standing', 'Nine Lives', 'Mirage'],
   },
   {
-    id: 'blood', tier: 1, score: (_, s) => over(stat(s, s.firstBloods), 0.3),
+    id: 'blood', tier: 1, score: (_, s) => over(stat(s, s.firstBloods), 0.42),
     why: (_, s, n) => `${s.firstBloods} first bloods in S${n}`,
     names: ['First Blood', 'The Alarm Clock', 'Early Bird', 'Jumpstart', 'The Opening Bell', 'Quickdraw', 'Spark Plug', 'Level Two'],
   },
   {
-    id: 'solo', tier: 1, score: (_, s) => over(stat(s, s.soloKills), 0.8),
+    id: 'solo', tier: 1, score: (_, s) => over(stat(s, s.soloKills), 1.15),
     why: (_, s, n) => `${s.soloKills} solo kills in S${n}`,
     names: ['No Help Needed', 'The Duelist', 'One Versus One', 'Lone Wolf', 'Island King', 'The Gladiator', 'Matchup Nightmare', 'Sidelane Menace', 'En Garde'],
   },
   {
-    id: 'kills', tier: 1, score: (_, s) => over(stat(s, s.kills), 5.5),
+    id: 'kills', tier: 1, score: (_, s) => over(stat(s, s.kills), 6.8),
     why: (_, s, n) => `${s.kills} kills in S${n}`,
     names: ['The Executioner', 'Headhunter', 'Red Mist', 'The Reaper', 'Finisher', 'Bounty Collector', 'The Butcher’s Bill', 'Cleanup Crew', 'Shark'],
   },
   {
-    id: 'damage', tier: 1, score: (_, s) => over(stat(s, s.damageShare), 0.29),
+    id: 'damage', tier: 1, score: (_, s) => over(stat(s, s.damageShare), 0.34),
     why: (_, s, n) => `${Math.round((s.damageShare / s.gp) * 100)}% of the team’s damage in S${n}`,
     names: ['The Cannon', 'Artillery', 'Wrecking Ball', 'The Furnace', 'Heavy Weather', 'One Man Barrage', 'Siege Engine', 'Overload', 'Thunderhead'],
   },
   {
-    id: 'farm', tier: 1, score: (_, s) => (s.gp >= MIN_GAMES ? over(s.cs / Math.max(1, s.minutes), 9.3) : 0),
+    id: 'farm', tier: 1, score: (_, s) => (s.gp >= MIN_GAMES ? over(s.cs / Math.max(1, s.minutes), 9.8) : 0),
     why: (_, s, n) => `${(s.cs / Math.max(1, s.minutes)).toFixed(1)} CS a minute in S${n}`,
     names: ['The Harvester', 'Combine', 'The Accountant', 'Golden Sickle', 'Every Last Minion', 'The Banker', 'Green Thumb', 'Tax Collector'],
   },
   {
-    id: 'lane', tier: 1, score: (_, s) => over(stat(s, s.goldDiff15), 500),
+    id: 'lane', tier: 1, score: (_, s) => over(stat(s, s.goldDiff15), 750),
     why: (_, s, n) => `+${Math.round(s.goldDiff15 / s.gp)} gold at 15 in S${n}`,
     names: ['The Bully', 'Steamroller', 'Lane Tyrant', 'The Landlord', 'Pressure Cooker', 'The Vice', 'Bulldozer', 'Fifteen Minute Fame', 'The Eviction Notice'],
   },
   {
-    id: 'glue', tier: 1, score: (_, s) => over(stat(s, s.kp), 0.72),
+    id: 'glue', tier: 1, score: (_, s) => over(stat(s, s.kp), 0.8),
     why: (_, s, n) => `in ${Math.round((s.kp / s.gp) * 100)}% of the kills in S${n}`,
     names: ['Everywhere', 'The Glue', 'Omnipresent', 'The Connector', 'Third Man', 'Always There', 'The Switchboard', 'Clockwork'],
   },
   {
-    id: 'vision', tier: 1, score: (p, s) => (p.role === 'SUP' ? over(stat(s, s.wards), 44) : 0),
+    id: 'vision', tier: 1, score: (p, s) => (p.role === 'SUP' ? over(stat(s, s.wards), 52) : 0),
     why: (_, s, n) => `${Math.round(s.wards / s.gp)} wards a game in S${n}`,
     names: ['Lighthouse', 'The Watchtower', 'All Seeing', 'Night Vision', 'The Cartographer', 'Lantern Bearer', 'Big Brother', 'The Oracle'],
   },
   {
-    id: 'steals', tier: 1, score: (_, s) => (s.gp >= MIN_GAMES ? over(s.steals, 4) : 0),
+    id: 'steals', tier: 1, score: (_, s) => (s.gp >= MIN_GAMES ? over(s.steals, 5) : 0),
     why: (_, s, n) => `${s.steals} stolen objectives in S${n}`,
     names: ['The Thief', 'Sticky Fingers', 'The Pickpocket', 'Smite Club', 'Grand Larceny', 'The Burglar', 'Cat Burglar', 'Yoink'],
   },
   {
-    id: 'saves', tier: 1, score: (_, s) => over(stat(s, s.saves), 1.2),
+    id: 'saves', tier: 1, score: (_, s) => over(stat(s, s.saves), 1.8),
     why: (_, s, n) => `${s.saves} teammates saved in S${n}`,
     names: ['Guardian Angel', 'The Lifeguard', 'The Shield', 'Safety Net', 'The Medic', 'Bodyguard', 'The Parachute', 'Not Today'],
   },
   {
-    id: 'onetrick', tier: 1, score: (_, s) => (s.gp >= MIN_GAMES ? over((topChamp(s)?.[1] ?? 0) / s.gp, 0.55) : 0),
+    id: 'onetrick', tier: 1, score: (_, s) => (s.gp >= MIN_GAMES ? over((topChamp(s)?.[1] ?? 0) / s.gp, 0.68) : 0),
     why: (_, s, n) => `${topChamp(s)![1]} games on ${topChamp(s)![0]} in S${n}`,
     names: (_, s) => {
       const champ = topChamp(s)![0];
@@ -177,17 +177,17 @@ export const DEEDS: Deed[] = [
     },
   },
   {
-    id: 'winner', tier: 1, score: (_, s) => over(stat(s, s.wins), 0.75),
+    id: 'winner', tier: 1, score: (p, s) => (p.ratings.ovr >= 64 ? over(stat(s, s.wins), 0.86) : 0),
     why: (_, s, n) => `won ${s.wins} of ${s.gp} in S${n}`,
     names: ['The Winner', 'Victory Lap', 'Good Vibes', 'The Talisman', 'Green Light', 'Sure Thing', 'The Rabbit’s Foot'],
   },
   {
-    id: 'prodigy', tier: 1, score: (p, s) => (p.age <= 18 && s.gp >= MIN_GAMES ? over(p.ratings.ovr, 56) : 0),
+    id: 'prodigy', tier: 1, score: (p, s) => (p.age <= 18 && s.gp >= MIN_GAMES ? over(p.ratings.ovr, 60) : 0),
     why: (p) => `already this good at ${p.age}`,
     names: ['The Kid', 'Wunderkind', 'Homework Due', 'The Sprout', 'Past Curfew', 'Rookie Wonder', 'The Future', 'Babyface'],
   },
   {
-    id: 'elder', tier: 1, score: (p, s) => (p.age >= 29 && s.gp >= MIN_GAMES ? over(p.ratings.ovr, 56) : 0),
+    id: 'elder', tier: 1, score: (p, s) => (p.age >= 30 && s.gp >= MIN_GAMES ? over(p.ratings.ovr, 60) : 0),
     why: (p) => `still starting at ${p.age}`,
     names: only('SUP', ['Grandparent Gank', 'The Old Lantern', 'The Sage', 'Elder Statesperson'], [
       'The Old Guard', 'Vintage', 'The Sage', 'Antique Roadshow', 'Silverback', 'The Professor', 'Fine Wine',
@@ -207,7 +207,7 @@ export const nicknameOf = (p: Player | undefined) => p?.epithet?.name;
 export function awardEpithets(state: LeagueState, season = state.season, quiet = false): void {
   const active = state.players.filter((p) => p.tid >= 0);
   const taken = new Set(state.players.flatMap((p) => (p.epithet && p.tid !== -2 ? [p.epithet.name] : [])));
-  const cap = state.teams.length * PER_CLUB;
+  const cap = Math.max(6, Math.round(state.teams.length * 0.65));
   let held = active.filter((p) => p.epithet).length;
 
   const found = active.flatMap((p) => {
@@ -225,6 +225,9 @@ export function awardEpithets(state: LeagueState, season = state.season, quiet =
   for (const { p, totals, deed } of found) {
     if (!p.epithet) {
       if (held >= cap || fresh >= NEW_AT_ONCE) continue;
+      if (deed.tier < 2 && p.ratings.ovr < 58) continue;
+      const clubHeld = active.filter((x) => x.tid === p.tid && x.epithet).length;
+      if (clubHeld >= (deed.tier >= 2 ? 2 : PER_CLUB)) continue;
     }
     const free = namesOf(deed, p, totals).filter((n) => !taken.has(n));
     if (free.length === 0) continue;

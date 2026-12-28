@@ -4,6 +4,7 @@ import { simulateGame } from '../gameSim';
 import { getGameStory } from '../story/gameStory';
 import { awardEpithets } from '../story/nicknames';
 import { readChronicle, seasonStories } from '../story/seasonStory';
+import { DUO_BOND, MAX_LEAGUE_DUOS, recordBonds } from '../duos';
 import { getTeamStarters } from '../ratings';
 import { withSeed } from '../../utils/seededRandom';
 import { LeagueState } from '../../types';
@@ -47,8 +48,8 @@ describe('Narrative', () => {
       expect(chronicle.map((c) => c.season)).toEqual([s.season - 1, s.season - 2]);
       for (const c of chronicle) expect(c.entries.length).toBeGreaterThan(2);
       const names = s.players.filter((p) => p.tid >= 0 && p.epithet).map((p) => p.epithet!.name);
-      expect(names.length).toBeGreaterThan(5);
-      expect(names.length).toBeLessThanOrEqual(s.teams.length * 2 + 1);
+      expect(names.length).toBeGreaterThanOrEqual(2);
+      expect(names.length).toBeLessThanOrEqual(Math.max(8, Math.round(s.teams.length * 0.65) + 1));
       expect(new Set(names).size).toBe(names.length);
     });
   }, 120_000);
@@ -71,5 +72,35 @@ describe('Narrative', () => {
     const s = createNewLeague();
     awardEpithets(s);
     expect(s.players.some((p) => p.epithet)).toBe(false);
+  });
+
+  it('keeps signature duos rare, win-driven, and capped league-wide', () => {
+    const s = createNewLeague();
+    const players = new Map(s.players.map((p) => [p.pid, p]));
+    const box = (tid: number, won: boolean) => ({
+      tid,
+      won,
+      players: s.players.filter((p) => p.tid === tid && p.rosterSlot < 5).map((p) => ({ pid: p.pid })),
+    });
+    // Losses build bond slowly and should not form a signature duo
+    s.teams[0].wins = 1;
+    s.teams[0].losses = 10;
+    for (let i = 0; i < 40; i++) {
+      recordBonds(s, { blue: box(0, false), red: box(1, true), playoffs: false } as never, players);
+    }
+    expect(s.players.some((p) => p.tid === 0 && p.duo)).toBe(false);
+
+    // Winning teams can form duos, but total active duos stay capped league-wide
+    const leagueCap = Math.max(MAX_LEAGUE_DUOS, Math.floor(s.teams.length / 3));
+    for (let tid = 0; tid < s.teams.length; tid++) {
+      const opp = (tid + 1) % s.teams.length;
+      s.teams[tid].wins = 12;
+      s.teams[tid].losses = 2;
+      for (let i = 0; i < DUO_BOND; i++) {
+        recordBonds(s, { blue: box(tid, true), red: box(opp, false), playoffs: false } as never, players);
+      }
+    }
+    const activeTeams = new Set(s.players.filter((p) => p.tid >= 0 && p.duo).map((p) => p.tid));
+    expect(activeTeams.size).toBe(leagueCap);
   });
 });

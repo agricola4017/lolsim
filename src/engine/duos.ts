@@ -9,7 +9,9 @@ import { sameClass } from './round2/upgrades';
  */
 
 /** Shared matches needed, with playoff games counting double and deciders four times. */
-export const DUO_BOND = 40;
+export const DUO_BOND = 55;
+/** League-wide cap so signature duos remain genuinely rare and special. */
+export const MAX_LEAGUE_DUOS = 4;
 
 const FIRST = ['Midnight', 'Paper', 'Glass', 'Thunder', 'Velvet', 'Iron', 'Phantom', 'Sunset', 'Quiet', 'Neon',
   'Frozen', 'Lantern', 'Copper', 'Hollow', 'Scarlet', 'Lucky', 'Double', 'Second', 'Northern', 'Last'];
@@ -36,20 +38,32 @@ export function recordBonds(state: LeagueState, game: GameRecord, players: Map<n
       for (let j = i + 1; j < squad.length; j++) {
         const [a, b] = [squad[i], squad[j]];
         const key = bondKey(a.pid, b.pid);
-        // Winning together counts for a little more
-        // A class that came up together knows each other already
+        // Winning together builds a bond much faster than losing; a class that came up together starts closer
         const closeness = sameClass(state, a.pid, b.pid) ? 1.25 : 1;
         const comms = a.synergyRamp || b.synergyRamp ? 0.5 : 1;
-        team.bonds[key] = (team.bonds[key] ?? 0) + (worth + (box.won ? 0.25 : 0)) * closeness * comms;
-        if (team.bonds[key] >= DUO_BOND && !a.duo && !b.duo) formDuo(state, a, b);
+        team.bonds[key] = (team.bonds[key] ?? 0) + (box.won ? worth * 1.1 : worth * 0.2) * closeness * comms;
+        if (
+          team.bonds[key] >= DUO_BOND &&
+          !a.duo &&
+          !b.duo &&
+          box.won &&
+          (game.playoffs || team.wins + team.losses < 6 || team.wins >= team.losses)
+        ) {
+          formDuo(state, a, b);
+        }
       }
     }
   }
 }
 
 function formDuo(state: LeagueState, a: Player, b: Player): void {
-  // One duo a team, so it stays something special
+  // One duo a team, and strictly capped league-wide so signature plays stay special
   if (state.players.some((p) => p.tid === a.tid && p.duo)) return;
+  const activeDuos = new Set(
+    state.players.filter((p) => p.tid >= 0 && p.duo).map((p) => p.tid)
+  ).size;
+  const leagueCap = Math.max(MAX_LEAGUE_DUOS, Math.floor(state.teams.length / 3));
+  if (activeDuos >= leagueCap) return;
   const old = inheritedPlay(state, a, b);
   const play = old?.play ?? playName(a.pid, b.pid, state.season);
   a.duo = { pid: b.pid, ign: b.ign, play };

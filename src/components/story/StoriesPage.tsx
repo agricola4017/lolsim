@@ -74,7 +74,7 @@ export const StoriesPage: React.FC<Props> = ({ state, ...on }) => {
               {duos.map((d) => (
                 <li key={`${d.a.pid}-${d.b.pid}`}>
                   <span>
-                    {player(d.a.pid, d.a.ign)} + {player(d.b.pid, d.b.ign)}
+                    {player(d.a.pid, d.a.ign)} + {player(d.b.pid, d.b.ign)}{' '}
                     <span className="preview-sub">
                       {ab(d.tid)} · the {d.play} · {d.wins}-{d.games - d.wins}
                     </span>
@@ -91,7 +91,7 @@ export const StoriesPage: React.FC<Props> = ({ state, ...on }) => {
               {named.map((p) => (
                 <li key={p.pid}>
                   <span>
-                    {player(p.pid, p.ign)} <span className="nick">“{p.epithet!.name}”</span>
+                    {player(p.pid, p.ign)} <span className="nick">“{p.epithet!.name}”</span>{' '}
                     <span className="preview-sub">
                       {ab(p.tid)} · {p.epithet!.why}
                     </span>
