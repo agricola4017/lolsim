@@ -1,4 +1,5 @@
 import { clashOn } from '../engine/clash';
+import { isMultiDayFaActive } from '../engine/freeAgency';
 import { canSkipToFinal, finalName, waitingForMatch } from '../engine/skips';
 import { userPlace, windowOpen } from '../engine/worldsPrep';
 import { LeagueState } from '../types';
@@ -101,6 +102,23 @@ export function getPlayActions(state: LeagueState, handlers: PlayActionHandlers)
     case 'RESIGNING':
       return [{ id: 'next', label: 'Move on to free agency', short: 'Next', run: handlers.advancePhase }];
     case 'FREE_AGENCY':
+      if (isMultiDayFaActive(state) && state.freeAgency!.day < state.freeAgency!.totalDays) {
+        const fa = state.freeAgency!;
+        return [
+          {
+            id: 'fa_day',
+            label: `Next FA Day (Day ${fa.day + 1}/${fa.totalDays})`,
+            short: `Day ${fa.day + 1}/${fa.totalDays}`,
+            run: handlers.simNextDay,
+          },
+          {
+            id: 'next',
+            label: `Finish FA → Season ${state.season + 1}`,
+            short: 'Finish FA',
+            run: handlers.advancePhase,
+          },
+        ];
+      }
       return [
         {
           id: 'next',

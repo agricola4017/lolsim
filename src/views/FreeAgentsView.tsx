@@ -1,14 +1,42 @@
 import { useMemo, useState, type CSSProperties } from 'react';
-import { CheckCircle2, AlertCircle, Search, UserPlus, Scale } from 'lucide-react';
-import { PlayerLine } from '../components/PlayerLine';
-import { useShowMore } from '../components/ShowMore';
-import { PlayerAvatar } from '../components/PlayerAvatar';
-import { RegionPill } from '../components/RegionPill';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Compass,
+  Handshake,
+  Scale,
+  Search,
+  ShoppingBag,
+  Sparkles,
+  Trash2,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import { ArchetypeBadge } from '../components/ArchetypeBadge';
 import { FreeAgentCompare } from '../components/FreeAgentCompare';
+import { PlayerAvatar } from '../components/PlayerAvatar';
+import { PlayerLine } from '../components/PlayerLine';
+import { RegionPill } from '../components/RegionPill';
+import { useShowMore } from '../components/ShowMore';
+import {
+  buildAdvisorBrief,
+  canSignFreeAgentToday,
+  computeClubAppeal,
+  faSigningChance,
+  getPrevSeasonMetrics,
+  hasScoutAdvisor,
+  isMultiDayFaActive,
+  MAX_FA_PROMISES,
+  projectRosterWithTargets,
+  SCOUT_ADVISOR_COST,
+} from '../engine/freeAgency';
+import { getContractRequest, getFaTrust } from '../engine/frontOffice';
 import { importCap, importsUnlimited, isResident, starterImportCount } from '../engine/imports';
-import { calcContractDemand, calcPlayerValue } from '../engine/ratings';
 import { getTeamPayroll } from '../engine/league';
+import { calcPlayerValue } from '../engine/ratings';
+import { isCompetitive, rivalInterest, rivalSignings } from '../engine/rivalClubs';
+import { potMid, potText } from '../engine/scouting';
+import { askingPrice } from '../engine/storyline';
 import {
   ARCHETYPE_LABELS,
   LeagueState,
@@ -18,26 +46,56 @@ import {
   ROLES,
   SKILL_BADGE_INFO,
 } from '../types';
-import { formatMoney } from '../utils/format';
-import { potMid, potText } from '../engine/scouting';
-import { askingPrice } from '../engine/storyline';
-import { isCompetitive, rivalInterest, rivalSignings } from '../engine/rivalClubs';
+import { formatMoney, getRatingColor } from '../utils/format';
+
+export type FaSortKey = 'ovr' | 'pot' | 'age' | 'ask' | 'value' | 'impact';
+
+export interface FreeAgentsUiState {
+  season: number;
+  slotId: string;
+  search: string;
+  roleFilter: Role | 'ALL';
+  archetypeFilter: PlayerArchetype | 'ALL';
+  affordableOnly: boolean;
+  intlOnly: boolean;
+  sortBy: FaSortKey;
+  sortDesc: boolean;
+  bonusDeals: boolean;
+  cartPids: number[];
+}
+
+export const DEFAULT_FA_UI_STATE: Omit<FreeAgentsUiState, 'season' | 'slotId'> = {
+  search: '',
+  roleFilter: 'ALL',
+  archetypeFilter: 'ALL',
+  affordableOnly: false,
+  intlOnly: false,
+  sortBy: 'ovr',
+  sortDesc: true,
+  bonusDeals: false,
+  cartPids: [],
+};
 
 export interface FreeAgentsViewProps {
   state: LeagueState;
+  uiState?: FreeAgentsUiState;
+  onUiStateChange?: (next: FreeAgentsUiState) => void;
   onSignPlayer: (
     pid: number,
     amount?: number,
     years?: number,
     withBonus?: boolean
   ) => { ok: boolean; error?: string; pending?: boolean };
+  onMakePromise?: (pid: number) => { ok: boolean; error?: string };
+  onBreakPromise?: (pid: number) => { ok: boolean; error?: string };
+  onAdvanceFaDay?: () => void;
+  onFinishFa?: () => void;
+  onHireAdvisor?: () => { ok: boolean; error?: string };
   onSelectPlayer: (pid: number) => void;
   onComparePlayer: (pid: number) => void;
   onQuickScoutPlayer?: (pid: number) => void;
   onNavigate?: (target: string) => void;
 }
-
-type SortKey = 'ovr' | 'pot' | 'age' | 'ask' | 'value';
 
 const ROLE_BG: Record<Role, string> = {
   TOP: '#d97706',
@@ -62,21 +120,52 @@ function getCapTypeLabel(capType: LeagueState['settings']['capType']): string {
   return 'No Cap';
 }
 
+function requestBadgeText(req: ReturnType<typeof getContractRequest>): string | undefined {
+  if (!req) return undefined;
+  if (req.kind === 'growth_team') return 'Wants: Growth';
+  if (req.kind === 'combo_sign') return `Combo: ${req.partnerIgn ?? 'Partner'}`;
+  if (req.kind === 'starter') return 'Wants: Starter';
+  return 'Wants: Playoffs';
+}
+
 export function FreeAgentsView({
   state,
+  uiState,
+  onUiStateChange,
   onSignPlayer,
+  onMakePromise,
+  onBreakPromise,
+  onAdvanceFaDay,
+  onFinishFa,
+  onHireAdvisor,
   onSelectPlayer,
   onComparePlayer,
   onQuickScoutPlayer,
   onNavigate,
 }: FreeAgentsViewProps) {
-  const [search, setSearch] = useState('');
-  const [roleFilter, setRoleFilter] = useState<Role | 'ALL'>('ALL');
-  const [archetypeFilter, setArchetypeFilter] = useState<PlayerArchetype | 'ALL'>('ALL');
-  const [affordableOnly, setAffordableOnly] = useState(false);
-  const [intlOnly, setIntlOnly] = useState(false);
-  const [sortBy, setSortBy] = useState<SortKey>('ovr');
-  const [sortDesc, setSortDesc] = useState(true);
+  const [localUi, setLocalUi] = useState<FreeAgentsUiState>(() => ({
+    ...DEFAULT_FA_UI_STATE,
+    season: state.season,
+    slotId: 'local',
+  }));
+  const ui = uiState ?? localUi;
+  const patchUi = (patch: Partial<Omit<FreeAgentsUiState, 'season' | 'slotId'>>) => {
+    const next: FreeAgentsUiState = { ...ui, ...patch };
+    if (onUiStateChange) onUiStateChange(next);
+    else setLocalUi(next);
+  };
+
+  const {
+    search,
+    roleFilter,
+    archetypeFilter,
+    affordableOnly,
+    intlOnly,
+    sortBy,
+    sortDesc,
+    bonusDeals,
+  } = ui;
+
   const [comparePid, setComparePid] = useState<number | null>(null);
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -95,6 +184,54 @@ export function FreeAgentsView({
     [state.players, state.userTid]
   );
 
+  const multiDay = isMultiDayFaActive(state);
+  const fa = multiDay ? state.freeAgency! : undefined;
+  const dailyCheck = canSignFreeAgentToday(state);
+  const trust = getFaTrust(userTeam);
+  const appeal = useMemo(() => computeClubAppeal(state, state.userTid), [state]);
+  const promisedSet = useMemo(
+    () => new Set(fa?.promises.map((pr) => pr.pid) ?? []),
+    [fa?.promises]
+  );
+
+  // Auto-prune players who are no longer free agents
+  const cartPids = useMemo(
+    () =>
+      ui.cartPids.filter((pid) =>
+        state.players.some((p) => p.pid === pid && p.tid === -1)
+      ),
+    [ui.cartPids, state.players]
+  );
+  const cartSet = useMemo(() => new Set(cartPids), [cartPids]);
+
+  const toggleCart = (pid: number) => {
+    const next = cartSet.has(pid)
+      ? cartPids.filter((id) => id !== pid)
+      : [...cartPids, pid];
+    patchUi({ cartPids: next });
+  };
+
+  const addMultipleToCart = (pids: number[]) => {
+    const valid = pids.filter((pid) =>
+      state.players.some((p) => p.pid === pid && p.tid === -1)
+    );
+    patchUi({ cartPids: [...new Set([...cartPids, ...valid])] });
+  };
+
+  const cartProjection = useMemo(
+    () =>
+      cartPids.length > 0
+        ? projectRosterWithTargets(state, cartPids, { bonusDeals })
+        : undefined,
+    [state, cartPids, bonusDeals]
+  );
+
+  const advisorActive = hasScoutAdvisor(state);
+  const advisorIdeas = useMemo(
+    () => (advisorActive ? buildAdvisorBrief(state, cartPids) : []),
+    [advisorActive, state, cartPids]
+  );
+
   const expiringPlayers = useMemo(() => {
     if (state.phase !== 'RESIGNING') return [];
     return state.players
@@ -110,7 +247,10 @@ export function FreeAgentsView({
         const demand = askingPrice(state, p);
         const value = calcPlayerValue(p);
         const affordable = capType === 'none' || payroll + demand.amount <= salaryCap;
-        return { player: p, demand, value, affordable };
+        const metrics = getPrevSeasonMetrics(state, p);
+        const request = getContractRequest(state, p);
+        const odds = faSigningChance(state, p);
+        return { player: p, demand, value, affordable, metrics, request, odds };
       })
       .filter(({ player, affordable }) => {
         if (q && !player.ign.toLowerCase().includes(q)) return false;
@@ -139,13 +279,16 @@ export function FreeAgentsView({
         case 'value':
           diff = a.value - b.value;
           break;
+        case 'impact':
+          diff = (a.metrics?.impact ?? -1) - (b.metrics?.impact ?? -1);
+          break;
       }
       return sortDesc ? -diff : diff;
     });
 
     return list;
   }, [
-    state.players,
+    state,
     search,
     roleFilter,
     archetypeFilter,
@@ -153,8 +296,6 @@ export function FreeAgentsView({
     intlOnly,
     sortBy,
     sortDesc,
-    minContract,
-    maxContract,
     capType,
     payroll,
     salaryCap,
@@ -169,6 +310,14 @@ export function FreeAgentsView({
   };
 
   const { shown, more } = useShowMore(freeAgents, 15);
+  const shownImpacts = useMemo(() => {
+    const map = new Map<number, ReturnType<typeof projectRosterWithTargets>>();
+    for (const row of shown) {
+      map.set(row.player.pid, projectRosterWithTargets(state, [row.player.pid], { bonusDeals }));
+    }
+    return map;
+  }, [shown, state, bonusDeals]);
+
   const weakest = state.players
     .filter((p) => p.tid === state.userTid && p.rosterSlot < 5)
     .sort((a, b) => a.ratings.ovr - b.ratings.ovr)[0];
@@ -176,27 +325,27 @@ export function FreeAgentsView({
     ? state.players.filter((p) => p.tid === -1 && p.role === weakest.role && p.ratings.ovr > weakest.ratings.ovr).length
     : 0;
 
-  const handleSortHeader = (key: SortKey) => {
+  const handleSortHeader = (key: FaSortKey) => {
     if (sortBy === key) {
-      setSortDesc((prev) => !prev);
+      patchUi({ sortDesc: !sortDesc });
     } else {
-      setSortBy(key);
-      setSortDesc(key !== 'age' && key !== 'ask');
+      patchUi({ sortBy: key, sortDesc: key !== 'age' && key !== 'ask' });
     }
   };
 
-  const [bonusDeals, setBonusDeals] = useState(false);
-
   const handleSign = (p: Player, amount: number, years: number, isResign: boolean) => {
     const res = onSignPlayer(p.pid, amount, years, bonusDeals);
-    // The talk at the kitchen table reports its own result
     if (res.pending) return;
     if (res.ok) {
+      if (cartSet.has(p.pid)) {
+        patchUi({ cartPids: cartPids.filter((id) => id !== p.pid) });
+      }
       setToast({
         ok: true,
-        text: bonusDeals && state.settings.realBudget
-          ? `${isResign ? 'Re-signed' : 'Signed'} ${p.ign} on a bonus deal (${years}yr).`
-          : `${isResign ? 'Re-signed' : 'Signed'} ${p.ign} for ${formatMoney(amount)}/yr (${years}yr).`,
+        text:
+          bonusDeals && state.settings.realBudget
+            ? `${isResign ? 'Re-signed' : 'Signed'} ${p.ign} on a bonus deal (${years}yr).`
+            : `${isResign ? 'Re-signed' : 'Signed'} ${p.ign} for ${formatMoney(amount)}/yr (${years}yr).`,
       });
     } else {
       setToast({
@@ -206,7 +355,31 @@ export function FreeAgentsView({
     }
   };
 
-  const sortIndicator = (key: SortKey) => {
+  const handlePromiseToggle = (p: Player) => {
+    if (promisedSet.has(p.pid)) {
+      const res = onBreakPromise?.(p.pid);
+      if (res) {
+        setToast({
+          ok: res.ok,
+          text: res.ok
+            ? `Withdrew your verbal promise to ${p.ign} (-10 FA Trust).`
+            : res.error ?? 'Could not withdraw promise.',
+        });
+      }
+    } else {
+      const res = onMakePromise?.(p.pid);
+      if (res) {
+        setToast({
+          ok: res.ok,
+          text: res.ok
+            ? `Promised ${p.ign} a contract offer (improves hold odds against rivals).`
+            : res.error ?? 'Could not make promise.',
+        });
+      }
+    }
+  };
+
+  const sortIndicator = (key: FaSortKey) => {
     if (sortBy !== key) return '';
     return sortDesc ? ' ▼' : ' ▲';
   };
@@ -240,6 +413,120 @@ export function FreeAgentsView({
           </span>
         </div>
       </div>
+
+      {/* Multi-Day FA Window & Club Trust Banner */}
+      {(fa || trust < 70) && (
+        <div
+          className="card"
+          style={{
+            borderLeft: `4px solid ${
+              trust < 60
+                ? 'var(--accent-red)'
+                : fa?.signedToday
+                  ? 'var(--accent-amber)'
+                  : 'var(--accent-green)'
+            }`,
+            fontSize: 13,
+          }}
+        >
+          <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 10 }}>
+            <div className="stack" style={{ gap: 4 }}>
+              <div className="row-wrap" style={{ gap: 6 }}>
+                {fa && (
+                  <span
+                    className="badge"
+                    style={{
+                      background: 'rgba(37, 99, 235, 0.14)',
+                      color: 'var(--accent-blue)',
+                      fontWeight: 800,
+                    }}
+                  >
+                    FA Day {fa.day}/{fa.totalDays}
+                  </span>
+                )}
+                {fa && (
+                  <span
+                    className="badge"
+                    style={{
+                      background: dailyCheck.ok ? 'var(--row-success)' : 'var(--row-warning)',
+                      color: dailyCheck.ok ? 'var(--accent-green)' : 'var(--accent-amber)',
+                      fontWeight: 700,
+                    }}
+                  >
+                    {dailyCheck.ok ? '1 signing available today' : "Today's signing used"}
+                  </span>
+                )}
+                <span
+                  className="badge"
+                  style={{
+                    background:
+                      trust >= 70
+                        ? 'var(--row-success)'
+                        : trust >= 50
+                          ? 'var(--row-warning)'
+                          : 'var(--row-danger)',
+                    color:
+                      trust >= 70
+                        ? 'var(--accent-green)'
+                        : trust >= 50
+                          ? 'var(--accent-amber)'
+                          : 'var(--accent-red)',
+                  }}
+                >
+                  FA Trust {trust}/100
+                </span>
+                {fa && (
+                  <span className="preview-sub">
+                    Promises: {fa.promises.length}/{MAX_FA_PROMISES}
+                  </span>
+                )}
+              </div>
+              <div className="preview-sub">
+                Appeal: {appeal.prestigeLabel} (#{appeal.contenderRank}) · {appeal.devLabel}
+                {trust < 70 && ' — low trust reduces signing odds (offset by prestige & dev appeal)'}
+              </div>
+            </div>
+
+            {fa && (
+              <div className="row-wrap" style={{ gap: 6 }}>
+                {fa.day < fa.totalDays && onAdvanceFaDay && (
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${fa.signedToday ? 'btn-primary' : ''}`}
+                    style={{ minHeight: 38 }}
+                    onClick={onAdvanceFaDay}
+                  >
+                    Next FA Day ({fa.day + 1}/{fa.totalDays})
+                  </button>
+                )}
+                {onFinishFa && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ minHeight: 38 }}
+                    onClick={onFinishFa}
+                  >
+                    Finish FA ›
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {fa && (fa.dailyLog?.length ?? 0) > 0 && (
+            <details style={{ marginTop: 8 }}>
+              <summary style={{ cursor: 'pointer', fontSize: 12, color: 'var(--text-muted)' }}>
+                FA daily log ({fa.dailyLog!.length}) — latest: {fa.dailyLog![0]}
+              </summary>
+              <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12 }}>
+                {fa.dailyLog!.slice(1).map((line, i) => (
+                  <li key={i}>{line}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
 
       {/* Payroll vs Salary Cap KPI Summary */}
       <div className="grid-4">
@@ -290,6 +577,331 @@ export function FreeAgentsView({
           <div className="kpi-sub">{freeAgents.length} shown with filters</div>
         </div>
       </div>
+
+      {/* Paid Scout Advisor Brief */}
+      {!state.settings.spectatorMode && (
+        <div
+          className="card"
+          style={{
+            borderLeft: `4px solid ${advisorActive ? 'var(--accent-blue)' : 'var(--border-strong)'}`,
+          }}
+        >
+          <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 8 }}>
+            <div className="row-wrap" style={{ gap: 6 }}>
+              <Compass size={15} color="var(--accent-blue)" />
+              <strong style={{ fontSize: 13.5 }}>Scout Advisor</strong>
+              {advisorActive && (
+                <span className="badge" style={{ background: 'rgba(37,99,235,0.12)', color: 'var(--accent-blue)', fontSize: 11 }}>
+                  Active for S{state.season}
+                </span>
+              )}
+            </div>
+            {!advisorActive && onHireAdvisor && (
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                style={{ minHeight: 38 }}
+                onClick={() => {
+                  const res = onHireAdvisor();
+                  setToast({
+                    ok: res.ok,
+                    text: res.ok
+                      ? `Hired Scout Advisor for S${state.season} (${formatMoney(SCOUT_ADVISOR_COST)}).`
+                      : res.error ?? 'Could not hire advisor.',
+                  });
+                }}
+              >
+                <Sparkles size={13} />
+                Hire Advisor ({formatMoney(SCOUT_ADVISOR_COST)})
+              </button>
+            )}
+          </div>
+          {!advisorActive ? (
+            <p className="preview-sub" style={{ margin: '6px 0 0' }}>
+              Get tailored upgrade picks, value/youth targets, combo packages, and promise/trust advice for this market. Free with a Level 3 Academy.
+            </p>
+          ) : advisorIdeas.length === 0 ? (
+            <p className="preview-sub" style={{ margin: '6px 0 0' }}>
+              No standout recommendations remain in the current pool.
+            </p>
+          ) : (
+            <div className="stack" style={{ gap: 6, marginTop: 8 }}>
+              {advisorIdeas.map((idea) => {
+                const allInCart = idea.pids.length > 0 && idea.pids.every((id) => cartSet.has(id));
+                return (
+                  <div
+                    key={idea.id}
+                    className="row-wrap"
+                    style={{
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      padding: '7px 10px',
+                      borderRadius: 'var(--radius)',
+                      background: 'var(--bg-surface-alt)',
+                      border: '1px solid var(--border)',
+                    }}
+                  >
+                    <div style={{ flex: '1 1 200px', minWidth: 0 }}>
+                      <div className="row-wrap" style={{ gap: 6 }}>
+                        <span className="badge" style={{ fontSize: 10, background: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
+                          {idea.tag}
+                        </span>
+                        <strong style={{ fontSize: 12.5 }}>{idea.title}</strong>
+                      </div>
+                      <div className="preview-sub" style={{ marginTop: 2 }}>{idea.detail}</div>
+                    </div>
+                    {idea.actionLabel && idea.pids.length > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        style={{ minHeight: 36 }}
+                        disabled={allInCart}
+                        onClick={() => addMultipleToCart(idea.pids)}
+                      >
+                        {allInCart ? 'In cart' : idea.actionLabel}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Shopping Cart / Signing Plan Panel */}
+      {cartPids.length > 0 && cartProjection && (
+        <div
+          className="card"
+          style={{
+            borderColor:
+              cartProjection.fitsCap && cartProjection.fitsBudget && cartProjection.fitsImports
+                ? 'var(--accent-green)'
+                : 'var(--accent-red)',
+            borderLeftWidth: 4,
+          }}
+        >
+          <div className="row-wrap" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+            <div className="row-wrap" style={{ gap: 6 }}>
+              <ShoppingBag size={15} />
+              <strong>Signing Cart ({cartPids.length})</strong>
+              <span
+                className="badge"
+                style={{
+                  background:
+                    cartProjection.fitsCap && cartProjection.fitsBudget && cartProjection.fitsImports
+                      ? 'var(--row-success)'
+                      : 'var(--row-danger)',
+                  color:
+                    cartProjection.fitsCap && cartProjection.fitsBudget && cartProjection.fitsImports
+                      ? 'var(--accent-green)'
+                      : 'var(--accent-red)',
+                }}
+              >
+                {cartProjection.fitsCap && cartProjection.fitsBudget && cartProjection.fitsImports
+                  ? 'Fits roster plan'
+                  : 'Check constraints'}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => patchUi({ cartPids: [] })}
+            >
+              <Trash2 size={12} />
+              Clear
+            </button>
+          </div>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))',
+              gap: 6,
+              marginBottom: 8,
+            }}
+          >
+            <div className="kpi-tile" style={{ padding: '7px 9px' }}>
+              <div className="kpi-label">Cart Cost</div>
+              <div style={{ fontWeight: 800, fontSize: 14 }}>{formatMoney(cartProjection.totalCost)}/yr</div>
+            </div>
+            <div className="kpi-tile" style={{ padding: '7px 9px' }}>
+              <div className="kpi-label">Team OVR</div>
+              <div style={{ fontWeight: 800, fontSize: 14 }}>
+                {cartProjection.currentTeamOvr} →{' '}
+                <span style={{ color: cartProjection.ovrDelta > 0 ? 'var(--accent-green)' : cartProjection.ovrDelta < 0 ? 'var(--accent-red)' : undefined }}>
+                  {cartProjection.projectedTeamOvr} ({cartProjection.ovrDelta >= 0 ? '+' : ''}{cartProjection.ovrDelta})
+                </span>
+              </div>
+            </div>
+            <div className="kpi-tile" style={{ padding: '7px 9px' }}>
+              <div className="kpi-label">Proj. Rank</div>
+              <div style={{ fontWeight: 800, fontSize: 14 }}>
+                #{cartProjection.currentRank} →{' '}
+                <span style={{ color: cartProjection.rankDelta > 0 ? 'var(--accent-green)' : cartProjection.rankDelta < 0 ? 'var(--accent-red)' : undefined }}>
+                  #{cartProjection.projectedRank}
+                </span>
+              </div>
+            </div>
+            <div className="kpi-tile" style={{ padding: '7px 9px' }}>
+              <div className="kpi-label">Cash / Cap Left</div>
+              <div
+                style={{
+                  fontWeight: 800,
+                  fontSize: 14,
+                  color:
+                    !cartProjection.fitsCap || !cartProjection.fitsBudget
+                      ? 'var(--accent-red)'
+                      : 'var(--accent-green)',
+                }}
+              >
+                {capType === 'none'
+                  ? 'Open'
+                  : formatMoney(cartProjection.projectedCapSpace)}
+              </div>
+            </div>
+            {!unlimitedImports && (
+              <div className="kpi-tile" style={{ padding: '7px 9px' }}>
+                <div className="kpi-label">Imports</div>
+                <div
+                  style={{
+                    fontWeight: 800,
+                    fontSize: 14,
+                    color: cartProjection.fitsImports ? undefined : 'var(--accent-red)',
+                  }}
+                >
+                  {cartProjection.projectedStarterImports}/{maxImports}
+                </div>
+              </div>
+            )}
+            <div className="kpi-tile" style={{ padding: '7px 9px' }}>
+              <div className="kpi-label">Roster Size</div>
+              <div style={{ fontWeight: 800, fontSize: 14 }}>
+                {userRosterCount} → {cartProjection.projectedRosterSize}
+              </div>
+            </div>
+          </div>
+
+          {(!cartProjection.fitsCap ||
+            !cartProjection.fitsBudget ||
+            !cartProjection.fitsImports ||
+            cartProjection.duplicateRoles.length > 0 ||
+            cartProjection.remainingHoles.length > 0) && (
+            <div className="stack" style={{ gap: 2, marginBottom: 8, fontSize: 12 }}>
+              {!cartProjection.fitsCap && (
+                <span style={{ color: 'var(--accent-red)', fontWeight: 600 }}>
+                  • Over Hard Cap by {formatMoney(Math.abs(cartProjection.projectedCapSpace))}.
+                </span>
+              )}
+              {!cartProjection.fitsBudget && (
+                <span style={{ color: 'var(--accent-red)', fontWeight: 600 }}>
+                  • Not enough spendable cash for this combination.
+                </span>
+              )}
+              {!cartProjection.fitsImports && (
+                <span style={{ color: 'var(--accent-red)', fontWeight: 600 }}>
+                  • Exceeds starter import cap ({cartProjection.projectedStarterImports}/{maxImports}).
+                </span>
+              )}
+              {cartProjection.duplicateRoles.length > 0 && (
+                <span style={{ color: 'var(--accent-amber)' }}>
+                  • Duplicate target role(s): {cartProjection.duplicateRoles.join(', ')}.
+                </span>
+              )}
+              {cartProjection.remainingHoles.length > 0 && (
+                <span className="preview-sub">
+                  • Remaining roster hole(s): {cartProjection.remainingHoles.join(', ')}.
+                </span>
+              )}
+            </div>
+          )}
+
+          <div className="stack" style={{ gap: 6 }}>
+            {cartPids.map((pid) => {
+              const p = state.players.find((x) => x.pid === pid && x.tid === -1);
+              if (!p) return null;
+              const demand = askingPrice(state, p);
+              const req = getContractRequest(state, p);
+              const promised = promisedSet.has(pid);
+              const partnerMissing =
+                req?.kind === 'combo_sign' &&
+                req.partnerPid !== undefined &&
+                !cartSet.has(req.partnerPid) &&
+                state.players.some((x) => x.pid === req.partnerPid && x.tid === -1);
+
+              return (
+                <div
+                  key={pid}
+                  className="row-wrap"
+                  style={{
+                    justifyContent: 'space-between',
+                    gap: 6,
+                    padding: '6px 8px',
+                    borderRadius: 'var(--radius)',
+                    background: 'var(--bg-surface-alt)',
+                    border: '1px solid var(--border)',
+                    fontSize: 12.5,
+                  }}
+                >
+                  <div className="row-wrap" style={{ gap: 6 }}>
+                    <span className="badge role-badge" style={{ background: ROLE_BG[p.role] }}>
+                      {p.role}
+                    </span>
+                    <button type="button" className="player-link" onClick={() => onSelectPlayer(p.pid)}>
+                      {p.ign}
+                    </button>
+                    <span className="preview-sub">
+                      {p.ratings.ovr} OVR · {formatMoney(demand.amount)}/{demand.years}yr
+                    </span>
+                    {req && (
+                      <span className="badge" style={{ fontSize: 10, background: 'var(--row-warning)', color: 'var(--accent-amber)' }}>
+                        {requestBadgeText(req)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="row-wrap" style={{ gap: 4 }}>
+                    {partnerMissing && req?.partnerPid !== undefined && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => addMultipleToCart([req.partnerPid!])}
+                      >
+                        + {req.partnerIgn}
+                      </button>
+                    )}
+                    {fa && onMakePromise && (
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${promised ? 'btn-primary' : ''}`}
+                        onClick={() => handlePromiseToggle(p)}
+                      >
+                        <Handshake size={12} />
+                        {promised ? 'Promised' : 'Promise'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-success"
+                      disabled={fa ? !dailyCheck.ok : false}
+                      onClick={() => handleSign(p, demand.amount, demand.years, false)}
+                    >
+                      Sign
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      aria-label={`Remove ${p.ign} from cart`}
+                      onClick={() => toggleCart(pid)}
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Toast Feedback Banner */}
       {toast && (
@@ -414,7 +1026,11 @@ export function FreeAgentsView({
 
       {state.settings.realBudget && (
         <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 12.5 }}>
-          <input type="checkbox" checked={bonusDeals} onChange={(e) => setBonusDeals(e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={bonusDeals}
+            onChange={(e) => patchUi({ bonusDeals: e.target.checked })}
+          />
           <span>
             <strong>Offer bonus deals:</strong> 85% of the asking salary, plus 30% more if the player
             makes All-League, wins MVP or wins the title. Older players turn these down.
@@ -424,7 +1040,11 @@ export function FreeAgentsView({
 
       {state.phase === 'FREE_AGENCY' && isCompetitive(state) && !state.settings.spectatorMode && (
         <div className="card" style={{ fontSize: 13 }}>
-          <strong>Each time you sign someone, every rival may sign one player too.</strong>{' '}
+          <strong>
+            {fa
+              ? `Rivals bid when you advance each FA day (${fa.day}/${fa.totalDays}).`
+              : 'Each time you sign someone, every rival may sign one player too.'}
+          </strong>{' '}
           <span style={{ color: 'var(--text-muted)' }}>
             Rivals want {interest.size} {interest.size === 1 ? 'player' : 'players'} on this list.
           </span>
@@ -469,7 +1089,7 @@ export function FreeAgentsView({
             <button
               type="button"
               className="btn btn-sm"
-              onClick={() => setRoleFilter(roleFilter === weakest.role ? 'ALL' : weakest.role)}
+              onClick={() => patchUi({ roleFilter: roleFilter === weakest.role ? 'ALL' : weakest.role })}
             >
               {roleFilter === weakest.role ? 'Show every role' : `Show ${weakest.role}`}
             </button>
@@ -477,7 +1097,7 @@ export function FreeAgentsView({
         </div>
       )}
 
-      {/* Filter Bar */}
+      {/* Filter Bar (persisted for current season) */}
       <div className="card">
         <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 10 }}>
           <div className="row-wrap" style={{ flex: 1, minWidth: 220 }}>
@@ -498,7 +1118,7 @@ export function FreeAgentsView({
                 className="input"
                 placeholder="Search IGN..."
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => patchUi({ search: e.target.value })}
                 style={{ paddingLeft: 30, width: '100%' }}
               />
             </div>
@@ -506,7 +1126,7 @@ export function FreeAgentsView({
             <select
               className="select"
               value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value as Role | 'ALL')}
+              onChange={(e) => patchUi({ roleFilter: e.target.value as Role | 'ALL' })}
               aria-label="Filter by role"
             >
               <option value="ALL">All Roles</option>
@@ -516,71 +1136,70 @@ export function FreeAgentsView({
                 </option>
               ))}
             </select>
-
           </div>
           <details className="filters">
             <summary className="btn btn-sm">Sort and filter</summary>
             <div className="row-wrap" style={{ marginTop: 8 }}>
-            <select
-              className="select"
-              value={archetypeFilter}
-              onChange={(e) => setArchetypeFilter(e.target.value as PlayerArchetype | 'ALL')}
-              aria-label="Filter by archetype"
-            >
-              <option value="ALL">All Archetypes</option>
-              {(Object.keys(ARCHETYPE_LABELS) as PlayerArchetype[]).map((arch) => (
-                <option key={arch} value={arch}>
-                  {ARCHETYPE_LABELS[arch]}
-                </option>
-              ))}
-            </select>
+              <select
+                className="select"
+                value={archetypeFilter}
+                onChange={(e) => patchUi({ archetypeFilter: e.target.value as PlayerArchetype | 'ALL' })}
+                aria-label="Filter by archetype"
+              >
+                <option value="ALL">All Archetypes</option>
+                {(Object.keys(ARCHETYPE_LABELS) as PlayerArchetype[]).map((arch) => (
+                  <option key={arch} value={arch}>
+                    {ARCHETYPE_LABELS[arch]}
+                  </option>
+                ))}
+              </select>
 
-            <label
-              className="row-wrap"
-              style={{ gap: 6, cursor: 'pointer', fontSize: 13, fontWeight: 600 }}
-            >
-              <input
-                type="checkbox"
-                checked={affordableOnly}
-                onChange={(e) => setAffordableOnly(e.target.checked)}
-              />
-              Affordable Only
-            </label>
-            <label
-              className="row-wrap"
-              style={{ gap: 6, cursor: 'pointer', fontSize: 13, fontWeight: 600 }}
-            >
-              <input
-                type="checkbox"
-                checked={intlOnly}
-                onChange={(e) => setIntlOnly(e.target.checked)}
-              />
-              International only
-            </label>
-            <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 700 }}>Sort:</span>
-            <select
-              className="select"
-              value={sortBy}
-              onChange={(e) => {
-                const k = e.target.value as SortKey;
-                setSortBy(k);
-                setSortDesc(k !== 'age' && k !== 'ask');
-              }}
-              aria-label="Sort free agents"
-            >
-              <option value="ovr">OVR</option>
-              <option value="pot">POT</option>
-              <option value="age">Age</option>
-              <option value="ask">Ask Salary</option>
-              <option value="value">Value</option>
-            </select>
-            <button
-              className="btn btn-sm"
-              onClick={() => setSortDesc((prev) => !prev)}
-              title="Toggle sort direction"
-            >
-              {sortDesc ? 'Desc ▼' : 'Asc ▲'}
-            </button>
+              <label
+                className="row-wrap"
+                style={{ gap: 6, cursor: 'pointer', fontSize: 13, fontWeight: 600 }}
+              >
+                <input
+                  type="checkbox"
+                  checked={affordableOnly}
+                  onChange={(e) => patchUi({ affordableOnly: e.target.checked })}
+                />
+                Affordable Only
+              </label>
+              <label
+                className="row-wrap"
+                style={{ gap: 6, cursor: 'pointer', fontSize: 13, fontWeight: 600 }}
+              >
+                <input
+                  type="checkbox"
+                  checked={intlOnly}
+                  onChange={(e) => patchUi({ intlOnly: e.target.checked })}
+                />
+                International only
+              </label>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 700 }}>Sort:</span>
+              <select
+                className="select"
+                value={sortBy}
+                onChange={(e) => {
+                  const k = e.target.value as FaSortKey;
+                  patchUi({ sortBy: k, sortDesc: k !== 'age' && k !== 'ask' });
+                }}
+                aria-label="Sort free agents"
+              >
+                <option value="ovr">OVR</option>
+                <option value="pot">POT</option>
+                <option value="age">Age</option>
+                <option value="ask">Ask Salary</option>
+                <option value="value">Value</option>
+                <option value="impact">Last Yr Impact</option>
+              </select>
+              <button
+                className="btn btn-sm"
+                onClick={() => patchUi({ sortDesc: !sortDesc })}
+                title="Toggle sort direction"
+              >
+                {sortDesc ? 'Desc ▼' : 'Asc ▲'}
+              </button>
             </div>
           </details>
         </div>
@@ -605,6 +1224,9 @@ export function FreeAgentsView({
                 <th className="num sortable" onClick={() => handleSortHeader('pot')}>
                   POT{sortIndicator('pot')}
                 </th>
+                <th className="num sortable" onClick={() => handleSortHeader('impact')}>
+                  Last Yr{sortIndicator('impact')}
+                </th>
                 <th className="num sortable" onClick={() => handleSortHeader('value')}>
                   Val{sortIndicator('value')}
                 </th>
@@ -618,48 +1240,75 @@ export function FreeAgentsView({
             <tbody>
               {freeAgents.length === 0 ? (
                 <tr>
-                  <td colSpan={11} style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>
+                  <td colSpan={12} style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>
                     No free agents match the current filters.
                   </td>
                 </tr>
               ) : (
-                shown.map(({ player: p, demand, value, affordable }) => {
+                shown.map(({ player: p, demand, value, affordable, metrics, request, odds }) => {
                   const hardCapBlocked = capType === 'hard' && !affordable;
+                  const imp = shownImpacts.get(p.pid);
+                  const inCart = cartSet.has(p.pid);
+                  const promised = promisedSet.has(p.pid);
+                  const reqLabel = requestBadgeText(request);
                   return (
                     <tr key={p.pid}>
                       <td className="sticky-col">
                         <div className="cell-inline" style={{ gap: 8 }}>
                           <PlayerAvatar avatar={p.avatar} size={28} />
-                          <div className="cell-inline" style={{ gap: 4 }}>
-                            <button className="player-link" data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>
-                              {p.ign}
-                            </button>
-                            {onQuickScoutPlayer && (
-                              <button
-                                type="button"
-                                onClick={() => onQuickScoutPlayer(p.pid)}
-                                title={`Quick Scout ${p.ign}`}
-                                aria-label={`Quick Scout ${p.ign}`}
-                                style={{
-                                  background: 'none',
-                                  border: 'none',
-                                  padding: '0 2px',
-                                  cursor: 'pointer',
-                                  fontSize: 13,
-                                  lineHeight: 1,
-                                  color: 'var(--accent-blue)',
-                                  fontWeight: 700,
-                                }}
-                              >
-                                ⓘ
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                            <div className="cell-inline" style={{ gap: 4 }}>
+                              <button className="player-link" data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>
+                                {p.ign}
                               </button>
-                            )}
-                            {p.godModeEdited && (
-                              <span className="badge god-badge" style={{ fontSize: 9 }}>
-                                GOD
-                              </span>
-                            )}
-                            {wanted(p.pid) && <span className="preview-sub">{wanted(p.pid)}</span>}
+                              {onQuickScoutPlayer && (
+                                <button
+                                  type="button"
+                                  onClick={() => onQuickScoutPlayer(p.pid)}
+                                  title={`Quick Scout ${p.ign}`}
+                                  aria-label={`Quick Scout ${p.ign}`}
+                                  style={{
+                                    background: 'none',
+                                    border: 'none',
+                                    padding: '0 2px',
+                                    cursor: 'pointer',
+                                    fontSize: 13,
+                                    lineHeight: 1,
+                                    color: 'var(--accent-blue)',
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  ⓘ
+                                </button>
+                              )}
+                              {p.godModeEdited && (
+                                <span className="badge god-badge" style={{ fontSize: 9 }}>
+                                  GOD
+                                </span>
+                              )}
+                            </div>
+                            <div className="row-wrap" style={{ gap: 4 }}>
+                              {imp && imp.ovrDelta > 0 && (
+                                <span className="badge" style={{ fontSize: 9.5, background: 'var(--row-success)', color: 'var(--accent-green)' }}>
+                                  +{imp.ovrDelta} OVR{imp.rankDelta > 0 ? ` · #${imp.projectedRank}` : ''}
+                                </span>
+                              )}
+                              {reqLabel && (
+                                <span className="badge" style={{ fontSize: 9.5, background: 'var(--row-warning)', color: 'var(--accent-amber)' }}>
+                                  {reqLabel}
+                                </span>
+                              )}
+                              {odds.chance < 100 && (
+                                <span
+                                  className="badge"
+                                  title={odds.reasons.join(' · ')}
+                                  style={{ fontSize: 9.5, background: 'var(--row-danger)', color: 'var(--accent-red)' }}
+                                >
+                                  {odds.chance}% odds
+                                </span>
+                              )}
+                              {wanted(p.pid) && <span className="preview-sub">{wanted(p.pid)}</span>}
+                            </div>
                           </div>
                         </div>
                       </td>
@@ -693,6 +1342,26 @@ export function FreeAgentsView({
                       </td>
                       <td className="num" style={{ fontWeight: 700 }}>
                         {potText(state, p)}
+                      </td>
+                      <td className="num" style={{ whiteSpace: 'nowrap', fontSize: 11.5 }}>
+                        {metrics ? (
+                          <div>
+                            <div style={{ fontWeight: 700 }}>
+                              {metrics.gp} GP · {metrics.kda} KDA
+                            </div>
+                            <div className="preview-sub">
+                              {metrics.impact !== undefined && (
+                                <span className={getRatingColor(metrics.impact >= 110 ? 75 : metrics.impact >= 100 ? 62 : metrics.impact >= 92 ? 50 : 38)}>
+                                  {metrics.impact} Imp
+                                </span>
+                              )}
+                              {metrics.impact !== undefined ? ' · ' : ''}
+                              {metrics.dpm} DPM
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="preview-sub">—</span>
+                        )}
                       </td>
                       <td className="num" style={{ color: 'var(--text-muted)' }}>
                         {value.toFixed(1)}
@@ -728,25 +1397,46 @@ export function FreeAgentsView({
                         {formatMoney(demand.amount)} / {demand.years}yr
                       </td>
                       <td>
-                        <div className="cell-inline" style={{ gap: 6 }}>
+                        <div className="cell-inline" style={{ gap: 5, flexWrap: 'wrap' }}>
+                          <button
+                            className={`btn btn-sm ${inCart ? 'btn-primary' : ''}`}
+                            onClick={() => toggleCart(p.pid)}
+                            title={inCart ? 'Remove from signing cart' : 'Add to signing cart'}
+                          >
+                            <ShoppingBag size={12} />
+                            {inCart ? 'In Cart' : 'Cart'}
+                          </button>
+                          {fa && onMakePromise && (
+                            <button
+                              className={`btn btn-sm ${promised ? 'btn-primary' : ''}`}
+                              onClick={() => handlePromiseToggle(p)}
+                              title={promised ? 'Withdraw verbal promise (-10 FA Trust)' : 'Make verbal promise (not guaranteed)'}
+                            >
+                              <Handshake size={12} />
+                              {promised ? 'Promised' : 'Promise'}
+                            </button>
+                          )}
                           <button
                             className="btn btn-sm"
                             onClick={() => setComparePid(p.pid)}
                             title={`Compare with your ${p.role}`}
                           >
-                            <Scale size={13} />
-                            Compare
+                            <Scale size={12} />
+                            Cmp
                           </button>
                           <button
                             className="btn btn-sm btn-success"
+                            disabled={fa ? !dailyCheck.ok : false}
                             onClick={() => handleSign(p, demand.amount, demand.years, false)}
                             title={
-                              hardCapBlocked
-                                ? 'Exceeds Hard Salary Cap'
-                                : `Sign ${p.ign} for ${formatMoney(demand.amount)}/yr`
+                              fa && !dailyCheck.ok
+                                ? dailyCheck.reason
+                                : hardCapBlocked
+                                  ? 'Exceeds Hard Salary Cap'
+                                  : `Sign ${p.ign} for ${formatMoney(demand.amount)}/yr`
                             }
                           >
-                            <UserPlus size={13} />
+                            <UserPlus size={12} />
                             Sign
                           </button>
                         </div>
@@ -767,8 +1457,12 @@ export function FreeAgentsView({
             No free agents match the current filters.
           </div>
         ) : (
-          shown.map(({ player: p, demand, value, affordable }) => {
+          shown.map(({ player: p, demand, value, affordable, metrics, request, odds }) => {
             const hardCapBlocked = capType === 'hard' && !affordable;
+            const imp = shownImpacts.get(p.pid);
+            const inCart = cartSet.has(p.pid);
+            const promised = promisedSet.has(p.pid);
+            const reqLabel = requestBadgeText(request);
             return (
               <PlayerLine
                 key={p.pid}
@@ -782,9 +1476,12 @@ export function FreeAgentsView({
                     {!unlimitedImports && userTeam && !isResident(p, userTeam) && (
                       <span className="player-mark amber">IMP</span>
                     )}
+                    {imp && imp.ovrDelta > 0 && (
+                      <span className="player-mark green">+{imp.ovrDelta} OVR</span>
+                    )}
                   </>
                 }
-                sub={`Age ${p.age} · ${formatMoney(demand.amount)} for ${demand.years}yr${hardCapBlocked ? ' · over the cap' : ''}${wanted(p.pid) ? ` · ${wanted(p.pid)}` : ''}`}
+                sub={`Age ${p.age} · ${formatMoney(demand.amount)}/${demand.years}yr${metrics ? ` · S${metrics.season}: ${metrics.kda} KDA${metrics.impact !== undefined ? ` / ${metrics.impact} Imp` : ''}` : ''}${hardCapBlocked ? ' · over cap' : ''}${odds.chance < 100 ? ` · ${odds.chance}% odds` : ''}${wanted(p.pid) ? ` · ${wanted(p.pid)}` : ''}`}
                 right={
                   <>
                     <strong>{p.ratings.ovr}</strong>
@@ -795,7 +1492,34 @@ export function FreeAgentsView({
                 <div className="row-wrap" style={{ gap: 6, fontSize: 12 }}>
                   <ArchetypeBadge archetype={p.archetype} compact />
                   <span className="preview-sub">{p.region}</span>
+                  {reqLabel && (
+                    <span className="badge" style={{ fontSize: 10.5, background: 'var(--row-warning)', color: 'var(--accent-amber)' }}>
+                      {reqLabel}
+                    </span>
+                  )}
+                  {odds.chance < 100 && (
+                    <span className="badge" style={{ fontSize: 10.5, background: 'var(--row-danger)', color: 'var(--accent-red)' }}>
+                      {odds.chance}% odds
+                    </span>
+                  )}
                 </div>
+
+                {metrics && (
+                  <div
+                    style={{
+                      marginTop: 8,
+                      padding: '6px 9px',
+                      borderRadius: 'var(--radius)',
+                      backgroundColor: 'var(--bg-surface-alt)',
+                      border: '1px solid var(--border)',
+                      fontSize: 12,
+                    }}
+                  >
+                    <strong>S{metrics.season} ({metrics.gp} GP):</strong> {metrics.wins}–{metrics.losses} ·{' '}
+                    {metrics.kda} KDA · {metrics.dpm} DPM · {metrics.csm} CS/m
+                    {metrics.impact !== undefined && ` · ${metrics.impact} Imp`}
+                  </div>
+                )}
 
                 {/* Skills & Trade/FA Value Strip */}
                 <div
@@ -834,7 +1558,6 @@ export function FreeAgentsView({
                   </span>
                 </div>
 
-                {/* Full-width Compare & Sign Buttons */}
                 <div
                   style={{
                     display: 'grid',
@@ -844,6 +1567,43 @@ export function FreeAgentsView({
                   }}
                 >
                   <button
+                    className={`btn ${inCart ? 'btn-primary' : ''}`}
+                    style={{ width: '100%', minHeight: 44 }}
+                    onClick={() => toggleCart(p.pid)}
+                  >
+                    <ShoppingBag size={14} />
+                    {inCart ? 'In Cart' : '+ Cart'}
+                  </button>
+                  <button
+                    className="btn btn-success"
+                    style={{ width: '100%', minHeight: 44 }}
+                    disabled={fa ? !dailyCheck.ok : false}
+                    onClick={() => handleSign(p, demand.amount, demand.years, false)}
+                  >
+                    <UserPlus size={14} />
+                    Sign
+                  </button>
+                </div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: fa && onMakePromise ? '1fr 1fr' : '1fr',
+                    gap: 8,
+                    marginTop: 8,
+                  }}
+                >
+                  {fa && onMakePromise && (
+                    <button
+                      type="button"
+                      className={`btn ${promised ? 'btn-primary' : ''}`}
+                      style={{ width: '100%', minHeight: 44 }}
+                      onClick={() => handlePromiseToggle(p)}
+                    >
+                      <Handshake size={14} />
+                      {promised ? 'Promised' : 'Promise'}
+                    </button>
+                  )}
+                  <button
                     className="btn"
                     style={{ width: '100%', minHeight: 44 }}
                     onClick={() => setComparePid(p.pid)}
@@ -851,16 +1611,13 @@ export function FreeAgentsView({
                     <Scale size={14} />
                     Compare
                   </button>
-                  <button
-                    className="btn btn-success"
-                    style={{ width: '100%', minHeight: 44 }}
-                    onClick={() => handleSign(p, demand.amount, demand.years, false)}
-                  >
-                    <UserPlus size={14} />
-                    Sign
-                  </button>
                 </div>
-                <button type="button" className="btn" style={{ width: '100%', minHeight: 44, marginTop: 8 }} onClick={() => onSelectPlayer(p.pid)}>
+                <button
+                  type="button"
+                  className="btn"
+                  style={{ width: '100%', minHeight: 44, marginTop: 8 }}
+                  onClick={() => onSelectPlayer(p.pid)}
+                >
                   Full page
                 </button>
               </PlayerLine>

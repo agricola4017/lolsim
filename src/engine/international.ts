@@ -19,6 +19,7 @@ import { styleOf, teamEdge, visitorEdge } from './meta';
 import { extraEdge } from './round2/hooks';
 import { playEffects, spendPlay } from './round2/playbook';
 import { evaluatePressAfterGame, lapsePress, pressEdge, spendPressEdges } from './pressQuotes';
+import { recordOffRoleGames } from './roleAdaptation';
 import { whyLines } from './why';
 import { simulateGame } from './gameSim';
 import { ensureTeamStarters, eventTools, generatePlayer } from './league';
@@ -222,6 +223,7 @@ export function evolveInternationalRivals(state: LeagueState): void {
     rival.starters = rival.starters.map((p, slot) => {
       if (p.ratings.season === nextSeason) {
         p.yearsWithTeam = 0;
+        p.yearsStarted = 0;
         return p;
       }
       const age = p.age + 1;
@@ -241,6 +243,7 @@ export function evolveInternationalRivals(state: LeagueState): void {
             delete abroadRec.abroadClubId;
             abroadRec.rosterSlot = 5;
             abroadRec.yearsWithTeam = 0;
+            abroadRec.yearsStarted = 0;
             abroadRec.storyline.push({
               id: `ret-fa-${nextSeason}-${abroadRec.pid}`,
               season: nextSeason,
@@ -624,6 +627,8 @@ export function simWorldsGame(
   if (play?.cards) game.cards = play.cards;
   spendPlay(next, ser.id);
   spendPressEdges(next, game, foeClub?.tid === undefined ? foeClub?.id : undefined);
+  const livePlayerMap = new Map(next.players.map((p) => [p.pid, p]));
+  recordOffRoleGames(next, game, livePlayerMap);
 
   worlds.games.push(game);
   ser.gids.push(game.gid);

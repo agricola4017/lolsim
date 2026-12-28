@@ -87,6 +87,7 @@ function comeBack(state: LeagueState, p: Player, tid: number, season: number): v
   p.tid = tid;
   p.rosterSlot = 99;
   p.yearsWithTeam = 0;
+  p.yearsStarted = 0;
   delete p.retiredYear;
   p.comeback = state.season;
   const demand = calcContractDemand(p, state.settings.minContract, state.settings.maxContract);

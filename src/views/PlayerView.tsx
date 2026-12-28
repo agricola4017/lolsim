@@ -47,6 +47,8 @@ import {
   getRoleColor,
 } from '../utils/format';
 import { potMid, potRange, potText, REPORT_COST, reportProblem } from '../engine/scouting';
+import { getRoleAdaptStatus } from '../engine/roleAdaptation';
+import { bonusText, getYearsStarted } from '../engine/veterancy';
 import { OtherLifeCard } from '../components/OtherLifeCard';
 import { PlayerStory } from '../components/PlayerStory';
 import { PlayerAction, PlayerActions } from '../components/PlayerActions';
@@ -299,6 +301,7 @@ function PlayerProfile({
 
   // Career OVR/POT trajectory points
   const potUncertain = potRange(state, player).low !== potRange(state, player).high;
+  const roleAdapt = getRoleAdaptStatus(state, player);
   const trajectoryPoints = useMemo(() => {
     const bySeason = new Map<number, { season: number; ovr: number; pot: number }>();
     for (const r of player.ratingsHistory) {
@@ -579,6 +582,19 @@ function PlayerProfile({
                     2nd: {player.secondaryRole}
                   </span>
                 )}
+                {roleAdapt && (
+                  <span
+                    className="badge"
+                    style={{
+                      background: 'rgba(37, 99, 235, 0.14)',
+                      color: 'var(--accent-blue)',
+                      border: '1px solid rgba(37, 99, 235, 0.3)',
+                    }}
+                    title={`${roleAdapt.seasons}/${roleAdapt.neededSeasons} qualifying seasons (${roleAdapt.seasonGames}/${roleAdapt.neededGames} GP this season) toward switching primary role to ${roleAdapt.role}`}
+                  >
+                    Learning {roleAdapt.role} · {roleAdapt.seasons}/{roleAdapt.neededSeasons} yr
+                  </span>
+                )}
                 <ArchetypeBadge archetype={player.archetype} />
                 {player.hof && (
                   <span
@@ -632,7 +648,7 @@ function PlayerProfile({
                         <button
                           type="button"
                           className="player-link"
-                          onClick={() => onNavigate('team_history', team.tid)}
+                          onClick={() => onNavigate('club/history', team.tid)}
                         >
                           History ›
                         </button>
@@ -675,6 +691,12 @@ function PlayerProfile({
                 <span>
                   Age <strong>{player.age}</strong> (Born S{player.bornYear})
                 </span>
+                {player.tid >= 0 && (
+                  <span>
+                    YWT <strong>{player.yearsWithTeam}</strong> ({bonusText(player)}) · Started{' '}
+                    <strong>{getYearsStarted(player)}</strong> yr
+                  </span>
+                )}
                 <span>
                   <RegionPill region={player.region} /> · {player.country}
                   {team && !importsUnlimited(state) && (
@@ -828,6 +850,13 @@ function PlayerProfile({
                 <div className="kpi-label">POT</div>
                 <span
                   className={`ovr-pill ${potMid(state, player) > 100 ? 'ovr-transcendent' : ''}`}
+                  title={
+                    potUncertain
+                      ? state.scouted?.includes(player.pid)
+                        ? 'Scouted POT estimate (within ±2)'
+                        : 'Estimated POT — scout or play matches to sharpen'
+                      : 'Exact POT'
+                  }
                   style={{
                     fontSize: 18,
                     padding: '4px 10px',

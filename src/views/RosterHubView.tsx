@@ -74,7 +74,7 @@ export const RosterHubView: React.FC<RosterHubViewProps> = ({
               <button type="button" className="btn btn-sm" onClick={() => onNavigate('club/office')}>
                 Club ›
               </button>
-              <button type="button" className="btn btn-sm" onClick={() => onNavigate('team_history', state.userTid)}>
+              <button type="button" className="btn btn-sm" onClick={() => onNavigate('club/history', state.userTid)}>
                 History ›
               </button>
             </div>

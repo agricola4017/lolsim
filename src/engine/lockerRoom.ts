@@ -175,7 +175,7 @@ export function talksOf(state: LeagueState, p: Player): Talk[] {
     out.push({
       id: 'rings',
       text: rings > 0 ? `I’ve got ${rings} ${rings === 1 ? 'title' : 'titles'} already. It never gets old.` : 'I’ve never won one of these. I think about it a lot.',
-      lead: worlds ? { to: 'view', view: 'playoffs', label: 'See the bracket' } : { to: 'view', view: 'team_history', label: 'The club’s past seasons' },
+      lead: worlds ? { to: 'view', view: 'playoffs', label: 'See the bracket' } : { to: 'view', view: 'club/history', label: 'The club’s past seasons' },
     });
   }
 

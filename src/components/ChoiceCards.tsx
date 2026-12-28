@@ -211,10 +211,40 @@ export const StaffCard: React.FC<{
   const toggle = (pid: number) =>
     setPicks((now) => (now.includes(pid) ? now.filter((x) => x !== pid) : now.length < GROW_PICKS ? [...now, pid] : now));
   const same = chosen?.staff === 'grow' && [...picks].sort().join() === [...(chosen.growPids ?? [])].sort().join();
+  const activePromises = (state.promises ?? []).filter(
+    (pr) => pr.tid === state.userTid && pr.season === state.season && (pr.kind === 'growth_team' || pr.kind === 'combo_sign')
+  );
 
   return (
     <div className="card">
       <div className="card-title">What should your staff work on?</div>
+      {activePromises.length > 0 && (
+        <div
+          style={{
+            marginBottom: 10,
+            padding: '8px 10px',
+            borderRadius: 'var(--radius)',
+            background: 'var(--row-warning)',
+            border: '1px solid var(--accent-amber)',
+            fontSize: 12.5,
+          }}
+        >
+          <strong>Active contract promises:</strong>{' '}
+          {activePromises.map((pr, idx) => {
+            const pl = state.players.find((x) => x.pid === pr.pid);
+            const label =
+              pr.kind === 'growth_team'
+                ? 'Build aim or Staff Growth focus'
+                : `signing ${pr.partnerIgn ?? 'combo partner'}`;
+            return (
+              <span key={`${pr.pid}-${pr.kind}`}>
+                {idx > 0 ? '; ' : ''}
+                {pl?.ign ?? 'Player'} ({label})
+              </span>
+            );
+          })}
+        </div>
+      )}
       <Option
         name="Win now"
         gives={`About ${NOW_EDGE} points more win chance in every match this season. That is ${EXTRA_WINS} more wins, and it counts in the playoffs and Worlds too.`}

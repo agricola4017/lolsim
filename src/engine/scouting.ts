@@ -5,8 +5,9 @@ import { cloneState } from './cloneState';
 import { isTraitKnown } from './traits';
 
 /**
- * Under a real budget, POT is an estimate. Other clubs' players show a wide range, your own narrow
- * as they play, and a scouting report narrows one player and may turn up a hidden trait.
+ * Under a real budget, POT is an estimate. Other clubs' players carry a wider hidden error, your own
+ * narrow as they play, and a scouting report narrows one player and may turn up a hidden trait.
+ * Display uses the single median estimate from `potRange` via `potText`.
  */
 
 export const REPORT_COST = 100;
@@ -37,9 +38,12 @@ export function potRange(state: LeagueState, player: Player): PotRange {
   return { low: Math.max(ovr, pot + lean - spread), high: Math.max(ovr, Math.min(100, pot + lean + spread)) };
 }
 
+export function potEstimate(state: LeagueState, player: Player): number {
+  return Math.round(potMid(state, player));
+}
+
 export function potText(state: LeagueState, player: Player): string {
-  const { low, high } = potRange(state, player);
-  return low === high ? `${low}` : `${low}–${high}`;
+  return `${potEstimate(state, player)}`;
 }
 
 /** For sorting, so a list's order doesn't give away the true POT. */

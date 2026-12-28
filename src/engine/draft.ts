@@ -58,6 +58,7 @@ function joinTeam(state: LeagueState, player: Player, tid: number, amount: numbe
   player.tid = tid;
   player.rosterSlot = NEW_ARRIVAL_SLOT;
   player.yearsWithTeam = 0;
+  player.yearsStarted = 0;
   player.contract = { amount, exp: firstContractSeason(state) + 1 };
   const event = {
     id: `draft-${state.season}-${player.pid}`,

@@ -501,7 +501,7 @@ function teamStagePower(ts: SimTeamState, minute: number, mode: 'lane' | 'fight'
           ? sp.fightPower
           : sp.macroPower;
     // Gold advantage gives smooth combat multiplier (clamped so never runaway)
-    const goldFactor = clamp(sp.gold / Math.max(800, 500 + minute * 370), 0.8, 1.27);
+    const goldFactor = clamp(sp.gold / Math.max(800, 500 + minute * 355), 0.8, 1.27);
     sum += ((base + (ts.gapMod ?? 0)) * 0.85 + champStage * 0.15) * goldFactor;
   }
   if (aliveCount === 0) return 5;
@@ -667,7 +667,7 @@ export function simulateGame(params: {
   let nextDragonMin = 5;
   let nextHeraldMin = 10;
   let heraldsSpawned = 0;
-  let nextBaronMin = 20;
+  let nextBaronMin = 21;
   let winner: 'blue' | 'red' | null = null;
   const ROLE_CS_PER_MIN: Record<Role, number> = {
     TOP: 7.4,
@@ -828,10 +828,12 @@ export function simulateGame(params: {
             firstBloodTaken = true;
             killer.firstBlood = true;
           }
-          killer.gold += first ? 400 : killGold(killer, victim, getTeamGold(own), getTeamGold(other));
+          const earned = first ? 400 : killGold(killer, victim, getTeamGold(own), getTeamGold(other));
+          killer.gold += earned;
+          const assistPool = Math.min(150, earned * 0.5);
           for (const helper of helpers) {
             helper.assists += 1;
-            helper.gold += 150 / helpers.length;
+            helper.gold += assistPool / helpers.length;
           }
           noteKill(killer, victim, ...helpers);
           return first;
@@ -961,9 +963,10 @@ export function simulateGame(params: {
             : `${side.team.abbrev} secures Dragon #${side.dragons}.`) + stolen);
     }
 
-    // Baron Nashor (20+ min, 6-min respawn)
-    if (minute >= nextBaronMin && Math.random() < (minute >= 28 ? 0.34 : 0.22)) {
-      nextBaronMin = minute + 6;
+    // Baron Nashor (spawns at 20:00, 6-min respawn + setup; no 2nd Baron before 30:00)
+    const baronChance = minute < 23 ? 0.08 : minute < 28 ? 0.22 : 0.32;
+    if (minute >= nextBaronMin && Math.random() < baronChance) {
+      nextBaronMin = Math.max(minute + 7, 30);
       const { side, stolen } = contest();
       side.barons += 1;
       side.baronUntil = minute + 3;
@@ -998,7 +1001,7 @@ export function simulateGame(params: {
         if (def.outerTowersLeft > 0) {
           def.outerTowersLeft -= 1;
           atk.towers += 1;
-          for (const p of atk.players) p.gold += 205;
+          for (const p of atk.players) p.gold += 120;
           if (!firstTowerTaken) {
             firstTowerTaken = true;
             for (const p of atk.players) p.gold += 50;
@@ -1009,22 +1012,22 @@ export function simulateGame(params: {
         } else if (def.innerTowersLeft > 0) {
           def.innerTowersLeft -= 1;
           atk.towers += 1;
-          for (const p of atk.players) p.gold += 215;
+          for (const p of atk.players) p.gold += 125;
           log('tower', atk.team.tid, `${atk.team.abbrev} destroys a Tier-2 inner turret (Towers: ${atk.towers}).`);
         } else if (def.inhibTowersLeft > 0) {
           def.inhibTowersLeft -= 1;
           atk.towers += 1;
-          for (const p of atk.players) p.gold += 205;
+          for (const p of atk.players) p.gold += 85;
           log('tower', atk.team.tid, `${atk.team.abbrev} cracks the base and takes an Inhibitor turret!`);
         } else if (def.inhibitorsDown === 0) {
           def.inhibitorsDown += 1;
           atk.inhibitorsDestroyed += 1;
-          for (const p of atk.players) p.gold += 40;
+          for (const p of atk.players) p.gold += 15;
           log('inhibitor', atk.team.tid, `${atk.team.abbrev} destroys an Inhibitor! Super minions marching in.`);
         } else if (def.nexusTowersLeft > 0) {
           def.nexusTowersLeft -= 1;
           atk.towers += 1;
-          for (const p of atk.players) p.gold += 40;
+          for (const p of atk.players) p.gold += 25;
           log('tower', atk.team.tid, `${atk.team.abbrev} drops a Nexus turret! Base is wide open!`);
         } else {
           // NEXUS DESTROYED!

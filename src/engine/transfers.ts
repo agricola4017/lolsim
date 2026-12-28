@@ -32,9 +32,9 @@ const MAX_TRANSFER_LOG = 40;
 const AI_BUYOUT_RESERVE = 300;
 const MAX_WINTER_FAS = 6;
 const MIN_WINTER_FAS = 4;
-/** A winter free agent from abroad is at least this far below an average home starter. */
+/** A winter free agent from abroad is targeted at least this far below an average home starter. */
 const WINTER_FA_GAP = 2;
-const MAX_AI_BUYOUTS = 2;
+const MAX_AI_BUYOUTS = 1;
 const MAX_AI_EXPORTS = 2;
 
 export function pushTransferLog(state: LeagueState, rec: TransferRecord): void {
@@ -218,6 +218,7 @@ function executeAbroadBuyoutInPlace(
     delete arriving.abroadClubId;
     arriving.rosterSlot = NEW_ARRIVAL_SLOT;
     arriving.yearsWithTeam = 0;
+    arriving.yearsStarted = 0;
     arriving.age = starter.age;
     arriving.ratings = structuredClone(starter.ratings);
     arriving.peakOvr = Math.max(arriving.peakOvr, starter.ratings.ovr);
@@ -319,9 +320,15 @@ export function openWinterMarket(state: LeagueState): void {
   const targetCount = MIN_WINTER_FAS + Math.floor(Math.random() * (MAX_WINTER_FAS - MIN_WINTER_FAS + 1));
 
   // Clubs abroad are stronger than this league's. If their best came over free every winter, ratings
-  // here would climb year after year, so only players around the level of this league are let go.
+  // here would climb year after year, so prefer players at or below the level of this league.
   const home = state.players.filter((p) => p.tid >= 0 && p.rosterSlot < 5);
-  const ceiling = home.reduce((sum, p) => sum + p.ratings.ovr, 0) / Math.max(1, home.length) - WINTER_FA_GAP;
+  const ceiling =
+    home.reduce((sum, p) => sum + p.ratings.ovr, 0) / Math.max(1, home.length) - WINTER_FA_GAP;
+  const targetOvr = Math.min(56, ceiling);
+  const winterScore = (p: Player) =>
+    Math.abs(p.ratings.ovr - targetOvr) -
+    (p.age >= 25 ? 2 : 0) +
+    (p.ratings.ovr > Math.max(58, ceiling) ? (p.ratings.ovr - Math.max(58, ceiling)) * 3 : 0);
 
   const candidates = rivals
     .filter((club) => club.era?.phase === 'fade' || club.era?.phase === 'rebuild')
@@ -331,12 +338,15 @@ export function openWinterMarket(state: LeagueState): void {
           (s) =>
             !isStar(club, s) &&
             !isExcludedByWorldsStar(state, s) &&
-            s.ratings.season !== state.season + 1 &&
-            s.ratings.ovr <= ceiling
+            s.ratings.season !== state.season + 1
         )
         .map((starter, _, __) => ({ club, starter, slot: club.starters.indexOf(starter) }))
     )
-    .sort((a, b) => b.starter.ratings.ovr - a.starter.ratings.ovr);
+    .sort(
+      (a, b) =>
+        winterScore(a.starter) - winterScore(b.starter) ||
+        a.starter.ratings.ovr - b.starter.ratings.ovr
+    );
 
   const usedClubs = new Set<string>();
   const used = ignsInUse(state);
@@ -354,6 +364,7 @@ export function openWinterMarket(state: LeagueState): void {
       delete returning.abroadClubId;
       returning.rosterSlot = 5;
       returning.yearsWithTeam = 0;
+      returning.yearsStarted = 0;
       returning.age = starter.age;
       returning.ratings = { ...structuredClone(starter.ratings), season: state.season + 1 };
       returning.contract = {
@@ -440,6 +451,7 @@ function movePrlPlayerAbroadInPlace(
   player.abroadClubId = club.id;
   player.rosterSlot = slot;
   player.yearsWithTeam = 0;
+  player.yearsStarted = 0;
   player.tradeRequested = false;
 
   const clone: Player = {
@@ -499,7 +511,7 @@ export function runAiCrossRegionBuyouts(state: LeagueState): void {
       })
       .filter(
         (t) =>
-          t.gain >= 4 &&
+          t.gain >= 6 &&
           canAiSignImport(state, team, t.player, t.current) &&
           abroadTransferProblem(state, team.tid, t.club.id, t.player.pid) === undefined &&
           (hasBudget(state)
@@ -686,6 +698,7 @@ export function tryRecruitPrlFreeAgentAbroad(
   fa.abroadClubId = club.id;
   fa.rosterSlot = slot;
   fa.yearsWithTeam = 0;
+  fa.yearsStarted = 0;
   const clone: Player = {
     ...structuredClone(fa),
     tid: -1,

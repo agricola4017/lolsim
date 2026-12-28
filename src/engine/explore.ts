@@ -57,7 +57,7 @@ const SIGHTS: Record<SeasonGroup, { about: string; sights: Sight[] }> = {
       { view: 'playoffs', title: 'Worlds page', why: 'meet the clubs, the stars and the bracket' },
       { view: 'playoffs/review', title: 'Worlds review', why: 'the full story once Worlds wraps up' },
       { view: 'awards', title: 'Past Worlds', why: 'who has won it before' },
-      { view: 'team_history', title: 'Club legends', why: 'the names your five are chasing' },
+      { view: 'club/history', title: 'Club legends', why: 'the names your five are chasing' },
       { view: 'lore', title: 'GOAT & dream matchups', why: 'is this side the best ever?' },
     ],
   },

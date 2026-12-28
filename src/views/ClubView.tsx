@@ -4,7 +4,7 @@ import { calcTeamOvr } from '../engine/ratings';
 import { LeagueState } from '../types';
 import { formatMoney } from '../utils/format';
 
-export type ClubTab = 'office' | 'stories' | 'trophies';
+export type ClubTab = 'office' | 'stories' | 'trophies' | 'history' | 'museum';
 
 export interface ClubViewProps {
   state: LeagueState;
@@ -23,6 +23,8 @@ export interface ClubViewProps {
   /** What came of this season's evenings, trips and riddles. */
   stories: React.ReactNode;
   hasStories?: boolean;
+  history?: React.ReactNode;
+  museum?: React.ReactNode;
   onShareDynasty?: () => void;
 }
 
@@ -30,6 +32,8 @@ const TABS: { id: ClubTab; label: string }[] = [
   { id: 'office', label: 'Front Office' },
   { id: 'stories', label: 'Stories & Decisions' },
   { id: 'trophies', label: 'Trophy Room' },
+  { id: 'history', label: 'Team History' },
+  { id: 'museum', label: 'Museum' },
 ];
 
 /** Everything about running the club that is not its players, organized into 3 route-synced tabs. */
@@ -49,18 +53,45 @@ export const ClubView: React.FC<ClubViewProps> = ({
 
   const team = state.teams.find((t) => t.tid === state.userTid)!;
   if (state.settings.spectatorMode || state.owner?.jobOffers) {
+    const restrictedTab: ClubTab = activeTab === 'history' ? 'history' : 'office';
     return (
       <div className="stack">
         <h1 className="page-title">Club</h1>
-        <div className="card">
-          <p style={{ margin: '0 0 8px', fontSize: 13 }}>
-            {state.owner?.jobOffers ? 'You are between jobs. Choose your next club on Home.' : 'Spectators have no club to run.'}
-          </p>
-          <button type="button" className="btn btn-sm" onClick={() => onNavigate('dashboard')}>
-            Go to Home
+        <div className="tabs" role="tablist" aria-label="Club">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={restrictedTab === 'office'}
+            className={`tab-btn${restrictedTab === 'office' ? ' active' : ''}`}
+            onClick={() => setTab('office')}
+          >
+            Front Office
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={restrictedTab === 'history'}
+            className={`tab-btn${restrictedTab === 'history' ? ' active' : ''}`}
+            onClick={() => setTab('history')}
+          >
+            Team History
           </button>
         </div>
-        {cards.meta}
+        {restrictedTab === 'history' ? (
+          cards.history
+        ) : (
+          <>
+            <div className="card">
+              <p style={{ margin: '0 0 8px', fontSize: 13 }}>
+                {state.owner?.jobOffers ? 'You are between jobs. Choose your next club on Home.' : 'Spectators have no club to run.'}
+              </p>
+              <button type="button" className="btn btn-sm" onClick={() => onNavigate('dashboard')}>
+                Go to Home
+              </button>
+            </div>
+            {cards.meta}
+          </>
+        )}
       </div>
     );
   }
@@ -157,13 +188,16 @@ export const ClubView: React.FC<ClubViewProps> = ({
             <button
               type="button"
               className="btn btn-sm"
-              onClick={() => onNavigate(`team_history/${state.userTid}/museum`)}
+              onClick={() => setTab('museum')}
             >
               Open Museum ›
             </button>
           </div>
         </div>
       )}
+
+      {activeTab === 'history' && cards.history}
+      {activeTab === 'museum' && cards.museum}
     </div>
   );
 };

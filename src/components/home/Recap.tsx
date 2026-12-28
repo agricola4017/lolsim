@@ -38,21 +38,67 @@ const ResultRow: React.FC<{ state: LeagueState; game: GameRecord; onOpen: () => 
   );
 };
 
-/** Your last results and the news. */
-export const Recap: React.FC<Pick<HeroProps, 'state' | 'onSelectPlayer' | 'onSelectGame' | 'onNavigate'>> = ({
+/** Latest club and league stories, expandable in place. */
+export const NewsCard: React.FC<Pick<HeroProps, 'state' | 'onSelectPlayer' | 'onSelectGame'>> = ({
+  state,
+  onSelectPlayer,
+  onSelectGame,
+}) => {
+  const [all, setAll] = useState(false);
+  const news = recapNews(state);
+  if (news.length === 0) return null;
+  const open = (e: TimelineEvent) =>
+    e.gid !== undefined ? () => onSelectGame(e.gid!) : e.pids?.length ? () => onSelectPlayer(e.pids![0]) : undefined;
+
+  return (
+    <div className="card home-lines">
+      <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+        <strong style={{ fontSize: 13 }}>News</strong>
+        {news.length > NEWS && (
+          <button type="button" className="player-link" onClick={() => setAll(!all)}>
+            {all ? 'Show less' : 'Show more'}
+          </button>
+        )}
+      </div>
+      {(all ? news : news.slice(0, NEWS)).map((e) => {
+        const run = open(e);
+        const text = (
+          <span className="home-row-text">
+            <span className={all ? undefined : 'home-news'}>
+              <span className="preview-sub">{e.season === state.season ? `Day ${e.day}` : `S${e.season}`}: </span>
+              {e.text}
+            </span>
+          </span>
+        );
+        return run ? (
+          <button key={e.id} type="button" className="home-row" onClick={run}>
+            {text}
+            <span aria-hidden="true">›</span>
+          </button>
+        ) : (
+          <div key={e.id} className="home-row">
+            {text}
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
+/** Your last results and optionally the news. */
+export const Recap: React.FC<
+  Pick<HeroProps, 'state' | 'onSelectPlayer' | 'onSelectGame' | 'onNavigate'> & { showNews?: boolean }
+> = ({
   state,
   onSelectPlayer,
   onSelectGame,
   onNavigate,
+  showNews = true,
 }) => {
-  const [all, setAll] = useState(false);
   const games = state.games
     .filter((g) => g.season === state.season && [g.blue.tid, g.red.tid].includes(state.userTid))
     .slice(-GAMES)
     .reverse();
-  const news = recapNews(state);
-  const open = (e: TimelineEvent) =>
-    e.gid !== undefined ? () => onSelectGame(e.gid!) : e.pids?.length ? () => onSelectPlayer(e.pids![0]) : undefined;
 
   return (
     <>
@@ -70,39 +116,7 @@ export const Recap: React.FC<Pick<HeroProps, 'state' | 'onSelectPlayer' | 'onSel
         </div>
       )}
       <Risers state={state} onSelectPlayer={onSelectPlayer} onNavigate={onNavigate} />
-      {news.length > 0 && (
-        <div className="card home-lines">
-          <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-            <strong style={{ fontSize: 13 }}>News</strong>
-            {news.length > NEWS && (
-              <button type="button" className="player-link" onClick={() => setAll(!all)}>
-                {all ? 'Show less' : 'Show more'}
-              </button>
-            )}
-          </div>
-          {(all ? news : news.slice(0, NEWS)).map((e) => {
-            const run = open(e);
-            const text = (
-              <span className="home-row-text">
-                <span className={all ? undefined : 'home-news'}>
-                  <span className="preview-sub">{e.season === state.season ? `Day ${e.day}` : `S${e.season}`}: </span>
-                  {e.text}
-                </span>
-              </span>
-            );
-            return run ? (
-              <button key={e.id} type="button" className="home-row" onClick={run}>
-                {text}
-                <span aria-hidden="true">›</span>
-              </button>
-            ) : (
-              <div key={e.id} className="home-row">
-                {text}
-              </div>
-            );
-          })}
-        </div>
-      )}
+      {showNews && <NewsCard state={state} onSelectPlayer={onSelectPlayer} onSelectGame={onSelectGame} />}
     </>
   );
 };

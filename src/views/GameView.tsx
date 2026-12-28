@@ -120,7 +120,7 @@ export const GameView: React.FC<GameViewProps> = ({
   const [liveGid, setLiveGid] = useState<number | null>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(Boolean(autoPlayLive));
   const [speed, setSpeed] = useState<LiveSpeed>(loadLiveSpeed);
-  const [tab, setTab] = useState<'summary' | 'box' | 'log'>('box');
+  const [tab, setTab] = useState<'box' | 'log'>('box');
   const [selectedEvent, setSelectedEvent] = useState<number | null>(null);
   const logContainerRef = useRef<HTMLDivElement | null>(null);
   const logPinned = useRef(true); // follow new events until the reader scrolls up
@@ -920,7 +920,7 @@ export const GameView: React.FC<GameViewProps> = ({
           />
           {onChange && <PressQuoteCard state={state} gid={game.gid} onChange={onChange} />}
           <div className="tabs">
-            {([['summary', 'Summary'], ['box', 'Box score'], ['log', 'Play-by-Play']] as const).map(
+            {([['box', 'Box score'], ['log', 'Play-by-Play']] as const).map(
               ([id, label]) => (
                 <button
                   key={id}
@@ -946,16 +946,13 @@ export const GameView: React.FC<GameViewProps> = ({
         </>
       )}
 
-      {liveFinished && tab === 'summary' && (
-        <div className="grid-2">
-          {renderTimeline()}
-          {renderWinChart()}
-        </div>
-      )}
-
       {liveFinished && tab === 'box' && (
         <div className="stack">
           <BoxScore game={game} blue={blueTeam} red={redTeam} userTid={state.userTid} renderName={renderPlayerName} />
+          <div className="grid-2">
+            {renderTimeline()}
+            {renderWinChart()}
+          </div>
           <GameHighlights game={game} abbrevOf={(tid) => (tid === game.blue.tid ? blueTeam : redTeam)?.abbrev ?? ''} renderName={renderPlayerName} />
           {renderDraft()}
         </div>

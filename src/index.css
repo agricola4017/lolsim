@@ -1779,6 +1779,20 @@ button.notice-body:hover {
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 10px;
 }
+.report-player-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 12px;
+}
+.report-player-grid > .card {
+  min-width: 0;
+  overflow: hidden;
+}
+.report-player-grid .z-table th,
+.report-player-grid .z-table td {
+  padding: 5px 6px;
+  font-size: 12px;
+}
 .preview-tile {
   display: flex;
   flex-direction: column;

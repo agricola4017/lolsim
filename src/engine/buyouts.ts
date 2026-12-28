@@ -64,6 +64,7 @@ function complete(state: LeagueState, buyer: Team, player: Player, fee: number, 
   player.tid = buyer.tid;
   player.rosterSlot = 99;
   player.yearsWithTeam = 0;
+  player.yearsStarted = 0;
   player.tradeRequested = false;
   applyImportRamp(state, player, buyer);
   chargePremium(state, player);

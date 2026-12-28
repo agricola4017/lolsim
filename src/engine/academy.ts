@@ -168,6 +168,7 @@ function moveIn(state: LeagueState, tid: number, player: Player): void {
   player.tid = ACADEMY_TID;
   player.academyTid = tid;
   player.yearsWithTeam = 0;
+  player.yearsStarted = 0;
   player.rosterSlot = NEW_ARRIVAL_SLOT;
   team.mentorPairs = team.mentorPairs.filter((m) => m.mentorPid !== player.pid && m.menteePid !== player.pid);
   if (fromRoster) {

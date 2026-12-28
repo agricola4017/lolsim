@@ -30,6 +30,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  advanceFreeAgencyDay,
   advancePhase,
   autoSortTeamRoster,
   createNewLeague,
@@ -118,13 +119,13 @@ import { GameView } from './views/GameView';
 import { ScheduleView } from './views/ScheduleView';
 import { PlayerView } from './views/PlayerView';
 import { AwardsHistoryView } from './views/AwardsHistoryView';
-import { FreeAgentsView } from './views/FreeAgentsView';
+import { FreeAgentsUiState, FreeAgentsView, DEFAULT_FA_UI_STATE } from './views/FreeAgentsView';
 import { TradeView } from './views/TradeView';
 import { GodModeView } from './views/GodModeView';
 import { SavesView } from './views/SavesView';
 import { LoreAndDreamView } from './views/LoreAndDreamView';
 import { QuestsView } from './views/QuestsView';
-import { HistoryTab, TeamHistoryView } from './views/TeamHistoryView';
+import { TeamHistoryView } from './views/TeamHistoryView';
 import { draftPlayer } from './engine/draft';
 import { TradeOfferCards } from './components/TradeOfferCards';
 import { acceptTradeOffer, declineTradeOffer, takeStance } from './engine/tradeOffers';
@@ -152,7 +153,14 @@ import { StorylineTools } from './components/StorylineTools';
 import { answerCompetitiveOffer } from './engine/rivalClubs';
 import { coachesPicks, setWorldsStyle, signForWorlds, toggleCamp, windowOpen } from './engine/worldsPrep';
 import { answerBudgetOffer } from './engine/budget';
-import { getStarPromise, PROMISE_TEXT } from './engine/frontOffice';
+import {
+  breakFaPromise,
+  canSignFreeAgentToday,
+  hireScoutAdvisor,
+  isMultiDayFaActive,
+  makeFaPromise,
+} from './engine/freeAgency';
+import { getContractRequest, PROMISE_TEXT } from './engine/frontOffice';
 import { GamePlanRow } from './components/MatchPlanCard';
 import {
   answerKidOffer,
@@ -253,6 +261,19 @@ export default function App({ boot }: { boot: BootResult }) {
   const [sfxEnabled, setSfxEnabledState] = useState<boolean>(() => isSfxEnabled());
   const [quickScoutPid, setQuickScoutPid] = useState<number | null>(null);
   const [counterTid, setCounterTid] = useState<number>();
+  const [faUiState, setFaUiState] = useState<FreeAgentsUiState>(() => ({
+    ...DEFAULT_FA_UI_STATE,
+    season: state.season,
+    slotId: activeSlotId,
+  }));
+
+  useEffect(() => {
+    setFaUiState((prev) =>
+      prev.season === state.season && prev.slotId === activeSlotId
+        ? prev
+        : { ...DEFAULT_FA_UI_STATE, season: state.season, slotId: activeSlotId }
+    );
+  }, [state.season, activeSlotId]);
   const [tickerCollapsed, setTickerCollapsed] = useState<boolean>(
     () => localStorage.getItem('lolsim_ticker_collapsed') === '1'
   );
@@ -419,10 +440,11 @@ export default function App({ boot }: { boot: BootResult }) {
 
   const acceptsPromise = (pid: number): boolean => {
     const player = state.players.find((p) => p.pid === pid);
-    const kind = player && getStarPromise(state, player);
-    if (!player || !kind || state.settings.spectatorMode) return true;
+    const req = player && getContractRequest(state, player);
+    if (!player || !req || state.settings.spectatorMode) return true;
+    const text = req.text || PROMISE_TEXT[req.kind];
     return window.confirm(
-      `${player.ign} wants a promise: ${PROMISE_TEXT[kind]}. Break it and you pay a quarter of their salary, and they may refuse to re-sign.\n\nSign them anyway?`
+      `${player.ign} wants a promise: ${text}. Break it and you pay a quarter of their salary, hurt FA Trust, and they may refuse to re-sign.\n\nSign them anyway?`
     );
   };
 
@@ -702,8 +724,11 @@ export default function App({ boot }: { boot: BootResult }) {
     if (state.phase === 'WORLDS_QUALIFIER') return `${state.qualifier?.series.filter((s) => s.winnerTid === undefined).length ?? 0} series left`;
     if (state.phase === 'WORLDS') return state.worlds?.series.find((s) => !s.winnerId && s.blueId && s.redId)?.roundName.replace(/^Worlds /, '') ?? 'Worlds';
     if (state.phase === 'PRESEASON') return `${2 * (state.teams.length - 1)}d season ready`;
+    if (state.phase === 'FREE_AGENCY' && isMultiDayFaActive(state)) {
+      return `FA Day ${state.freeAgency!.day}/${state.freeAgency!.totalDays}`;
+    }
     return 'Offseason';
-  }, [state.phase, state.schedule, state.day, state.playoffs, state.worlds, state.qualifier, state.clash, state.teams.length]);
+  }, [state.phase, state.schedule, state.day, state.playoffs, state.worlds, state.qualifier, state.clash, state.teams.length, state.freeAgency]);
 
   const [liveRevealedGid, setLiveRevealedGid] = useState<number | null>(null);
   const spoilerHiddenGid =
@@ -1428,8 +1453,8 @@ export default function App({ boot }: { boot: BootResult }) {
           {view === 'club' && (
             <ClubView
               state={state}
-              tab={((activeTab === 'stories' || activeTab === 'trophies') ? activeTab : 'office') as ClubTab}
-              onTabChange={(next) => pushRoute({ view: 'club', tab: next })}
+              tab={((activeTab === 'stories' || activeTab === 'trophies' || activeTab === 'history' || activeTab === 'museum') ? activeTab : 'office') as ClubTab}
+              onTabChange={(next) => pushRoute(next === 'history' ? { view: 'club', tid: state.userTid, tab: 'history' } : { view: 'club', tab: next })}
               onNavigate={navigate}
               onShareDynasty={() => setShareCard({ kind: 'dynasty', tid: state.userTid })}
               banners={<Banners state={state} />}
@@ -1440,6 +1465,25 @@ export default function App({ boot }: { boot: BootResult }) {
               meta={<MetaCard state={state} />}
               shelf={<ShelfCard {...story} />}
               numbers={<NumbersCard {...story} />}
+              history={
+                <TeamHistoryView
+                  embedded
+                  state={state}
+                  selectedTid={selectedTid}
+                  onSelectTid={(tid) => pushRoute({ view: 'club', tid, tab: 'history' })}
+                  onSelectPlayer={openPlayer}
+                  onComparePlayer={addComparePlayer}
+                  onToggleWatch={handleToggleWatch}
+                  onShareDynasty={(tid) => setShareCard({ kind: 'dynasty', tid })}
+                />
+              }
+              museum={
+                <MuseumView
+                  state={state}
+                  onChange={change}
+                  onShareDynasty={() => setShareCard({ kind: 'dynasty', tid: state.userTid })}
+                />
+              }
               hasStories={Boolean(
                 state.seasonReviews?.some((r) => r.tid === state.userTid) ||
                   state.evening?.result ||
@@ -1581,27 +1625,6 @@ export default function App({ boot }: { boot: BootResult }) {
             />
           )}
 
-          {view === 'team_history' && (
-            <TeamHistoryView
-              state={state}
-              tab={((activeTab === 'seasons' || activeTab === 'museum') ? activeTab : 'players') as HistoryTab}
-              onTabChange={(next) => pushRoute({ view: 'team_history', tid: selectedTid, tab: next })}
-              selectedTid={selectedTid}
-              onSelectTid={(tid) => pushRoute({ view: 'team_history', tid, tab: activeTab })}
-              onSelectPlayer={openPlayer}
-              onComparePlayer={addComparePlayer}
-              onToggleWatch={handleToggleWatch}
-              onShareDynasty={(tid) => setShareCard({ kind: 'dynasty', tid })}
-              museum={
-                <MuseumView
-                  state={state}
-                  onChange={change}
-                  onShareDynasty={() => setShareCard({ kind: 'dynasty', tid: state.userTid })}
-                />
-              }
-            />
-          )}
-
           {view === 'playoffs' && (
             <>
               <SeasonQuestionCard state={state} onChange={change} />
@@ -1698,8 +1721,15 @@ export default function App({ boot }: { boot: BootResult }) {
           {view === 'free_agents' && (
             <FreeAgentsView
               state={state}
+              uiState={faUiState}
+              onUiStateChange={setFaUiState}
               onSignPlayer={(pid, amount, years, withBonus) => {
                 const target = state.players.find((p) => p.pid === pid);
+                const isResign = target?.tid === state.userTid;
+                if (!isResign && isMultiDayFaActive(state)) {
+                  const dayCheck = canSignFreeAgentToday(state);
+                  if (!dayCheck.ok) return { ok: false, error: dayCheck.reason };
+                }
                 if (tableNeeded(state, pid)) {
                   setTable({ pid, amount, years, withBonus });
                   return { ok: false, pending: true };
@@ -1712,13 +1742,30 @@ export default function App({ boot }: { boot: BootResult }) {
                   if (target && signed) {
                     showToast(
                       'signing',
-                      `${target.tid === state.userTid ? 'RE-SIGNED' : 'SIGNED'}: ${signed.ign}!`,
+                      `${isResign ? 'RE-SIGNED' : 'SIGNED'}: ${signed.ign}!`,
                       `${userTeam.name} · ${signed.role} (${signed.ratings.ovr} OVR) · $${signed.contract.amount}K/yr`,
                       userTeam.color
                     );
                   }
                 }
                 if (!res.ok && res.state !== state) setState(res.state);
+                return { ok: res.ok, error: res.error };
+              }}
+              onMakePromise={(pid) => {
+                const res = makeFaPromise(state, pid);
+                if (res.ok) setState(res.state);
+                return { ok: res.ok, error: res.error };
+              }}
+              onBreakPromise={(pid) => {
+                const res = breakFaPromise(state, pid);
+                if (res.ok) setState(res.state);
+                return { ok: res.ok, error: res.error };
+              }}
+              onAdvanceFaDay={() => finishSim(advanceFreeAgencyDay(state))}
+              onFinishFa={handleAdvancePhase}
+              onHireAdvisor={() => {
+                const res = hireScoutAdvisor(state);
+                if (res.ok) setState(res.state);
                 return { ok: res.ok, error: res.error };
               }}
               onSelectPlayer={openPlayer}

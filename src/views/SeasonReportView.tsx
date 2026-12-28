@@ -168,7 +168,7 @@ export const SeasonReportView: React.FC<Props> = ({ state, onSelectPlayer, onSel
       </Section>
 
       <Section id="sr-players" title="Your players" sub="Regular season, with the role average beside each number.">
-        <div className="preview-grid">
+        <div className="report-player-grid">
           {report.players.map((p) => (
             <PlayerReportCard key={p.line.pid} p={p} name={player(p.line)} onSelectGame={onSelectGame} />
           ))}
@@ -289,22 +289,24 @@ const PlayerReportCard: React.FC<{ p: ReportPlayer; name: React.ReactNode; onSel
         {line.wins}–{line.gp - line.wins} in {line.gp} {line.gp === 1 ? 'game' : 'games'} · {line.kills}/{line.deaths}/{line.assists}
       </p>
       {p.awards.length > 0 && <p style={{ color: 'var(--accent-amber)', fontWeight: 700 }}>{p.awards.join(' · ')}</p>}
-      <table className="z-table" style={{ width: '100%' }}>
-        <thead>
-          <tr>
-            <th>Stat</th>
-            <th className="num">Season</th>
-            <th className="num">Role avg</th>
-            <th className="num">Playoffs</th>
-          </tr>
-        </thead>
-        <tbody>
-          {stat('KDA', kda(line), rolePar.kda, (v) => v.toFixed(2), po && kda(po))}
-          {stat('DPM', line.dpm, rolePar.dpm, (v) => String(Math.round(v)), po?.dpm)}
-          {stat('Gold diff @15', line.gd15, rolePar.gd15, (v) => formatSigned(Math.round(v)), po?.gd15)}
-          {stat('Kill part.', line.kp, rolePar.kp, (v) => `${Math.round(v * 100)}%`, po?.kp)}
-        </tbody>
-      </table>
+      <div className="table-wrap" style={{ marginBottom: 8 }}>
+        <table className="z-table" style={{ width: '100%' }}>
+          <thead>
+            <tr>
+              <th>Stat</th>
+              <th className="num">Season</th>
+              <th className="num">Role avg</th>
+              <th className="num">Playoffs</th>
+            </tr>
+          </thead>
+          <tbody>
+            {stat('KDA', kda(line), rolePar.kda, (v) => v.toFixed(2), po && kda(po))}
+            {stat('DPM', line.dpm, rolePar.dpm, (v) => String(Math.round(v)), po?.dpm)}
+            {stat('Gold diff @15', line.gd15, rolePar.gd15, (v) => formatSigned(Math.round(v)), po?.gd15)}
+            {stat('Kill part.', line.kp, rolePar.kp, (v) => `${Math.round(v * 100)}%`, po?.kp)}
+          </tbody>
+        </table>
+      </div>
       <p className="preview-sub">
         Most played: {p.champions.map((c) => `${c.name} ${c.wins}–${c.games - c.wins}`).join(', ')}
       </p>

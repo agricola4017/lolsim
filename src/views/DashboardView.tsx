@@ -4,8 +4,9 @@ import { HomeStatus } from '../components/home/HomeStatus';
 import { NowHero, NowProps } from '../components/home/NowHero';
 import { QuickCallCard } from '../components/home/QuickCallCard';
 import { Questions } from '../components/home/Questions';
-import { Recap } from '../components/home/Recap';
+import { NewsCard, Recap } from '../components/home/Recap';
 import { RiftPulse } from '../components/home/RiftPulse';
+import { SeriesCallsCard } from '../components/SeriesCallsCard';
 import { StageStrip } from '../components/home/StageStrip';
 import { homeQuestions, QuestionId } from '../engine/pendingQuestions';
 import { getStage } from '../engine/stages';
@@ -40,6 +41,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ playbook, question
           <ClashResult state={state} onNavigate={onNavigate} />
           {!fired && <div className="home-slot">{playbook}</div>}
           <Questions state={state} asked={homeQuestions(state)} cards={questions} />
+          {!fired && ['PLAYOFFS', 'WORLDS_QUALIFIER', 'WORLDS'].includes(state.phase) && (
+            <SeriesCallsCard state={state} />
+          )}
+          <NewsCard state={state} onSelectPlayer={onSelectPlayer} onSelectGame={onSelectGame} />
         </div>
         <div className="stack">
           <HomeStatus state={state} onSelectPlayer={onSelectPlayer} onSelectGame={onSelectGame} onNavigate={onNavigate} />
@@ -48,7 +53,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ playbook, question
           )}
           <QuickCallCard state={state} onSelectGame={onSelectGame} onNavigate={onNavigate} onChange={onChange} />
           {!fired && lately}
-          <Recap state={state} onSelectPlayer={onSelectPlayer} onSelectGame={onSelectGame} onNavigate={onNavigate} />
+          <Recap showNews={false} state={state} onSelectPlayer={onSelectPlayer} onSelectGame={onSelectGame} onNavigate={onNavigate} />
         </div>
       </div>
     </div>

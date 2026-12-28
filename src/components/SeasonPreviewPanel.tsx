@@ -161,7 +161,7 @@ export const SeasonPreviewPanel: React.FC<Props> = ({ state, onSelectTeam, onSel
               <li key={p.pid}>
                 {playerName(p)}
                 <span className="preview-sub">
-                  {p.role} · {p.age} · {abbrev(p.tid)} · <span className={getRatingColor(p.ovr)}>{p.ovr} OVR</span>, could reach {p.low}–{p.high}
+                  {p.role} · {p.age} · {abbrev(p.tid)} · <span className={getRatingColor(p.ovr)}>{p.ovr} OVR</span>, could reach {Math.round((p.low + p.high) / 2)}
                 </span>
                 <Result right={awards?.roy?.pid === p.pid ? true : undefined} />
               </li>

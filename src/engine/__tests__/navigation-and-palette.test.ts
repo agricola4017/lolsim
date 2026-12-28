@@ -37,7 +37,8 @@ describe('Navigation & legacy route aliases', () => {
       { view: 'draft' as const, tab: 'lookback' },
       { view: 'compare' as const, tab: 'watch' },
       { view: 'compare' as const, tab: 'compare', comparePids: [12, 34] },
-      { view: 'team_history' as const, tid: 2, tab: 'museum' },
+      { view: 'club' as const, tid: 2, tab: 'history' },
+      { view: 'club' as const, tab: 'museum' },
       { view: 'other_world' as const, tab: 'puzzles' },
       { view: 'world' as const, path: 'LCK' },
     ];
@@ -58,6 +59,10 @@ describe('Navigation & legacy route aliases', () => {
     expect(parseHashRoute('#/draft-look-back', 4)).toEqual({ view: 'draft', tab: 'lookback' });
     expect(parseHashRoute('#/watch-list', 4)).toEqual({ view: 'compare', tab: 'watch' });
     expect(parseHashRoute('#/puzzles', 4)).toEqual({ view: 'other_world', tab: 'puzzles' });
+    expect(parseHashRoute('#/team-history', 4)).toEqual({ view: 'club', tid: 4, tab: 'history' });
+    expect(parseHashRoute('#/team-history/2', 4)).toEqual({ view: 'club', tid: 2, tab: 'history' });
+    expect(parseHashRoute('#/team-history/museum', 4)).toEqual({ view: 'club', tab: 'museum' });
+    expect(parseHashRoute('#/team-history/2/museum', 4)).toEqual({ view: 'club', tab: 'museum' });
   });
 
   it('disambiguates #/compare/watch from numeric PID lists and falls back on unknown routes', () => {
@@ -101,7 +106,7 @@ describe('Navigation & legacy route aliases', () => {
   it('keeps NAV_SECTIONS unique and every explore sight pointing at a valid hub route', () => {
     const ids = NAV_SECTIONS.flatMap((g) => g.items.map((i) => i.id));
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toHaveLength(19);
+    expect(ids).toHaveLength(18);
 
     const state = makeLeague();
     for (const group of GROUPS) {

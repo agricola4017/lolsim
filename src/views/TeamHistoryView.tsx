@@ -47,6 +47,8 @@ export interface TeamHistoryViewProps {
   onShareDynasty?: (tid: number) => void;
   /** The user's Museum, shown as its own tab for their franchise. */
   museum?: React.ReactNode;
+  /** Compact header when embedded inside ClubView. */
+  embedded?: boolean;
 }
 
 export type HistoryTab = 'players' | 'seasons' | 'museum';
@@ -138,6 +140,7 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
   onToggleWatch,
   onShareDynasty,
   museum,
+  embedded,
 }) => {
   const [internalTab, setInternalTab] = useState<HistoryTab>(tab ?? initialTab ?? 'players');
   const activeTab: HistoryTab = onTabChange ? (tab ?? 'players') : internalTab;
@@ -396,18 +399,13 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
   return (
     <div className="stack">
       {/* Page Header */}
-      <div className="page-header">
-        <div>
-          <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <History size={22} color="var(--accent-blue)" />
-            {`${team.name} — History`}
-          </h1>
-          <p className="page-subtitle">
-            All-time franchise player stats, contribution rankings, and season-by-season records.
-          </p>
-        </div>
-
-        <div className="row-wrap">
+      {embedded ? (
+        <div className="row-wrap" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+          <div className="row-wrap" style={{ gap: 8, alignItems: 'center' }}>
+            <History size={18} color="var(--accent-blue)" />
+            <strong style={{ fontSize: 15 }}>{team.name} — History</strong>
+          </div>
+          <div className="row-wrap">
             {onShareDynasty && (
               <button
                 type="button"
@@ -435,7 +433,49 @@ export const TeamHistoryView: React.FC<TeamHistoryViewProps> = ({
               ))}
             </select>
           </div>
-      </div>
+        </div>
+      ) : (
+        <div className="page-header">
+          <div>
+            <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <History size={22} color="var(--accent-blue)" />
+              {`${team.name} — History`}
+            </h1>
+            <p className="page-subtitle">
+              All-time franchise player stats, contribution rankings, and season-by-season records.
+            </p>
+          </div>
+
+          <div className="row-wrap">
+              {onShareDynasty && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => onShareDynasty(team.tid)}
+                >
+                  <Share2 size={13} />
+                  Share Poster
+                </button>
+              )}
+              <label htmlFor="team-history-select" style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-muted)' }}>
+                Franchise:
+              </label>
+              <select
+                id="team-history-select"
+                className="select"
+                value={team.tid}
+                onChange={(e) => onSelectTid(Number(e.target.value))}
+              >
+                {state.teams.map((t) => (
+                  <option key={t.tid} value={t.tid}>
+                    {t.abbrev} — {t.name}
+                    {t.tid === state.userTid ? ' (YOU)' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+        </div>
+      )}
 
       <div className="tabs">
         <button

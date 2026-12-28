@@ -19,7 +19,6 @@ export type ViewId =
   | 'draft'
   | 'compare'
   | 'awards'
-  | 'team_history'
   | 'lore'
   | 'other_world'
   | 'saves'
@@ -125,7 +124,6 @@ export const NAV_SECTIONS: NavSection[] = [
     section: 'History & Tools',
     items: [
       { id: 'awards', label: 'Awards & HOF', icon: 'award' },
-      { id: 'team_history', label: 'Team History & Museum', icon: 'history' },
       { id: 'lore', label: 'GOAT & Dream Matchups', icon: 'swords' },
       { id: 'other_world', label: 'What-Ifs & Trivia', icon: 'orbit' },
       { id: 'saves', label: 'Saves', icon: 'save' },
@@ -152,10 +150,11 @@ export const PALETTE_TAB_TARGETS: PaletteTabTarget[] = [
   { id: 'tab-club-office', label: 'Front Office', subtitle: 'Club', target: 'club/office', keywords: 'owner goals staff budget meta' },
   { id: 'tab-club-stories', label: 'Stories & Decisions', subtitle: 'Club', target: 'club/stories', keywords: 'events evening mystery origin' },
   { id: 'tab-club-trophies', label: 'Trophy Room', subtitle: 'Club', target: 'club/trophies', keywords: 'retired numbers shelf banners' },
+  { id: 'tab-club-history', label: 'Team History', subtitle: 'Club', target: 'club/history', keywords: 'franchise legends seasons records past players' },
+  { id: 'tab-museum', label: 'Museum', subtitle: 'Club', target: 'club/museum', keywords: 'exhibits friend club' },
   { id: 'tab-draft-lookback', label: 'Draft Look-Back', subtitle: 'Draft', target: 'draft/lookback', keywords: 'redraft rookies' },
   { id: 'tab-watch-list', label: 'Watch List', subtitle: 'Scouting', target: 'compare/watch', keywords: 'flagged starred players' },
   { id: 'tab-awards-races', label: 'Live Award Races', subtitle: 'Awards & HOF', target: 'awards', keywords: 'mvp roy mip all league' },
-  { id: 'tab-museum', label: 'Museum', subtitle: 'Team History & Museum', target: 'team_history/museum', keywords: 'exhibits friend club' },
   {
     id: 'tab-puzzles',
     label: 'Puzzles & Trivia',
@@ -181,7 +180,6 @@ const VALID_VIEWS = new Set<ViewId>([
   'draft',
   'compare',
   'awards',
-  'team_history',
   'lore',
   'other_world',
   'saves',
@@ -194,9 +192,8 @@ const PLAYOFFS_TABS = new Set(['bracket', 'history', 'review']);
 const STANDINGS_TABS = new Set(['table', 'rankings', 'preview', 'analysts']);
 const STATS_TABS = new Set(['players', 'ratings', 'archive', 'review']);
 const ROSTER_TABS = new Set(['lineup', 'academy', 'dev']);
-const CLUB_TABS = new Set(['office', 'stories', 'trophies']);
+const CLUB_TABS = new Set(['office', 'stories', 'trophies', 'history', 'museum']);
 const DRAFT_TABS = new Set(['room', 'lookback']);
-const TEAM_HISTORY_TABS = new Set(['players', 'seasons', 'museum']);
 const OTHER_WORLD_TABS = new Set(['world', 'puzzles']);
 
 function normalizeAlias(rawName: string, fallbackTid: number): ParsedRoute | null {
@@ -247,6 +244,14 @@ export function parseHashRoute(hash: string, fallbackTid: number): ParsedRoute {
   const aliased = normalizeAlias(rawName, fallbackTid);
   if (aliased) return withContext(aliased);
 
+  if (rawName === 'team_history') {
+    if (parts[1] === 'museum' || parts[2] === 'museum') {
+      return withContext({ view: 'club', tab: 'museum' });
+    }
+    const tid = parts[1] !== undefined && !Number.isNaN(Number(parts[1])) ? Number(parts[1]) : fallbackTid;
+    return withContext({ view: 'club', tid, tab: 'history' });
+  }
+
   const view: ViewId = VALID_VIEWS.has(rawName as ViewId) ? (rawName as ViewId) : 'dashboard';
   const param = parts[1];
   const param2 = parts[2];
@@ -264,8 +269,18 @@ export function parseHashRoute(hash: string, fallbackTid: number): ParsedRoute {
     return withContext({ view, tab });
   }
   if (view === 'club') {
-    const tab = param && CLUB_TABS.has(param) ? param : 'office';
-    return withContext({ view, tab });
+    if (param !== undefined && CLUB_TABS.has(param)) {
+      if (param === 'history') {
+        return withContext({ view: 'club', tid: fallbackTid, tab: 'history' });
+      }
+      return withContext({ view: 'club', tab: param });
+    }
+    if (param !== undefined && !Number.isNaN(Number(param))) {
+      const tid = Number(param);
+      const tab = param2 && CLUB_TABS.has(param2) ? param2 : 'history';
+      return withContext(tab === 'history' ? { view: 'club', tid, tab } : { view: 'club', tab });
+    }
+    return withContext({ view: 'club', tab: 'office' });
   }
   if (view === 'draft') {
     const tab = param && DRAFT_TABS.has(param) ? param : undefined;
@@ -282,14 +297,6 @@ export function parseHashRoute(hash: string, fallbackTid: number): ParsedRoute {
     const tid = param !== undefined && !Number.isNaN(Number(param)) ? Number(param) : fallbackTid;
     const tab = param2 && ROSTER_TABS.has(param2) ? param2 : 'lineup';
     return { view, tid: tid === fallbackTid ? tid : tid, tab: tid === fallbackTid ? tab : 'lineup' };
-  }
-  if (view === 'team_history') {
-    if (param !== undefined && TEAM_HISTORY_TABS.has(param)) {
-      return { view, tid: fallbackTid, tab: param };
-    }
-    const tid = param !== undefined && !Number.isNaN(Number(param)) ? Number(param) : fallbackTid;
-    const tab = param2 && TEAM_HISTORY_TABS.has(param2) ? param2 : 'players';
-    return { view, tid, tab };
   }
   if (view === 'player') {
     const pid = param !== undefined && !Number.isNaN(Number(param)) ? Number(param) : undefined;
@@ -322,7 +329,7 @@ export function parseHashRoute(hash: string, fallbackTid: number): ParsedRoute {
 /** Parse either a view id or a shorthand target such as `stats/review`, `world/LCK`, or `roster/3/academy`. */
 export function resolveNavTarget(target: string, fallbackTid: number, teamId?: number): ParsedRoute {
   const parsed = parseHashRoute(target, fallbackTid);
-  if ((parsed.view === 'roster' || parsed.view === 'team_history') && teamId !== undefined) {
+  if ((parsed.view === 'roster' || (parsed.view === 'club' && parsed.tab === 'history')) && teamId !== undefined) {
     return { ...parsed, tid: teamId, tab: parsed.view === 'roster' && teamId !== fallbackTid ? 'lineup' : parsed.tab };
   }
   return parsed;
@@ -342,11 +349,6 @@ export function buildHashUrl(route: ParsedRoute): string {
       ? `#/${slug}/${route.tid}/${route.tab}${suffix}`
       : `#/${slug}/${route.tid}${suffix}`;
   }
-  if (route.view === 'team_history' && route.tid !== undefined) {
-    return route.tab && route.tab !== 'players'
-      ? `#/${slug}/${route.tid}/${route.tab}${suffix}`
-      : `#/${slug}/${route.tid}${suffix}`;
-  }
   if (route.view === 'playoffs' && route.tab && route.tab !== 'bracket') {
     return `#/${slug}/${route.tab}${suffix}`;
   }
@@ -356,8 +358,11 @@ export function buildHashUrl(route: ParsedRoute): string {
   if (route.view === 'stats' && route.tab && route.tab !== 'players') {
     return `#/${slug}/${route.tab}${suffix}`;
   }
-  if (route.view === 'club' && route.tab && route.tab !== 'office') {
-    return `#/${slug}/${route.tab}${suffix}`;
+  if (route.view === 'club') {
+    if (route.tab === 'history') {
+      return route.tid !== undefined ? `#/${slug}/${route.tid}/history${suffix}` : `#/${slug}/history${suffix}`;
+    }
+    return route.tab && route.tab !== 'office' ? `#/${slug}/${route.tab}${suffix}` : `#/${slug}${suffix}`;
   }
   if (route.view === 'draft' && route.tab) {
     return `#/${slug}/${route.tab}${suffix}`;

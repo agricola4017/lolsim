@@ -25,8 +25,9 @@ import {
   swapImportProblem,
 } from '../engine/imports';
 import { getStandings, getTeamPayroll } from '../engine/league';
+import { roleAdaptHint } from '../engine/roleAdaptation';
 import { ABROAD_TID } from '../engine/transfers';
-import { bonusText, VETERAN_YEARS } from '../engine/veterancy';
+import { bonusText, getYearsStarted, VETERAN_YEARS } from '../engine/veterancy';
 import { calcTeamOvr } from '../engine/ratings';
 import { getPlayerLastNStats } from '../engine/trends';
 type RankKey = 'kda' | 'dpm' | 'csm' | 'goldDiff15';
@@ -465,11 +466,11 @@ export const RosterView: React.FC<RosterViewProps> = ({
             {outOfRole && (
               <span
                 className="badge"
-                title={
+                title={`${
                   isSecondaryRole
                     ? `Playing secondary role ${slotRole} (-10% penalty)`
                     : `Out of primary role (${p.role} in ${slotRole}, -28% penalty)`
-                }
+                }${slotRole ? ` — ${roleAdaptHint(state, p, slotRole)}` : ''}`}
                 style={{
                   backgroundColor: isSecondaryRole
                     ? 'rgba(245, 158, 11, 0.18)'
@@ -486,8 +487,14 @@ export const RosterView: React.FC<RosterViewProps> = ({
         </td>
 
         <td className="num">{p.age}</td>
-        <td className="num">
-          {p.yearsWithTeam} <span className="preview-sub">{bonusText(p)}</span>
+        <td
+          className="num"
+          title={`${p.yearsWithTeam} ${p.yearsWithTeam === 1 ? 'year' : 'years'} with team (${bonusText(p)} match chemistry)`}
+        >
+          {p.yearsWithTeam}
+        </td>
+        <td className="num" title="Years started with this club (seasons with 11+ GP)">
+          {getYearsStarted(p)}
         </td>
 
         <td>
@@ -669,7 +676,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
         }
         sub={
           <>
-            {`${isStarter ? '' : `${p.role} · `}Age ${p.age} · YWT ${p.yearsWithTeam} (${bonusText(p)}) · ${formatMoney(p.contract.amount)} to S${p.contract.exp}`}
+            {`${isStarter ? '' : `${p.role} · `}Age ${p.age} · YWT ${p.yearsWithTeam} · YSt ${getYearsStarted(p)} · ${formatMoney(p.contract.amount)} to S${p.contract.exp}`}
             <span className="player-line-stats">
               {agg.gp > 0
                 ? `${agg.gp} GP · ${formatKda(agg.kills, agg.deaths, agg.assists)} KDA · ${formatSigned(gd15Avg)} gold@15`
@@ -685,16 +692,22 @@ export const RosterView: React.FC<RosterViewProps> = ({
         }
       >
         <PlayerNotes state={state} player={p} />
-        {outOfRole && (
-          <p style={{ margin: '0 0 8px', fontSize: 13 }}>
-            Out of role: a {p.role} playing {slotRole} is {isSecondaryRole ? '10%' : '28%'} weaker.
-          </p>
+        {outOfRole && slotRole && (
+          <div style={{ margin: '0 0 8px', fontSize: 13 }}>
+            <p style={{ margin: 0 }}>
+              Out of role: a {p.role} playing {slotRole} is {isSecondaryRole ? '10%' : '28%'} weaker.
+            </p>
+            <p className="preview-sub" style={{ margin: '2px 0 0' }}>
+              {roleAdaptHint(state, p, slotRole)}
+            </p>
+          </div>
         )}
         <div className="row-wrap" style={{ gap: 6, fontSize: 12 }}>
           <ArchetypeBadge archetype={p.archetype} compact />
           <span className="preview-sub">
-            {p.yearsWithTeam} {p.yearsWithTeam === 1 ? 'year' : 'years'} with the team: {bonusText(p)} rating in matches
-            {p.yearsWithTeam < VETERAN_YEARS && `, growing until year ${VETERAN_YEARS}`}
+            {p.yearsWithTeam} {p.yearsWithTeam === 1 ? 'year' : 'years'} with the team ({bonusText(p)} match rating
+            {p.yearsWithTeam < VETERAN_YEARS ? `, max year ${VETERAN_YEARS}` : ', maxed'}) · Started{' '}
+            {getYearsStarted(p)} {getYearsStarted(p) === 1 ? 'season' : 'seasons'}
           </span>
         </div>
 
@@ -1078,7 +1091,8 @@ export const RosterView: React.FC<RosterViewProps> = ({
                   <th className="sticky-col">Player</th>
                   <th>Role</th>
                   <th className="num">Age</th>
-                  <th className="num" title={`Years with team, and the rating points they add in matches. The bonus stops growing at ${VETERAN_YEARS} years.`}>YWT</th>
+                  <th className="num" title={`Years with team (+0.8 match rating/yr, max +4.0 at ${VETERAN_YEARS} yrs)`}>YWT</th>
+                  <th className="num" title="Years started with this club (seasons with 11+ games played)">YSt</th>
                   <th>Archetype</th>
                   <th className="num">OVR</th>
                   <th className="num">POT</th>

@@ -129,7 +129,7 @@ export const ClubFile: React.FC<{
             <button
               type="button"
               className="btn btn-sm"
-              onClick={() => onNavigate('team_history', tid)}
+              onClick={() => onNavigate('club/history', tid)}
             >
               Franchise History ›
             </button>

@@ -4,6 +4,7 @@ import {
   Award,
   Crown,
   Flame,
+  Globe,
   Medal,
   Sparkles,
   TrendingUp,
@@ -11,6 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import { PlayerAvatar } from '../components/PlayerAvatar';
+import { RegionPill } from '../components/RegionPill';
 import {
   computeLiveAwardRaces,
   evaluateHallOfFame,
@@ -24,6 +26,7 @@ import {
   Player,
   Role,
   ROLES,
+  WorldsTournament,
 } from '../types';
 import {
   aggregateStats,
@@ -59,26 +62,40 @@ const STAT_LEADER_META: { key: StatLeaderKey; title: string }[] = [
   { key: 'kills', title: 'Total Kills' },
 ];
 
-function countPlayerHonors(p: Player): { titles: number; mvps: number; finalsMvps: number } {
+function countPlayerHonors(p: Player): {
+  titles: number;
+  worldsTitles: number;
+  mvps: number;
+  finalsMvps: number;
+} {
   let titles = 0;
+  let worldsTitles = 0;
   let mvps = 0;
   let finalsMvps = 0;
   for (const aw of p.awards ?? []) {
     const t = aw.type.toLowerCase().trim();
-    if (t === 'champion' || t === 'championship' || t === 'title' || t === 'worlds') {
+    if (t === 'worlds champion') {
+      worldsTitles += 1;
+    } else if (t === 'champion' || t === 'championship' || t === 'title' || t === 'worlds') {
       titles += 1;
-    } else if (t === 'finals_mvp' || t === 'finalsmvp' || t === 'finals mvp') {
+    } else if (
+      t === 'finals_mvp' ||
+      t === 'finalsmvp' ||
+      t === 'finals mvp' ||
+      t === 'worlds finals mvp'
+    ) {
       finalsMvps += 1;
     } else if (
       t === 'mvp' ||
       t === 'season_mvp' ||
       t === 'regular_season_mvp' ||
-      t === 'regular season mvp'
+      t === 'regular season mvp' ||
+      t === 'worlds mvp'
     ) {
       mvps += 1;
     }
   }
-  return { titles, mvps, finalsMvps };
+  return { titles, worldsTitles, mvps, finalsMvps };
 }
 
 export function AwardsHistoryView({
@@ -136,6 +153,19 @@ export function AwardsHistoryView({
     [state.awards, selectedSeason]
   );
 
+  const worldsBySeason = useMemo(() => {
+    const map = new Map<number, WorldsTournament>();
+    for (const w of state.worldsHistory ?? []) {
+      if (w.completed) map.set(w.season, w);
+    }
+    if (state.worlds?.completed) {
+      map.set(state.worlds.season, state.worlds);
+    }
+    return map;
+  }, [state.worldsHistory, state.worlds]);
+
+  const activeSeasonWorlds = worldsBySeason.get(selectedSeason);
+
   const hofData = useMemo(() => {
     const buildRow = (p: Player) => {
       const hof = evaluateHallOfFame(p);
@@ -146,6 +176,7 @@ export function AwardsHistoryView({
         score: hof.score,
         eligible: hof.eligible,
         titles: honors.titles,
+        worldsTitles: honors.worldsTitles,
         mvps: honors.mvps,
         finalsMvps: honors.finalsMvps,
         gp: agg.gp,
@@ -182,6 +213,67 @@ export function AwardsHistoryView({
         {tm.abbrev}
       </button>
     );
+  };
+
+  const renderWorldsClub = (
+    w: WorldsTournament,
+    clubId: string | undefined,
+    fallback?: string,
+    fullName = false
+  ) => {
+    const club = clubId ? w.participants.find((p) => p.id === clubId) : undefined;
+    if (!club) return <span style={{ fontWeight: 700 }}>{fallback ?? '—'}</span>;
+    const label = fullName ? club.name : club.abbrev;
+    const dot = <span className="team-dot" style={{ background: club.color }} />;
+    if (club.tid !== undefined) {
+      return (
+        <button
+          type="button"
+          className="player-link"
+          onClick={() => onSelectTeam(club.tid!)}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+        >
+          {dot}
+          {label}
+        </button>
+      );
+    }
+    if (onNavigate && club.id.startsWith('intl-')) {
+      return (
+        <button
+          type="button"
+          className="player-link"
+          onClick={() => onNavigate(`world/${club.id}`)}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+        >
+          {dot}
+          {label}
+        </button>
+      );
+    }
+    return (
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 700 }}>
+        {dot}
+        {label}
+      </span>
+    );
+  };
+
+  const renderWorldsPlayer = (pid: number | undefined, ign: string, fontSize?: number) => {
+    if (pid !== undefined && playerMap.has(pid)) {
+      return (
+        <button
+          type="button"
+          className="player-link"
+          style={fontSize ? { fontSize } : undefined}
+          data-pid={pid}
+          onClick={() => onSelectPlayer(pid)}
+        >
+          {ign}
+        </button>
+      );
+    }
+    return <strong style={fontSize ? { fontSize } : undefined}>{ign}</strong>;
   };
 
   const renderRecipientTable = (
@@ -360,7 +452,7 @@ export function AwardsHistoryView({
             Awards, History &amp; Hall of Fame
           </h1>
           <p className="page-subtitle">
-            Live award races, statistical leaders, past champions and Hall of Fame.
+            Live award races, domestic &amp; Worlds awards, past champions and Hall of Fame.
           </p>
         </div>
         {onNavigate && (
@@ -815,19 +907,261 @@ export function AwardsHistoryView({
                       {renderRosterCard('3rd Team All-League', activeSeasonAwards.allLeagueThird)}
                     </div>
 
-                    {/* All-Star Blue vs Red */}
-                    <div className="grid-2">
-                      {renderRosterCard(
-                        'All-Star Blue Team',
-                        activeSeasonAwards.allStarBlue,
-                        'var(--accent-blue)'
-                      )}
-                      {renderRosterCard(
-                        'All-Star Red Team',
-                        activeSeasonAwards.allStarRed,
-                        'var(--accent-red)'
-                      )}
-                    </div>
+                    {/* Worlds Awards */}
+                    {activeSeasonWorlds ? (
+                      <div className="card">
+                        <div className="card-title" style={{ flexWrap: 'wrap' }}>
+                          <span className="row-wrap">
+                            <Globe size={16} />
+                            Season {selectedSeason} Worlds Awards
+                          </span>
+                          {onNavigate && (
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() => onNavigate(`postseason/review/${selectedSeason}`)}
+                            >
+                              Worlds Review ›
+                            </button>
+                          )}
+                        </div>
+                        {(() => {
+                          const w = activeSeasonWorlds;
+                          const champ = w.championId
+                            ? w.participants.find((p) => p.id === w.championId)
+                            : undefined;
+                          const finalsMvpMatch = w.finalsMvpIgn
+                            ? w.participants
+                                .flatMap((club) =>
+                                  club.starters.map((sp) => ({ club, sp }))
+                                )
+                                .find(({ sp }) => sp.ign === w.finalsMvpIgn)
+                            : undefined;
+                          const worldsMvp = w.awards?.mvp;
+                          const worldsBreakout = w.awards?.breakout;
+                          const allWorldsFive = w.awards?.five ?? [];
+
+                          return (
+                            <div className="stack">
+                              <div className="grid-4">
+                                <div
+                                  className="kpi-tile"
+                                  style={{
+                                    borderColor: 'rgba(59, 130, 246, 0.4)',
+                                    background: 'var(--bg-surface-alt)',
+                                  }}
+                                >
+                                  <div className="kpi-label" style={{ color: 'var(--accent-blue)' }}>
+                                    Worlds Champion
+                                  </div>
+                                  <div
+                                    style={{
+                                      marginTop: 4,
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: 6,
+                                      flexWrap: 'wrap',
+                                      fontSize: 15,
+                                    }}
+                                  >
+                                    {renderWorldsClub(w, w.championId, w.championName, true)}
+                                    {champ && <RegionPill region={champ.region} />}
+                                  </div>
+                                </div>
+
+                                <div className="kpi-tile">
+                                  <div className="kpi-label" style={{ color: 'var(--accent-amber)' }}>
+                                    Worlds Finals MVP
+                                  </div>
+                                  {w.finalsMvpIgn ? (
+                                    <div
+                                      style={{
+                                        marginTop: 4,
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: 6,
+                                        flexWrap: 'wrap',
+                                      }}
+                                    >
+                                      {renderWorldsPlayer(
+                                        finalsMvpMatch?.sp.pid,
+                                        w.finalsMvpIgn,
+                                        15
+                                      )}
+                                      {finalsMvpMatch && (
+                                        <>
+                                          <span
+                                            className={`badge role-badge ${getRoleColor(finalsMvpMatch.sp.role)}`}
+                                            style={{
+                                              background: ROLE_BG[finalsMvpMatch.sp.role],
+                                              fontSize: 10,
+                                              minWidth: 28,
+                                            }}
+                                          >
+                                            {finalsMvpMatch.sp.role}
+                                          </span>
+                                          {renderWorldsClub(w, finalsMvpMatch.club.id)}
+                                        </>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <div className="kpi-sub" style={{ marginTop: 6 }}>
+                                      Not awarded
+                                    </div>
+                                  )}
+                                </div>
+
+                                <div className="kpi-tile">
+                                  <div className="kpi-label" style={{ color: 'var(--accent-amber)' }}>
+                                    Worlds MVP
+                                  </div>
+                                  {worldsMvp ? (
+                                    <>
+                                      <div
+                                        style={{
+                                          marginTop: 4,
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          gap: 6,
+                                          flexWrap: 'wrap',
+                                        }}
+                                      >
+                                        {renderWorldsPlayer(worldsMvp.pid, worldsMvp.ign, 15)}
+                                        <span
+                                          className={`badge role-badge ${getRoleColor(worldsMvp.role)}`}
+                                          style={{
+                                            background: ROLE_BG[worldsMvp.role],
+                                            fontSize: 10,
+                                            minWidth: 28,
+                                          }}
+                                        >
+                                          {worldsMvp.role}
+                                        </span>
+                                        {renderWorldsClub(w, worldsMvp.clubId, worldsMvp.abbrev)}
+                                      </div>
+                                      <div className="kpi-sub">{worldsMvp.line}</div>
+                                    </>
+                                  ) : (
+                                    <div className="kpi-sub" style={{ marginTop: 6 }}>
+                                      Not recorded
+                                    </div>
+                                  )}
+                                </div>
+
+                                {worldsBreakout && (
+                                  <div className="kpi-tile">
+                                    <div className="kpi-label" style={{ color: 'var(--accent-green)' }}>
+                                      Worlds Breakout
+                                    </div>
+                                    <div
+                                      style={{
+                                        marginTop: 4,
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: 6,
+                                        flexWrap: 'wrap',
+                                      }}
+                                    >
+                                      {renderWorldsPlayer(
+                                        worldsBreakout.pid,
+                                        worldsBreakout.ign,
+                                        15
+                                      )}
+                                      <span
+                                        className={`badge role-badge ${getRoleColor(worldsBreakout.role)}`}
+                                        style={{
+                                          background: ROLE_BG[worldsBreakout.role],
+                                          fontSize: 10,
+                                          minWidth: 28,
+                                        }}
+                                      >
+                                        {worldsBreakout.role}
+                                      </span>
+                                      {renderWorldsClub(
+                                        w,
+                                        worldsBreakout.clubId,
+                                        worldsBreakout.abbrev
+                                      )}
+                                    </div>
+                                    <div className="kpi-sub">{worldsBreakout.line}</div>
+                                  </div>
+                                )}
+                              </div>
+
+                              {allWorldsFive.length > 0 && (
+                                <div className="card">
+                                  <div className="card-title">
+                                    <span style={{ color: 'var(--accent-blue)' }}>
+                                      All-Worlds Team
+                                    </span>
+                                  </div>
+                                  <div className="stack" style={{ gap: 6 }}>
+                                    {allWorldsFive.map((a) => {
+                                      const club = w.participants.find((c) => c.id === a.clubId);
+                                      const isUser = club?.tid === state.userTid;
+                                      return (
+                                        <div
+                                          key={`${a.role}-${a.pid}`}
+                                          style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'space-between',
+                                            gap: 8,
+                                            padding: '5px 8px',
+                                            borderRadius: 'var(--radius)',
+                                            background: isUser
+                                              ? 'var(--row-user)'
+                                              : 'var(--bg-surface-alt)',
+                                            fontSize: 12.5,
+                                            flexWrap: 'wrap',
+                                          }}
+                                        >
+                                          <div
+                                            style={{
+                                              display: 'flex',
+                                              alignItems: 'center',
+                                              gap: 6,
+                                              minWidth: 0,
+                                            }}
+                                          >
+                                            <span
+                                              className={`badge role-badge ${getRoleColor(a.role)}`}
+                                              style={{
+                                                background: ROLE_BG[a.role],
+                                                fontSize: 10,
+                                                minWidth: 30,
+                                              }}
+                                            >
+                                              {a.role}
+                                            </span>
+                                            {renderWorldsPlayer(a.pid, a.ign)}
+                                            {renderWorldsClub(w, a.clubId, a.abbrev)}
+                                          </div>
+                                          <span
+                                            style={{
+                                              color: 'var(--text-muted)',
+                                              fontSize: 12,
+                                            }}
+                                          >
+                                            {a.line}
+                                          </span>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    ) : (
+                      selectedSeason === state.season && (
+                        <p className="page-subtitle">
+                          Season {selectedSeason} Worlds awards will appear here once Worlds finishes.
+                        </p>
+                      )
+                    )}
                   </div>
                 )}
               </div>
@@ -847,12 +1181,19 @@ export function AwardsHistoryView({
                         <th>Regular Season MVP</th>
                         <th>Finals MVP</th>
                         <th>Rookie of the Year</th>
+                        <th>Worlds Champion</th>
+                        <th>Worlds MVP</th>
                       </tr>
                     </thead>
                     <tbody>
                       {sortedAwards.map((a) => {
                         const champ = teamMap.get(a.championTid);
                         const ru = teamMap.get(a.runnerUpTid);
+                        const w = worldsBySeason.get(a.season);
+                        const wChamp = w?.championId
+                          ? w.participants.find((p) => p.id === w.championId)
+                          : undefined;
+                        const wMvp = w?.awards?.mvp;
                         return (
                           <tr
                             key={a.season}
@@ -953,6 +1294,28 @@ export function AwardsHistoryView({
                                 '—'
                               )}
                             </td>
+                            <td>
+                              {w ? (
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                                  {renderWorldsClub(w, w.championId, w.championName, true)}
+                                  {wChamp && <RegionPill region={wChamp.region} />}
+                                </span>
+                              ) : (
+                                '—'
+                              )}
+                            </td>
+                            <td>
+                              {wMvp ? (
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                                  {renderWorldsPlayer(wMvp.pid, wMvp.ign)}
+                                  {renderWorldsClub(w, wMvp.clubId, wMvp.abbrev)}
+                                </span>
+                              ) : w?.finalsMvpIgn ? (
+                                <span>{w.finalsMvpIgn}</span>
+                              ) : (
+                                '—'
+                              )}
+                            </td>
                           </tr>
                         );
                       })}
@@ -989,6 +1352,7 @@ export function AwardsHistoryView({
                       <th className="num">HoF Score</th>
                       <th className="num">Peak OVR</th>
                       <th className="num">Titles</th>
+                      <th className="num">Worlds</th>
                       <th className="num">MVPs</th>
                       <th className="num">Finals MVPs</th>
                       <th className="num">Career GP</th>
@@ -1031,6 +1395,7 @@ export function AwardsHistoryView({
                           </span>
                         </td>
                         <td className="num">{row.titles}</td>
+                        <td className="num">{row.worldsTitles}</td>
                         <td className="num">{row.mvps}</td>
                         <td className="num">{row.finalsMvps}</td>
                         <td className="num">{row.gp}</td>
@@ -1142,6 +1507,7 @@ export function AwardsHistoryView({
                           </span>
                         </td>
                         <td className="num">{row.titles}</td>
+                        <td className="num">{row.worldsTitles}</td>
                         <td className="num">{row.mvps}</td>
                         <td className="num">{row.kdaStr}</td>
                         <td className="num">{row.dpm || '—'}</td>

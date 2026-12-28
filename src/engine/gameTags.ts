@@ -31,8 +31,20 @@ export function getGameTags(g: GameRecord): GameTag[] {
   const tags: GameTag[] = [];
   if (minLead <= -4500 && final > 0) {
     tags.push({ id: 'comeback', label: 'Comeback', desc: `Winner trailed by ${Math.round(-minLead / 100) / 10}k gold`, tone: 'purple' });
-  } else if (minLead >= -1500 && maxLead >= 7000 && dur <= 29) {
-    tags.push({ id: 'stomp', label: 'Stomp', desc: 'One team controlled the game from start to finish', tone: 'red' });
+  } else if (
+    final >= 10000 ||
+    (minLead >= -1500 && maxLead >= 10000) ||
+    (minLead >= -1500 && maxLead >= 7500 && dur <= 29)
+  ) {
+    tags.push({
+      id: 'stomp',
+      label: 'Stomp',
+      desc:
+        final >= 10000
+          ? `Finished ${(final / 1000).toFixed(1)}k gold ahead`
+          : 'One team controlled the game from start to finish',
+      tone: 'red',
+    });
   } else if (swings >= 3) {
     tags.push({ id: 'backforth', label: 'Back & Forth', desc: `The lead changed hands ${swings} times`, tone: 'amber' });
   }
@@ -69,8 +81,18 @@ export function getGameVerdict(g: GameRecord): GameVerdict {
     side = Math.sign(l);
   }
   if (behind >= 3000) return { id: 'comeback', label: 'Comeback', desc: `The winners were ${k(behind)} gold down and turned it around`, tone: 'purple' };
-  if (behind <= 1000 && peak >= 9000 && g.durationMin <= 31) {
-    return { id: 'stomp', label: 'Stomp', desc: `One-way traffic: never really behind, and over in ${minutes} minutes`, tone: 'red' };
+  if (
+    final >= 10000 ||
+    (behind <= 1500 && peak >= 10000) ||
+    (behind <= 1500 && peak >= 8000 && g.durationMin <= 29)
+  ) {
+    const desc =
+      behind <= 1500 && g.durationMin <= 31
+        ? `One-way traffic: never really behind, and over in ${minutes} minutes`
+        : final >= 10000
+          ? `One-way traffic: finished ${k(final)} gold ahead`
+          : `One-way traffic: built a ${k(peak)} gold lead and never looked back`;
+    return { id: 'stomp', label: 'Stomp', desc, tone: 'red' };
   }
   if (g.durationMin >= 36) return { id: 'slog', label: 'Slog', desc: `A long grind of ${minutes} minutes`, tone: 'amber' };
   if (swings >= 2) return { id: 'backforth', label: 'Back and forth', desc: `The gold lead changed hands ${swings} times`, tone: 'blue' };

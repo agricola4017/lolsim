@@ -104,6 +104,14 @@ import { extraEdge, onConclude, onNewSeason, onRetire, onRookies, onSeriesDone, 
 import { gmComesCalling, gmRefuses, namePatch, noteTrade } from './round2/upgrades';
 import { fadeSignatures } from './signatures';
 import { openOwnerMeeting, settleAimMoney, settleBeforeFreeAgency, settleIntoClub, writeReport } from './owner';
+import {
+  canSignFreeAgentToday,
+  faSigningChance,
+  honorFaPromiseOnSign,
+  isMultiDayFaActive,
+  openFreeAgencyWindow,
+  settleFreeAgencyPromises,
+} from './freeAgency';
 import { bonusTerms, likesBonus, payBonuses } from './contracts';
 import { aiCornerstone, CORNERSTONE_YEARS, cornerstonePrice, makeCornerstone } from './cornerstone';
 import { isCornerstone, settleSeasonPlans, settleSquads, writeSeasonReview } from './decisions';
@@ -120,6 +128,7 @@ import {
   simWorldsGame,
 } from './international';
 import { runOffseasonProgression } from './progression';
+import { recordOffRoleGames } from './roleAdaptation';
 import { advanceQualifier, buildQualifier, QUALIFIER_PLACES, qualifierDone, qualifierStatus, worldsEntrants } from './qualifier';
 import { closeWindow, openWindow, rosterLock, userPlace, windowOpen } from './worldsPrep';
 import { recordForm } from './form';
@@ -490,6 +499,7 @@ export function generatePlayer(params: {
     }
   }
 
+  const yearsWithTeam = tid >= 0 ? randInt(0, 2) : 0;
   const player: Player = {
     pid,
     firstName,
@@ -523,7 +533,8 @@ export function generatePlayer(params: {
         tids: tid >= 0 ? [tid] : undefined,
       },
     ],
-    yearsWithTeam: tid >= 0 ? randInt(0, 2) : 0,
+    yearsWithTeam,
+    yearsStarted: tid >= 0 && rosterSlot < 5 ? yearsWithTeam : 0,
     peakOvr: ovr,
   };
 
@@ -936,6 +947,7 @@ function recordGameStatsIntoState(state: LeagueState, game: GameRecord): void {
   rememberMatch(state, game, playerMap);
   recordBonds(state, game, playerMap);
   tickImportRamp(state, game, playerMap);
+  recordOffRoleGames(state, game, playerMap);
 
   // Update Head-to-Head Rivalries, Deep Rivalry Heat & Dynamic Quests
   updateRivalriesAndQuestsAfterGame(state, game);
@@ -1190,6 +1202,7 @@ export function ensureTeamStarters(state: LeagueState, tid: number): Player[] {
       });
       emerg.contract = { amount: minContract, exp: state.season };
       emerg.yearsWithTeam = 0;
+      emerg.yearsStarted = 0;
       state.players.push(emerg);
     }
     roster = state.players.filter((p) => p.tid === tid);
@@ -1913,6 +1926,10 @@ export function simNextDay(state: LeagueState): LeagueState {
     return cur;
   }
 
+  if (state.phase === 'FREE_AGENCY' && isMultiDayFaActive(state)) {
+    return advanceFreeAgencyDay(state);
+  }
+
   return advancePhase(state);
 }
 
@@ -2098,6 +2115,7 @@ function runAiOffseasonSignings(state: LeagueState): void {
         pick.tid = team.tid;
         pick.rosterSlot = rosterCount;
         pick.yearsWithTeam = 0;
+        pick.yearsStarted = 0;
         pick.contract = {
           amount,
           exp: firstContractSeason(state) + demand.years - 1,
@@ -2271,6 +2289,7 @@ export function advancePhase(state: LeagueState): LeagueState {
         p.tid = -1;
         p.rosterSlot = 5;
         p.yearsWithTeam = 0;
+        p.yearsStarted = 0;
         continue;
       }
 
@@ -2278,6 +2297,7 @@ export function advancePhase(state: LeagueState): LeagueState {
         p.tid = -1;
         p.rosterSlot = 5;
         p.yearsWithTeam = 0;
+        p.yearsStarted = 0;
         p.tradeRequested = false;
         continue;
       }
@@ -2290,6 +2310,7 @@ export function advancePhase(state: LeagueState): LeagueState {
         p.tid = -1;
         p.rosterSlot = 5;
         p.yearsWithTeam = 0;
+        p.yearsStarted = 0;
         continue;
       }
       const payroll = committed.get(p.tid) ?? 0;
@@ -2311,6 +2332,7 @@ export function advancePhase(state: LeagueState): LeagueState {
         p.tid = -1;
         p.rosterSlot = 5;
         p.yearsWithTeam = 0;
+        p.yearsStarted = 0;
       }
     }
 
@@ -2327,6 +2349,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     startDraft(next, rookiePids);
 
     next.phase = 'FREE_AGENCY';
+    openFreeAgencyWindow(next);
     rivalsGoFirst(next);
     eventsFreeAgencyOpen(next, eventTools);
     openWinterMarket(next);
@@ -2343,6 +2366,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     rivalsFinish(next);
     runAiCrossRegionBuyouts(next);
     runAiOffseasonSignings(next);
+    settleFreeAgencyPromises(next);
 
     // Run interactive offseason progression (mentors, playing time, the club's choices, breakthroughs)
     concludeSeasonLoans(next);
@@ -2527,6 +2551,18 @@ export function signFreeAgent(
   }
 
   const isResign = player.tid === tid;
+  const multiDay = !isResign && tid === next.userTid && isMultiDayFaActive(next);
+  if (multiDay) {
+    const dayCheck = canSignFreeAgentToday(next);
+    if (!dayCheck.ok) return { ok: false, error: dayCheck.reason, state };
+    if (next.freeAgency?.declinedToday?.includes(pid)) {
+      return {
+        ok: false,
+        error: `${player.ign} already declined your offer today. Advance to the next FA day to try again.`,
+        state,
+      };
+    }
+  }
   const short = next.players.filter((p) => p.tid === tid).length < 5 && amount <= next.settings.minContract * 2;
   // An expiring contract isn't counted as owed, so the whole new salary must be free
   if (!short && !canAfford(next, tid, amount)) {
@@ -2542,6 +2578,23 @@ export function signFreeAgent(
   }
   if (player.refusesTid === tid) {
     return { ok: false, error: `${player.ign} won’t sign with you again after the broken promise.`, state };
+  }
+  if (!isResign && tid === next.userTid && !next.settings.spectatorMode) {
+    const odds = faSigningChance(next, player);
+    if (odds.chance < 100 && Math.random() * 100 >= odds.chance) {
+      if (multiDay && next.freeAgency) {
+        next.freeAgency.declinedToday = [...(next.freeAgency.declinedToday ?? []), pid];
+        next.freeAgency.dailyLog = [
+          `Day ${next.freeAgency.day}: ${player.ign} turned down your offer (${odds.chance}% odds, FA Trust ${odds.trust}/100).`,
+          ...(next.freeAgency.dailyLog ?? []),
+        ].slice(0, 14);
+      }
+      return {
+        ok: false,
+        error: `${player.ign} turned down your offer (${odds.chance}% signing odds, FA Trust ${odds.trust}/100).`,
+        state: next,
+      };
+    }
   }
   if (
     !isResign &&
@@ -2563,6 +2616,7 @@ export function signFreeAgent(
   if (!isResign) {
     player.rosterSlot = NEW_ARRIVAL_SLOT;
     player.yearsWithTeam = 0;
+    player.yearsStarted = 0;
     applyImportRamp(next, player, team);
     tidyRoster(next, tid);
   }
@@ -2594,9 +2648,32 @@ export function signFreeAgent(
   };
   player.storyline.push(ev);
   next.events.push(ev);
-  if (!isResign && tid === next.userTid && !next.settings.spectatorMode) rivalsAnswer(next);
+  if (multiDay && next.freeAgency) {
+    next.freeAgency.signedToday = true;
+    honorFaPromiseOnSign(next, team, player);
+  } else if (!isResign && tid === next.userTid && !next.settings.spectatorMode) {
+    rivalsAnswer(next);
+  }
 
   return { ok: true, state: next };
+}
+
+/** Advance one day inside the multi-day Free Agency window, letting AI rivals bid once. */
+export function advanceFreeAgencyDay(state: LeagueState): LeagueState {
+  if (state.phase !== 'FREE_AGENCY') return state;
+  if (
+    !state.freeAgency ||
+    state.freeAgency.season !== state.season ||
+    state.freeAgency.day >= state.freeAgency.totalDays
+  ) {
+    return advancePhase(state);
+  }
+  const next = cloneState(state);
+  next.freeAgency!.day += 1;
+  next.freeAgency!.signedToday = false;
+  next.freeAgency!.declinedToday = [];
+  rivalsAnswer(next);
+  return next;
 }
 
 export function releasePlayer(
@@ -2621,6 +2698,7 @@ export function releasePlayer(
   player.tid = -1;
   player.rosterSlot = 5;
   player.yearsWithTeam = 0;
+  player.yearsStarted = 0;
 
   if (!next.rivalryTracker) next.rivalryTracker = createEmptyRivalryTracker();
   if (!next.rivalryTracker.formerTeamMap) next.rivalryTracker.formerTeamMap = {};
@@ -2785,6 +2863,7 @@ export function executeTrade(
       p.tid = teamBTid;
       p.rosterSlot = NEW_ARRIVAL_SLOT;
       p.yearsWithTeam = 0;
+      p.yearsStarted = 0;
       applyImportRamp(next, p, teamB);
       movedA.push(p.ign);
       if (!next.rivalryTracker) next.rivalryTracker = createEmptyRivalryTracker();
@@ -2808,6 +2887,7 @@ export function executeTrade(
       p.tid = teamATid;
       p.rosterSlot = NEW_ARRIVAL_SLOT;
       p.yearsWithTeam = 0;
+      p.yearsStarted = 0;
       applyImportRamp(next, p, teamA);
       movedB.push(p.ign);
       if (!next.rivalryTracker) next.rivalryTracker = createEmptyRivalryTracker();
@@ -2994,6 +3074,7 @@ export function godModeEditPlayer(
     const prevTid = p.tid;
     p.tid = patch.tid;
     p.yearsWithTeam = 0;
+    p.yearsStarted = 0;
     p.rosterSlot = patch.tid >= 0 ? NEW_ARRIVAL_SLOT : 5;
     dropDepartedDevSlots(next, prevTid);
     tidyRoster(next, prevTid);

@@ -104,6 +104,7 @@ export function addMissingClubs(state: LeagueState, userProtected?: number[]): L
     pick.tid = club.tid;
     pick.rosterSlot = ROLES.length + rosterOf(club.tid).length;
     pick.yearsWithTeam = 0;
+    pick.yearsStarted = 0;
     pick.storyline.push({
       id: `expansion-${next.season}-${pick.pid}`,
       season: next.season,

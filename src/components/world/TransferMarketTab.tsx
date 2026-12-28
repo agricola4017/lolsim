@@ -23,6 +23,12 @@ export interface TransferMarketTabProps {
 }
 
 const LEAGUES = ['ALL', 'LCK', 'LPL', 'LEC', 'PCS'] as const;
+const MIN_OVR_OPTIONS = [0, 55, 60, 65, 70] as const;
+const MIN_POT_OPTIONS = [0, 65, 70, 75, 80] as const;
+const MAX_AGE_OPTIONS = [0, 20, 22, 24, 26] as const;
+
+type CommsFilter = 'all' | 'none' | 'low' | 'resident';
+type TransferSortKey = 'ovr' | 'pot' | 'age' | 'fee' | 'salary' | 'comms';
 
 export const TransferMarketTab: React.FC<TransferMarketTabProps> = ({
   state,
@@ -30,9 +36,17 @@ export const TransferMarketTab: React.FC<TransferMarketTabProps> = ({
   onBuyout,
   onSelectPlayer,
 }) => {
+  const [search, setSearch] = useState('');
   const [leagueFilter, setLeagueFilter] = useState<(typeof LEAGUES)[number]>('ALL');
   const [roleFilter, setRoleFilter] = useState<Role | 'ALL'>('ALL');
+  const [minOvr, setMinOvr] = useState<number>(0);
+  const [minPot, setMinPot] = useState<number>(0);
+  const [maxAge, setMaxAge] = useState<number>(0);
+  const [commsFilter, setCommsFilter] = useState<CommsFilter>('all');
   const [availableOnly, setAvailableOnly] = useState(true);
+  const [canBuyOnly, setCanBuyOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<TransferSortKey>('ovr');
+  const [sortDesc, setSortDesc] = useState(true);
 
   const userTeam = state.teams.find((t) => t.tid === state.userTid);
   const windowOpen = state.phase === 'FREE_AGENCY';
@@ -46,15 +60,125 @@ export const TransferMarketTab: React.FC<TransferMarketTabProps> = ({
     : 0;
   const buyoutUsed = userTeam?.intlBuyoutSeason === state.season;
 
+  const allTargets = useMemo(() => {
+    if (!windowOpen) return [];
+    return abroadTargets(state).map((target) => {
+      const problem = userTeam
+        ? abroadTransferProblem(state, userTeam.tid, target.club.id, target.player.pid)
+        : 'No club';
+      const ramp = userTeam ? estimateRampGames(state, target.player, userTeam) : 0;
+      const resident = userTeam ? isResident(target.player, userTeam) : true;
+      return { target, problem, ramp, resident };
+    });
+  }, [state, windowOpen, userTeam]);
+
   const targets = useMemo(() => {
     if (!windowOpen) return [];
-    return abroadTargets(state).filter((t) => {
+    const q = search.trim().toLowerCase();
+    const filtered = allTargets.filter(({ target: t, problem, ramp, resident }) => {
+      if (q) {
+        const hay = `${t.player.ign} ${t.club.name} ${t.club.abbrev} ${t.league}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
       if (leagueFilter !== 'ALL' && t.league !== leagueFilter) return false;
       if (roleFilter !== 'ALL' && t.player.role !== roleFilter) return false;
+      if (minOvr > 0 && t.player.ratings.ovr < minOvr) return false;
+      if (minPot > 0 && t.player.ratings.pot < minPot) return false;
+      if (maxAge > 0 && t.player.age > maxAge) return false;
+      if (commsFilter === 'none' && ramp !== 0) return false;
+      if (commsFilter === 'low' && ramp > 5) return false;
+      if (commsFilter === 'resident' && !unlimited && !resident) return false;
       if (availableOnly && !t.available) return false;
+      if (canBuyOnly && Boolean(problem)) return false;
       return true;
     });
-  }, [state, windowOpen, leagueFilter, roleFilter, availableOnly]);
+
+    filtered.sort((a, b) => {
+      let diff = 0;
+      switch (sortBy) {
+        case 'ovr':
+          diff = a.target.player.ratings.ovr - b.target.player.ratings.ovr;
+          break;
+        case 'pot':
+          diff = a.target.player.ratings.pot - b.target.player.ratings.pot;
+          break;
+        case 'age':
+          diff = a.target.player.age - b.target.player.age;
+          break;
+        case 'fee':
+          diff = a.target.fee - b.target.fee;
+          break;
+        case 'salary':
+          diff = a.target.demand.amount - b.target.demand.amount;
+          break;
+        case 'comms':
+          diff = a.ramp - b.ramp;
+          break;
+      }
+      if (diff !== 0) return sortDesc ? -diff : diff;
+      const ovrTie = b.target.player.ratings.ovr - a.target.player.ratings.ovr;
+      if (ovrTie !== 0) return ovrTie;
+      return a.target.fee - b.target.fee;
+    });
+
+    return filtered;
+  }, [
+    allTargets,
+    windowOpen,
+    search,
+    leagueFilter,
+    roleFilter,
+    minOvr,
+    minPot,
+    maxAge,
+    commsFilter,
+    unlimited,
+    availableOnly,
+    canBuyOnly,
+    sortBy,
+    sortDesc,
+  ]);
+
+  const hasActiveFilters =
+    search.trim().length > 0 ||
+    leagueFilter !== 'ALL' ||
+    roleFilter !== 'ALL' ||
+    minOvr !== 0 ||
+    minPot !== 0 ||
+    maxAge !== 0 ||
+    commsFilter !== 'all' ||
+    !availableOnly ||
+    canBuyOnly ||
+    sortBy !== 'ovr' ||
+    !sortDesc;
+
+  const resetFilters = () => {
+    setSearch('');
+    setLeagueFilter('ALL');
+    setRoleFilter('ALL');
+    setMinOvr(0);
+    setMinPot(0);
+    setMaxAge(0);
+    setCommsFilter('all');
+    setAvailableOnly(true);
+    setCanBuyOnly(false);
+    setSortBy('ovr');
+    setSortDesc(true);
+  };
+
+  const handleSort = (key: TransferSortKey) => {
+    if (sortBy === key) {
+      setSortDesc((d) => !d);
+    } else {
+      setSortBy(key);
+      setSortDesc(key === 'ovr' || key === 'pot');
+    }
+  };
+
+  const sortIndicator = (key: TransferSortKey) => {
+    if (sortBy !== key) return '';
+    return sortDesc ? ' ▼' : ' ▲';
+  };
 
   const activeLoans = useMemo(
     () => state.players.filter((p) => p.loan && p.loan.season === state.season),
@@ -95,7 +219,16 @@ export const TransferMarketTab: React.FC<TransferMarketTabProps> = ({
               </div>
             </div>
 
-            <div className="row-wrap" style={{ marginTop: 10, gap: 6 }}>
+            <div className="row-wrap" style={{ marginTop: 10, gap: 6, alignItems: 'center' }}>
+              <input
+                type="search"
+                className="input"
+                placeholder="Search player or club..."
+                aria-label="Search player or club"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                style={{ flex: '1 1 180px', minWidth: 160, maxWidth: 260 }}
+              />
               {LEAGUES.map((lg) => (
                 <button
                   key={lg}
@@ -120,6 +253,82 @@ export const TransferMarketTab: React.FC<TransferMarketTabProps> = ({
                   </option>
                 ))}
               </select>
+              <select
+                className="select"
+                value={sortBy}
+                onChange={(e) => {
+                  const next = e.target.value as TransferSortKey;
+                  setSortBy(next);
+                  setSortDesc(next === 'ovr' || next === 'pot');
+                }}
+                aria-label="Sort players by"
+              >
+                <option value="ovr">Sort: OVR</option>
+                <option value="pot">Sort: POT</option>
+                <option value="age">Sort: Age</option>
+                <option value="fee">Sort: Buyout Fee</option>
+                <option value="salary">Sort: Est. Salary</option>
+                <option value="comms">Sort: Comms</option>
+              </select>
+              <button
+                type="button"
+                className="btn btn-sm"
+                aria-label={sortDesc ? 'Sort ascending' : 'Sort descending'}
+                title={sortDesc ? 'Descending (click for ascending)' : 'Ascending (click for descending)'}
+                onClick={() => setSortDesc((d) => !d)}
+              >
+                {sortDesc ? '▼' : '▲'}
+              </button>
+            </div>
+
+            <div className="row-wrap" style={{ marginTop: 8, gap: 6, alignItems: 'center' }}>
+              <select
+                className="select"
+                value={minOvr}
+                onChange={(e) => setMinOvr(Number(e.target.value))}
+                aria-label="Minimum OVR"
+              >
+                {MIN_OVR_OPTIONS.map((v) => (
+                  <option key={v} value={v}>
+                    {v === 0 ? 'Any OVR' : `${v}+ OVR`}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="select"
+                value={minPot}
+                onChange={(e) => setMinPot(Number(e.target.value))}
+                aria-label="Minimum POT"
+              >
+                {MIN_POT_OPTIONS.map((v) => (
+                  <option key={v} value={v}>
+                    {v === 0 ? 'Any POT' : `${v}+ POT`}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="select"
+                value={maxAge}
+                onChange={(e) => setMaxAge(Number(e.target.value))}
+                aria-label="Maximum age"
+              >
+                {MAX_AGE_OPTIONS.map((v) => (
+                  <option key={v} value={v}>
+                    {v === 0 ? 'Any Age' : `Age ≤ ${v}`}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="select"
+                value={commsFilter}
+                onChange={(e) => setCommsFilter(e.target.value as CommsFilter)}
+                aria-label="Comms or origin filter"
+              >
+                <option value="all">Any Comms</option>
+                <option value="none">No Comms Penalty</option>
+                <option value="low">≤ 5g Comms Ramp</option>
+                {!unlimited && <option value="resident">Residents Only</option>}
+              </select>
               <label className="row-wrap" style={{ gap: 6, fontSize: 12.5, cursor: 'pointer' }}>
                 <input
                   type="checkbox"
@@ -128,6 +337,25 @@ export const TransferMarketTab: React.FC<TransferMarketTabProps> = ({
                 />
                 Available only
               </label>
+              <label className="row-wrap" style={{ gap: 6, fontSize: 12.5, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={canBuyOnly}
+                  onChange={(e) => setCanBuyOnly(e.target.checked)}
+                />
+                Can buy now
+              </label>
+              <span
+                className="preview-sub"
+                style={{ marginLeft: 'auto', fontSize: 12 }}
+              >
+                Showing {targets.length} of {allTargets.length}
+              </span>
+              {hasActiveFilters && (
+                <button type="button" className="btn btn-sm" onClick={resetFilters}>
+                  Reset
+                </button>
+              )}
             </div>
           </div>
 
@@ -139,13 +367,48 @@ export const TransferMarketTab: React.FC<TransferMarketTabProps> = ({
                     <th className="sticky-col">Player</th>
                     <th>Club</th>
                     <th>Role</th>
-                    <th className="num">Age</th>
+                    <th
+                      className="num"
+                      style={{ cursor: 'pointer', userSelect: 'none' }}
+                      onClick={() => handleSort('age')}
+                    >
+                      Age{sortIndicator('age')}
+                    </th>
                     <th>Reg</th>
-                    <th className="num">OVR</th>
-                    <th className="num">POT</th>
-                    <th className="num">Buyout Fee</th>
-                    <th className="num">Est. Salary</th>
-                    <th>Comms</th>
+                    <th
+                      className="num"
+                      style={{ cursor: 'pointer', userSelect: 'none' }}
+                      onClick={() => handleSort('ovr')}
+                    >
+                      OVR{sortIndicator('ovr')}
+                    </th>
+                    <th
+                      className="num"
+                      style={{ cursor: 'pointer', userSelect: 'none' }}
+                      onClick={() => handleSort('pot')}
+                    >
+                      POT{sortIndicator('pot')}
+                    </th>
+                    <th
+                      className="num"
+                      style={{ cursor: 'pointer', userSelect: 'none' }}
+                      onClick={() => handleSort('fee')}
+                    >
+                      Buyout Fee{sortIndicator('fee')}
+                    </th>
+                    <th
+                      className="num"
+                      style={{ cursor: 'pointer', userSelect: 'none' }}
+                      onClick={() => handleSort('salary')}
+                    >
+                      Est. Salary{sortIndicator('salary')}
+                    </th>
+                    <th
+                      style={{ cursor: 'pointer', userSelect: 'none' }}
+                      onClick={() => handleSort('comms')}
+                    >
+                      Comms{sortIndicator('comms')}
+                    </th>
                     <th>Action</th>
                   </tr>
                 </thead>
@@ -157,75 +420,68 @@ export const TransferMarketTab: React.FC<TransferMarketTabProps> = ({
                       </td>
                     </tr>
                   ) : (
-                    targets.map((t) => {
-                      const problem = userTeam
-                        ? abroadTransferProblem(state, userTeam.tid, t.club.id, t.player.pid)
-                        : 'No club';
-                      const ramp = userTeam ? estimateRampGames(state, t.player, userTeam) : 0;
-                      const res = userTeam ? isResident(t.player, userTeam) : true;
-                      return (
-                        <tr key={`${t.club.id}-${t.player.pid}`}>
-                          <td className="sticky-col">
-                            <strong>{t.player.ign}</strong>
-                            {t.club.star?.pid === t.player.pid && (
-                              <span className="world-star"> ★</span>
+                    targets.map(({ target: t, problem, ramp, resident }) => (
+                      <tr key={`${t.club.id}-${t.player.pid}`}>
+                        <td className="sticky-col">
+                          <strong>{t.player.ign}</strong>
+                          {t.club.star?.pid === t.player.pid && (
+                            <span className="world-star"> ★</span>
+                          )}
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="player-link"
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                            onClick={() => onNavigate(`world/${t.club.id}`)}
+                          >
+                            <Crest club={t.club} size={18} />
+                            <span>{t.club.abbrev}</span>
+                            <span className="preview-sub">{t.league}</span>
+                          </button>
+                        </td>
+                        <td>{t.player.role}</td>
+                        <td className="num">{t.player.age}</td>
+                        <td>
+                          <span className="cell-inline" style={{ gap: 4 }}>
+                            <RegionPill region={t.player.region} />
+                            {!unlimited && (
+                              <span className={`player-mark ${resident ? 'green' : 'amber'}`}>
+                                {resident ? 'RES' : 'IMP'}
+                              </span>
                             )}
-                          </td>
-                          <td>
-                            <button
-                              type="button"
-                              className="player-link"
-                              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                              onClick={() => onNavigate(`world/${t.club.id}`)}
-                            >
-                              <Crest club={t.club} size={18} />
-                              <span>{t.club.abbrev}</span>
-                              <span className="preview-sub">{t.league}</span>
-                            </button>
-                          </td>
-                          <td>{t.player.role}</td>
-                          <td className="num">{t.player.age}</td>
-                          <td>
-                            <span className="cell-inline" style={{ gap: 4 }}>
-                              <RegionPill region={t.player.region} />
-                              {!unlimited && (
-                                <span className={`player-mark ${res ? 'green' : 'amber'}`}>
-                                  {res ? 'RES' : 'IMP'}
-                                </span>
-                              )}
-                            </span>
-                          </td>
-                          <td className={`num ${getRatingColor(t.player.ratings.ovr)}`}>
-                            <strong>{t.player.ratings.ovr}</strong>
-                          </td>
-                          <td className="num">{t.player.ratings.pot}</td>
-                          <td className="num" style={{ fontWeight: 700 }}>
-                            {formatMoney(t.fee)}
-                          </td>
-                          <td className="num">
-                            {formatMoney(t.demand.amount)}/{t.demand.years}y
-                          </td>
-                          <td>
-                            {ramp > 0 ? (
-                              <span className="comms-badge">~{ramp}g</span>
-                            ) : (
-                              <span className="preview-sub">None</span>
-                            )}
-                          </td>
-                          <td>
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-primary"
-                              disabled={Boolean(problem)}
-                              title={problem}
-                              onClick={() => onBuyout(t.club.id, t.player.pid)}
-                            >
-                              {t.available ? 'Negotiate Buyout' : 'Locked'}
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })
+                          </span>
+                        </td>
+                        <td className={`num ${getRatingColor(t.player.ratings.ovr)}`}>
+                          <strong>{t.player.ratings.ovr}</strong>
+                        </td>
+                        <td className="num">{t.player.ratings.pot}</td>
+                        <td className="num" style={{ fontWeight: 700 }}>
+                          {formatMoney(t.fee)}
+                        </td>
+                        <td className="num">
+                          {formatMoney(t.demand.amount)}/{t.demand.years}y
+                        </td>
+                        <td>
+                          {ramp > 0 ? (
+                            <span className="comms-badge">~{ramp}g</span>
+                          ) : (
+                            <span className="preview-sub">None</span>
+                          )}
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-primary"
+                            disabled={Boolean(problem)}
+                            title={problem}
+                            onClick={() => onBuyout(t.club.id, t.player.pid)}
+                          >
+                            {t.available ? 'Negotiate Buyout' : 'Locked'}
+                          </button>
+                        </td>
+                      </tr>
+                    ))
                   )}
                 </tbody>
               </table>
@@ -238,63 +494,56 @@ export const TransferMarketTab: React.FC<TransferMarketTabProps> = ({
                 No international starters match your filters.
               </p>
             ) : (
-              targets.map((t) => {
-                const problem = userTeam
-                  ? abroadTransferProblem(state, userTeam.tid, t.club.id, t.player.pid)
-                  : 'No club';
-                const ramp = userTeam ? estimateRampGames(state, t.player, userTeam) : 0;
-                const res = userTeam ? isResident(t.player, userTeam) : true;
-                return (
-                  <PlayerLine
-                    key={`${t.club.id}-${t.player.pid}`}
-                    player={t.player}
-                    marks={
-                      <>
-                        <RegionPill region={t.player.region} />
-                        {!unlimited && (
-                          <span className={`player-mark ${res ? 'green' : 'amber'}`}>
-                            {res ? 'RES' : 'IMP'}
-                          </span>
-                        )}
-                        {ramp > 0 && <span className="player-mark blue">~{ramp}g</span>}
-                      </>
-                    }
-                    sub={`${t.club.name} (${t.league}) · Fee ${formatMoney(t.fee)} · Est. ${formatMoney(t.demand.amount)}/yr`}
-                    right={
-                      <>
-                        <strong>{t.player.ratings.ovr}</strong>
-                        <span className="preview-sub">POT {t.player.ratings.pot}</span>
-                      </>
-                    }
-                  >
-                    <p className="preview-sub" style={{ margin: '0 0 8px' }}>
-                      {t.available
-                        ? `Age ${t.player.age} · ${ramp > 0 ? `~${ramp} games comms ramp.` : 'No comms penalty.'}`
-                        : t.reason}
-                    </p>
-                    <div className="row-wrap" style={{ gap: 8 }}>
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        style={{ flex: 1, minHeight: 44 }}
-                        disabled={Boolean(problem)}
-                        title={problem}
-                        onClick={() => onBuyout(t.club.id, t.player.pid)}
-                      >
-                        {t.available ? `Negotiate (${formatMoney(t.fee)})` : 'Locked'}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn"
-                        style={{ minHeight: 44 }}
-                        onClick={() => onNavigate(`world/${t.club.id}`)}
-                      >
-                        Club
-                      </button>
-                    </div>
-                  </PlayerLine>
-                );
-              })
+              targets.map(({ target: t, problem, ramp, resident }) => (
+                <PlayerLine
+                  key={`${t.club.id}-${t.player.pid}`}
+                  player={t.player}
+                  marks={
+                    <>
+                      <RegionPill region={t.player.region} />
+                      {!unlimited && (
+                        <span className={`player-mark ${resident ? 'green' : 'amber'}`}>
+                          {resident ? 'RES' : 'IMP'}
+                        </span>
+                      )}
+                      {ramp > 0 && <span className="player-mark blue">~{ramp}g</span>}
+                    </>
+                  }
+                  sub={`${t.club.name} (${t.league}) · Fee ${formatMoney(t.fee)} · Est. ${formatMoney(t.demand.amount)}/yr`}
+                  right={
+                    <>
+                      <strong>{t.player.ratings.ovr}</strong>
+                      <span className="preview-sub">POT {t.player.ratings.pot}</span>
+                    </>
+                  }
+                >
+                  <p className="preview-sub" style={{ margin: '0 0 8px' }}>
+                    {t.available
+                      ? `Age ${t.player.age} · ${ramp > 0 ? `~${ramp} games comms ramp.` : 'No comms penalty.'}`
+                      : t.reason}
+                  </p>
+                  <div className="row-wrap" style={{ gap: 8 }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      style={{ flex: 1, minHeight: 44 }}
+                      disabled={Boolean(problem)}
+                      title={problem}
+                      onClick={() => onBuyout(t.club.id, t.player.pid)}
+                    >
+                      {t.available ? `Negotiate (${formatMoney(t.fee)})` : 'Locked'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      style={{ minHeight: 44 }}
+                      onClick={() => onNavigate(`world/${t.club.id}`)}
+                    >
+                      Club
+                    </button>
+                  </div>
+                </PlayerLine>
+              ))
             )}
           </div>
         </>

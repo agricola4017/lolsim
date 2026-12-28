@@ -122,6 +122,7 @@ export function storyTurn(state: LeagueState, make: MakePlayer, tidy: (s: League
     player.tid = club;
     player.rosterSlot = 99;
     player.yearsWithTeam = 0;
+    player.yearsStarted = 0;
     player.contract = { amount: demand.amount, exp: state.season + 2 };
     if (from >= 0) tidy(state, from);
     tidy(state, club);
@@ -168,6 +169,7 @@ function recruitCast(state: LeagueState, club: number, tidy: Tidy): void {
     target.tid = club;
     target.rosterSlot = 99;
     target.yearsWithTeam = 0;
+    target.yearsStarted = 0;
     target.contract = { amount: demand.amount, exp: state.season + 1 };
     if (from >= 0) tidy(state, from);
     tidy(state, club);

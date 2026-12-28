@@ -129,7 +129,7 @@ export function buildPaletteIndex(
             {
               id: 'history',
               label: 'History',
-              run: () => callbacks.navigate!('team_history', team.tid),
+              run: () => callbacks.navigate!('club/history', team.tid),
             },
           ]
         : undefined,

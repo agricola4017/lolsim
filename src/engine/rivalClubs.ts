@@ -10,6 +10,7 @@ import {
   NEW_ARRIVAL_SLOT,
 } from './league';
 import { applyImportRamp, canAiSignImport, importCap } from './imports';
+import { clearPoachedPromise, promiseHoldChance } from './freeAgency';
 import { isDraftOpen } from './draft';
 import { calcContractDemand, calcPlayerValue, getRoleFitMultiplier, getTeamStarters } from './ratings';
 
@@ -75,6 +76,7 @@ function letGo(state: LeagueState, player: Player): void {
   player.tid = -1;
   player.rosterSlot = 5;
   player.yearsWithTeam = 0;
+  player.yearsStarted = 0;
   dropDepartedDevSlots(state, tid);
 }
 
@@ -87,6 +89,7 @@ function sign(state: LeagueState, team: Team, p: Player, plan: Plan): void {
   p.tid = team.tid;
   p.rosterSlot = NEW_ARRIVAL_SLOT;
   p.yearsWithTeam = 0;
+  p.yearsStarted = 0;
   p.contract = { amount: plan.amount, exp: firstContractSeason(state) + years - 1 };
   applyImportRamp(state, p, team);
   chargeIfSeasonPaid(state, team, plan.amount);
@@ -111,15 +114,38 @@ function sign(state: LeagueState, team: Team, p: Player, plan: Plan): void {
 /** Each club in turn signs the biggest upgrade it can pay for. Returns how many did. Mutates the state. */
 function signingRound(state: LeagueState, tids: number[]): number {
   let signed = 0;
+  const heldToday = new Set<number>();
   for (const tid of tids) {
     const team = state.teams.find((t) => t.tid === tid)!;
-    const best = openFreeAgents(state)
+    const candidates = openFreeAgents(state)
       .map((p) => ({ p, plan: planFor(state, team, p) }))
       .filter((x): x is { p: Player; plan: Plan } => x.plan !== undefined)
-      .sort((a, b) => b.plan.gain - a.plan.gain)[0];
-    if (!best) continue;
-    sign(state, team, best.p, best.plan);
-    signed++;
+      .sort((a, b) => b.plan.gain - a.plan.gain);
+
+    for (const best of candidates) {
+      const hasPromise =
+        state.freeAgency?.season === state.season &&
+        state.freeAgency.promises.some((pr) => pr.pid === best.p.pid);
+      if (hasPromise) {
+        if (heldToday.has(best.p.pid)) continue;
+        if (Math.random() < promiseHoldChance(state, best.p, best.plan.gain)) {
+          heldToday.add(best.p.pid);
+          const fa = state.freeAgency!;
+          fa.dailyLog = [
+            `Day ${fa.day}: ${best.p.ign} turned down ${team.name} to wait on your verbal promise (for now).`,
+            ...(fa.dailyLog ?? []),
+          ].slice(0, 14);
+          continue;
+        }
+        sign(state, team, best.p, best.plan);
+        clearPoachedPromise(state, best.p.pid, team.name);
+        signed++;
+        break;
+      }
+      sign(state, team, best.p, best.plan);
+      signed++;
+      break;
+    }
   }
   return signed;
 }
@@ -143,6 +169,12 @@ export function rivalsGoFirst(state: LeagueState): void {
 /** The user signed someone, so every rival may sign one player too. Mutates the state. */
 export function rivalsAnswer(state: LeagueState): void {
   if (isCompetitive(state) && state.phase === 'FREE_AGENCY') signingRound(state, rivals(state));
+}
+
+/** Daily competitive rival signing pass during multi-day Free Agency. Mutates the state. */
+export function runDailyRivalSignings(state: LeagueState): number {
+  if (!isCompetitive(state) || state.phase !== 'FREE_AGENCY') return 0;
+  return signingRound(state, rivals(state));
 }
 
 /** The user is done: rivals take what they still want. Mutates the state. */

@@ -2,6 +2,11 @@ import { ACADEMY_LEVELS, academyLevel } from './academy';
 import { loanLeagueStats } from './academyLoans';
 import { decisionsOf, GROW_SHIFT, growthLifts, liftOdds, rollWithLifts, spendRivalToken } from './decisions';
 import { grantResidencyIfReady } from './imports';
+import {
+  processOffseasonRoleAdaptation,
+  ROLE_ADAPT_KEYS,
+  ROLE_SWAP_SEASONS,
+} from './roleAdaptation';
 import { ABROAD_TID } from './transfers';
 import {
   ARCHETYPE_LABELS,
@@ -277,11 +282,17 @@ export function runOffseasonProgression(state: LeagueState): {
 
     p.age += 1;
     if (p.tid >= 0) {
+      const regGp = p.stats
+        .filter((s) => s.season === state.season && !s.playoffs && s.tid === p.tid)
+        .reduce((sum, s) => sum + s.gp, 0);
+      const starterMinGp = Math.max(8, state.teams.length - 1);
       p.yearsWithTeam += 1;
+      if (regGp >= starterMinGp) p.yearsStarted = (p.yearsStarted ?? 0) + 1;
       const resEv = team ? grantResidencyIfReady(state, p, team) : undefined;
       if (resEv && (p.tid === state.userTid || p.ratings.ovr >= 60)) events.push(resEv);
     } else {
       p.yearsWithTeam = 0;
+      p.yearsStarted = 0;
     }
 
     if (p.legend) {
@@ -351,6 +362,8 @@ export function runOffseasonProgression(state: LeagueState): {
     const cappedByPot = change > roomToPot;
     if (cappedByPot) change = roomToPot;
     const targetOvr = Math.max(1, oldOvr + change);
+    const roleAdaptOutcome = processOffseasonRoleAdaptation(state, p, nextSeason, gp);
+    const adaptKeys = roleAdaptOutcome.adaptRole ? ROLE_ADAPT_KEYS[roleAdaptOutcome.adaptRole] : [];
 
     const performanceCushion = p.age >= 26 && form >= 0.25 && kind !== 'regress';
 
@@ -371,6 +384,9 @@ export function runOffseasonProgression(state: LeagueState): {
       }
       if (styleKeys.includes(key)) {
         delta += 1 + Math.random() * 1.3;
+      }
+      if (adaptKeys.includes(key)) {
+        delta += roleAdaptOutcome.swapped ? 2.5 : 1.5;
       }
       if (skillTargetKeys.includes(key)) {
         delta += 3.5 + Math.random() * 3.0;
@@ -508,8 +524,22 @@ export function runOffseasonProgression(state: LeagueState): {
     if (performanceCushion) notes.push('Good season held off decline');
     if (newSkill) notes.push(`Unlocked ${newSkill}`);
     if (evolvedArchetype) notes.push(`Evolved into ${ARCHETYPE_LABELS[evolvedArchetype]}`);
+    if (roleAdaptOutcome.swapped) {
+      notes.push(`Switched role: ${roleAdaptOutcome.swapped.from} → ${roleAdaptOutcome.swapped.to}`);
+    } else if (roleAdaptOutcome.learnedSecondary) {
+      notes.push(`Learned ${roleAdaptOutcome.learnedSecondary} as secondary role (1/${ROLE_SWAP_SEASONS} yr)`);
+    } else if (roleAdaptOutcome.progressedRole) {
+      notes.push(`Adapting to ${roleAdaptOutcome.progressedRole} (1/${ROLE_SWAP_SEASONS} yr toward role swap)`);
+    }
 
-    if (p.tid >= 0 || p.academyTid !== undefined || Math.abs(deltaOvr) >= 3 || breakthrough) {
+    if (
+      p.tid >= 0 ||
+      p.academyTid !== undefined ||
+      Math.abs(deltaOvr) >= 3 ||
+      breakthrough ||
+      roleAdaptOutcome.swapped ||
+      roleAdaptOutcome.learnedSecondary
+    ) {
       report.push({
         pid: p.pid,
         ign: p.ign,
@@ -557,6 +587,33 @@ export function runOffseasonProgression(state: LeagueState): {
         type: 'mentor',
         text: `${mentor.ign}'s season with ${p.ign}: ${lessonLines.join('. ')}.`,
         pids: [p.pid, mentor.pid],
+        tids: p.tid >= 0 ? [p.tid] : undefined,
+      };
+      p.storyline.push(ev);
+      if (p.tid === state.userTid) events.push(ev);
+    }
+    if (roleAdaptOutcome.swapped) {
+      const { from, to } = roleAdaptOutcome.swapped;
+      const ev: TimelineEvent = {
+        id: `roleswap-${nextSeason}-${p.pid}`,
+        season: nextSeason,
+        day: 0,
+        type: 'breakout',
+        text: `${p.ign} officially switched from ${from} to ${to} after ${ROLE_SWAP_SEASONS} seasons in the role (keeping ${from} as secondary).`,
+        pids: [p.pid],
+        tids: p.tid >= 0 ? [p.tid] : undefined,
+      };
+      p.storyline.push(ev);
+      if (p.tid === state.userTid || nextRatings.ovr >= 58) events.push(ev);
+    } else if (roleAdaptOutcome.learnedSecondary) {
+      const role = roleAdaptOutcome.learnedSecondary;
+      const ev: TimelineEvent = {
+        id: `roleflex-${nextSeason}-${p.pid}`,
+        season: nextSeason,
+        day: 0,
+        type: 'feat',
+        text: `After a season filling in at ${role}, ${p.ign} added ${role} as a secondary role.`,
+        pids: [p.pid],
         tids: p.tid >= 0 ? [p.tid] : undefined,
       };
       p.storyline.push(ev);

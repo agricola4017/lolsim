@@ -241,6 +241,15 @@ export const TEAM_STRATEGY_LABELS: Record<
   },
 };
 
+export interface RoleAdaptState {
+  /** Season corresponding to `games` counts. */
+  season: number;
+  /** Games played in each off-role during `season` (regular season, playoffs, and Worlds). */
+  games: Partial<Record<Role, number>>;
+  /** Accumulated qualifying seasons (>= 12 GP) per off-role toward a full role swap. */
+  seasonsByRole?: Partial<Record<Role, number>>;
+}
+
 export interface Player {
   pid: number;
   firstName: string;
@@ -248,6 +257,7 @@ export interface Player {
   ign: string;
   role: Role;
   secondaryRole?: Role;
+  roleAdapt?: RoleAdaptState;
   age: number;
   bornYear: number;
   region: Region;
@@ -267,6 +277,7 @@ export interface Player {
   awards: PlayerAwardEntry[];
   storyline: TimelineEvent[];
   yearsWithTeam: number;
+  yearsStarted?: number;
   peakOvr: number;
   mentorPid?: number;
   hof?: boolean;
@@ -696,6 +707,8 @@ export interface Team {
   losses: number;
   cash: number; // in $K
   hype: number; // 0..1
+  faTrust?: number; // 0..100 free-agent trust reputation (default 75)
+  scoutAdvisorSeason?: number; // season through which the paid scout advisor is active
   mentorPairs: MentorPair[];
   /** Season whose salaries have been paid. */
   paidSeason?: number;
@@ -1534,9 +1547,31 @@ export type GamePlan = 'lane' | 'fight' | 'objectives';
 export interface StarPromise {
   pid: number;
   tid: number;
-  kind: 'starter' | 'playoffs';
+  kind: 'starter' | 'playoffs' | 'growth_team' | 'combo_sign';
   season: number; // the season it is judged in
   salary: number;
+  partnerPid?: number;
+  partnerIgn?: string;
+}
+
+export interface FreeAgencyPromise {
+  pid: number;
+  dayMade: number;
+}
+
+export interface FreeAgencyState {
+  season: number;
+  /** 1..totalDays */
+  day: number;
+  totalDays: number;
+  /** True once the user uses their 1 daily signing during this FA day. */
+  signedToday: boolean;
+  /** Active verbal promises asking FAs to hold out for the user's club. */
+  promises: FreeAgencyPromise[];
+  /** Pids who declined offers today due to low FA trust (can retry next FA day). */
+  declinedToday?: number[];
+  /** Daily feed of FA events (holds, rival poaches, broken promises). */
+  dailyLog?: string[];
 }
 
 export interface LeagueState {
@@ -1586,6 +1621,7 @@ export interface LeagueState {
   /** Trades other teams are proposing to the user. They lapse after a match day. */
   tradeOffers?: TradeOffer[];
   promises?: StarPromise[];
+  freeAgency?: FreeAgencyState;
   midseason?: MidseasonAwards;
   /** An older league has still to answer the offer of a real budget. */
   budgetOffer?: boolean;

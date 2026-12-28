@@ -99,6 +99,7 @@ function sign(state: LeagueState, tid: number, p: Player): void {
   p.tid = tid;
   p.rosterSlot = NEW_ARRIVAL_SLOT;
   p.yearsWithTeam = 0;
+  p.yearsStarted = 0;
   p.contract = { amount, exp: state.season + 1 };
   team.cash -= fee;
   tidyRoster(state, tid);

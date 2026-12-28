@@ -1,6 +1,8 @@
 import React from 'react';
 import { Scale, X } from 'lucide-react';
+import { projectRosterWithTargets } from '../engine/freeAgency';
 import { calcContractDemand, getTeamStarters } from '../engine/ratings';
+import { potEstimate } from '../engine/scouting';
 import { LeagueState, Player } from '../types';
 import { aggregateStats, formatMoney } from '../utils/format';
 
@@ -35,12 +37,12 @@ const ROWS: Row[] = [
 ];
 
 /** Numbers for one player, with stats from their latest season with matches. */
-function getValues(p: Player, salary: number): (number | undefined)[] {
+function getValues(state: LeagueState, p: Player, salary: number): (number | undefined)[] {
   const played = p.stats.filter((s) => s.gp > 0);
   const latest = Math.max(...played.map((s) => s.season));
   const s = aggregateStats(played.filter((l) => l.season === latest));
   const stats = s.gp > 0 ? [s.kda, s.dpm, s.csm, s.goldDiff15 / s.gp] : [];
-  return ROWS.map((_, i) => [p.ratings.ovr, p.ratings.pot, p.age, salary, ...stats][i]);
+  return ROWS.map((_, i) => [p.ratings.ovr, potEstimate(state, p), p.age, salary, ...stats][i]);
 }
 
 /** A free agent beside the user's starter and bench in the same role. */
@@ -61,20 +63,21 @@ export const FreeAgentCompare: React.FC<{
     .sort((a, b) => Number(starters.has(b.pid)) - Number(starters.has(a.pid)) || b.ratings.ovr - a.ratings.ovr);
   const hasStarter = mine.some((p) => starters.has(p.pid));
 
+  const impact = projectRosterWithTargets(state, [agent.pid]);
   const columns: Column[] = [
     {
       key: 'agent',
       name: agent.ign,
       note: 'Free agent',
       pid: agent.pid,
-      values: getValues(agent, calcContractDemand(agent, minContract, maxContract).amount),
+      values: getValues(state, agent, calcContractDemand(agent, minContract, maxContract).amount),
     },
   ];
   if (!hasStarter) {
     const league = state.teams
       .flatMap((t) => getTeamStarters(state.players, t.tid))
       .filter((p) => p.role === agent.role)
-      .map((p) => getValues(p, p.contract.amount));
+      .map((p) => getValues(state, p, p.contract.amount));
     columns.push({
       key: 'average',
       name: 'League average',
@@ -91,7 +94,7 @@ export const FreeAgentCompare: React.FC<{
       name: p.ign,
       note: starters.has(p.pid) ? 'Starter' : 'Bench',
       pid: p.pid,
-      values: getValues(p, p.contract.amount),
+      values: getValues(state, p, p.contract.amount),
     });
   }
   const versus = columns[1];
@@ -127,6 +130,26 @@ export const FreeAgentCompare: React.FC<{
           <button type="button" className="btn btn-sm" onClick={onClose} aria-label="Close">
             <X size={14} />
           </button>
+        </div>
+        <div
+          style={{
+            margin: '0 0 10px',
+            padding: '8px 10px',
+            borderRadius: 'var(--radius)',
+            background: 'var(--bg-surface-alt)',
+            border: '1px solid var(--border)',
+            fontSize: 12.5,
+          }}
+        >
+          <strong>Projected Roster Impact:</strong>{' '}
+          Team OVR {impact.currentTeamOvr} →{' '}
+          <strong style={{ color: impact.ovrDelta > 0 ? 'var(--accent-green)' : impact.ovrDelta < 0 ? 'var(--accent-red)' : undefined }}>
+            {impact.projectedTeamOvr} ({impact.ovrDelta >= 0 ? '+' : ''}{impact.ovrDelta})
+          </strong>
+          {' · '}Proj. Analyst Rank #{impact.currentRank} →{' '}
+          <strong style={{ color: impact.rankDelta > 0 ? 'var(--accent-green)' : impact.rankDelta < 0 ? 'var(--accent-red)' : undefined }}>
+            #{impact.projectedRank}
+          </strong>
         </div>
         {!hasStarter && (
           <p style={{ margin: '0 0 10px', fontSize: 13, color: 'var(--text-muted)' }}>
