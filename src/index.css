@@ -1823,6 +1823,7 @@ button.notice-body:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 2px 8px;
+  min-width: 0;
   padding: 5px 0;
   border-bottom: 1px solid var(--border);
   font-size: 13px;
@@ -2226,8 +2227,16 @@ button.home-row { cursor: pointer; }
 [data-theme='dark'] .btn.other { color: #17102a; }
 .world-switch { display: flex; flex: 1 1 240px; gap: 6px; max-width: 420px; }
 .world-switch .btn { flex: 1; min-height: 40px; justify-content: center; }
+.report,
+.report .card {
+  min-width: 0;
+  max-width: 100%;
+}
 .mirror-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; font-size: 13px; }
-.mirror-player { display: flex; justify-content: space-between; gap: 8px; }
+.mirror-sides > div { min-width: 0; }
+.mirror-player { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; min-width: 0; }
+.mirror-player span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.mirror-player span:last-child { flex-shrink: 0; font-variant-numeric: tabular-nums; font-weight: 700; }
 
 /* Playbook cards, by grade */
 .play-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }

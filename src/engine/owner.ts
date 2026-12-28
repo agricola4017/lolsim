@@ -121,8 +121,12 @@ export const canChooseAim = (state: LeagueState): boolean =>
 export const AIMS: Record<SeasonAim, { name: string; gives: string; costs: string }> = {
   build: {
     name: 'Build',
-    gives: `Players aged ${BUILD_MAX_AGE} and under are more likely to grow (+${Math.round(BUILD_SHIFT * 100)} points). You are judged on their growth, not on results.`,
-    costs: `No extra money, and results come second: about ${-BUILD_EDGE} points less win chance in every match.`,
+    get gives() {
+      return `Players aged ${BUILD_MAX_AGE} and under are more likely to grow (+${Math.round(BUILD_SHIFT * 100)} points). You are judged on their growth, not on results.`;
+    },
+    get costs() {
+      return `No extra money, and results come second: about ${-BUILD_EDGE} points less win chance in every match.`;
+    },
   },
   compete: {
     name: 'Compete',

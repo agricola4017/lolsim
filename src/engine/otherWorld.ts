@@ -1,6 +1,6 @@
-import { HistoricalRosterSnapshot, LeagueState, OtherWorld, OtherYear, Player } from '../types';
+import { HistoricalRosterSnapshot, LeagueState, OtherWorld, OtherYear, Player, PlayerRatings } from '../types';
 import { simRemainingWorlds, simWorldsGame } from './international';
-import { calcContractDemand } from './ratings';
+import { calcContractDemand, calcSkills } from './ratings';
 import { advancePhase, simNextDay } from './league';
 import { draftPlayer } from './draft';
 import { cloneState, reuse } from './cloneState';
@@ -68,12 +68,66 @@ function step(s: LeagueState): LeagueState {
   return open ? simWorldsGame(s, open.id).nextState : simRemainingWorlds(s);
 }
 
+/** Collect real-world ratings for every pre-split player in a given season. */
+export function collectKnownRatings(
+  state: LeagueState,
+  world: OtherWorld,
+  season: number
+): Record<number, PlayerRatings> {
+  const out: Record<number, PlayerRatings> = {};
+  for (const p of state.players) {
+    if (p.pid >= world.nextPid) continue;
+    const r =
+      p.ratings.season === season
+        ? p.ratings
+        : p.ratingsHistory.find((x) => x.season === season);
+    if (r) out[p.pid] = { ...r };
+  }
+  return out;
+}
+
+function syncKnownRatings(
+  state: LeagueState,
+  world: OtherWorld,
+  season: number,
+  knownRatings?: Record<number, PlayerRatings>
+): void {
+  if (!knownRatings) return;
+  for (const p of state.players) {
+    if (p.pid >= world.nextPid) continue;
+    const r = knownRatings[p.pid];
+    if (!r) continue;
+    p.ratings = { ...r };
+    p.peakOvr = Math.max(p.peakOvr, r.ovr);
+    p.skills = calcSkills(p.ratings, p.role);
+    const idx = p.ratingsHistory.findIndex((x) => x.season === season);
+    if (idx >= 0) p.ratingsHistory[idx] = { ...r };
+  }
+}
+
 /** Play the copy to the end of a season's Worlds, managed by the AI, and write down the year. */
-export function playOtherYear(start: LeagueState, world: OtherWorld, season: number): { state: LeagueState; year: OtherYear } {
+export function playOtherYear(
+  start: LeagueState,
+  world: OtherWorld,
+  season: number,
+  knownRatings?: Record<number, PlayerRatings>
+): { state: LeagueState; year: OtherYear } {
   // Copying the league before every match would be most of the work, and nobody else reads this one
   let s = cloneState(start);
-  for (let i = 0; i < 600 && !(s.season === season && s.phase === 'RESIGNING'); i++) s = step(reuse(s));
+  let synced = false;
+  if (knownRatings && s.season === season) {
+    syncKnownRatings(s, world, season, knownRatings);
+    synced = true;
+  }
+  for (let i = 0; i < 600 && !(s.season === season && s.phase === 'RESIGNING'); i++) {
+    s = step(reuse(s));
+    if (knownRatings && !synced && s.season === season) {
+      syncKnownRatings(s, world, season, knownRatings);
+      synced = true;
+    }
+  }
   if (s.season !== season || s.phase !== 'RESIGNING') throw new Error(`The other world never finished season ${season}.`);
+  if (knownRatings) syncKnownRatings(s, world, season, knownRatings);
   return { state: slim(s), year: writeYear(s, world, season) };
 }
 
@@ -229,14 +283,30 @@ export function playMirror(state: LeagueState, id: string): LeagueState {
   const world = state.otherWorlds?.find((w) => w.id === id);
   if (!world || !canPlayMirror(state, world)) return state;
   const { season, ours, theirs } = mirrorSquads(state, world)!;
-  const res = simulateDreamMatchup(state, ours, theirs, 5);
+  const oursByPid = new Map(ours.starters.map((p) => [p.pid, p]));
+  const known = collectKnownRatings(state, world, season);
+  const syncedTheirs: HistoricalRosterSnapshot = {
+    ...theirs,
+    starters: theirs.starters.map((p) => {
+      if (p.pid >= world.nextPid) return p;
+      const oursMatch = oursByPid.get(p.pid);
+      const realRatings = oursMatch?.ratings ?? known[p.pid];
+      if (!realRatings) return p;
+      return {
+        ...p,
+        ratings: { ...realRatings },
+        skills: oursMatch ? [...oursMatch.skills] : calcSkills(realRatings, p.role),
+      };
+    }),
+  };
+  const res = simulateDreamMatchup(state, ours, syncedTheirs, 5);
   const line = (snap: HistoricalRosterSnapshot) => snap.starters.slice(0, 5).map((p) => ({ ign: p.ign, ovr: p.ratings.ovr }));
   const mirror = {
     season,
     won: res.winnerSide === 'blue',
     mvp: res.mvpIgn,
     ours: line(ours),
-    theirs: line(theirs),
+    theirs: line(syncedTheirs),
     games: res.games.map((g) => ({
       won: g.winnerTid === g.blue.tid,
       kills: g.blue.kills,

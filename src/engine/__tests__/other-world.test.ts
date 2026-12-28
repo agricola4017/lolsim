@@ -87,6 +87,34 @@ describe('The other world', () => {
     expect(canPlayMirror(s, s.otherWorlds![0])).toBe(false);
   }, 60_000);
 
+  it('keeps shared pre-split players at identical OVRs during playOtherYear and playMirror', () => {
+    const { before, after, star } = traded();
+    const { world, season } = nextOtherSeason(after)!;
+    const start = openOtherWorld(before, world);
+    const starPlayer = start.players.find((p) => p.pid === star)!;
+    const overrideRatings = { ...starPlayer.ratings, ovr: 84, pot: 88 };
+    const knownRatings = { [star]: overrideRatings };
+
+    const played = withSeed(9, () => playOtherYear(start, world, season, knownRatings));
+    expect(played.year.lives.find((l) => l.pid === star)?.ovr).toBe(84);
+
+    // Simulate diverged saved squad OVR and confirm playMirror re-syncs shared players
+    let s = addOtherYears(after, world.id, [played.year]);
+    s = withSeed(5, () => playTo(s, 'RESIGNING'));
+    const realSnap = s.historicalSnapshots!.find((x) => x.season === season && x.tid === world.tid)!;
+    const sharedStarter = realSnap.starters[0];
+    const targetYear = s.otherWorlds![0].years.find((y) => y.season === season)!;
+    if (targetYear.squad) {
+      targetYear.squad.starters[0] = {
+        ...sharedStarter,
+        ratings: { ...sharedStarter.ratings, ovr: Math.max(40, sharedStarter.ratings.ovr - 12) },
+      };
+      s = playMirror(s, world.id);
+      const [mirror] = s.otherWorlds![0].mirrors!;
+      expect(mirror.theirs[0].ovr).toBe(mirror.ours[0].ovr);
+    }
+  }, 60_000);
+
   it('follows one world at a time and leaves small trades alone', () => {
     const { after } = traded();
     const again = after.players.filter((p) => p.tid === after.userTid)[0];
