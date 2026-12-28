@@ -2125,6 +2125,14 @@ button.home-row { cursor: pointer; }
 .box-detail { position: sticky; bottom: 0; margin-top: 8px; padding: 6px 4px; border-top: 1px solid var(--border-strong); background: var(--bg-surface); text-align: center; }
 @media (max-width: 768px) { .box-detail { bottom: var(--mobile-nav-total-h); } }
 
+.box-gaps { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; }
+.box-gaps > .box-grid-card { flex: 1 1 420px; }
+.box-gaps > .box-side { flex: 1 1 300px; max-width: 440px; }
+.box-side-picks { display: flex; gap: 6px; }
+.box-side-picks .btn { flex: 1; justify-content: center; }
+/* The panel is extra: screens without room beside the grid leave it out */
+@media (max-width: 1099px) { .box-gaps > .box-side { display: none; } }
+
 /* Lane cards: a player's recent matchups */
 .lane-list { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 560px; }
 .lane-card { padding: 8px; border-left: 4px solid var(--border-strong); }

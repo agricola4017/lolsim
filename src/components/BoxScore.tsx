@@ -4,12 +4,14 @@ import { GamePlayerBox, GameRecord, GameTeamBox, KillKind, ROLES } from '../type
 import { formatKda, formatPct } from '../utils/format';
 import { MatchTeam } from '../utils/matchLookup';
 import { TeamLogo } from './TeamLogo';
+import { LaneCard } from './LaneCard';
 import { gapOf, kdaRatio, PLAYER_STATS, ROLE_COLORS, shade, signed, Stat, thousands, whole } from './matchStats';
 
 /**
  * A finished match as a classic box score (a line per team, then a table of players per side), with
- * a grid of gaps underneath: stats down the side, lanes across. Your side comes first. All the text
- * is one size, so the numbers read as easily as the names.
+ * a grid of gaps underneath: stats down the side, lanes across. Wide screens have room for one
+ * lane in full beside the grid. Your side comes first. All the text is one size, so the numbers read
+ * as easily as the names.
  */
 
 const sum = (box: GameTeamBox, of: (p: GamePlayerBox) => number) => box.players.reduce((n, p) => n + of(p), 0);
@@ -130,7 +132,11 @@ export const BoxScore: React.FC<{
   const [left, right] = sides;
   const [more, setMore] = useState(false);
   const [picked, setPicked] = useState<{ row: string; col: number } | null>(null);
-  useEffect(() => setPicked(null), [game.gid]);
+  const [chosenLane, setChosenLane] = useState<number | null>(null);
+  useEffect(() => {
+    setPicked(null);
+    setChosenLane(null);
+  }, [game.gid]);
 
   const lanes = ROLES.map((role) => ({
     role,
@@ -138,6 +144,10 @@ export const BoxScore: React.FC<{
     b: right.box.players.find((p) => p.role === role),
   })).filter((l): l is { role: (typeof ROLES)[number]; a: GamePlayerBox; b: GamePlayerBox } => Boolean(l.a && l.b));
   const rows = more ? [...ROWS, ...MORE_ROWS] : ROWS;
+  // Until one is chosen, the panel shows the lane with the biggest gold gap
+  const goldGaps = lanes.map(({ a, b }) => Math.abs(a.gold - b.gold));
+  const shownIdx = chosenLane ?? goldGaps.indexOf(Math.max(...goldGaps));
+  const shown = lanes[shownIdx];
 
   /** The squares of one row: a lane each, then the teams. */
   const cells = (r: Row) => [
@@ -258,6 +268,7 @@ export const BoxScore: React.FC<{
         </div>
       ))}
 
+      <div className="box-gaps">
       <div className="card box-grid-card">
         <div className="box-muted box-note">Head to head · + means {sideName(left)} has more</div>
         <div className="box-key">
@@ -305,7 +316,10 @@ export const BoxScore: React.FC<{
                           type="button"
                           className={`box-cell box-delta ${c.way} ${picked?.row === r.label && picked.col === col ? 'picked' : ''}`}
                           style={shade(c.way, c.heat)}
-                          onClick={() => setPicked({ row: r.label, col })}
+                          onClick={() => {
+                            setPicked({ row: r.label, col });
+                            if (col < lanes.length) setChosenLane(col);
+                          }}
                         >
                           {c.text}
                         </button>
@@ -335,6 +349,34 @@ export const BoxScore: React.FC<{
             <span className="box-muted">Tap any square to see both numbers.</span>
           )}
         </div>
+      </div>
+
+      {shown && (
+        <div className="box-side lane-list">
+          <div className="box-side-picks">
+            {lanes.map(({ role }, i) => (
+              <button
+                key={role}
+                type="button"
+                className={`btn btn-sm ${i === shownIdx ? 'btn-primary' : ''}`}
+                aria-pressed={i === shownIdx}
+                onClick={() => setChosenLane(i)}
+              >
+                {role}
+              </button>
+            ))}
+          </div>
+          <LaneCard
+            key={`${game.gid}-${shown.role}`}
+            left={shown.a}
+            right={shown.b}
+            middle={<strong style={{ color: ROLE_COLORS[shown.role] }}>{shown.role}</strong>}
+            rightTeam={sideName(right)}
+            mvpPid={game.mvpPid}
+            startOpen
+          />
+        </div>
+      )}
       </div>
     </div>
   );

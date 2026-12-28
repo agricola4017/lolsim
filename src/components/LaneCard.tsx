@@ -37,8 +37,9 @@ export const LaneCard: React.FC<{
   mvpPid: number;
   /** Shown under the stats once the card is open. */
   footer?: React.ReactNode;
-}> = ({ left, right, middle, rightTeam, mvpPid, footer }) => {
-  const [open, setOpen] = useState(false);
+  startOpen?: boolean;
+}> = ({ left, right, middle, rightTeam, mvpPid, footer, startOpen = false }) => {
+  const [open, setOpen] = useState(startOpen);
   const goldGap = left.gold - right.gold;
   return (
     <div className={`card lane-card ${goldGap > 0 ? 'up' : goldGap < 0 ? 'down' : ''}`}>
