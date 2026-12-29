@@ -257,7 +257,30 @@ export type AcademyMold =
   | 'mechanical_prodigy'
   | 'flex_sub';
 
+/** One part of a year's growth, paid before the offseason. */
+export interface GrowthBeat {
+  day: number;
+  delta: number; // OVR
+  why: string;
+}
+
+/**
+ * A player's year, drawn once at the first checkpoint and read again at each later one, so the odds
+ * can change during a season while the luck stays the same.
+ */
+export interface GrowthYear {
+  season: number;
+  kind: number; // roll for the kind of year, 0..1
+  size: number; // roll for its size, 0..1
+  beats: GrowthBeat[];
+  /** What the checkpoints have added to each rating. */
+  paid: Partial<Record<RatingKey, number>>;
+  startSkills: SkillBadge[];
+}
+
 export interface Player {
+  /** This season's mid-season growth. Cleared by the offseason. */
+  growthYear?: GrowthYear;
   pid: number;
   firstName: string;
   lastName: string;
@@ -1140,6 +1163,8 @@ export interface ProgressionReportEntry {
 }
 
 export interface GodModeSettings {
+  /** Pay part of each year's growth during the season. On unless set to false. */
+  midSeasonGrowth?: boolean;
   enabled: boolean;
   godModeInPast: boolean;
   salaryCap: number; // in $K, e.g. 2500 = $2.5M

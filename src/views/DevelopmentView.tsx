@@ -21,7 +21,7 @@ import {
   projectPlayerTrajectory,
 } from '../engine/archetypes';
 import { choicesOf } from '../engine/decisions';
-import { getNextOffseasonOdds } from '../engine/progression';
+import { getNextOffseasonOdds, paidThisSeason } from '../engine/progression';
 import {
   ARCHETYPE_LABELS,
   LeagueState,
@@ -778,13 +778,14 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                 const mentoredBy = menteeToMentor.get(p.pid);
                 const mentees = mentorToMentees.get(p.pid) ?? [];
                 const odds = getNextOffseasonOdds(state, p);
+                const soFar = paidThisSeason(state, p);
 
                 return (
                   <PlayerLine
                     key={p.pid}
                     player={p}
                     marks={playerMarks(state, p)}
-                    sub={`Age ${p.age} · ${p.rosterSlot < 5 ? 'Starter' : 'Bench'} · ${p.ratings.ovr}, could reach ${potText(state, p)}`}
+                    sub={`Age ${p.age} · ${p.rosterSlot < 5 ? 'Starter' : 'Bench'} · ${p.ratings.ovr}${soFar ? ` (${soFar > 0 ? '+' : ''}${soFar} this season)` : ''}, could reach ${potText(state, p)}`}
                     right={
                       <>
                         <strong style={{ color: 'var(--accent-green)' }}>{Math.round(odds.gain * 100)}%</strong>

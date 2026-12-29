@@ -40,6 +40,8 @@ function traded() {
     const other = (s.userTid + 3) % s.teams.length;
     const star = s.players.find((p) => p.tid === s.userTid && p.rosterSlot === 2)!;
     star.ratings.ovr = 72;
+    // Only one world is followed at a time, so start without one from the season just played
+    delete s.otherWorlds;
     const get = s.players.find((p) => p.tid === other && p.role === star.role)!;
     s.settings = { ...s.settings, enabled: true, forceTrades: true };
     const done = executeTrade(s, s.userTid, other, [star.pid], [get.pid]);
@@ -141,13 +143,16 @@ describe('The other world', () => {
 
 describe('Looking back on a draft', () => {
   it('keeps each draft, splits at your pick and judges it after three seasons', () => {
-    withSeed(21, () => {
+    // A seed where the user doesn't pick last, so there is a rookie to have passed on
+    withSeed(22, () => {
       let s = createNewLeague();
       s.userTid = 6;
       s = playTo(s, 'FREE_AGENCY');
       for (const p of s.players.filter((x) => x.tid === s.userTid).slice(4)) p.tid = -1;
       const pick = userPick(s)!;
       const take = s.players.find((p) => s.draft!.pool.includes(p.pid) && p.tid === -1)!;
+      // As above: the draft can only split off a world if none is running
+      delete s.otherWorlds;
       const before = s;
       s = draftPlayer(s, take.pid);
       if (!s.draft!.picks.some((p) => p.pid === take.pid && p.heldOut)) {

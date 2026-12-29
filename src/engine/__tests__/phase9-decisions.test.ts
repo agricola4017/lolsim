@@ -265,7 +265,8 @@ describe('Cornerstone', () => {
       const s = playTo(createNewLeague(), 'RESIGNING');
       me(s).cash = 5000;
       s.settings.capType = 'soft';
-      const p = squad(s)[0];
+      // Someone paid more than the minimum, so there is a discount to see
+      const p = [...squad(s)].sort((a, b) => b.ratings.ovr - a.ratings.ovr)[0];
       p.age = 24;
       p.contract.exp = s.season;
       p.tradeRequested = undefined;

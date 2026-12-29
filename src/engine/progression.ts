@@ -106,12 +106,20 @@ export function calcPlayingTimeDelta(gp: number): number {
 /** A year of academy training takes the first half of the season there, so nobody is sent down just before it counts. */
 const trainedInAcademy = (state: LeagueState, p: Player, gp: number) => p.academySeason === state.season && gp < 10;
 
+const thisYear = (state: LeagueState, p: Player) => (p.growthYear?.season === state.season ? p.growthYear : undefined);
+
+/** OVR this season's checkpoints have already added (or taken). */
+export const paidThisSeason = (state: LeagueState, p: Player): number =>
+  thisYear(state, p)?.beats.reduce((sum, b) => sum + b.delta, 0) ?? 0;
+
 function buildOddsInput(
   state: LeagueState,
   p: Player,
   reachedAge: number,
   mentor: Player | undefined,
-  mentoring: boolean
+  mentoring: boolean,
+  /** Scales games played so far up to a full season. */
+  pace = 1
 ): YearOddsInput {
   const { impact, gp } = seasonPerformance(p.stats, state.season);
   // 0 = a slightly below average season or worse, 1 = outstanding. Winning plays no part.
@@ -122,9 +130,10 @@ function buildOddsInput(
   return {
     age: reachedAge,
     archetype: p.archetype,
-    ovr: p.ratings.ovr,
+    // The year is judged from where it started, not from what has been paid out so far
+    ovr: p.ratings.ovr - paidThisSeason(state, p),
     pot: p.ratings.pot,
-    gp: loaned ? Math.min(22, loaned.matchesPlayed) : inAcademy ? 10 : gp,
+    gp: loaned ? Math.min(22, loaned.matchesPlayed) : inAcademy ? 10 : gp * pace,
     form: loaned ? loanLeagueStats(loaned.league).form : inAcademy ? 0.25 : form,
     mentorScore: mentor && evaluateMentorCompatibility(mentor, p).score,
     mentoring,
@@ -159,7 +168,7 @@ export function getNextOffseasonOdds(state: LeagueState, p: Player, lifts = grow
   const lift = lifts.reduce((sum, l) => sum + l.shift, 0);
   const odds = { ...liftOdds(getYearOdds(input), lift) };
   // Someone at their POT can only gain if the POT itself rises, which a growth token sees to
-  if (lift < 1 && p.ratings.pot - p.ratings.ovr <= 1) {
+  if (lift < 1 && p.ratings.pot - (p.ratings.ovr - paidThisSeason(state, p)) <= 1) {
     const potRises =
       input.age <= 30 ? Math.min(1, REACHED_POT_RISE * state.settings.breakthroughRate) : 0;
     odds.gain = Math.min(odds.gain, potRises * (1 - odds.lose));
@@ -177,10 +186,146 @@ export function staffDifference(state: LeagueState, p: Player): [number, number]
 }
 
 /** Roll the OVR change for a kind of year. Gains lean toward the small end. */
-function rollYearChange(kind: YearKind): number {
+function rollYearChange(kind: YearKind, roll: number): number {
   const [lo, hi] = YEAR_CHANGE[kind];
   const lean = kind === 'growth' || kind === 'leap' ? 1.25 : 1;
-  return Math.round(lo + (hi - lo) * Math.pow(Math.random(), lean));
+  return Math.round(lo + (hi - lo) * Math.pow(roll, lean));
+}
+
+/** The OVR change a year of this kind is worth to this player, before their potential caps it. */
+function yearChange(state: LeagueState, p: Player, kind: YearKind, roll: number, startOvr: number, pot: number): number {
+  let change = rollYearChange(kind, roll);
+  if (change >= 2) change = Math.max(2, change * gainSizeFactor(pot));
+  // Raw youngsters in an academy have the most to learn
+  const inAcademyNow = trainedInAcademy(state, p, seasonPerformance(p.stats, state.season).gp);
+  const loaned = p.lastLoan?.season === state.season ? p.lastLoan : undefined;
+  if (change > 0 && (inAcademyNow || loaned)) {
+    const base = ACADEMY_LEVELS[academyLevel(state, p.academyTid ?? p.tid)];
+    let upTo = base.upTo;
+    if (loaned && loaned.matchesPlayed >= 8) {
+      const ls = loanLeagueStats(loaned.league);
+      upTo = Math.min(ls.maxCap, upTo + ls.ceilingBonus);
+    }
+    change = Math.max(change, Math.min(change * base.growth, upTo - startOvr));
+  }
+  const progMult = state.settings.progressionMultiplier;
+  return Math.round(change >= 0 ? change * progMult : change / Math.max(0.5, progMult));
+}
+
+/** Nudge every rating until the OVR lands on the target. Changes `ratings` in place. */
+function settleOvr(ratings: PlayerRatings, role: Player['role'], target: number, uncapped: (key: RatingKey) => boolean): void {
+  ratings.ovr = calcOvr(ratings, role);
+  for (let i = 0; i < 40 && ratings.ovr !== target; i++) {
+    const step = Math.sign(target - ratings.ovr);
+    const far = Math.abs(target - ratings.ovr) > 1;
+    for (const key of RATING_KEYS) {
+      if (!far && Math.random() < 0.5) continue;
+      ratings[key] = limitRating(ratings[key] + step, uncapped(key));
+    }
+    ratings.ovr = calcOvr(ratings, role);
+  }
+}
+
+/** Matchdays that pay part of the year early: a third and two thirds of the way through. */
+export const growthDays = (lastDay: number): number[] => [Math.round(lastDay / 3), Math.round((2 * lastDay) / 3)];
+
+/** The main reason behind a checkpoint's change, for the player card. */
+function beatReason(o: {
+  delta: number;
+  paid: number;
+  thanksTo?: GrowthChoice;
+  mentorIgn?: string;
+  form: number;
+  share: number;
+  pastPeak: boolean;
+}): string {
+  if (o.delta > 0) {
+    if (o.thanksTo === 'token') return 'Growth token';
+    if (o.thanksTo === 'grow') return 'Staff focus';
+    if (o.thanksTo === 'build') return 'Build season';
+    if (o.mentorIgn) return `Mentored by ${o.mentorIgn}`;
+    if (o.form >= 0.5) return 'Strong form';
+    if (o.share >= 0.9) return 'Playing every match';
+    return 'Coming along';
+  }
+  if (o.pastPeak) return 'Past their peak years';
+  if (o.share < 0.3) return 'Little playing time';
+  return o.paid > 0 ? 'The season has turned' : 'A rough stretch';
+}
+
+/**
+ * Pay part of each rostered player's year on a checkpoint matchday: one third of the year they are
+ * heading for at the first, two thirds at the second. The offseason pays the rest. Mutates the state.
+ */
+export function runGrowthCheckpoint(state: LeagueState, day: number): void {
+  if (state.settings.midSeasonGrowth === false || state.world === 'fixed') return;
+  const lastDay = Math.max(0, ...state.schedule.map((g) => g.day));
+  const part = growthDays(lastDay).indexOf(day) + 1;
+  if (part === 0) return;
+
+  for (const p of state.players) {
+    if (p.tid < 0 || p.legend || p.locked) continue;
+    const year = thisYear(state, p) ?? {
+      season: state.season,
+      kind: Math.random(),
+      size: Math.random(),
+      beats: [],
+      paid: {},
+      startSkills: [...p.skills],
+    };
+    const paid = paidThisSeason(state, p);
+    const startOvr = p.ratings.ovr - paid;
+    const team = state.teams.find((t) => t.tid === p.tid);
+    const mentorPid = team?.mentorPairs.find((m) => m.menteePid === p.pid)?.mentorPid;
+    const mentor = mentorPid === undefined ? undefined : state.players.find((x) => x.pid === mentorPid && x.tid === p.tid);
+    const mentoring = Boolean(team?.mentorPairs.some((m) => m.mentorPid === p.pid));
+    const input = buildOddsInput(state, p, p.age + 1, mentor, mentoring, lastDay / day);
+    const read = rollWithLifts(getYearOdds(input), growthLifts(state, p), rollYearKind, year.kind);
+    const change = Math.min(
+      yearChange(state, p, read.kind, year.size, startOvr, p.ratings.pot),
+      Math.max(0, p.ratings.pot - startOvr)
+    );
+    const due = Math.round((change * part) / 3) - paid;
+    p.growthYear = year;
+    if (due === 0) continue;
+
+    const next = { ...p.ratings };
+    const uncapped = RATING_KEYS.some((k) => p.ratings[k] > 100);
+    settleOvr(next, p.role, Math.max(1, p.ratings.ovr + due), (key) => uncapped && p.ratings[key] > 100);
+    const delta = next.ovr - p.ratings.ovr;
+    if (delta === 0) continue;
+
+    const why = beatReason({
+      delta,
+      paid,
+      thanksTo: read.thanksTo,
+      mentorIgn: mentor?.ign,
+      form: input.form ?? 0,
+      share: (input.gp ?? 0) / lastDay,
+      pastPeak: p.age + 1 > ARCHETYPE_PROFILES[p.archetype].peakEnd,
+    });
+    const paidKeys = { ...year.paid };
+    for (const key of RATING_KEYS) {
+      const moved = next[key] - p.ratings[key];
+      if (moved) paidKeys[key] = (paidKeys[key] ?? 0) + moved;
+    }
+    p.growthYear = { ...year, paid: paidKeys, beats: [...year.beats, { day, delta, why }] };
+    p.ratings = next;
+    p.peakOvr = Math.max(p.peakOvr, next.ovr);
+    p.skills = [...new Set([...calcSkills(next, p.role), ...(p.learnedSkills ?? [])])];
+
+    if (p.tid === state.userTid && !state.settings.spectatorMode && Math.abs(delta) >= 2) {
+      state.events.push({
+        id: `growth-${state.season}-${day}-${p.pid}`,
+        season: state.season,
+        day,
+        type: delta > 0 ? 'breakout' : 'league',
+        text: `${p.ign} is ${delta > 0 ? 'up' : 'down'} ${Math.abs(delta)} OVR at matchday ${day}. ${why}.`,
+        pids: [p.pid],
+        tids: [p.tid],
+      });
+    }
+  }
 }
 
 /** Plain reason for a flat or bad year, shown in the progression report. */
@@ -273,9 +418,13 @@ export function runOffseasonProgression(state: LeagueState): {
     // Next season's rookies are created at their debut age and rating
     if (p.ratings.season === nextSeason) continue;
 
-    const oldOvr = p.ratings.ovr;
+    // "old" is the start of the season: checkpoints may have paid part of the year already
+    const drawn = thisYear(state, p);
+    const paid = paidThisSeason(state, p);
+    const nowOvr = p.ratings.ovr;
+    const oldOvr = nowOvr - paid;
     const oldPot = p.ratings.pot;
-    const oldSkills = new Set(p.skills);
+    const oldSkills = new Set(drawn?.startSkills ?? p.skills);
     const team = p.tid >= 0 ? teamMap.get(p.tid) : undefined;
     const mentor = menteeToMentor.get(p.pid);
     const profile = ARCHETYPE_PROFILES[p.archetype];
@@ -320,12 +469,13 @@ export function runOffseasonProgression(state: LeagueState): {
     const allowUncapped = RATING_KEYS.some((k) => p.ratings[k] > 100);
     const mentoring = mentorPids.has(p.pid);
     const oddsInput = buildOddsInput(state, p, p.age, mentor, mentoring);
+    delete p.growthYear;
     const { gp = 0, form = 0, mentorScore } = oddsInput;
     const mentorBoost = mentorScore !== undefined;
     const lesson = lessons.get(p.pid);
     const transferredSkill = lesson?.skill;
 
-    const year = rollWithLifts(getYearOdds(oddsInput), lifts, rollYearKind);
+    const year = rollWithLifts(getYearOdds(oddsInput), lifts, rollYearKind, drawn?.kind);
     let kind = year.kind;
 
     const potEvent = findPotEvent(state, p, kind);
@@ -345,26 +495,15 @@ export function runOffseasonProgression(state: LeagueState): {
 
     if (lifts.some((l) => l.choice === 'token')) newPot = Math.max(newPot, limitRating(oldOvr + TOKEN_ROOM, allowUncapped));
 
-    let change = rollYearChange(kind);
-    if (change >= 2) change = Math.max(2, change * gainSizeFactor(oldPot));
-    // Raw youngsters in an academy have the most to learn
-    const realGp = seasonPerformance(p.stats, state.season).gp;
-    const inAcademyNow = trainedInAcademy(state, p, realGp);
+    const inAcademyNow = trainedInAcademy(state, p, seasonPerformance(p.stats, state.season).gp);
     const loaned = p.lastLoan?.season === state.season ? p.lastLoan : undefined;
-    if (change > 0 && (inAcademyNow || loaned)) {
-      const base = ACADEMY_LEVELS[academyLevel(state, p.academyTid ?? p.tid)];
-      let upTo = base.upTo;
-      if (loaned && loaned.matchesPlayed >= 8) {
-        const ls = loanLeagueStats(loaned.league);
-        upTo = Math.min(ls.maxCap, upTo + ls.ceilingBonus);
-      }
-      change = Math.max(change, Math.min(change * base.growth, upTo - oldOvr));
-    }
-    change = Math.round(change >= 0 ? change * progMult : change / Math.max(0.5, progMult));
+    let change = yearChange(state, p, kind, drawn?.size ?? Math.random(), oldOvr, oldPot);
     const roomToPot = Math.max(0, newPot - oldOvr);
     const cappedByPot = change > roomToPot;
     if (cappedByPot) change = roomToPot;
     const targetOvr = Math.max(1, oldOvr + change);
+    // What the checkpoints haven't paid yet
+    const left = targetOvr - nowOvr;
     const roleAdaptOutcome = processOffseasonRoleAdaptation(state, p, nextSeason, gp);
     const adaptKeys = roleAdaptOutcome.adaptRole ? ROLE_ADAPT_KEYS[roleAdaptOutcome.adaptRole] : [];
 
@@ -382,7 +521,7 @@ export function runOffseasonProgression(state: LeagueState): {
     const deltas: { key: RatingKey; label: string; delta: number }[] = [];
 
     for (const key of RATING_KEYS) {
-      let delta = change * (0.65 + Math.random() * 0.7);
+      let delta = left * (0.65 + Math.random() * 0.7);
 
       if (profile.signatureRatings.includes(key) && delta > 0) {
         delta *= 1.12;
@@ -425,19 +564,7 @@ export function runOffseasonProgression(state: LeagueState): {
     }
 
     // The bonuses above shape which ratings move. Nudge the whole set so OVR lands on the target.
-    nextRatings.ovr = calcOvr(nextRatings, p.role);
-    for (let i = 0; i < 40 && nextRatings.ovr !== targetOvr; i++) {
-      const step = Math.sign(targetOvr - nextRatings.ovr);
-      const far = Math.abs(targetOvr - nextRatings.ovr) > 1;
-      for (const key of RATING_KEYS) {
-        if (!far && Math.random() < 0.5) continue;
-        nextRatings[key] = limitRating(
-          nextRatings[key] + step,
-          allowUncapped && p.ratings[key] > 100
-        );
-      }
-      nextRatings.ovr = calcOvr(nextRatings, p.role);
-    }
+    settleOvr(nextRatings, p.role, targetOvr, (key) => allowUncapped && p.ratings[key] > 100);
     const loanAdaptBonus =
       loaned && loaned.matchesPlayed >= 8
         ? (loaned.league === 'LCK' || loaned.league === 'LPL') && loaned.matchesPlayed >= 14
@@ -448,7 +575,7 @@ export function runOffseasonProgression(state: LeagueState): {
       nextRatings.adaptability = limitRating(nextRatings.adaptability + loanAdaptBonus, allowUncapped);
     }
     for (const key of RATING_KEYS) {
-      const delta = nextRatings[key] - p.ratings[key];
+      const delta = nextRatings[key] - (p.ratings[key] - (drawn?.paid[key] ?? 0));
       if (delta !== 0) deltas.push({ key, label: RATING_SHORT_LABEL[key], delta });
     }
 
