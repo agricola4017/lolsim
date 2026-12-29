@@ -255,7 +255,7 @@ export const GameView: React.FC<GameViewProps> = ({
         {p.ign}
       </button>
     ) : (
-      <span style={{ fontWeight: 600 }}>{p.ign}</span>
+      <span data-hover-pid={p.pid} style={{ fontWeight: 600 }}>{p.ign}</span>
     );
 
   const clock = (

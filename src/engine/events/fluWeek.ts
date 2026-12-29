@@ -3,7 +3,7 @@ import { TEXT } from '../../data/seasonEventText';
 import { atRisk, Ctx, EventModule, nextDay, starters, subFor } from './common';
 
 export const SICK_EDGE = -1.5;
-export const FLU_DAYS = [2, 5, 7, 10];
+export const FLU_DAYS = [3, 6, 9, 12];
 const AI_CHANCE = 0.45;
 /** An AI coach rests a sick starter unless the sub is this much worse. */
 const AI_GAP = 6;

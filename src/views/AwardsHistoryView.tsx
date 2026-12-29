@@ -14,6 +14,7 @@ import {
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { RegionPill } from '../components/RegionPill';
 import {
+  AWARD_GAMES_SHARE,
   computeLiveAwardRaces,
   evaluateHallOfFame,
   StatLeaderKey,
@@ -151,6 +152,16 @@ export function AwardsHistoryView({
   );
 
   const liveRaces = useMemo(() => computeLiveAwardRaces(state), [state]);
+  const regGames = useMemo(
+    () =>
+      Math.max(
+        1,
+        state.schedule.reduce((m, g) => (g.playoffs ? m : Math.max(m, g.day)), 0) ||
+          Math.max(1, (state.teams.length - 1) * 2)
+      ),
+    [state.schedule, state.teams.length]
+  );
+  const minAwardGames = Math.ceil(regGames * AWARD_GAMES_SHARE);
 
   const sortedAwards = useMemo(
     () => [...state.awards].sort((a, b) => b.season - a.season),
@@ -595,7 +606,7 @@ export function AwardsHistoryView({
           <p className="page-subtitle">
             Five analysts vote for MVP. Outstanding Player goes to the highest Impact with no vote
             {liveRaces.outstanding ? ` (now ${liveRaces.outstanding.ign}, ${Math.round(liveRaces.outstanding.score)})` : ''}. Season
-            awards need 16 of 22 games.
+            awards need {minAwardGames} of {regGames} games.
           </p>
 
           <div className="grid-2">

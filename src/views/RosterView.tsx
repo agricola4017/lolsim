@@ -60,6 +60,8 @@ export interface RosterViewProps {
   onReleasePlayer: (pid: number) => void;
   onResignPlayer: (pid: number) => void;
   onAutoSortRoster?: (tid: number) => void;
+  onToggleRest?: (pid: number) => void;
+  onSetManualBench?: (manual: boolean) => void;
   onNavigate?: (view: string) => void;
 }
 
@@ -122,6 +124,8 @@ export const RosterView: React.FC<RosterViewProps> = ({
   onReleasePlayer,
   onResignPlayer,
   onAutoSortRoster,
+  onToggleRest,
+  onSetManualBench,
   onNavigate,
 }) => {
   const team = useMemo(
@@ -446,6 +450,51 @@ export const RosterView: React.FC<RosterViewProps> = ({
                     MENTEE
                   </span>
                 )}
+                {isStarter && (p.fatigue ?? 0) >= 40 && (
+                  <span
+                    className="badge"
+                    style={{
+                      background:
+                        (p.fatigue ?? 0) >= 56
+                          ? 'rgba(220, 53, 69, 0.16)'
+                          : 'rgba(245, 158, 11, 0.18)',
+                      color: (p.fatigue ?? 0) >= 56 ? 'var(--accent-red)' : 'var(--accent-amber)',
+                      fontSize: 9.5,
+                    }}
+                    title={`Regular-season fatigue: ${Math.round(p.fatigue ?? 0)}%`}
+                  >
+                    {(p.fatigue ?? 0) >= 56 ? 'Tired' : 'Worn'} {Math.round(p.fatigue ?? 0)}%
+                  </span>
+                )}
+                {isStarter && p.restNextGame && (
+                  <span
+                    className="badge"
+                    style={{
+                      background: 'rgba(37, 99, 235, 0.14)',
+                      color: 'var(--accent-blue)',
+                      fontSize: 9.5,
+                    }}
+                  >
+                    Resting
+                  </span>
+                )}
+                {!isStarter && (p.secondaryRole || p.academyMold === 'flex_sub') && (
+                  <span
+                    className="badge"
+                    style={{
+                      background: 'rgba(37, 99, 235, 0.12)',
+                      color: 'var(--accent-blue)',
+                      fontSize: 9.5,
+                    }}
+                    title={
+                      p.secondaryRole
+                        ? `Can sub at ${p.secondaryRole} with reduced penalty`
+                        : 'Trained flex substitute'
+                    }
+                  >
+                    {p.secondaryRole ? `+${p.secondaryRole}` : 'Flex'}
+                  </span>
+                )}
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
                 <span>{p.firstName} {p.lastName}</span>
@@ -657,6 +706,21 @@ export const RosterView: React.FC<RosterViewProps> = ({
               <GitCompare size={12} />
               Cmp
             </button>
+
+            {canManage && isUserTeam && isStarter && onToggleRest && state.phase === 'REGULAR_SEASON' && (
+              <button
+                type="button"
+                className={`btn btn-sm${p.restNextGame ? ' btn-primary' : ''}`}
+                onClick={() => onToggleRest(p.pid)}
+                title={
+                  p.restNextGame
+                    ? 'Cancel resting this starter next game'
+                    : 'Rest this starter next regular-season game and play a sub'
+                }
+              >
+                {p.restNextGame ? 'Resting' : 'Rest'}
+              </button>
+            )}
 
             {canManage && state.phase === 'RESIGNING' && isExpiring && (
               <button
@@ -884,6 +948,17 @@ export const RosterView: React.FC<RosterViewProps> = ({
             Compare
           </button>
 
+          {canManage && isUserTeam && isStarter && onToggleRest && state.phase === 'REGULAR_SEASON' && (
+            <button
+              type="button"
+              className={`btn${p.restNextGame ? ' btn-primary' : ''}`}
+              style={{ flex: '1 1 80px', minHeight: 44 }}
+              onClick={() => onToggleRest(p.pid)}
+            >
+              {p.restNextGame ? 'Resting' : 'Rest'}
+            </button>
+          )}
+
           {canManage && state.phase === 'RESIGNING' && isExpiring && (
             <button
               type="button"
@@ -907,7 +982,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
               Release
             </button>
           )}
-          <button type="button" className="btn" style={{ minHeight: 44 }} onClick={() => onSelectPlayer(p.pid)}>
+          <button type="button" className="btn" data-hover-pid={p.pid} style={{ minHeight: 44 }} onClick={() => onSelectPlayer(p.pid)}>
             Full page
           </button>
         </div>
@@ -964,6 +1039,20 @@ export const RosterView: React.FC<RosterViewProps> = ({
         </div>
 
         <div className="row-wrap">
+          {canManage && isUserTeam && onSetManualBench && (
+            <label
+              className="row-wrap"
+              style={{ gap: 5, fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}
+              title="Automatically rest tired starters during the regular season using rested subs"
+            >
+              <input
+                type="checkbox"
+                checked={!team.manualBench}
+                onChange={(e) => onSetManualBench(!e.target.checked)}
+              />
+              Auto-rest subs
+            </label>
+          )}
           {canManage && onAutoSortRoster && (
             <button
               type="button"

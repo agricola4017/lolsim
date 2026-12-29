@@ -5,7 +5,7 @@ import { createNewLeague, signFreeAgent, tidyRoster } from '../league';
 
 const window = () => {
   const s = createNewLeague();
-  s.day = 11;
+  s.day = 15;
   s.teams[s.userTid].cash = 5000;
   const target = s.players.find((p) => p.tid === 1 && p.rosterSlot === 0)!;
   target.tradeRequested = true;
@@ -29,7 +29,7 @@ describe('Buyouts', () => {
     target.happiness = 90;
     expect(buyoutProblem(s, s.userTid, target.pid)).toContain('doesn’t want to move');
     s.day = 3;
-    expect(buyoutProblem(s, s.userTid, target.pid)).toContain('around game 11');
+    expect(buyoutProblem(s, s.userTid, target.pid)).toContain('around game 15');
   });
 
   it('sell your player only if you accept the bid', () => {

@@ -6,7 +6,7 @@ import { rosterLock } from './worldsPrep';
 
 const ACADEMY_TID = -3;
 const CALL_UP_AGE = 17;
-export const LOAN_MAX_DAY = 10;
+export const LOAN_MAX_DAY = 14;
 const MAX_TRANSFER_LOG = 40;
 
 const LEAGUE_MIN_OVR: Record<string, number> = {

@@ -45,13 +45,13 @@ export const EVENTS: EventModule[] = [
 /** Optional questions a season, on top of Media Day and the two that depend on winning. */
 export const OPTIONAL_QUESTIONS = 2;
 export const EDGE_CAP = 2;
-export const QUESTION_DAYS = [0, 2, 5, 7, 10, 12, 15, 18, 20];
+export const QUESTION_DAYS = [0, 3, 6, 9, 12, 16, 19, 23, 26];
 const STORIES_KEPT = 40;
 
 /** The latest match day each optional question can still come up. 100 is the offseason. */
 const WINDOW: Partial<Record<EventId, number>> = {
-  kickoffCup: 0, lateArrival: 0, fluWeek: 10, homecoming: 11, showmatch: 12,
-  sponsorShoot: 15, academyCup: 16, worldsStar: 100, charity: 101,
+  kickoffCup: 0, lateArrival: 0, fluWeek: 14, homecoming: 15, showmatch: 16,
+  sponsorShoot: 20, academyCup: 20, worldsStar: 100, charity: 101,
 };
 
 function hash(text: string): number {

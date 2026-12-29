@@ -29,6 +29,27 @@ function sacked(seed: number): LeagueState {
   return withSeed(seed, () => {
     let s = playUntil(createNewLeague(), (x) => x.phase === 'FREE_AGENCY');
     s.owner!.security = 0;
+    s.owner!.meeting!.expectedRank = 1;
+    s.owner!.meeting!.imperativeMet = false;
+    const hist = s.teams[s.userTid].history;
+    if (hist.length > 0) {
+      hist[hist.length - 1] = {
+        ...hist[hist.length - 1],
+        wins: 0,
+        losses: 30,
+        playoffResult: 'Missed Playoffs',
+      };
+    } else {
+      hist.push({
+        season: s.season,
+        wins: 0,
+        losses: 30,
+        playoffResult: 'Missed Playoffs',
+        teamOvr: 30,
+        payroll: 0,
+        rosterPids: [],
+      });
+    }
     s.settings.disableFiring = false;
     s = advancePhase(s);
     expect(s.phase).toBe('PRESEASON');

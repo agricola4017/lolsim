@@ -22,7 +22,7 @@ describe('Season preview', () => {
   it('exists for a new league on day 0', () => {
     expect(fresh.day).toBe(0);
     expect(preview.analysts.map((a) => a.id)).toEqual(ANALYSTS.map((a) => a.id));
-    expect(preview.teams).toHaveLength(12);
+    expect(preview.teams).toHaveLength(16);
     expect(preview.allStars).toHaveLength(10);
     expect(preview.mvpFavourites).toHaveLength(5);
     expect(preview.watch.length).toBeGreaterThan(0);

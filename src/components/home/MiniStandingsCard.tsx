@@ -13,8 +13,9 @@ export const MiniStandingsCard: React.FC<Pick<HeroProps, 'state' | 'onNavigate'>
 
   const prev = state.prevStandingsRanks;
   const highlightMine = !state.settings.spectatorMode && !state.owner?.jobOffers;
-  const playoffs = standings.slice(0, 6);
-  const outside = standings.slice(6);
+  const split = Math.ceil(standings.length / 2);
+  const leftRows = standings.slice(0, split);
+  const rightRows = standings.slice(split);
 
   const renderCol = (label: string, rows: typeof standings, startRank: number) => (
     <div className="mini-standings-col">
@@ -23,11 +24,12 @@ export const MiniStandingsCard: React.FC<Pick<HeroProps, 'state' | 'onNavigate'>
         const rank = startRank + idx;
         const delta = prev?.[t.tid] !== undefined ? prev[t.tid] - rank : 0;
         const isMine = highlightMine && t.tid === state.userTid;
+        const isCut = standings.length > 12 && rank === 6;
         return (
           <button
             key={t.tid}
             type="button"
-            className={`mini-standings-row${isMine ? ' mine' : ''}`}
+            className={`mini-standings-row${isMine ? ' mine' : ''}${isCut ? ' playoff-cut' : ''}`}
             onClick={() => onNavigate('roster', t.tid)}
             title={`${t.name} (${t.wins}-${t.losses})`}
           >
@@ -61,8 +63,8 @@ export const MiniStandingsCard: React.FC<Pick<HeroProps, 'state' | 'onNavigate'>
         </button>
       </div>
       <div className="mini-standings-grid">
-        {renderCol('Playoffs', playoffs, 1)}
-        {outside.length > 0 && renderCol('Outside', outside, 7)}
+        {renderCol(standings.length > 12 ? 'Top 8 · PO 1–6' : 'Playoffs', leftRows, 1)}
+        {rightRows.length > 0 && renderCol('Outside', rightRows, split + 1)}
       </div>
     </div>
   );

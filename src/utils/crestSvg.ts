@@ -33,6 +33,10 @@ const ABBREV_TO_ICON: Record<string, TeamIconId> = {
   TPL: 'lotus',
   TYO: 'ronin',
   SYD: 'riptide',
+  NYC: 'gryphon',
+  STO: 'valkyrie',
+  ULS: 'hawk',
+  GZU: 'phoenix',
 };
 
 const FALLBACK_ICONS: TeamIconId[] = [
@@ -181,6 +185,18 @@ export function renderTeamCrestMarkup(
       break;
     case 'ray':
       emblem = `<path d="M14 7.4 C16.4 9.6 18.8 11.2 21 12.4 C18.6 13 16.6 14.2 15.2 16 L14.4 21 L13.6 21 L12.8 16 C11.4 14.2 9.4 13 7 12.4 C9.2 11.2 11.6 9.6 14 7.4 Z" fill="${s}"/>`;
+      break;
+    case 'gryphon':
+      emblem = `<path d="M14 6.8 L19.8 10 L18.4 16.8 L14 20.6 L9.6 16.8 L8.2 10 Z" fill="none" stroke="${s}" stroke-width="1.6" stroke-linejoin="round"/><path d="M10.4 12.2 L14 9 L17.6 12.2 L15.4 13.8 L14 18 L12.6 13.8 Z" fill="${s}"/>`;
+      break;
+    case 'valkyrie':
+      emblem = `<path d="M14 7.2 L16.8 11.8 V18.8 L14 20.8 L11.2 18.8 V11.8 Z" fill="${s}"/><path d="M11 13.2 L6.8 9.2 L7.6 14 L11 15.6 Z M17 13.2 L21.2 9.2 L20.4 14 L17 15.6 Z" fill="${s}"/>`;
+      break;
+    case 'hawk':
+      emblem = `<path d="M14 11.4 L19.6 7.8 L21.2 10.6 L16.2 14.6 L18 19.6 L14 16.8 L10 19.6 L11.8 14.6 L6.8 10.6 L8.4 7.8 Z" fill="${s}"/>`;
+      break;
+    case 'phoenix':
+      emblem = `<path d="M14 6.6 C15.2 8.8 15.8 10.4 14.8 12.2 C17 10.6 19.2 9.2 21 8.8 C20.4 12.2 18.6 14.8 15.8 15.8 L17.4 20.6 L14 18.2 L10.6 20.6 L12.2 15.8 C9.4 14.8 7.6 12.2 7 8.8 C8.8 9.2 11 10.6 13.2 12.2 C12.2 10.4 12.8 8.8 14 6.6 Z" fill="${s}"/>`;
       break;
   }
 

@@ -2,7 +2,7 @@ import { LeagueState } from '../../types';
 import { TEXT } from '../../data/seasonEventText';
 import { EventModule, gamesLeft, TableRow } from './common';
 
-export const RACE_DAY = 16;
+export const RACE_DAY = 22;
 export const PLAYOFF_PLACES = 6;
 /** The champion skips the Worlds qualifier; everyone else down to here plays in it. */
 export const QUALIFIER_PLACES = 8;

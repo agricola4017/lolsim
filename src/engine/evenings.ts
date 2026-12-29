@@ -9,7 +9,7 @@ import { getRumor, isTraitKnown, TRAITS } from './traits';
  */
 
 /** Match days after which an evening comes up. */
-export const EVENING_DAYS = [6, 13, 19];
+export const EVENING_DAYS = [8, 17, 25];
 
 const tally = (p: Player, season: number) =>
   p.evening?.season === season ? p.evening : { season, gains: 0, skipped: 0 };

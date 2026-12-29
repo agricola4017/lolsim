@@ -1083,7 +1083,7 @@ function PlayerProfile({
                     <div className="kpi-val" style={{ fontSize: 18 }}>
                       {last5.kda.toFixed(2)}
                     </div>
-                    <div className="kpi-sub">Avg MVP Score {last5.avgMvp.toFixed(1)}</div>
+                    <div className="kpi-sub">Avg OP {last5.avgOp.toFixed(1)}</div>
                   </div>
                   <div className="kpi-tile" style={{ background: 'var(--bg-surface-alt)' }}>
                     <div className="kpi-label">Last {last5.gp} DPM &amp; CS/m</div>
@@ -1115,11 +1115,14 @@ function PlayerProfile({
             )}
           </div>
 
-          {last5.gp > 0 && (
-            <RecentMatchups state={state} pid={player.pid} gids={last5.games.map((g) => g.gid)} onSelectGame={onSelectGame} />
+          {last5.gp > 0 ? (
+            <div className="player-overview-split">
+              <RecentMatchups state={state} pid={player.pid} gids={last5.games.map((g) => g.gid)} onSelectGame={onSelectGame} />
+              <ImpactCard state={state} player={player} />
+            </div>
+          ) : (
+            <ImpactCard state={state} player={player} />
           )}
-
-          <ImpactCard state={state} player={player} />
         </>
       )}
 

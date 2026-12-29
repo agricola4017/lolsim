@@ -7,7 +7,7 @@ import { evaluateTrade, executeTrade } from './league';
 import { isCompetitive } from './rivalClubs';
 
 /** Match days when other teams come calling. */
-export const TRADE_DAYS = [11, 17];
+export const TRADE_DAYS = [15, 22];
 const MAX_OFFERS = 2;
 
 /** Whether swapping `out` for `into` moves a team toward its plan or relieves tight budget/cap pressure. */

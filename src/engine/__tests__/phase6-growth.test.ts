@@ -56,7 +56,7 @@ describe('Copies of the league', () => {
       }
       expect(s.worldsHistory).toHaveLength(2);
     });
-  }, 30_000);
+  }, 60_000);
 });
 
 describe('Growth', () => {
@@ -138,11 +138,11 @@ describe('Rookie classes', () => {
       for (let i = 0; i < 20; i++) {
         s.players = [];
         addRookieClass(s);
-        expect(s.players).toHaveLength(18);
+        expect(s.players).toHaveLength(24);
         const strong = s.players.filter((p) => p.ratings.pot >= 70).length;
         const elite = s.players.filter((p) => p.ratings.pot >= 80).length;
-        expect(strong).toBeGreaterThanOrEqual(4);
-        expect(strong).toBeLessThanOrEqual(5);
+        expect(strong).toBeGreaterThanOrEqual(5);
+        expect(strong).toBeLessThanOrEqual(7);
         expect(elite).toBeGreaterThanOrEqual(0);
         expect(elite).toBeLessThanOrEqual(2);
         const ready = s.players.filter((p) => p.ratings.ovr > 46).length;
@@ -256,8 +256,8 @@ describe('Older saves', () => {
       const safeElsewhere = s.teams.slice(1).flatMap((t) => defaultProtected(s, t.tid));
 
       const next = addMissingClubs(s, keep);
-      expect(next.teams.map((t) => t.abbrev).slice(-2)).toEqual(['TYO', 'SYD']);
-      expect(next.schedule).toHaveLength(132);
+      expect(next.teams.map((t) => t.abbrev).slice(-6)).toEqual(['TYO', 'SYD', 'NYC', 'STO', 'ULS', 'GZU']);
+      expect(next.schedule).toHaveLength(240);
       const tidOf = (pid: number) => next.players.find((p) => p.pid === pid)!.tid;
       expect(keep.every((pid) => tidOf(pid) === s.userTid)).toBe(true);
       expect(safeElsewhere.every((pid) => tidOf(pid) < 10)).toBe(true);
@@ -269,7 +269,17 @@ describe('Older saves', () => {
         if (t.tid < 10) expect(sizeBefore.get(t.tid)! - roster.length).toBeLessThanOrEqual(1);
       }
       expect(canAddClubs(next)).toBe(false);
-      expect(simNextDay(advancePhase(next)).games.length).toBe(6);
+      expect(simNextDay(advancePhase(next)).games.length).toBe(8);
+
+      // A 12-team save also expands cleanly to 16 teams
+      const s12 = createNewLeague();
+      s12.teams = s12.teams.slice(0, 12);
+      s12.players = s12.players.filter((p) => p.tid < 12);
+      s12.phase = 'PRESEASON';
+      const keep12 = userRoster(s12).slice(0, 5).map((p) => p.pid);
+      const next12 = addMissingClubs(s12, keep12);
+      expect(next12.teams.map((t) => t.abbrev).slice(-4)).toEqual(['NYC', 'STO', 'ULS', 'GZU']);
+      expect(next12.schedule).toHaveLength(240);
     });
   });
 });

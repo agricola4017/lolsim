@@ -19,18 +19,18 @@ const opened = withSeed(71, () => {
 describe('Rookie draft', () => {
   it('orders two rounds and stops at the user’s turn', () => {
     const { picks, next } = opened.draft!;
-    expect(picks).toHaveLength(24);
-    expect(new Set(picks.slice(0, 12).map((p) => p.tid)).size).toBe(12);
-    expect(picks.slice(12).map((p) => p.tid)).toEqual(picks.slice(0, 12).map((p) => p.tid));
+    expect(picks).toHaveLength(32);
+    expect(new Set(picks.slice(0, 16).map((p) => p.tid)).size).toBe(16);
+    expect(picks.slice(16).map((p) => p.tid)).toEqual(picks.slice(0, 16).map((p) => p.tid));
     expect(userPick(opened)?.tid).toBe(opened.userTid);
     expect(next).toBe(picks.findIndex((p) => p.tid === opened.userTid));
   });
 
   it('puts teams that missed the playoffs first', () => {
-    const results = opened.draft!.picks.slice(0, 12).map(
+    const results = opened.draft!.picks.slice(0, 16).map(
       (p) => opened.teams.find((t) => t.tid === p.tid)!.history.at(-1)!.playoffResult
     );
-    expect(results.slice(0, 6).every((r) => r.startsWith('Missed'))).toBe(true);
+    expect(results.slice(0, 10).every((r) => r.startsWith('Missed'))).toBe(true);
   });
 
   it('keeps drafted rookies out of free agency while it runs', () => {

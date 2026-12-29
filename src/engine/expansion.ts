@@ -16,7 +16,7 @@ import { calcPlayerValue } from './ratings';
 /** Players each existing club keeps safe from the expansion draft. */
 export const PROTECTED_PLAYERS = 5;
 
-/** Clubs a league from before the 12-team format doesn't have yet. */
+/** Clubs a league from before the 16-team format doesn't have yet. */
 export function getMissingClubs(state: LeagueState): typeof TEAM_PRESETS {
   const room = TEAM_PRESETS.length - state.teams.length;
   if (room <= 0) return [];
@@ -127,12 +127,16 @@ export function addMissingClubs(state: LeagueState, userProtected?: number[]): L
     autoSortTeamRosterInPlace(next.players, t.tid, { team: t, importLimit: importCap(next) });
   }
 
+  const joined =
+    newTeams.length <= 2
+      ? newTeams.map((t) => t.name).join(' and ')
+      : `${newTeams.slice(0, -1).map((t) => t.name).join(', ')}, and ${newTeams[newTeams.length - 1].name}`;
   next.events.push({
     id: `expansion-${next.season}`,
     season: next.season,
     day: next.day,
     type: 'league',
-    text: `The league grows to ${next.teams.length} teams: ${newTeams.map((t) => t.name).join(' and ')} join.`,
+    text: `The league grows to ${next.teams.length} teams: ${joined} join.`,
     tids: newTeams.map((t) => t.tid),
   });
   refreshAllTeamStrategies(next);

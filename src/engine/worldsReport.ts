@@ -1,6 +1,7 @@
 import { GameRecord, GameTeamBox, LeagueState, Role, ROLES, SeasonPlayerLine, WorldsAwards, WorldsSeries, WorldsTournament } from '../types';
 import { ordinal } from '../utils/format';
 import { championLines, ChampionLine, Record2 } from './seasonReport';
+import { playerLineOp } from './opggRatings';
 import { playerLines } from './seasonSummary';
 import { worldsPlace, worldsReward } from './worldsFinish';
 import { pastMeetings, worldsRevenge, yearLines } from './worldsStory';
@@ -235,7 +236,7 @@ export function buildWorldsReport(
 
   const enough = lines.filter((p) => p.gp >= Math.min(5, Math.max(...lines.map((l) => l.gp))));
   const stats: [string, (p: SeasonPlayerLine) => number, (v: number) => string][] = [
-    ['MVP score', (p) => p.mvp, (v) => v.toFixed(1)],
+    ['OP score', (p) => playerLineOp(p), (v) => v.toFixed(1)],
     ['KDA', (p) => (p.kills + p.assists) / Math.max(1, p.deaths), (v) => v.toFixed(2)],
     ['Kills', (p) => p.kills, String],
     ['Damage a minute', (p) => p.dpm, (v) => String(Math.round(v))],

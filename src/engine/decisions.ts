@@ -33,10 +33,10 @@ export const BUILD_MAX_AGE = 22;
 /** The oldest player a growth token works on. */
 export const TOKEN_MAX_AGE = 27;
 /** Matches after this day are played with the bonus for a squad that stayed together. */
-export const HOLD_FROM_DAY = 11;
+export const HOLD_FROM_DAY = 15;
 /** The oldest player a mentor can teach. */
 const MENTEE_MAX_AGE = 24;
-const LAST_TRADE_DAY = 17;
+const LAST_TRADE_DAY = 22;
 const WIN_PER_EDGE = 0.011;
 /** Kinds of year from worst to best. */
 const YEAR_RANK: YearKind[] = ['regress', 'stall', 'growth', 'leap'];

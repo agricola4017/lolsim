@@ -5,13 +5,22 @@ import { hydrateLeague } from '../storage';
 import {
   ABROAD_TID,
   abroadTransferProblem,
+  acceptAbroadSale,
   answerIntlBid,
   buyOutAbroadPlayer,
   generateIntlBids,
   openWinterMarket,
   settleIntlBid,
+  shopPlayerAbroad,
 } from '../transfers';
-import { abroadTableFor, answerAbroadTable } from '../round2/features';
+import {
+  abroadTableFor,
+  defaultTableOffer,
+  evaluateTableOffer,
+  hasGoodCoachRelationship,
+  submitTableOffer,
+} from '../round2/features';
+import { remember } from '../memories';
 
 describe('Cross-region winter transfer market', () => {
   it('mints fresh nextPid on buyout, protects addRookieClass, enforces 1/winter limit, and excludes worldsStar', () => {
@@ -46,7 +55,7 @@ describe('Cross-region winter transfer market', () => {
     // addRookieClass only adds rookies at >= firstRookie
     const firstRookie = bought.state.nextPid;
     addRookieClass(bought.state);
-    expect(bought.state.players.filter((p) => p.pid >= firstRookie)).toHaveLength(18);
+    expect(bought.state.players.filter((p) => p.pid >= firstRookie)).toHaveLength(24);
 
     // Worlds star exclusion
     const fresh = createNewLeague({ userTid: 0 });
@@ -68,7 +77,7 @@ describe('Cross-region winter transfer market', () => {
     expect(abroadTransferProblem(fresh, 0, wsClub.id, wsStarter.pid)).toMatch(/Worlds Star/);
   });
 
-  it('supports KitchenTable overseas buyout negotiation and records intlDeclined on 2 poor answers', () => {
+  it('supports multi-lever KitchenTable overseas buyout negotiation and records intlDeclined on insult walk-away', () => {
     const state = createNewLeague({ userTid: 0 });
     state.phase = 'FREE_AGENCY';
     state.teams[0].cash = 8000;
@@ -77,26 +86,43 @@ describe('Cross-region winter transfer market', () => {
     const target = club.starters.find((s) => club.star?.pid !== s.pid)!;
     target.ratings = { ...target.ratings, ovr: 67 };
 
-    const table = abroadTableFor(state, club.id, target.pid);
+    const table = abroadTableFor(state, club.id, target.pid)!;
     expect(table).toBeDefined();
-    expect(table!.worries[0]).toBe('abroad');
+    expect(table.abroad?.clubId).toBe(club.id);
+    expect(table.canUseBonus).toBe(false);
 
-    // Pick 2 answers that fit worries if available (fallback to failing check below)
-    const good0 = table!.answers.find((a) => ['compatriot', 'money', 'title'].includes(a.id))!;
-    const good1 = table!.answers.find((a) => a.id !== good0.id)!;
-    const okRes = answerAbroadTable(state, club.id, target.pid, [good0.id, good1.id]);
-    expect(okRes.ok).toBe(true);
+    // Beloved former player skips the overseas Kitchen Table
+    const friendly = structuredClone(state);
+    const fTarget = friendly.internationalRivals!.find((r) => r.id === club.id)!.starters.find((s) => s.pid === target.pid)!;
+    remember(friendly, fTarget, { id: 'old-friend', good: true, weight: 3, text: 'Loved playing for you.' });
+    expect(hasGoodCoachRelationship(friendly, fTarget)).toBe(true);
+    expect(abroadTableFor(friendly, club.id, target.pid)).toBeUndefined();
 
-    // Force 2 poor answers by picking answers outside best list
+    // Strong offer closes cleanly
+    const strong = {
+      ...defaultTableOffer(table),
+      amount: table.maxAmount,
+      years: table.preferredYears,
+      concessions: table.concessions.slice(0, 2).map((c) => c.id),
+    };
+    expect(evaluateTableOffer(state, table, strong).chance).toBeGreaterThanOrEqual(82);
+    const okRes = submitTableOffer(state, table, strong, 1);
+    expect(okRes.status).toBe('accepted');
+
+    // Lowball insult records intlDeclined on round 1 or after round 2 miss
     const badState = structuredClone(state);
     badState.teams[0].history = [];
     const badTable = abroadTableFor(badState, club.id, target.pid)!;
-    const poor = badTable.answers.filter(
-      (a) => !['compatriot', 'money', 'title', 'spot', 'promise', 'heirloom'].includes(a.id)
-    );
-    if (poor.length >= 2) {
-      const fail = answerAbroadTable(badState, club.id, target.pid, [poor[0].id, poor[1].id]);
-      expect(fail.ok).toBe(false);
+    const insult = {
+      ...defaultTableOffer(badTable),
+      amount: badTable.minAmount,
+      years: badTable.preferredYears === 1 ? 4 : 1,
+      concessions: [],
+    };
+    const ev = evaluateTableOffer(badState, badTable, insult);
+    if (ev.chance < 25) {
+      const fail = submitTableOffer(badState, badTable, insult, 1);
+      expect(fail.status).toBe('walked');
       expect(fail.state.intlDeclined?.length).toBe(1);
     }
   });
@@ -151,4 +177,35 @@ describe('Cross-region winter transfer market', () => {
     expect(hydrated.teams.length).toBe(after.teams.length);
     expect(hydrated.players.length).toBe(after.players.length);
   }, 90_000);
+
+  it('lets the user list a player abroad during Free Agency and accept an overseas bid', () => {
+    const s = createNewLeague({ userTid: 0 });
+    const star = s.players.find((p) => p.tid === 0 && p.rosterSlot === 0)!;
+    star.ratings.ovr = 76;
+    delete star.locked;
+
+    // Blocked outside FREE_AGENCY
+    s.phase = 'REGULAR_SEASON';
+    expect(shopPlayerAbroad(s, star.pid)).toEqual([]);
+
+    // Works during FREE_AGENCY when roster > 5
+    s.phase = 'FREE_AGENCY';
+    const bids = shopPlayerAbroad(s, star.pid);
+    expect(bids.length).toBeGreaterThan(0);
+    expect(bids.length).toBeLessThanOrEqual(3);
+    for (let i = 1; i < bids.length; i++) {
+      expect(bids[i - 1].fee).toBeGreaterThanOrEqual(bids[i].fee);
+    }
+
+    const chosen = bids[0];
+    const cashBefore = s.teams[0].cash;
+    const sold = acceptAbroadSale(s, star.pid, chosen.club.id);
+    expect(sold.ok).toBe(true);
+    expect(sold.fee).toBe(chosen.fee);
+    expect(sold.state.teams[0].cash).toBe(cashBefore + chosen.fee);
+    expect(sold.state.players.find((p) => p.pid === star.pid)!.tid).toBe(ABROAD_TID);
+    const clubAfter = sold.state.internationalRivals!.find((r) => r.id === chosen.club.id)!;
+    expect(clubAfter.starters.some((p) => p.ign === star.ign)).toBe(true);
+    expect(sold.state.transferLog?.some((rec) => rec.direction === 'out' && rec.pid === star.pid)).toBe(true);
+  });
 });

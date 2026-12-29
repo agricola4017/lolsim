@@ -85,16 +85,14 @@ export const MysteryCard: React.FC<Props> = ({ state, onChange, onSelectPlayer }
                     .filter((s) => s.season === state.season && !s.playoffs)
                     .reduce((n, s) => n + s.gp, 0)
                 : 0;
-              const remembers = Boolean(p?.memories?.some((m) => m.tid === state.userTid));
               return (
                 <li key={pid} style={{ alignItems: 'center' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 1, minWidth: 0 }}>
                     <Name state={state} pid={pid} onSelectPlayer={onSelectPlayer} />
                     {p && (
                       <span className="preview-sub" style={{ fontSize: 11.5 }}>
                         {p.role} · {p.rosterSlot < 5 ? 'Starter' : 'Bench'} · Age {p.age} · {gp}/{teamGp} GP ·{' '}
                         {formatMoney(p.contract.amount)} to S{p.contract.exp}
-                        {remembers ? ' · remembers you' : ''}
                       </span>
                     )}
                   </div>

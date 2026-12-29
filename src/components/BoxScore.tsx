@@ -98,7 +98,6 @@ const MORE_ROWS: Row[] = [
   }),
   row('Saves', teamSum((p) => p.saves ?? 0)),
   row('Steals', teamSum((p) => p.steals ?? 0)),
-  row('MVP score'),
 ];
 
 /** One square: the gap, how to shade it, and both figures for the line under the grid. */
@@ -209,7 +208,11 @@ export const BoxScore: React.FC<{
     a: left.box.players.find((p) => p.role === role),
     b: right.box.players.find((p) => p.role === role),
   })).filter((l): l is { role: (typeof ROLES)[number]; a: GamePlayerBox; b: GamePlayerBox } => Boolean(l.a && l.b));
-  const rows = more ? [...ROWS, ...MORE_ROWS] : ROWS;
+  const opRow: Row = {
+    label: 'OP score',
+    player: { label: 'OP score', of: (p) => opRatings.get(p.pid)?.score ?? 0, show: (v) => v.toFixed(1) },
+  };
+  const rows = more ? [...ROWS, ...MORE_ROWS, opRow] : ROWS;
   // Until one is chosen, the panel shows the lane with the biggest gold gap
   const goldGaps = lanes.map(({ a, b }) => Math.abs(a.gold - b.gold));
   const shownIdx = chosenLane ?? goldGaps.indexOf(Math.max(...goldGaps));
@@ -317,7 +320,6 @@ export const BoxScore: React.FC<{
                   const ra = opRatings.get(a.pid);
                   const rb = opRatings.get(b.pid);
                   const opDiff = ra && rb ? Math.round((ra.score - rb.score) * 10) / 10 : 0;
-                  const mvpDiff = Math.round((a.mvpScore - b.mvpScore) * 10) / 10;
                   const diffCls = opDiff > 0 ? 'up' : opDiff < 0 ? 'down' : '';
                   const miniBadge = (r?: typeof ra) =>
                     r && (
@@ -352,7 +354,7 @@ export const BoxScore: React.FC<{
                       </td>
                       <td
                         className="box-h2h-center"
-                        title={`OP edge ${formatSigned1(opDiff)} · MVP score edge ${formatSigned1(mvpDiff)} (${a.mvpScore.toFixed(1)} vs ${b.mvpScore.toFixed(1)})`}
+                        title={`OP edge ${formatSigned1(opDiff)} (${ra?.score.toFixed(1) ?? '—'} vs ${rb?.score.toFixed(1) ?? '—'})`}
                       >
                         <strong className={`box-delta ${diffCls}`}>{formatSigned1(opDiff)}</strong>
                       </td>
@@ -553,13 +555,13 @@ export const BoxScore: React.FC<{
           {lanes.map(({ role, a, b }) => (
             <React.Fragment key={role}>
               <span>
-                <strong>{a.ign}</strong> <span className="box-muted">{a.champName}</span>
+                <strong data-hover-pid={a.pid}>{a.ign}</strong> <span className="box-muted">{a.champName}</span>
               </span>
               <strong className="box-key-role" style={{ color: ROLE_COLORS[role] }}>
                 {role}
               </strong>
               <span className="box-right">
-                <span className="box-muted">{b.champName}</span> <strong>{b.ign}</strong>
+                <span className="box-muted">{b.champName}</span> <strong data-hover-pid={b.pid}>{b.ign}</strong>
               </span>
             </React.Fragment>
           ))}

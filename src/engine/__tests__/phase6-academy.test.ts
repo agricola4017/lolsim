@@ -14,7 +14,16 @@ import {
   refreshProspects,
   releaseFromAcademy,
 } from '../academy';
-import { freshness, seriesLineup } from '../benchCalls';
+import {
+  applyRegularFatigue,
+  AUTO_REST_FATIGUE,
+  freshness,
+  recoverLeagueFatigue,
+  regularLineup,
+  seriesLineup,
+  subRoleFit,
+  toggleRestNextGame,
+} from '../benchCalls';
 import { advancePhase, createNewLeague, getTeamPayroll, simToPhaseEnd } from '../league';
 import { getTeamStarters } from '../ratings';
 
@@ -78,13 +87,13 @@ describe('Academy', () => {
       return advancePhase(s);
     });
     expect(later.players.some((p) => p.academyTid !== undefined)).toBe(true);
-    expect(getProspects(later).length).toBeLessThanOrEqual(12);
+    expect(getProspects(later).length).toBeLessThanOrEqual(16);
     for (const t of later.teams) {
       expect(getAcademy(later, t.tid).length).toBeLessThanOrEqual(ACADEMY_SIZE);
       expect(later.players.filter((p) => p.tid === t.tid).length).toBeGreaterThanOrEqual(5);
       for (const p of getAcademy(later, t.tid)) expect(p.age).toBeLessThan(21);
     }
-  }, 30000);
+  }, 90000);
 });
 
 describe('Hard salary cap', () => {
@@ -117,5 +126,62 @@ describe('Bench calls', () => {
     expect(seriesLineup(s, tid, series, starters)[0].pid).toBe(sub.pid);
     s.teams.find((t) => t.tid === tid)!.manualBench = true;
     expect(seriesLineup(s, tid, series, starters)[0].pid).toBe(starters[0].pid);
+  });
+
+  it('rests tired starters in regular season with secondary/fill subs, honors restNextGame and importLimit', () => {
+    const s = structuredClone(fresh);
+    const tid = s.userTid;
+    const team = s.teams.find((t) => t.tid === tid)!;
+    // Clear existing bench so our test sub is deterministic
+    for (const p of s.players.filter((x) => x.tid === tid && x.rosterSlot >= 5)) p.tid = -1;
+    const starters = getTeamStarters(s.players, tid);
+    starters.forEach((p) => {
+      p.fatigue = 0;
+      p.region = team.region;
+    });
+    starters[0].fatigue = AUTO_REST_FATIGUE; // TOP tired
+
+    const secSub = s.players.find((p) => p.tid === -1)!;
+    secSub.tid = tid;
+    secSub.rosterSlot = 5;
+    secSub.role = 'MID';
+    secSub.secondaryRole = 'TOP';
+    secSub.region = team.region;
+    secSub.fatigue = 0;
+    secSub.ratings.ovr = 60;
+
+    expect(subRoleFit(secSub, 'TOP')).toBe(0.93);
+    expect(subRoleFit(secSub, 'ADC')).toBe(0.84);
+    expect(regularLineup(s, tid, starters, 2)[0].pid).toBe(secSub.pid);
+
+    // Import cap prevents swapping a resident starter for an import sub
+    const foreign = team.region === 'KR' ? 'EU' : 'KR';
+    starters[1].region = foreign;
+    starters[2].region = foreign;
+    secSub.region = foreign;
+    expect(regularLineup(s, tid, starters, 2)[0].pid).toBe(starters[0].pid);
+
+    // Manual restNextGame is honored even when manualBench is true
+    secSub.region = team.region;
+    team.manualBench = true;
+    starters[0].fatigue = 10;
+    const flagged = toggleRestNextGame(s, starters[0].pid);
+    expect(flagged.players.find((p) => p.pid === starters[0].pid)!.restNextGame).toBe(true);
+    expect(regularLineup(flagged, tid, getTeamStarters(flagged.players, tid), 2)[0].pid).toBe(secSub.pid);
+    expect(toggleRestNextGame(flagged, starters[0].pid).players.find((p) => p.pid === starters[0].pid)!.restNextGame).toBeUndefined();
+
+    // applyRegularFatigue tires played players and recovers benched players
+    const playedSet = new Set([secSub.pid, starters[1].pid, starters[2].pid, starters[3].pid, starters[4].pid]);
+    starters[0].fatigue = 50;
+    applyRegularFatigue(flagged, tid, playedSet);
+    expect(flagged.players.find((p) => p.pid === secSub.pid)!.fatigue).toBeGreaterThan(0);
+    expect(flagged.players.find((p) => p.pid === starters[0].pid)!.fatigue).toBeLessThan(50);
+    expect(flagged.players.find((p) => p.pid === starters[0].pid)!.restNextGame).toBeUndefined();
+
+    // recoverLeagueFatigue reduces fatigue league-wide
+    const beforeRec = flagged.players.find((p) => p.pid === secSub.pid)!.fatigue!;
+    recoverLeagueFatigue(flagged, 100);
+    expect(flagged.players.find((p) => p.pid === secSub.pid)!.fatigue).toBe(0);
+    expect(beforeRec).toBeGreaterThan(0);
   });
 });

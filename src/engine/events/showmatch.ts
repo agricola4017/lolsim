@@ -3,7 +3,7 @@ import { TEXT } from '../../data/seasonEventText';
 import { Ctx, EventModule } from './common';
 import { exhibition, mvpOf } from './exhibition';
 
-export const SHOWMATCH_DAY = 12;
+export const SHOWMATCH_DAY = 16;
 export const ALL_OUT_EDGE = -0.5;
 
 const allStars = (ctx: Ctx) => (ctx.state.midseason?.season === ctx.state.season ? ctx.state.midseason : undefined);

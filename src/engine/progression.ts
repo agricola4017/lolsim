@@ -1,4 +1,4 @@
-import { ACADEMY_LEVELS, academyLevel } from './academy';
+import { ACADEMY_LEVELS, ACADEMY_MOLD_INFO, academyLevel } from './academy';
 import { loanLeagueStats } from './academyLoans';
 import { decisionsOf, GROW_SHIFT, growthLifts, liftOdds, rollWithLifts, spendRivalToken } from './decisions';
 import { grantResidencyIfReady } from './imports';
@@ -17,6 +17,7 @@ import {
   PlayerRatings,
   ProgressionReportEntry,
   RatingKey,
+  ROLES,
   SkillBadge,
   Team,
   TimelineEvent,
@@ -347,8 +348,10 @@ export function runOffseasonProgression(state: LeagueState): {
     let change = rollYearChange(kind);
     if (change >= 2) change = Math.max(2, change * gainSizeFactor(oldPot));
     // Raw youngsters in an academy have the most to learn
+    const realGp = seasonPerformance(p.stats, state.season).gp;
+    const inAcademyNow = trainedInAcademy(state, p, realGp);
     const loaned = p.lastLoan?.season === state.season ? p.lastLoan : undefined;
-    if (change > 0 && (trainedInAcademy(state, p, seasonPerformance(p.stats, state.season).gp) || loaned)) {
+    if (change > 0 && (inAcademyNow || loaned)) {
       const base = ACADEMY_LEVELS[academyLevel(state, p.academyTid ?? p.tid)];
       let upTo = base.upTo;
       if (loaned && loaned.matchesPlayed >= 8) {
@@ -369,6 +372,8 @@ export function runOffseasonProgression(state: LeagueState): {
 
     const styleKeys = team ? STYLE_LESSONS[styleOf(team)] : [];
     const skillTargetKeys = transferredSkill ? SKILL_TO_RATINGS[transferredSkill] : [];
+    const moldInfo = inAcademyNow && p.academyMold ? ACADEMY_MOLD_INFO[p.academyMold] : undefined;
+    const moldKeys = moldInfo?.keys ?? [];
 
     const nextRatings: PlayerRatings = {
       ...p.ratings,
@@ -390,6 +395,9 @@ export function runOffseasonProgression(state: LeagueState): {
       }
       if (skillTargetKeys.includes(key)) {
         delta += 3.5 + Math.random() * 3.0;
+      }
+      if (moldKeys.includes(key)) {
+        delta += 2.2 + Math.random() * 2.0;
       }
 
       if (MENTAL_KEYS.includes(key)) {
@@ -458,6 +466,32 @@ export function runOffseasonProgression(state: LeagueState): {
     }
 
     const lessonLines = lesson ? applyLesson(p, lesson) : [];
+    if (inAcademyNow && p.academyMold && moldInfo) {
+      p.academyMoldYears = (p.academyMoldYears ?? 0) + 1;
+      if (p.academyMold === 'flex_sub') {
+        const targetSec =
+          p.academySecondaryRole && p.academySecondaryRole !== p.role
+            ? p.academySecondaryRole
+            : ROLES[(ROLES.indexOf(p.role) + 1) % ROLES.length];
+        if (!p.secondaryRole) {
+          p.secondaryRole = targetSec;
+        }
+      } else if (
+        p.academyMoldYears >= 2 &&
+        moldInfo.targetArchetype &&
+        (p.archetype === 'exciting_newbie' || p.archetype === 'late_bloomer')
+      ) {
+        p.archetype = moldInfo.targetArchetype;
+        p.storyline.push({
+          id: `mold-${nextSeason}-${p.pid}`,
+          season: nextSeason,
+          day: 0,
+          type: 'breakout',
+          text: `${p.ign} finished academy molding into a ${ARCHETYPE_LABELS[moldInfo.targetArchetype]}.`,
+          pids: [p.pid],
+        });
+      }
+    }
     const newSkill = p.skills.find((sk) => !oldSkills.has(sk));
     const evolvedArchetype = checkArchetypeEvolution(p);
     if (evolvedArchetype) {

@@ -3,6 +3,7 @@ import { GameLink, Jumps, SeasonPicker, Section, Table, Tiles } from '../compone
 import { getSeasonRetirements } from '../engine/retirements';
 import { ChampionLine, Record2, ReportPlayer, SeasonReport, SeriesLine, buildSeasonReport } from '../engine/seasonReport';
 import { getSeasonSummary, listSummarySeasons } from '../engine/seasonSummary';
+import { playerLineOp } from '../engine/opggRatings';
 import { listOtherWorlds, seenYears } from '../engine/otherWorld';
 import { LeagueState, SeasonPlayerLine, SeasonSummary } from '../types';
 import { formatSigned, ordinal } from '../utils/format';
@@ -463,7 +464,7 @@ const League: React.FC<{
     ['CS/min', (p) => p.csm, (v) => v.toFixed(1)],
     ['Gold diff @15', (p) => p.gd15, (v) => formatSigned(Math.round(v))],
     ['Kills', (p) => p.kills, String],
-    ['MVP score', (p) => p.mvp, (v) => v.toFixed(1)],
+    ['OP', playerLineOp, (v) => v.toFixed(1)],
   ];
   return (
     <Section id="sr-league" title="Around the league">
@@ -577,7 +578,7 @@ const League: React.FC<{
             {summary.records.map((r) => (
               <li key={r.label}>
                 <span style={{ flexBasis: '100%' }} className="preview-sub">{r.label}</span>
-                <strong>{r.value.toLocaleString('en-US')}</strong>
+                <strong>{r.label.includes('OP') ? r.value.toFixed(1) : r.value.toLocaleString('en-US')}</strong>
                 {player(r)}
                 <span className="preview-sub">{r.team} vs {r.opponent}</span>
                 <GameLink gid={r.gid} onSelect={onSelectGame} />

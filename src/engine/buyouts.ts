@@ -8,11 +8,11 @@ import { calcPlayerValue } from './ratings';
 import { inSchool } from './round2/upgrades';
 
 /**
- * Buyouts: once a season, around game 11, a club can pay another for a player under contract. The
+ * Buyouts: once a season, around game 15, a club can pay another for a player under contract. The
  * fee is about a year of salary, more if the seller is contending, and the player has to want it.
  */
 
-export const BUYOUT_DAYS = [11, 12, 13, 14];
+export const BUYOUT_DAYS = [15, 16, 17, 18];
 /** A bid this many times the normal fee can't be refused for a player who has asked to leave. */
 const FORCED_MULTIPLE = 1.5;
 
@@ -44,7 +44,7 @@ export function buyoutProblem(state: LeagueState, tid: number, pid: number): str
   const buyer = state.teams.find((t) => t.tid === tid);
   const player = state.players.find((p) => p.pid === pid);
   if (!buyer || !player || player.tid < 0 || player.tid === tid) return 'Not a player you can buy out.';
-  if (!buyoutWindowOpen(state)) return 'Buyouts happen once a season, around game 11.';
+  if (!buyoutWindowOpen(state)) return 'Buyouts happen once a season, around game 15.';
   if (buyer.buyoutSeason === state.season) return 'You have used this season’s buyout.';
   if (isCornerstone(state, player)) return `${player.ign} is their cornerstone and isn’t for sale.`;
   if (!wantsMove(state, player, buyer)) return `${player.ign} doesn’t want to move.`;

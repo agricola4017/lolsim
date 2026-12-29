@@ -38,6 +38,11 @@ export const AnalystsPanel: React.FC<{
     return `${where} ${says[place <= 2 ? 0 : place <= 6 ? 1 : 2]}`;
   };
 
+  const pickAbbrev = (id: string): string | undefined => {
+    const tid = preview?.analysts.find((a) => a.id === id)?.championTid;
+    return tid === undefined ? undefined : standings.find((t) => t.tid === tid)?.abbrev;
+  };
+
   const bet = state.r2?.bet?.season === state.season ? state.r2.bet : undefined;
   const canBet = (id: string) => {
     const tid = preview?.analysts.find((a) => a.id === id)?.championTid;
@@ -61,8 +66,13 @@ export const AnalystsPanel: React.FC<{
             </div>
           )}
           {canBet(analyst.id) && (
-            <button type="button" className="btn btn-sm" onClick={() => onChange!((s) => placeBet(s, analyst.id))}>
-              Bet your club finishes above their pick
+            <button
+              type="button"
+              className="btn btn-sm"
+              title="Bet your club finishes higher than their champion pick"
+              onClick={() => onChange!((s) => placeBet(s, analyst.id))}
+            >
+              Bet to finish above {pickAbbrev(analyst.id) ?? 'their pick'}
             </button>
           )}
           {bet?.analyst === analyst.id && <span>{bet.result ?? 'You have a bet on with them.'}</span>}

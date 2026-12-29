@@ -795,7 +795,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                     <PlayerNotes state={state} player={p} />
                     <div className="stack" style={{ gap: 10 }}>
                     <div className="row-wrap" style={{ gap: 6 }}>
-                      <button type="button" className="btn btn-sm" onClick={() => onSelectPlayer(p.pid)}>
+                      <button type="button" className="btn btn-sm" data-hover-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>
                         Full page
                       </button>
                     </div>
@@ -1005,6 +1005,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                         <button
                           type="button"
                           className="player-link"
+                          data-pid={logStatsSummary.topRiser!.pid}
                           onClick={() =>
                             onSelectPlayer(logStatsSummary.topRiser!.pid)
                           }

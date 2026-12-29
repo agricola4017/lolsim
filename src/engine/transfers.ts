@@ -719,3 +719,104 @@ export function tryRecruitPrlFreeAgentAbroad(
   });
   return clone;
 }
+
+export interface IntlSaleBid {
+  club: InternationalTeam;
+  league: string;
+  fee: number;
+  upgrade: number;
+  sameBloc: boolean;
+  reason: string;
+}
+
+/**
+ * List one of the user's players on the international transfer market during Free Agency.
+ * Returns up to 3 interested overseas clubs with buyout fee bids.
+ */
+export function shopPlayerAbroad(state: LeagueState, pid: number): IntlSaleBid[] {
+  if (state.phase !== 'FREE_AGENCY' || state.settings.spectatorMode) return [];
+  if (!state.internationalRivals?.length) return [];
+  const roster = state.players.filter((p) => p.tid === state.userTid);
+  if (roster.length <= 5) return [];
+  const player = roster.find((p) => p.pid === pid);
+  if (!player || player.locked) return [];
+
+  const slot = Math.max(0, ROLES.indexOf(player.role));
+  const demand = calcContractDemand(
+    player,
+    state.settings.minContract,
+    state.settings.maxContract
+  ).amount;
+
+  const bids: IntlSaleBid[] = [];
+  for (const club of state.internationalRivals) {
+    const cur = club.starters[slot];
+    if (!cur || cur.ratings.season === state.season + 1) continue;
+    const upgrade = player.ratings.ovr - cur.ratings.ovr;
+    const sameBloc = residencyBloc(player.region) === residencyBloc(club.region);
+    const phase = club.era?.phase ?? 'fade';
+    const youthProspect =
+      player.age <= 21 &&
+      player.ratings.pot >= cur.ratings.ovr + 4 &&
+      (phase === 'rebuild' || phase === 'rise');
+    const interested =
+      upgrade >= 1 ||
+      (upgrade >= -2 && sameBloc && player.ratings.ovr >= 54) ||
+      youthProspect;
+    if (!interested) continue;
+
+    let mult = 0.95;
+    if (upgrade >= 1) mult += Math.min(0.45, upgrade * 0.08);
+    else if (youthProspect) mult += 0.1;
+    else mult -= 0.1;
+    if (sameBloc) mult += 0.12;
+    if (phase === 'peak' || phase === 'rise') mult += 0.12;
+    if (player.contract.exp > state.season) mult += 0.08;
+    const fee = Math.max(40, Math.round((demand * Math.max(0.65, Math.min(1.55, mult))) / 5) * 5);
+
+    const reason =
+      upgrade >= 1
+        ? `Clear ${player.role} upgrade (+${upgrade} OVR) for ${club.name}.`
+        : youthProspect
+          ? `Long-term ${player.role} prospect (${player.ratings.pot} POT) for a ${phase === 'rebuild' ? 'rebuilding' : 'rising'} club.`
+          : `Home-region ${player.role} depth target.`;
+
+    bids.push({
+      club,
+      league: leagueOfClub(club.id),
+      fee,
+      upgrade,
+      sameBloc,
+      reason,
+    });
+  }
+
+  return bids
+    .sort((a, b) => b.fee - a.fee || b.upgrade - a.upgrade || a.club.name.localeCompare(b.club.name))
+    .slice(0, 3);
+}
+
+/** Accept an overseas club's bid for a user player listed abroad during Free Agency. */
+export function acceptAbroadSale(
+  state: LeagueState,
+  pid: number,
+  clubId: string
+): { ok: boolean; state: LeagueState; fee?: number; clubName?: string; error?: string } {
+  const bids = shopPlayerAbroad(state, pid);
+  const bid = bids.find((b) => b.club.id === clubId);
+  if (!bid) {
+    return { ok: false, state, error: 'That overseas offer is no longer available.' };
+  }
+  const next = cloneState(state);
+  const seller = next.teams.find((t) => t.tid === next.userTid);
+  const player = next.players.find((p) => p.pid === pid && p.tid === next.userTid);
+  const club = next.internationalRivals?.find((r) => r.id === clubId);
+  if (!seller || !player || !club) {
+    return { ok: false, state, error: 'Player or club could not be found.' };
+  }
+  movePrlPlayerAbroadInPlace(next, seller, player, club, bid.fee);
+  if (next.intlBid?.season === next.season && (next.intlBid.pid === pid || next.intlBid.clubId === clubId)) {
+    delete next.intlBid;
+  }
+  return { ok: true, state: next, fee: bid.fee, clubName: club.name };
+}

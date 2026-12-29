@@ -2,7 +2,7 @@ import { LeagueState, Team } from '../../types';
 import { TEXT } from '../../data/seasonEventText';
 import { EventModule, roster } from './common';
 
-export const RUMOUR_DAYS = [15, 16];
+export const RUMOUR_DAYS = [20, 21];
 /** How often a rumour is a real one, when there is real interest to report. */
 const REAL_SHARE = 0.65;
 

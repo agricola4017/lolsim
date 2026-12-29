@@ -3,7 +3,7 @@ import { AcademyLevel, getAcademy } from '../engine/academy';
 import { AcademyPanel } from '../components/AcademyPanel';
 import { ClubFile } from '../components/AroundLeague';
 import { RaisedRookies } from '../components/RaisedRookies';
-import { LeagueState } from '../types';
+import { AcademyMold, LeagueState, Role } from '../types';
 import { DevelopmentView } from './DevelopmentView';
 import { RosterView } from './RosterView';
 
@@ -24,6 +24,10 @@ export interface RosterHubViewProps {
   onNavigate: (view: string, teamId?: number) => void;
   onChange: (make: (prev: LeagueState) => LeagueState) => void;
   onAcademyLevel: (level: AcademyLevel) => void;
+  onScoutRole?: (role?: Role) => void;
+  onMold?: (pid: number, mold?: AcademyMold, secondaryRole?: Role) => void;
+  onToggleRest?: (pid: number) => void;
+  onSetManualBench?: (manual: boolean) => void;
   onSignPro: (pid: number) => void;
   onSendDown: (pid: number) => void;
   onCallUp: (pid: number) => void;
@@ -48,6 +52,10 @@ export const RosterHubView: React.FC<RosterHubViewProps> = ({
   onNavigate,
   onChange,
   onAcademyLevel,
+  onScoutRole,
+  onMold,
+  onToggleRest,
+  onSetManualBench,
   onSignPro,
   onSendDown,
   onCallUp,
@@ -130,6 +138,8 @@ export const RosterHubView: React.FC<RosterHubViewProps> = ({
           onReleasePlayer={onReleasePlayer}
           onResignPlayer={onResignPlayer}
           onAutoSortRoster={onAutoSortRoster}
+          onToggleRest={onToggleRest}
+          onSetManualBench={onSetManualBench}
           onNavigate={onNavigate}
         />
       )}
@@ -141,6 +151,8 @@ export const RosterHubView: React.FC<RosterHubViewProps> = ({
             state={state}
             onSelectPlayer={onSelectPlayer}
             onLevel={onAcademyLevel}
+            onScoutRole={onScoutRole}
+            onMold={onMold}
             onSignPro={onSignPro}
             onSendDown={onSendDown}
             onCallUp={onCallUp}

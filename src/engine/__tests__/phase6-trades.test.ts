@@ -10,7 +10,7 @@ const windows = Array.from({ length: 4 }, (_, i) =>
   withSeed(81 + i, () => {
     let s: LeagueState = createNewLeague();
     let before = s;
-    while (s.day < 11) {
+    while (s.day < 15) {
       before = s;
       s = simNextDay(s);
     }

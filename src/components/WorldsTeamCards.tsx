@@ -122,7 +122,7 @@ export const WorldsTeamCards: React.FC<{
         </button>
       );
     }
-    return <strong>{p.ign}</strong>;
+    return <strong data-hover-pid={p.pid}>{p.ign}</strong>;
   };
 
   const renderStatLine = (p: Player, agg = statsByPid.get(p.pid)) => {

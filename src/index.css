@@ -1395,6 +1395,8 @@ button.notice-body:hover {
   font-weight: 700;
   cursor: pointer;
   text-align: left;
+  width: fit-content;
+  max-width: 100%;
 }
 .player-link:hover {
   text-decoration: underline;
@@ -1779,6 +1781,10 @@ button.notice-body:hover {
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 10px;
 }
+.preview-grid > .card {
+  min-width: 0;
+  overflow: hidden;
+}
 .report-player-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
@@ -1798,11 +1804,23 @@ button.notice-body:hover {
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
+  min-width: 0;
   padding: 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--bg-surface-alt);
   font-size: 13px;
+  overflow-wrap: break-word;
+}
+.preview-tile .btn {
+  width: 100%;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.25;
+  height: auto;
+  margin-top: 2px;
+  padding: 5px 8px;
 }
 .preview-sub {
   font-size: 12px;
@@ -2898,20 +2916,20 @@ button.game-story-line:hover { color: var(--text-main); }
   pointer-events: auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 9px;
+  padding: 13px 15px;
   border: 1px solid var(--border-strong);
   border-radius: 10px;
   background: var(--bg-surface);
   color: var(--text-main);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
-  font-size: 12px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.3);
+  font-size: 12.5px;
   line-height: 1.35;
 }
 .phc-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 .phc-title {
   flex: 1;
@@ -2920,16 +2938,16 @@ button.game-story-line:hover { color: var(--text-main); }
 .phc-name-row {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   flex-wrap: wrap;
-  font-size: 13.5px;
+  font-size: 15px;
 }
 .phc-ratings {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   flex-shrink: 0;
-  font-size: 16px;
+  font-size: 18px;
   line-height: 1.1;
 }
 .phc-meta {
@@ -2993,6 +3011,33 @@ button.game-story-line:hover { color: var(--text-main); }
   flex-direction: column;
   gap: 3px;
   font-size: 11.5px;
+}
+.phc-attrs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.phc-attrs strong {
+  color: var(--text-main);
+}
+.phc-last5 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+}
+.phc-skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 .phc-memory {
   display: flex;
@@ -3655,4 +3700,168 @@ button.game-story-line:hover { color: var(--text-main); }
   .box-dmg-champ {
     display: none;
   }
+}
+
+/* Player Overview: Last 5 Games beside ImpactCard */
+.player-overview-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+@media (min-width: 960px) {
+  .player-overview-split {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  }
+}
+.player-overview-split .lane-list {
+  max-width: none;
+}
+.impact-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+.impact-splits-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: 6px;
+}
+.impact-split-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  min-width: 0;
+}
+.impact-split-label {
+  color: var(--text-main);
+  min-width: 0;
+}
+.impact-split-val {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Playoff cutoff inside 16-team condensed Home Standings */
+.mini-standings-row.playoff-cut {
+  border-bottom: 1px dashed var(--accent-blue);
+  margin-bottom: 2px;
+  padding-bottom: 4px;
+  border-radius: 5px 5px 0 0;
+}
+
+/* Kitchen Table multi-lever negotiation modal */
+.kt-modal {
+  padding: 16px;
+  max-width: 600px;
+  width: 100%;
+  overflow-y: auto;
+}
+.kt-priorities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.kt-priority-pill {
+  font-size: 11.5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+.kt-priority-pill strong {
+  color: var(--text-main);
+}
+.kt-gauge {
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border);
+  margin-bottom: 10px;
+}
+.kt-gauge-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+  margin-top: 6px;
+}
+.kt-gauge-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 160ms ease, background 160ms ease;
+}
+.kt-factors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+.kt-counter {
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--accent-amber);
+  background: rgba(245, 158, 11, 0.08);
+  margin-bottom: 10px;
+}
+.kt-outcome {
+  padding: 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  margin: 8px 0;
+}
+.kt-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.kt-label {
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.kt-amount {
+  font-size: 14px;
+  padding: 0 6px;
+  font-variant-numeric: tabular-nums;
+}
+.kt-concessions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 6px;
+}
+.kt-concession-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+.kt-concession-btn:hover:not(:disabled) {
+  border-color: var(--accent-blue);
+}
+.kt-concession-btn.active {
+  border-color: var(--accent-blue);
+  background: rgba(37, 99, 235, 0.09);
+}
+.kt-concession-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }

@@ -16,12 +16,12 @@ import { whyLines } from './why';
 import { ABROAD, abroadTable, HOME_LEAGUE, homeTable, leagueOfClub, worldClub, worldRanking } from './worldLeagues';
 
 /**
- * The Midseason Clash: the best eight clubs of the five leagues meet after match day 11. The winner's
+ * The Midseason Clash: the best eight clubs of the five leagues meet after match day 15. The winner's
  * league sends one more club to Worlds, and the winner has the easiest first match there. The user
  * picks before each series between using their best plans and hiding them from the clubs at Worlds.
  */
 
-export const CLASH_DAY = 11;
+export const CLASH_DAY = 15;
 const ROUNDS = ['Quarterfinal', 'Semifinal', 'Final'];
 const BEST_OF = 3;
 /** Win chance points for using your best plans now, and what each series of it costs against every visitor at Worlds. */

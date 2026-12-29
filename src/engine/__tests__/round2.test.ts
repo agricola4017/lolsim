@@ -1,4 +1,7 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { KitchenTable } from '../../components/round2/KitchenTable';
 import { LeagueState, Player, ROLES } from '../../types';
 import { withSeed } from '../../utils/seededRandom';
 import { userSeries } from '../elimination';
@@ -9,15 +12,17 @@ import { remember } from '../memories';
 import { chooseOrigin, originCard, startOrigin } from '../origin';
 import { answerNickname, exportClub, nameProphecy, parseClub, prophecyCandidates, prophecyOpen, setVisitor, weather } from '../round2/extras';
 import {
-  answerTable,
-  fits,
+  defaultTableOffer,
+  evaluateTableOffer,
+  hasGoodCoachRelationship,
   layToRest,
   planTrip,
   playScrim,
   scrimOpen,
+  submitTableOffer,
   TABLES_PER_SEASON,
   tableFor,
-  tablePrice,
+  tableNeeded,
   tripOpen,
   tripStop,
   visit,
@@ -165,6 +170,8 @@ describe('Kitchen Table', () => {
     s.settings.capType = 'soft';
     const p = s.players.filter((x) => x.tid !== s.userTid && x.tid >= 0).sort((a, b) => b.ratings.ovr - a.ratings.ovr)[0];
     p.tid = -1;
+    delete p.memories;
+    delete p.tradeRequested;
     // Make room on the roster
     const spare = mine(s).find((x) => x.role === p.role)!;
     spare.tid = -1;
@@ -172,19 +179,142 @@ describe('Kitchen Table', () => {
     return { s, p };
   }
 
-  it('is cheaper for good answers and loses them on two poor ones', () => {
+  it('skips players who already have a good relationship with the coach', () => {
+    const s = league(2);
+    s.phase = 'RESIGNING';
+    const own = mine(s)[0];
+    own.ratings.ovr = 72;
+    delete own.memories;
+    delete own.tradeRequested;
+
+    // Happy starter skips
+    own.happiness = 75;
+    own.yearsWithTeam = 1;
+    expect(hasGoodCoachRelationship(s, own)).toBe(true);
+    expect(tableNeeded(s, own.pid)).toBe(false);
+
+    // Positive-memory starter skips even with lower happiness
+    own.happiness = 50;
+    remember(s, own, { id: 'good-mem', good: true, weight: 2, text: 'Stood by me.' });
+    expect(hasGoodCoachRelationship(s, own)).toBe(true);
+    expect(tableNeeded(s, own.pid)).toBe(false);
+
+    // Veteran loyal starter skips at >= 62 happiness
+    delete own.memories;
+    own.yearsWithTeam = 3;
+    own.happiness = 65;
+    expect(hasGoodCoachRelationship(s, own)).toBe(true);
+    expect(tableNeeded(s, own.pid)).toBe(false);
+
+    // Unhappy or trade-requested starter opens the table
+    own.happiness = 45;
+    own.yearsWithTeam = 1;
+    expect(hasGoodCoachRelationship(s, own)).toBe(false);
+    expect(tableNeeded(s, own.pid)).toBe(true);
+
+    own.happiness = 85;
+    own.tradeRequested = true;
+    expect(hasGoodCoachRelationship(s, own)).toBe(false);
+    expect(tableNeeded(s, own.pid)).toBe(true);
+
+    // Negative memory forces the table even if happiness is high
+    own.tradeRequested = false;
+    remember(s, own, { id: 'bad-mem', good: false, weight: 2, text: 'Benched me.' });
+    expect(hasGoodCoachRelationship(s, own)).toBe(false);
+    expect(tableNeeded(s, own.pid)).toBe(true);
+
+    // Beloved former player (FA) skips the table
+    const { s: fs, p: fa } = freeStar();
+    expect(tableNeeded(fs, fa.pid)).toBe(true);
+    remember(fs, fa, { id: 'ex-good', good: true, weight: 3, text: 'Won together.' });
+    expect(hasGoodCoachRelationship(fs, fa)).toBe(true);
+    expect(tableNeeded(fs, fa.pid)).toBe(false);
+  });
+
+  it('scores offers continuously, handles counters, applies concessions, and walks on insults', () => {
     const { s, p } = freeStar();
     const table = tableFor(s, p.pid)!;
-    expect(table.worries).toHaveLength(2);
-    const pick = (good: boolean, i: number) => table.answers.find((a) => fits(table.worries[i], a.id) === good)?.id;
-    const bad = [pick(false, 0)!, pick(false, 1)!];
-    const lost = answerTable(s, p.pid, bad);
-    expect(lost.ok).toBe(false);
-    expect(lost.state.players.find((x) => x.pid === p.pid)!.tid).toBe(table.rival!.tid);
-    expect(lost.state.r2!.tables!.used).toBe(1);
+    const base = defaultTableOffer(table);
+    const low = { ...base, amount: table.minAmount, years: table.preferredYears === 1 ? 4 : 1, concessions: [] };
+    const mid = { ...base, amount: table.asking.amount, years: table.preferredYears, concessions: [] };
+    const high = {
+      ...base,
+      amount: table.maxAmount,
+      years: table.preferredYears,
+      concessions: table.concessions.slice(0, 2).map((c) => c.id),
+    };
 
-    const good = table.worries.map((_, i) => pick(true, i) ?? pick(false, i)!);
-    expect(tablePrice(s, table, good)).toBeLessThanOrEqual(tablePrice(s, table, bad));
+    const lowEv = evaluateTableOffer(s, table, low);
+    const midEv = evaluateTableOffer(s, table, mid);
+    const highEv = evaluateTableOffer(s, table, high);
+    expect(midEv.chance).toBeGreaterThan(lowEv.chance);
+    expect(highEv.chance).toBeGreaterThan(midEv.chance);
+    expect(highEv.chance).toBeGreaterThanOrEqual(82);
+
+    // Priority weights sum to 100
+    const pSum =
+      table.priorities.money + table.priorities.winning + table.priorities.role + table.priorities.culture;
+    expect(pSum).toBe(100);
+
+    // Insult (< 25) walks to rival on round 1
+    if (lowEv.chance < 25) {
+      const walked = submitTableOffer(s, table, low, 1);
+      expect(walked.status).toBe('walked');
+      expect(walked.state.players.find((x) => x.pid === p.pid)!.tid).toBe(table.rival!.tid);
+      expect(walked.state.r2!.tables!.used).toBe(1);
+    }
+
+    // Round 1 miss with chance in [25, 81] produces a valid counter-offer
+    const counterRes = withSeed(99, () => {
+      const probe = { ...base, amount: Math.max(table.minAmount, table.asking.amount - 50), years: table.preferredYears, concessions: [] };
+      const pe = evaluateTableOffer(s, table, probe);
+      if (pe.chance < 25 || pe.chance >= 82) return undefined;
+      for (let i = 0; i < 10; i++) {
+        const res = submitTableOffer(s, table, probe, 1);
+        if (res.status === 'counter') return res;
+      }
+      return undefined;
+    });
+    if (counterRes) {
+      expect(counterRes.counter!.offer.amount).toBeLessThanOrEqual(table.maxAmount);
+      expect(evaluateTableOffer(s, table, counterRes.counter!.offer).chance).toBeGreaterThanOrEqual(82);
+      const closed = submitTableOffer(s, table, counterRes.counter!.offer, 2);
+      expect(closed.status).toBe('accepted');
+      expect(closed.state.players.find((x) => x.pid === p.pid)!.tid).toBe(s.userTid);
+    }
+
+    // High offer signs immediately and persists binding concession promises + good memory
+    const withPromise = {
+      ...base,
+      amount: table.maxAmount,
+      years: table.preferredYears,
+      concessions: table.concessions
+        .filter((c) => c.id === 'playoff_pledge' || c.id === 'starter_guarantee')
+        .slice(0, 2)
+        .map((c) => c.id),
+    };
+    const signed = submitTableOffer(s, table, withPromise, 1);
+    expect(signed.status).toBe('accepted');
+    const signedPlayer = signed.state.players.find((x) => x.pid === p.pid)!;
+    expect(signedPlayer.tid).toBe(s.userTid);
+    expect(signed.state.promises?.some((pr) => pr.pid === p.pid)).toBe(true);
+    expect(signedPlayer.memories?.some((m) => m.good && m.tid === s.userTid)).toBe(true);
+
+    // Smoke-render the revamped KitchenTable modal
+    const html = renderToStaticMarkup(
+      createElement(KitchenTable, {
+        state: s,
+        pid: p.pid,
+        onResult: () => {},
+        onClose: () => {},
+        onSkip: () => {},
+      })
+    );
+    expect(html).toContain('kt-priorities');
+    expect(html).toContain('kt-gauge');
+    expect(html).toContain('Annual Salary');
+    expect(html).toContain('Contract Length');
+    expect(html).toContain('Commitments &amp; Pitch');
   });
 
   it('happens at most twice an offseason', () => {

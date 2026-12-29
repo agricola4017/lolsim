@@ -425,7 +425,7 @@ describe('FA Trust, appeal balancing, contract requests, cart projections & advi
         onNavigate: () => {},
       })
     );
-    expect(html).toContain('Transfers (Live)');
+    expect(html).toContain('Transfers (Buy &amp; Sell)');
     expect(html).toContain('1-Year Outlook');
     expect(html).toContain('3-Year Outlook');
     expect(html).toContain('5-Year Outlook');

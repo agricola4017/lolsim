@@ -169,9 +169,12 @@ import {
   callUp,
   joinAcademy,
   releaseFromAcademy,
+  setAcademyMold,
   setAcademyPlan,
+  setAcademyScoutRole,
   signProDeal,
 } from './engine/academy';
+import { toggleRestNextGame } from './engine/benchCalls';
 import { KidOfferCard } from './components/AcademyPanel';
 import { IntlBidCard } from './components/IntlBidCard';
 import { PressQuoteCard } from './components/PressQuoteCard';
@@ -179,7 +182,7 @@ import { ShareCardModal, ShareCardSpec } from './components/ShareCardModal';
 import { isSfxEnabled, playSfx, setSfxEnabled, suspendAudio, unlockAudio } from './utils/sfx';
 import { recallLoan, sendOnLoan } from './engine/academyLoans';
 import { swapImportProblem } from './engine/imports';
-import { abroadBuyoutFee, answerIntlBid, buyOutAbroadPlayer } from './engine/transfers';
+import { abroadBuyoutFee, acceptAbroadSale, answerIntlBid, buyOutAbroadPlayer } from './engine/transfers';
 import { TapTips } from './components/TapTips';
 import {
   ComebackCard,
@@ -842,6 +845,23 @@ export default function App({ boot }: { boot: BootResult }) {
       }
     } else if (res.error) {
       showToast('info', 'Buyout unavailable', res.error, '#dc3545');
+    }
+  };
+
+  const handleSellAbroad = (pid: number, clubId: string) => {
+    if (!keepsWord([pid])) return;
+    const player = state.players.find((p) => p.pid === pid);
+    const res = acceptAbroadSale(state, pid, clubId);
+    if (res.ok && res.fee !== undefined) {
+      setState(res.state);
+      showToast(
+        'trade',
+        `SOLD ABROAD: ${player?.ign ?? 'Player'}`,
+        `Transferred to ${res.clubName ?? 'abroad'} for $${res.fee}K.`,
+        userTeam.color
+      );
+    } else if (res.error) {
+      showToast('info', 'Transfer unavailable', res.error, '#dc3545');
     }
   };
 
@@ -1560,6 +1580,15 @@ export default function App({ boot }: { boot: BootResult }) {
               onNavigate={navigate}
               onChange={change}
               onAcademyLevel={(level) => setState((prev) => setAcademyPlan(prev, prev.userTid, level))}
+              onScoutRole={(role) => setState((prev) => setAcademyScoutRole(prev, prev.userTid, role))}
+              onMold={(pid, mold, secondaryRole) => setState((prev) => setAcademyMold(prev, pid, mold, secondaryRole))}
+              onToggleRest={(pid) => setState((prev) => toggleRestNextGame(prev, pid))}
+              onSetManualBench={(manualBench) =>
+                setState((prev) => ({
+                  ...prev,
+                  teams: prev.teams.map((t) => (t.tid === prev.userTid ? { ...t, manualBench } : t)),
+                }))
+              }
               onSignPro={(pid) => setState((prev) => signProDeal(prev, pid))}
               onSendDown={(pid) => setState((prev) => joinAcademy(prev, prev.userTid, pid))}
               onCallUp={(pid) => setState((prev) => callUp(prev, pid))}
@@ -1612,6 +1641,7 @@ export default function App({ boot }: { boot: BootResult }) {
               onSelectGame={(gid) => openGame(gid, false)}
               onChange={change}
               onBuyoutAbroad={handleBuyoutAbroad}
+              onSellAbroad={handleSellAbroad}
               onSelectPlayer={openPlayer}
             />
           )}
@@ -1807,6 +1837,7 @@ export default function App({ boot }: { boot: BootResult }) {
               onComparePlayer={addComparePlayer}
               onQuickScoutPlayer={setQuickScoutPid}
               onBuyoutAbroad={handleBuyoutAbroad}
+              onSellAbroad={handleSellAbroad}
               onNavigate={navigate}
             />
           )}
@@ -1903,6 +1934,7 @@ export default function App({ boot }: { boot: BootResult }) {
           state={state}
           pid={table.pid}
           abroad={table.abroad}
+          initialOffer={{ amount: table.amount, years: table.years, withBonus: table.withBonus }}
           onResult={setState}
           onClose={() => setTable(null)}
           onSkip={() => {

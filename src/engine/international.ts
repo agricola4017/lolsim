@@ -411,7 +411,7 @@ function trimOldWorlds(history: WorldsTournament[], userTid: number): WorldsTour
 }
 
 /** Match days in a normal season, for a league whose schedule is gone. */
-const FULL_SEASON = 22;
+const FULL_SEASON = 30;
 
 /** The club that comes through the last qualifier this year. */
 function makeWildcard(state: LeagueState, rivals: InternationalTeam[]): InternationalTeam {

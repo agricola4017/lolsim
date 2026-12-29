@@ -66,7 +66,7 @@ export function ImpactCard({ state, player }: { state: LeagueState; player: Play
         </span>
       </div>
 
-      <div className="grid-4" style={{ gap: 10 }}>
+      <div className="impact-kpi-grid">
         {tile(<Term of="impact">Impact</Term>, season?.impact, career ? `Career ${career.impact.toFixed(0)} · 100 is average` : '100 is average for the role')}
         {tile('Laning', season?.laning, 'Against the lane opponent')}
         {tile('Fighting', season?.fighting, 'Damage and takedowns, minus deaths')}
@@ -99,11 +99,26 @@ export function ImpactCard({ state, player }: { state: LeagueState; player: Play
       {splits.length > 0 && (
         <div style={{ marginTop: 12 }}>
           <div className="kpi-label" style={{ marginBottom: 6 }}>Impact by situation (career)</div>
-          <div className="row-wrap" style={{ gap: 6 }}>
+          <div className="impact-splits-grid">
             {splits.map((s) => (
-              <span key={s.situation} className="badge" title={`${s.n} matches`}>
-                {SITUATION_LABELS[s.situation]}: <strong>{s.impact.toFixed(0)}</strong> ({s.n})
-              </span>
+              <div key={s.situation} className="impact-split-pill" title={`${s.n} matches`}>
+                <span className="impact-split-label">{SITUATION_LABELS[s.situation]}</span>
+                <span className="impact-split-val">
+                  <strong
+                    style={{
+                      color:
+                        s.impact >= 108
+                          ? 'var(--accent-green)'
+                          : s.impact <= 92
+                            ? 'var(--accent-red)'
+                            : undefined,
+                    }}
+                  >
+                    {s.impact.toFixed(0)}
+                  </strong>
+                  <span className="preview-sub">({s.n})</span>
+                </span>
+              </div>
             ))}
           </div>
         </div>

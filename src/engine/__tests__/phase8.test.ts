@@ -198,7 +198,7 @@ describe('Locker room mystery', () => {
     const s = league();
     s.phase = 'REGULAR_SEASON';
     s.season = season;
-    s.day = 15;
+    s.day = 20;
     openMystery(s);
     return s;
   };
@@ -236,7 +236,7 @@ describe('Locker room mystery', () => {
     let s = league();
     let cases = 0;
     withSeed(2, () => {
-      for (let day = 0; day < 22; day++) {
+      for (let day = 0; day < 30; day++) {
         s = simNextDay(s);
         if (s.mystery && s.mystery.season === s.season) cases = 1;
       }
@@ -343,6 +343,7 @@ describe('The other timeline', () => {
     const give = mine(s)[0];
     const get = s.players.find((p) => p.tid === other && p.role === give.role)!;
     give.ratings.ovr = 75;
+    get.ratings.ovr = 50;
     s.settings = { ...s.settings, enabled: true, forceTrades: true };
     const traded = executeTrade(s, s.userTid, other, [give.pid], [get.pid]);
     expect(traded.ok).toBe(true);

@@ -12,8 +12,8 @@ import { remember, userActive } from './memories';
 const SUSPECTS = 4;
 const CLUES = 3;
 /** The match day it surfaces falls in this range. */
-const FIRST_DAY = 7;
-const DAY_SPREAD = 8;
+const FIRST_DAY = 9;
+const DAY_SPREAD = 11;
 
 export const MYSTERIES: Record<MysteryKind, { title: string; opening: string; question: string }> = {
   burnout: {

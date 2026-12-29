@@ -82,7 +82,7 @@ describe('Quick call', () => {
       expect(right).toBeLessThan(total);
       expect(asked.size).toBeGreaterThan(5);
     });
-  });
+  }, 60_000);
 });
 
 describe('Locker room', () => {
@@ -112,7 +112,7 @@ describe('Things to explore', () => {
 });
 
 describe('Mini standings & Home spotlight', () => {
-  it('tracks prevStandingsRanks after day 1, renders all 12 clubs, and clears on new season', () => {
+  it('tracks prevStandingsRanks after day 1, renders all 16 clubs, and clears on new season', () => {
     const fresh = league(21);
     const preseason = { ...fresh, phase: 'PRESEASON' as const };
     expect(renderToStaticMarkup(createElement(MiniStandingsCard, { state: preseason, onNavigate: () => {} }))).toBe('');
@@ -121,12 +121,12 @@ describe('Mini standings & Home spotlight', () => {
     expect(d1.prevStandingsRanks).toBeUndefined();
 
     const d3 = withSeed(22, () => simDays(d1, 2));
-    expect(Object.keys(d3.prevStandingsRanks ?? {})).toHaveLength(12);
+    expect(Object.keys(d3.prevStandingsRanks ?? {})).toHaveLength(16);
 
     const html = renderToStaticMarkup(
       createElement(MiniStandingsCard, { state: d3, onNavigate: () => {} })
     );
-    expect(html).toContain('Playoffs');
+    expect(html).toContain('Top 8 · PO 1–6');
     expect(html).toContain('Outside');
     for (const t of d3.teams) {
       expect(html).toContain(t.abbrev);
@@ -254,7 +254,28 @@ describe('Merged RiftPulse, hover card & MysteryCard clarity', () => {
     );
     expect(mysteryHtml).toContain('Someone is burnt out');
     expect(mysteryHtml).toContain('Hover any name for memories');
-    expect(mysteryHtml).toContain('remembers you');
+    expect(mysteryHtml).not.toContain('remembers you');
     expect(mysteryHtml).toContain(`/${s.teams[s.userTid].wins + s.teams[s.userTid].losses} GP`);
+
+    // Universal hover card works for rival PRL, FA, and international rival starters
+    const rivalPlayer = s.players.find((x) => x.tid >= 0 && x.tid !== s.userTid)!;
+    rivalPlayer.fatigue = 52;
+    const rivalSummary = buildPlayerHoverSummary(s, rivalPlayer.pid)!;
+    expect(rivalSummary.coreRatings).toBeDefined();
+    expect(rivalSummary.value).toBeTruthy();
+    expect(rivalSummary.archetypeLabel).toBeTruthy();
+    expect(rivalSummary.fatigue).toBe(52);
+
+    const faPlayer = s.players.find((x) => x.tid === -1 && x.pid !== prospect.pid)!;
+    const faSummary = buildPlayerHoverSummary(s, faPlayer.pid)!;
+    expect(faSummary.coreRatings).toBeDefined();
+    expect(faSummary.value).toBeTruthy();
+
+    const intlStarter = s.internationalRivals![0].starters[0];
+    const intlSummary = buildPlayerHoverSummary(s, intlStarter.pid)!;
+    expect(intlSummary.isInternational).toBe(true);
+    expect(intlSummary.coreRatings).toBeDefined();
+    expect(intlSummary.value).toBeTruthy();
+    expect(intlSummary.archetypeLabel).toBeTruthy();
   });
 });

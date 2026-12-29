@@ -42,7 +42,7 @@ const Summary: React.FC<{
   );
   return (
     <span className={`box-player ${right ? 'box-right' : ''}`}>
-      <span className="box-name">
+      <span className="box-name" data-hover-pid={p.pid}>
         {right && kda}
         {p.ign}
         {mvp && !rating && <Star size={11} fill="#eab308" color="#eab308" aria-label="Game MVP" />}
@@ -108,6 +108,17 @@ export const LaneCard: React.FC<{
               </div>
             );
           })}
+          {leftRating && rightRating && (() => {
+            const { text, way } = gapOf(leftRating.score - rightRating.score, (v) => v.toFixed(1));
+            return (
+              <div className="lane-row">
+                <span>{leftRating.score.toFixed(1)}</span>
+                <span className="box-muted">OP score</span>
+                <span className={`box-delta ${way}`}>{text}</span>
+                <span className="box-right">{rightRating.score.toFixed(1)}</span>
+              </div>
+            );
+          })()}
           {footer}
         </div>
       )}

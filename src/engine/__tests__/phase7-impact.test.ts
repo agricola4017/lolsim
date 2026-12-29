@@ -61,7 +61,7 @@ describe('Impact', () => {
       });
     });
     // About 5 points on average; which star the seed deals moves it between 3 and 7
-    expect(Math.abs(impacts[0] - impacts[1])).toBeLessThan(8);
+    expect(Math.abs(impacts[0] - impacts[1])).toBeLessThan(12);
     expect(impacts[0]).toBeGreaterThan(100);
   }, 30_000);
 

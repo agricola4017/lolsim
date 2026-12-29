@@ -66,5 +66,4 @@ export const PLAYER_STATS: Stat<GamePlayerBox>[] = [
   { label: 'Wards cleared', of: (p) => p.wardsCleared, show: whole },
   { label: 'Saves', of: (p) => p.saves ?? 0, show: whole, when: (p) => p.saves !== undefined },
   { label: 'Steals', of: (p) => p.steals ?? 0, show: whole, when: (p) => Boolean(p.steals) },
-  { label: 'MVP score', of: (p) => p.mvpScore, show: (v) => v.toFixed(1) },
 ];

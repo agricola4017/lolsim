@@ -8,6 +8,7 @@ import {
   WorldsTournament,
 } from '../types';
 import { ANALYSTS, countRightPicks, getOddsFor } from './analysts';
+import { computeGameOpggRatings } from './opggRatings';
 import { worldsPlace, worldsReward } from './worldsFinish';
 import { isSwiss } from './worldsFormat';
 import { buildWorldsReport } from './worldsReport';
@@ -20,15 +21,16 @@ interface Side {
 
 /** Add up every player's matches. Averages are taken once all matches are in. */
 export function playerLines(games: GameRecord[], sidesOf: (g: GameRecord) => Side[]): SeasonPlayerLine[] {
-  const lines = new Map<number, SeasonPlayerLine & { minutes: number; cs: number }>();
+  const lines = new Map<number, SeasonPlayerLine & { minutes: number; cs: number; opSum: number }>();
   for (const game of games) {
+    const opRatings = computeGameOpggRatings(game);
     for (const { tid, team, box } of sidesOf(game)) {
       for (const p of box.players) {
         let line = lines.get(p.pid);
         if (!line) {
           line = {
             pid: p.pid, ign: p.ign, role: p.role, team, tid, gp: 0, wins: 0,
-            kills: 0, deaths: 0, assists: 0, dpm: 0, csm: 0, gd15: 0, mvp: 0, kp: 0, minutes: 0, cs: 0,
+            kills: 0, deaths: 0, assists: 0, dpm: 0, csm: 0, gd15: 0, mvp: 0, kp: 0, minutes: 0, cs: 0, opSum: 0,
           };
           lines.set(p.pid, line);
         }
@@ -42,6 +44,7 @@ export function playerLines(games: GameRecord[], sidesOf: (g: GameRecord) => Sid
         line.dpm += p.dpm;
         line.gd15 += p.goldDiff15;
         line.mvp += p.mvpScore;
+        line.opSum += opRatings.get(p.pid)?.score ?? 5.0;
         line.kp += p.kp;
         line.cs += p.cs;
         line.minutes += game.durationMin;
@@ -49,12 +52,13 @@ export function playerLines(games: GameRecord[], sidesOf: (g: GameRecord) => Sid
     }
   }
   const round = (v: number, places = 0) => Number(v.toFixed(places));
-  return [...lines.values()].map(({ minutes, cs, ...line }) => ({
+  return [...lines.values()].map(({ minutes, cs, opSum, ...line }) => ({
     ...line,
     dpm: round(line.dpm / line.gp),
     csm: round(cs / Math.max(1, minutes), 1),
     gd15: round(line.gd15 / line.gp),
     mvp: round(line.mvp / line.gp, 1),
+    op: round(opSum / line.gp, 1),
     kp: round(line.kp / line.gp, 3),
   }));
 }
@@ -112,21 +116,23 @@ function worldsSides(worlds: WorldsTournament) {
 }
 
 function singleGameRecords(games: GameRecord[], sidesOf: (g: GameRecord) => Side[]) {
-  const stats = [
-    { label: 'Most kills', of: (p: GameTeamBox['players'][number]) => p.kills },
-    { label: 'Most assists', of: (p: GameTeamBox['players'][number]) => p.assists },
-    { label: 'Highest damage per minute', of: (p: GameTeamBox['players'][number]) => Math.round(p.dpm) },
-    { label: 'Biggest gold lead at 15', of: (p: GameTeamBox['players'][number]) => p.goldDiff15 },
-    { label: 'Best MVP score', of: (p: GameTeamBox['players'][number]) => Math.round(p.mvpScore) },
+  const stats: { label: string; of: (p: GameTeamBox['players'][number], ratings: ReturnType<typeof computeGameOpggRatings>) => number }[] = [
+    { label: 'Most kills', of: (p) => p.kills },
+    { label: 'Most assists', of: (p) => p.assists },
+    { label: 'Highest damage per minute', of: (p) => Math.round(p.dpm) },
+    { label: 'Biggest gold lead at 15', of: (p) => p.goldDiff15 },
+    { label: 'Highest OP score', of: (p, ratings) => ratings.get(p.pid)?.score ?? 0 },
   ];
   return stats.flatMap(({ label, of }) => {
     let best: SeasonSummary['records'][number] | undefined;
     for (const g of games) {
+      const ratings = computeGameOpggRatings(g);
       const [blue, red] = sidesOf(g);
       for (const [own, other] of [[blue, red], [red, blue]]) {
         for (const p of own.box.players) {
-          if (best && of(p) <= best.value) continue;
-          best = { label, value: of(p), pid: p.pid, ign: p.ign, team: own.team, opponent: other.team, gid: g.gid };
+          const val = of(p, ratings);
+          if (best && val <= best.value) continue;
+          best = { label, value: val, pid: p.pid, ign: p.ign, team: own.team, opponent: other.team, gid: g.gid };
         }
       }
     }

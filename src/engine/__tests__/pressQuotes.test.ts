@@ -19,6 +19,8 @@ import { hydrateLeague } from '../storage';
 import { whyLines } from '../why';
 import { getTeamStarters } from '../ratings';
 import { teamRivalryKey } from '../rivalries';
+import { EVENING_DAYS } from '../evenings';
+import { TRADE_DAYS } from '../tradeOffers';
 import { withSeed } from '../../utils/seededRandom';
 import { GameRecord, LeagueState, PlayoffSeries } from '../../types';
 
@@ -102,9 +104,9 @@ describe('Post-match press quotes', () => {
     evaluatePressAfterGame(state, upset);
     expect(openPress(state)?.trigger).toBe('big_upset');
 
-    // Rivalry heat >= 45 -> triggers (after cooldown elapses)
+    // Rivalry heat >= 45 -> triggers (after cooldown elapses, skipping evening day 8)
     lapsePress(state);
-    state.day = 4 + REG_COOLDOWN_DAYS;
+    state.day = 4 + REG_COOLDOWN_DAYS + 1;
     state.rivalryTracker = {
       teamWinsVs: {},
       teamLossesTo: {},
@@ -155,12 +157,12 @@ describe('Post-match press quotes', () => {
     const upset = makeUserGame(state, true, 20);
 
     // Evening day blocked
-    state.day = 6;
+    state.day = EVENING_DAYS[0];
     evaluatePressAfterGame(state, upset);
     expect(openPress(state)).toBeUndefined();
 
     // Trade day blocked
-    state.day = 11;
+    state.day = TRADE_DAYS[0];
     evaluatePressAfterGame(state, upset);
     expect(openPress(state)).toBeUndefined();
 

@@ -151,6 +151,7 @@ function RosterTradeCard({
                         />
                         <button
                           className="player-link"
+                          data-pid={p.pid}
                           onClick={(e) => {
                             e.stopPropagation();
                             onSelectPlayer(p.pid);

@@ -153,8 +153,8 @@ describe('Season events: scheduler and limits', () => {
     only(s, 'academyCup');
     for (const k of s.players.filter((p) => p.tid === -3 && p.academyTid === undefined).slice(0, 2)) k.academyTid = s.userTid;
     s.mystery = { season: s.season, kind: 'leak', culprit: 0, suspects: [], clues: [] };
-    s.day = 15;
-    afterMatchDay(s, 15, eventTools);
+    s.day = 20;
+    afterMatchDay(s, 20, eventTools);
     expect(s.seasonEvents!.queue.filter((q) => q.event === 'academyCup')).toEqual([]);
     expect(stories(s, 'academyCup').length).toBeGreaterThan(0);
   });
@@ -388,7 +388,7 @@ describe('Season events: early season', () => {
     for (let day = 1; day <= 2; day++) playDay(s, day);
     // Due at the first chance
     se.done = [];
-    for (const day of [2, 5, 7, 10]) {
+    for (const day of [3, 6, 9, 12]) {
       if (openQuestion(s)) break;
       s.day = day;
       afterMatchDay(s, day, eventTools);
@@ -425,7 +425,7 @@ describe('Season events: early season', () => {
     const promised = started();
     only(promised, 'fluWeek');
     promised.promises = mine(promised).map((p) => ({ pid: p.pid, tid: p.tid, kind: 'starter', season: promised.season, salary: 100 }));
-    for (const day of [2, 5, 7, 10]) {
+    for (const day of [3, 6, 9, 12]) {
       promised.day = day;
       afterMatchDay(promised, day, eventTools);
     }
@@ -445,16 +445,16 @@ describe('Season events: midseason', () => {
     });
 
   it('All-Star Showmatch: counts for nothing; going all out costs half a point', () => {
-    const s = atDay(11);
+    const s = atDay(15);
     only(s, 'showmatch');
     const star = s.midseason!.allStarBlue[0];
     byPid(s, star.pid).tid = s.userTid;
     s.midseason!.allStarBlue[0] = { ...star, tid: s.userTid };
-    s.day = 12;
-    // Playing day 12 clears day 11's offers, which would hold the question back
+    s.day = 16;
+    // Playing day 16 clears day 15's offers, which would hold the question back
     s.tradeOffers = [];
     delete s.buyoutBid;
-    afterMatchDay(s, 12, eventTools);
+    afterMatchDay(s, 16, eventTools);
     s.seasonEvents!.queue = s.seasonEvents!.queue.filter((q) => q.event === 'showmatch');
     expect(openQuestion(s)?.fallback).toBe('easy');
     const before = record(s);
@@ -467,12 +467,12 @@ describe('Season events: midseason', () => {
   });
 
   it('Sponsor shoot: cash now for a point in the next match; declining is the default', () => {
-    const s = atDay(12);
+    const s = atDay(16);
     only(s, 'sponsorShoot');
     const next = s.schedule.find((g) => !g.played && (g.blueTid === s.userTid || g.redTid === s.userTid))!;
     const foe = next.blueTid === s.userTid ? next.redTid : next.blueTid;
     teamOf(s, foe).wins = 40;
-    afterMatchDay(s, 12, eventTools);
+    afterMatchDay(s, 16, eventTools);
     s.seasonEvents!.queue = s.seasonEvents!.queue.filter((q) => q.event === 'sponsorShoot');
     expect(openQuestion(s)?.fallback).toBe('decline');
     const took = answer(s, 'take');
@@ -482,14 +482,14 @@ describe('Season events: midseason', () => {
   });
 
   it('Academy Cup: the winner gets hype and your prospect’s range narrows', () => {
-    const s = atDay(15);
+    const s = atDay(20);
     only(s, 'academyCup');
     s.settings.realBudget = true;
     const kids = s.players.filter((p) => p.tid === -3 && p.academyTid === undefined).slice(0, 2);
     for (const k of kids) k.academyTid = s.userTid;
-    s.day = 15;
+    s.day = 20;
     s.scouted = [];
-    afterMatchDay(s, 15, eventTools);
+    afterMatchDay(s, 20, eventTools);
     const best = getAcademy(s, s.userTid)[0];
     expect(s.seasonEvents!.queue.some((q) => q.event === 'academyCup')).toBe(false);
     expect(s.scouted).toContain(best.pid);
@@ -515,19 +515,16 @@ describe('Season events: stretch run', () => {
   it('Spoilers: an eliminated team that beats one on the bubble makes news', () => {
     const s = started();
     only(s);
-    const g = s.schedule.find((x) => x.day === 20)!;
-    for (const x of s.schedule) if (x.day < 20) x.played = true;
-    const wins = new Map([[g.blueTid, 1], [g.redTid, 10]]);
+    const g = s.schedule.find((x) => x.day === 27)!;
+    for (const x of s.schedule) if (x.day < 27) x.played = true;
+    const wins = new Map([[g.blueTid, 2], [g.redTid, 14]]);
     let n = 0;
     for (const t of s.teams) {
-      t.wins = wins.get(t.tid) ?? (n++ < 6 ? 15 : 3);
-      t.losses = 19 - t.wins;
+      t.wins = wins.get(t.tid) ?? (n++ < 5 ? 24 : n === 6 ? 13 : 3);
+      t.losses = 26 - t.wins;
     }
-    // Six teams ahead of the winner for good, and fewer ahead of the loser
-    n = 0;
-    for (const t of s.teams) if (!wins.has(t.tid)) t.wins = n++ < 5 ? 17 : n === 6 ? 9 : 3;
-    playDay(s, 20, (b, r) => (b === g.blueTid ? b : r === g.blueTid ? r : b));
-    afterMatchDay(s, 20, eventTools);
+    playDay(s, 27, (b, r) => (b === g.blueTid ? b : r === g.blueTid ? r : b));
+    afterMatchDay(s, 27, eventTools);
     expect(stories(s, 'spoilers').some((x) => x.tids?.[0] === g.blueTid)).toBe(true);
   });
 
@@ -536,13 +533,13 @@ describe('Season events: stretch run', () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const s = withSeed(seed, () => {
         let x = createNewLeague();
-        while (x.day < 14) x = simNextDay(x);
+        while (x.day < 19) x = simNextDay(x);
         return x;
       });
       only(s);
-      s.day = 15;
+      s.day = 20;
       const interest = eventTools.tradeInterest(s);
-      afterMatchDay(s, 15, eventTools);
+      afterMatchDay(s, 20, eventTools);
       for (const r of s.seasonEvents!.rumours) {
         const truth = interest.some((i) => i.fromTid === r.fromTid);
         expect(truth).toBe(r.real);
@@ -559,16 +556,16 @@ describe('Season events: stretch run', () => {
   it('Record chase: only with history, and hype when a record falls', () => {
     const s = started();
     only(s);
-    for (let day = 1; day <= 18; day++) playDay(s, day);
-    afterMatchDay(s, 18, eventTools);
+    for (let day = 1; day <= 24; day++) playDay(s, day);
+    afterMatchDay(s, 24, eventTools);
     expect(stories(s, 'recordChase')).toEqual([]);
-    teamOf(s, 0).history.push({ season: s.season - 1, wins: 2, losses: 20, playoffResult: 'Missed Playoffs', teamOvr: 50, payroll: 0, rosterPids: [] });
+    teamOf(s, 0).history.push({ season: s.season - 1, wins: 2, losses: 28, playoffResult: 'Missed Playoffs', teamOvr: 50, payroll: 0, rosterPids: [] });
     const p = mine(s)[0];
-    const line = (season: number, kills: number) => ({ season, tid: p.tid, playoffs: false, gp: 18, kills }) as never;
+    const line = (season: number, kills: number) => ({ season, tid: p.tid, playoffs: false, gp: 24, kills }) as never;
     p.stats = [line(s.season - 1, 50), line(s.season, 60)];
     s.season += 0;
     const hype = teamOf(s, s.userTid).hype;
-    afterMatchDay(s, 19, eventTools);
+    afterMatchDay(s, 25, eventTools);
     const text = stories(s, 'recordChase').map((x) => x.text).join(' ');
     expect(text).toContain('season kill record');
     expect(text).toContain('season record of 2 wins');
@@ -580,8 +577,8 @@ describe('Season events: stretch run', () => {
     only(s);
     for (const g of s.schedule) g.played = true;
     s.teams.forEach((t, i) => {
-      t.wins = i < 5 ? 20 - i : i < 5 + tids ? 11 : 2;
-      t.losses = 22 - t.wins;
+      t.wins = i < 5 ? 26 - i : i < 5 + tids ? 15 : 3;
+      t.losses = 30 - t.wins;
     });
     return s;
   };

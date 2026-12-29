@@ -4,7 +4,7 @@ import { Ctx, EventModule, regularGames } from './common';
 
 /** Heat a feud needs before the league bills it, and the last day it will. */
 const MIN_HEAT = 22;
-const LAST_BILLING_DAY = 10;
+const LAST_BILLING_DAY = 14;
 const EXTRA_HEAT = 8;
 
 function bill(ctx: Ctx): void {

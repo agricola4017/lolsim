@@ -283,7 +283,7 @@ export const StaffCard: React.FC<{
                   >
                     {on ? 'Picked' : 'Pick'}
                   </button>
-                  <button type="button" className="player-link" onClick={() => onSelectPlayer(p.pid)}>
+                  <button type="button" className="player-link" data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>
                     {p.ign}
                   </button>
                   <span className="preview-sub">

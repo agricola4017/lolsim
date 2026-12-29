@@ -34,6 +34,7 @@ export interface WorldViewProps {
   onSelectGame: (gid: number) => void;
   onChange: (make: (prev: LeagueState) => LeagueState) => void;
   onBuyoutAbroad?: (clubId: string, rivalPid: number) => void;
+  onSellAbroad?: (pid: number, clubId: string) => void;
   onSelectPlayer?: (pid: number) => void;
 }
 
@@ -82,6 +83,7 @@ export const WorldView: React.FC<WorldViewProps> = (props) => {
           state={state}
           onNavigate={onNavigate}
           onBuyout={(clubId, rivalPid) => props.onBuyoutAbroad?.(clubId, rivalPid)}
+          onSellAbroad={props.onSellAbroad}
           onSelectPlayer={props.onSelectPlayer}
         />
       ) : tab === 'clash' ? (
@@ -302,7 +304,7 @@ const ClubPage: React.FC<WorldViewProps & { id: string }> = ({
                 <div key={p.pid} className="home-row" style={{ flexWrap: 'wrap' }}>
                   <span className="home-mark">{ROLES[i] ?? p.role}</span>
                   <span className="home-row-text">
-                    <strong>{p.ign}</strong>
+                    <strong data-hover-pid={p.pid}>{p.ign}</strong>
                     {rival.star?.pid === p.pid && <span className="world-star"> ★ Star</span>}{' '}
                     <RegionPill region={p.region} />
                     <span className="preview-sub"> · {p.age}</span>
@@ -331,11 +333,11 @@ const ClubPage: React.FC<WorldViewProps & { id: string }> = ({
                   <span className="home-row-text">
                     On loan from {parent?.abbrev ?? 'PRL'}:{' '}
                     {onSelectPlayer ? (
-                      <button type="button" className="player-link" onClick={() => onSelectPlayer(p.pid)}>
+                      <button type="button" className="player-link" data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>
                         {p.ign}
                       </button>
                     ) : (
-                      <strong>{p.ign}</strong>
+                      <strong data-hover-pid={p.pid}>{p.ign}</strong>
                     )}
                   </span>
                   <span className="preview-sub">

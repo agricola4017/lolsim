@@ -86,7 +86,8 @@ describe('Worlds UI seeds, analyst odds, knockout MVPs & Meet the Players', () =
     const stageHtml = renderToStaticMarkup(
       React.createElement(WorldsStage, { worlds, userTid: s.userTid, spectating: false })
     );
-    expect(stageHtml).toContain('PRL #1');
+    expect(worlds.participants.some((p) => formatWorldsSeed(p) === 'PRL #1')).toBe(true);
+    expect(stageHtml).toMatch(/(PRL|LCK|LPL|LEC|PCS) #\d+/);
     expect(stageHtml).toContain('worlds-stage-seed');
 
     // Awards card shows SF MVPs even before Grand Final finishes

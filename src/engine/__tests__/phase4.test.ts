@@ -107,7 +107,7 @@ describe('Phase 4 Comprehensive Engine Tests', () => {
   it('4. Power Rankings & Monte Carlo Odds (computePowerRankings)', () => {
     const league = createNewLeague();
     const rankings = computePowerRankings(league);
-    expect(rankings.length).toBe(12);
+    expect(rankings.length).toBe(16);
     for (const r of rankings) {
       expect(r.playoffPct).toBeGreaterThanOrEqual(0);
       expect(r.playoffPct).toBeLessThanOrEqual(100);

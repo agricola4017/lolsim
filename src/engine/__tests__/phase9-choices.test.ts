@@ -63,7 +63,13 @@ describe('Why a match went the way it did', () => {
     s.meta = undefined;
     const foeTid = s.userTid === 0 ? 1 : 0;
     const match = sides(s, foeTid);
-    for (const p of [...match.ours, ...match.theirs]) p.ratings.ovr = 60;
+    for (const p of [...match.ours, ...match.theirs]) {
+      p.ratings.ovr = 60;
+      p.yearsWithTeam = 0;
+      delete p.synergyRamp;
+    }
+    delete s.teams[s.userTid].choices;
+    delete s.teams[foeTid].choices;
     match.ours[0].streak = { hot: false, left: 2 };
     match.theirs[0].streak = { hot: false, left: 2 };
     s.seasonEvents = {

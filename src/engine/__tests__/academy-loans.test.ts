@@ -32,7 +32,7 @@ describe('Academy overseas loans', () => {
 
     kid.age = 18;
     state.phase = 'REGULAR_SEASON';
-    state.day = 12;
+    state.day = 15;
     expect(loanProblem(state, 0, kid.pid, club.id)).toMatch(/close after/);
 
     state.day = 2;

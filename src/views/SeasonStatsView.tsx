@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { getSeasonSummary, listSummarySeasons } from '../engine/seasonSummary';
+import { playerLineOp } from '../engine/opggRatings';
 import { LeagueState, Role, ROLES, SeasonPlayerLine, SeasonSummary } from '../types';
 import { formatSigned, ordinal } from '../utils/format';
 
@@ -31,7 +32,7 @@ const STATS: { key: string; label: string; of: (p: SeasonPlayerLine) => number; 
   { key: 'csm', label: 'CS/min', of: (p) => p.csm, show: (v) => v.toFixed(1) },
   { key: 'gd15', label: 'Gold diff @15', of: (p) => p.gd15, show: (v) => formatSigned(Math.round(v)) },
   { key: 'kp', label: 'Kill part.', of: (p) => p.kp, show: (v) => `${Math.round(v * 100)}%` },
-  { key: 'mvp', label: 'MVP score', of: (p) => p.mvp, show: (v) => v.toFixed(1) },
+  { key: 'op', label: 'OP', of: playerLineOp, show: (v) => v.toFixed(1) },
 ];
 
 export const SeasonStatsView: React.FC<Props> = ({ state, onSelectPlayer, onSelectTeam, onSelectGame, hideHeader, initialSeason }) => {
@@ -250,7 +251,7 @@ const Teams: React.FC<{ summary: SeasonSummary; onSelectTeam: (tid: number) => v
 const Players: React.FC<{ summary: SeasonSummary; playerLink: PlayerLink }> = ({ summary, playerLink }) => {
   const [stage, setStage] = useState<Stage>('regular');
   const [role, setRole] = useState<Role | 'All'>('All');
-  const [sort, setSort] = useState('mvp');
+  const [sort, setSort] = useState('op');
   const stat = STATS.find((s) => s.key === sort);
   const sortValue = (p: SeasonPlayerLine) => (stat ? stat.of(p) : p.gp);
   const rows = summary.players[stage]
@@ -353,7 +354,7 @@ const Leaders: React.FC<{
             {summary.records.map((r) => (
               <li key={r.label}>
                 <span style={{ flexBasis: '100%' }} className="preview-sub">{r.label}</span>
-                <strong>{r.value.toLocaleString('en-US')}</strong>
+                <strong>{r.label.includes('OP') ? r.value.toFixed(1) : r.value.toLocaleString('en-US')}</strong>
                 {playerLink(r)}
                 <span className="preview-sub">{r.team} vs {r.opponent}</span>
                 {gameLink(r.gid)}

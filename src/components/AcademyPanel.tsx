@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
   ACADEMY_LEVELS,
+  ACADEMY_MOLD_INFO,
+  ACADEMY_MOLDS,
   ACADEMY_SIZE,
   AcademyLevel,
   academyLevel,
@@ -22,12 +24,14 @@ import {
 import { eligibleLoanClubs } from '../engine/academyLoans';
 import { choicesOf } from '../engine/decisions';
 import { potMid, potText } from '../engine/scouting';
-import { LeagueState, Player } from '../types';
+import { AcademyMold, LeagueState, Player, Role, ROLES } from '../types';
 import { formatMoney } from '../utils/format';
 
 interface Props {
   state: LeagueState;
   onLevel: (level: AcademyLevel) => void;
+  onScoutRole?: (role?: Role) => void;
+  onMold?: (pid: number, mold?: AcademyMold, secondaryRole?: Role) => void;
   onSignPro: (pid: number) => void;
   onSendDown: (pid: number) => void;
   onCallUp: (pid: number) => void;
@@ -54,6 +58,8 @@ function nextStep(state: LeagueState, p: Player): string {
 export const AcademyPanel: React.FC<Props> = ({
   state,
   onLevel,
+  onScoutRole,
+  onMold,
   onSignPro,
   onSendDown,
   onCallUp,
@@ -102,9 +108,34 @@ export const AcademyPanel: React.FC<Props> = ({
         </span>
       </div>
       <p className="preview-sub">
-        Raise a star you couldn’t buy. Kids arrive at 15 or 16 in the second round of the draft and take three to five
-        years. Even the best miss about half the time.
+        Scout raw 15–16 year olds and mold them into the exact player your club needs. Prospects start weak and take
+        seasons to develop — use Free Agency for ready-now starters, and the Academy to groom successors to your mold.
       </p>
+
+      {onScoutRole && (
+        <div className="row-wrap" style={{ gap: 6, marginTop: 8, marginBottom: 8, alignItems: 'center' }}>
+          <span className="preview-sub" style={{ fontWeight: 700 }}>Youth Scouting Focus:</span>
+          <button
+            type="button"
+            className={`btn btn-sm${!team.academyScoutRole ? ' btn-primary' : ''}`}
+            aria-pressed={!team.academyScoutRole}
+            onClick={() => onScoutRole(undefined)}
+          >
+            Any
+          </button>
+          {ROLES.map((r) => (
+            <button
+              key={r}
+              type="button"
+              className={`btn btn-sm${team.academyScoutRole === r ? ' btn-primary' : ''}`}
+              aria-pressed={team.academyScoutRole === r}
+              onClick={() => onScoutRole(r)}
+            >
+              {r}
+            </button>
+          ))}
+        </div>
+      )}
 
       {loanNote && (
         <div
@@ -153,6 +184,50 @@ export const AcademyPanel: React.FC<Props> = ({
                   : ''}
                 {nextStep(state, p)}
               </span>
+              {onMold && (
+                <div className="row-wrap" style={{ gap: 6, flexBasis: '100%', alignItems: 'center' }}>
+                  <label className="preview-sub" htmlFor={`mold-${p.pid}`} style={{ fontWeight: 600 }}>
+                    Mold:
+                  </label>
+                  <select
+                    id={`mold-${p.pid}`}
+                    className="select"
+                    value={p.academyMold ?? ''}
+                    title={p.academyMold ? ACADEMY_MOLD_INFO[p.academyMold].desc : 'General balanced development'}
+                    onChange={(e) => {
+                      const val = e.target.value as AcademyMold | '';
+                      onMold(p.pid, val || undefined, val === 'flex_sub' ? p.academySecondaryRole : undefined);
+                    }}
+                  >
+                    <option value="">General (balanced)</option>
+                    {ACADEMY_MOLDS.map((m) => (
+                      <option key={m} value={m}>
+                        {ACADEMY_MOLD_INFO[m].label}
+                      </option>
+                    ))}
+                  </select>
+                  {p.academyMold === 'flex_sub' && (
+                    <select
+                      className="select"
+                      aria-label={`Secondary role for ${p.ign}`}
+                      value={p.academySecondaryRole ?? ROLES[(ROLES.indexOf(p.role) + 1) % ROLES.length]}
+                      onChange={(e) => onMold(p.pid, 'flex_sub', e.target.value as Role)}
+                    >
+                      {ROLES.filter((r) => r !== p.role).map((r) => (
+                        <option key={r} value={r}>
+                          2nd: {r}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {p.academyMold && (
+                    <span className="preview-sub">
+                      {ACADEMY_MOLD_INFO[p.academyMold].desc}
+                      {p.academyMoldYears ? ` (${p.academyMoldYears} yr)` : ''}
+                    </span>
+                  )}
+                </div>
+              )}
               <span className="row-wrap" style={{ gap: 6 }}>
                 {!p.proDeal &&
                   !early &&

@@ -1,4 +1,4 @@
-import { GamePlayerBox, GameRecord } from '../types';
+import { GamePlayerBox, GameRecord, SeasonPlayerLine } from '../types';
 import { ordinal } from '../utils/format';
 import { gameImpact } from './impact';
 
@@ -39,6 +39,16 @@ export function opScoreTone(score: number): OpScoreTone {
   if (score >= 6.0) return 'green';
   if (score >= 4.5) return 'muted';
   return 'red';
+}
+
+/**
+ * OP score (1.0–10.0) for an aggregated SeasonPlayerLine.
+ * Uses the saved `op` average when present, falling back to a deterministic estimate for legacy summaries.
+ */
+export function playerLineOp(line: SeasonPlayerLine): number {
+  if (line.op !== undefined && Number.isFinite(line.op)) return line.op;
+  const winRate = line.wins / Math.max(1, line.gp);
+  return round1(clamp(4.7 + winRate * 2.2 + ((line.mvp - 50) / 35) * 1.4, 1.0, 10.0));
 }
 
 /**

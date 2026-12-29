@@ -2,9 +2,9 @@ import { TEXT } from '../../data/seasonEventText';
 import { teamRivalryKey } from '../rivalries';
 import { Ctx, EventModule, nextMatch } from './common';
 
-export const SHOOT_DAYS = [10, 12, 15];
+export const SHOOT_DAYS = [12, 16, 19];
 export const SHOOT_CASH = 75;
-const AI_DAY = 12;
+const AI_DAY = 16;
 /** AI teams take the money when they are short of it. */
 const AI_SHORT = 600;
 

@@ -48,7 +48,7 @@ import {
   tradeAcceptRatio,
 } from './aiStrategy';
 import { CLASH_DAY, clashOn, openClash, playClashDay } from './clash';
-import { cloneState } from './cloneState';
+import { cloneState, reuse } from './cloneState';
 import {
   academyGrowth,
   academyMidseason,
@@ -76,7 +76,7 @@ import {
   UNLIMITED_IMPORTS,
 } from './imports';
 import { ABROAD_TID, openWinterMarket, runAiCrossRegionBuyouts, settleIntlBid } from './transfers';
-import { seriesLineup } from './benchCalls';
+import { applyRegularFatigue, recoverLeagueFatigue, regularLineup, seriesLineup } from './benchCalls';
 import {
   canAfford,
   chargeIfSeasonPaid,
@@ -555,7 +555,7 @@ export function generatePlayer(params: {
 }
 
 /**
- * Generate double round-robin schedule for all teams (22 games each for 12 teams).
+ * Generate double round-robin schedule for all teams (30 games each for 16 teams).
  */
 export function generateRegularSeasonSchedule(teams: Team[], season: number): ScheduleGame[] {
   const tids = teams.map((t) => t.tid);
@@ -565,7 +565,7 @@ export function generateRegularSeasonSchedule(teams: Team[], season: number): Sc
   const schedule: ScheduleGame[] = [];
   const arr = [...tids];
 
-  // First half, then second half with swapped sides (days 1..11 and 12..22 for 12 teams)
+  // First half, then second half with swapped sides (days 1..15 and 16..30 for 16 teams)
   for (let half = 0; half < 2; half++) {
     const work = [...arr];
     for (let r = 0; r < rounds; r++) {
@@ -659,14 +659,14 @@ function buildLeague(options?: NewLeagueOptions): LeagueState {
   // contenders sit around 58-63 OVR, rebuilders around 45-49 OVR, with rare 70s stars & 1-2 80s superstars!
   const teamTargetOvrs = teams.map((_, idx) => {
     if (idx === userTid) return 51;
-    const spread = [61, 59, 57, 55, 54, 53, 51, 50, 49, 47, 46, 45];
+    const spread = [62, 60, 58, 57, 55, 54, 53, 52, 51, 50, 49, 48, 47, 46, 45, 44];
     return spread[idx % spread.length];
   });
 
-  // Seed 2 franchise superstars (78-83 OVR) and 6 stars (69-75 OVR) across non-user teams
+  // Seed 2 franchise superstars (78-83 OVR) and 8 stars (69-75 OVR) across non-user teams
   const starSlots = new Map<string, number>();
   let seededStars = 0;
-  for (let idx = 0; idx < teams.length && seededStars < 8; idx++) {
+  for (let idx = 0; idx < teams.length && seededStars < 10; idx++) {
     if (idx === userTid) continue;
     const slot = seededStars % 5;
     starSlots.set(`${idx}-${slot}`, seededStars < 2 ? randInt(78, 83) : randInt(69, 75));
@@ -738,12 +738,15 @@ function buildLeague(options?: NewLeagueOptions): LeagueState {
         delete p.rumor;
         ensureTraits(p);
       }
+      if (!p.secondaryRole && Math.random() < 0.4) {
+        p.secondaryRole = randItem(ROLES.filter((r) => r !== p.role));
+      }
       players.push(p);
     }
   }
 
-  // Generate 45 Free Agents (raw youth 34-47, average pros 46-56, occasional 58-66 mercenaries)
-  for (let i = 0; i < 45; i++) {
+  // Generate 60 Free Agents (raw youth 34-47, average pros 46-56, occasional 58-66 mercenaries)
+  for (let i = 0; i < 60; i++) {
     const role = ROLES[i % 5];
     const roll = Math.random();
     const isMercenary = roll < 0.18;
@@ -1763,6 +1766,7 @@ export function simNextDay(state: LeagueState): LeagueState {
       next.playoffs = buildPlayoffBracket(next);
       next.regularAwards = computeRegularAwards(next);
       next.phase = 'PLAYOFFS';
+      recoverLeagueFatigue(next, 100);
       clearMatchPlan(next);
       syncSeriesCalls(next);
       next.events.push({
@@ -1804,8 +1808,9 @@ export function simNextDay(state: LeagueState): LeagueState {
     for (const sg of todaysGames) {
       const blueTeam = next.teams.find((t) => t.tid === sg.blueTid)!;
       const redTeam = next.teams.find((t) => t.tid === sg.redTid)!;
-      const blueStarters = eventLineup(next, sg.blueTid, ensureTeamStarters(next, sg.blueTid));
-      const redStarters = eventLineup(next, sg.redTid, ensureTeamStarters(next, sg.redTid));
+      const impCap = importCap(next);
+      const blueStarters = regularLineup(next, sg.blueTid, eventLineup(next, sg.blueTid, ensureTeamStarters(next, sg.blueTid)), impCap);
+      const redStarters = regularLineup(next, sg.redTid, eventLineup(next, sg.redTid, ensureTeamStarters(next, sg.redTid)), impCap);
 
       const plans: [GamePlan, GamePlan] = [planFor(next, blueTeam, redTeam, targetDay), planFor(next, redTeam, blueTeam, targetDay)];
       const game = simulateGame({
@@ -1833,6 +1838,8 @@ export function simNextDay(state: LeagueState): LeagueState {
       sg.gid = game.gid;
       next.games.push(game);
       recordGameStatsIntoState(next, game);
+      applyRegularFatigue(next, sg.blueTid, new Set(blueStarters.map((p) => p.pid)));
+      applyRegularFatigue(next, sg.redTid, new Set(redStarters.map((p) => p.pid)));
       spendPressEdges(next, game);
     }
 
@@ -1840,7 +1847,8 @@ export function simNextDay(state: LeagueState): LeagueState {
     // The table means nothing until a few matches are in
     if (mine && targetDay > 3) mine.moved = [placeBefore, place()];
 
-    if (targetDay === 11) {
+    if (targetDay === CLASH_DAY) {
+      recoverLeagueFatigue(next, 25);
       next.events.push(...holdMidseason(next));
       awardEpithets(next);
       reviewPlansMidseason(next);
@@ -1852,14 +1860,14 @@ export function simNextDay(state: LeagueState): LeagueState {
     delete next.buyoutBid;
     openEvening(next);
     openMystery(next);
-    if (targetDay === 11) runAiBuyouts(next, tidyRoster);
+    if (targetDay === CLASH_DAY) runAiBuyouts(next, tidyRoster);
     if (TRADE_DAYS.includes(targetDay)) {
       runTradeWindow(next);
       gmComesCalling(next);
     }
 
     // Refresh strategies & check star ambition / trade requests periodically during the regular season
-    if (targetDay % 4 === 0 || targetDay === 14) {
+    if (targetDay % 5 === 0 || targetDay === CLASH_DAY) {
       refreshAllTeamStrategies(next);
       const ambEvents = evaluateStarAmbition(next);
       next.events.push(...ambEvents);
@@ -1888,6 +1896,7 @@ export function simNextDay(state: LeagueState): LeagueState {
       next.playoffs = buildPlayoffBracket(next);
       next.regularAwards = computeRegularAwards(next);
       next.phase = 'PLAYOFFS';
+      recoverLeagueFatigue(next, 100);
       clearMatchPlan(next);
       syncSeriesCalls(next);
       next.events.push({
@@ -1949,7 +1958,7 @@ export function simDays(state: LeagueState, count: number): LeagueState {
   let cur = state;
   const startPhase = state.phase;
   for (let i = 0; i < count; i++) {
-    cur = simNextDay(cur);
+    cur = simNextDay(cur === state ? cur : reuse(cur));
     if (cur.phase !== startPhase) break;
   }
   return cur;
@@ -1960,7 +1969,7 @@ export function simToPhaseEnd(state: LeagueState): LeagueState {
   const startPhase = state.phase;
   let guard = 0;
   while (cur.phase === startPhase && guard < 40) {
-    cur = simNextDay(cur);
+    cur = simNextDay(cur === state ? cur : reuse(cur));
     guard++;
   }
   return cur;
@@ -2179,17 +2188,17 @@ function runAiOffseasonSignings(state: LeagueState): void {
 /** Cash an AI team tries to keep back under a real budget. */
 const AI_RESERVE = 250;
 
-/** Rookies per offseason, enough to replace retirements across 12 teams. */
-export const ROOKIE_CLASS_SIZE = 18;
+/** Rookies per offseason, enough to replace retirements across 16 teams. */
+export const ROOKIE_CLASS_SIZE = 24;
 
 /**
- * Add next season's rookies to free agency. They start raw (34 to 46 OVR), with 4 or 5 at 70+ POT
+ * Add next season's rookies to free agency. They start raw (34 to 46 OVR), with 5 to 7 at 70+ POT
  * and about 1 of those at 80+. Academies raise the rest of each generation. A ready-now rookie turns up about once every four years.
  */
 export function addRookieClass(state: LeagueState): void {
   const usedIgns = new Set(state.players.map((p) => p.ign.toLowerCase()));
   const elite = randItem([0, 1, 1, 2]);
-  const strong = randInt(4, 5);
+  const strong = randInt(5, 7);
   const pots = Array.from({ length: ROOKIE_CLASS_SIZE }, (_, i) =>
     i < elite ? randInt(80, 89) : i < strong ? randInt(70, 79) : randInt(48, 69)
   );
@@ -2268,6 +2277,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     writeLetters(next);
     eventsSeasonStart(next, eventTools);
     openAbroad(next);
+    recoverLeagueFatigue(next, 100);
     next.phase = 'REGULAR_SEASON';
     return next;
   }
@@ -3238,20 +3248,21 @@ export function godModeEditTeam(
 export function godModeAutoPlaySeasons(state: LeagueState, seasonsCount: number): LeagueState {
   const count = clamp(Math.round(seasonsCount), 1, 15);
   const userSpectatorMode = state.settings.spectatorMode;
-  let cur: LeagueState = { ...state, settings: { ...state.settings, spectatorMode: true } };
+  let cur: LeagueState = cloneState(state);
+  cur.settings.spectatorMode = true;
   const targetSeason = state.season + count;
   let guard = 0;
 
   while (cur.season < targetSeason && guard < count * 120) {
     if (cur.phase === 'PRESEASON') {
-      cur = advancePhase(cur);
+      cur = advancePhase(reuse(cur));
     } else if (cur.phase === 'REGULAR_SEASON' || cur.phase === 'PLAYOFFS' || cur.phase === 'WORLDS_QUALIFIER') {
-      cur = simToPhaseEnd(cur);
+      cur = simToPhaseEnd(reuse(cur));
     } else if (cur.phase === 'WORLDS') {
-      cur = simRemainingWorlds(cur);
+      cur = simRemainingWorlds(reuse(cur));
     } else {
       // WORLDS_PREP / RESIGNING / FREE_AGENCY
-      cur = advancePhase(cur);
+      cur = advancePhase(reuse(cur));
     }
     guard++;
   }

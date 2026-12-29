@@ -250,6 +250,13 @@ export interface RoleAdaptState {
   seasonsByRole?: Partial<Record<Role, number>>;
 }
 
+export type AcademyMold =
+  | 'lane_bully'
+  | 'teamfight_carry'
+  | 'macro_brain'
+  | 'mechanical_prodigy'
+  | 'flex_sub';
+
 export interface Player {
   pid: number;
   firstName: string;
@@ -303,6 +310,16 @@ export interface Player {
   rosterPay?: number;
   /** Club whose academy raised them, until they leave it. */
   homegrownTid?: number;
+  /** Targeted training mold chosen while in the academy. */
+  academyMold?: AcademyMold;
+  /** Target secondary role when training under the flex_sub mold. */
+  academySecondaryRole?: Role;
+  /** Completed seasons spent training under the current academy mold. */
+  academyMoldYears?: number;
+  /** Regular-season fatigue (0..100). */
+  fatigue?: number;
+  /** Manual request to rest the starter for the next regular-season game. */
+  restNextGame?: boolean;
   /** Hidden until confirmed. */
   traits?: PlayerTrait[];
   /** An analyst's guess about a young player, not always right. */
@@ -655,7 +672,11 @@ export type TeamIconId =
   | 'wolf'
   | 'harbour'
   | 'sun'
-  | 'ray';
+  | 'ray'
+  | 'gryphon'
+  | 'valkyrie'
+  | 'hawk'
+  | 'phoenix';
 
 export const TEAM_ICON_LABELS: Record<TeamIconId, string> = {
   storm: 'Storm Lightning',
@@ -692,6 +713,10 @@ export const TEAM_ICON_LABELS: Record<TeamIconId, string> = {
   harbour: 'Harbour Junk',
   sun: 'Radiant Sun',
   ray: 'Manta Ray',
+  gryphon: 'Gryphon Crest',
+  valkyrie: 'Valkyrie Winged Helm',
+  hawk: 'Swooping Hawk',
+  phoenix: 'Rising Phoenix',
 };
 
 export interface Team {
@@ -730,6 +755,8 @@ export interface Team {
   academyLevel?: 1 | 2 | 3;
   /** Academy level the club pays for each season. The real one moves a step a year toward it. */
   academyPlan?: 1 | 2 | 3;
+  /** Role the academy scouts prioritize in incoming youth classes. */
+  academyScoutRole?: Role;
   /** The user's second team this season. */
   academyRecord?: { season: number; wins: number; losses: number };
   retiredNumbers?: RetiredNumber[];
@@ -1476,6 +1503,7 @@ export interface SeasonPlayerLine {
   csm: number;
   gd15: number;
   mvp: number;
+  op?: number;
   kp: number; // 0 to 1
 }
 

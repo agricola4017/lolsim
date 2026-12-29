@@ -100,6 +100,7 @@ export interface FreeAgentsViewProps {
   onComparePlayer: (pid: number) => void;
   onQuickScoutPlayer?: (pid: number) => void;
   onBuyoutAbroad?: (clubId: string, rivalPid: number) => void;
+  onSellAbroad?: (pid: number, clubId: string) => void;
   onNavigate?: (target: string) => void;
 }
 
@@ -148,6 +149,7 @@ export function FreeAgentsView({
   onComparePlayer,
   onQuickScoutPlayer,
   onBuyoutAbroad,
+  onSellAbroad,
   onNavigate,
 }: FreeAgentsViewProps) {
   const [localUi, setLocalUi] = useState<FreeAgentsUiState>(() => ({
@@ -478,7 +480,7 @@ export function FreeAgentsView({
             className={`tab-btn${marketTab === 'transfers' ? ' active' : ''}`}
             onClick={() => setMarketTab('transfers')}
           >
-            {transferWindowOpen ? 'Transfers (Live)' : 'Transfers'}
+            {transferWindowOpen ? 'Transfers (Buy & Sell)' : 'Transfers'}
             {transferWindowOpen && (
               <span
                 className="badge"
@@ -501,6 +503,7 @@ export function FreeAgentsView({
           state={state}
           onNavigate={onNavigate}
           onBuyout={onBuyoutAbroad}
+          onSellAbroad={onSellAbroad}
           onSelectPlayer={onSelectPlayer}
         />
       ) : (
@@ -1055,7 +1058,7 @@ export function FreeAgentsView({
                     <span className="badge role-badge" style={{ background: ROLE_BG[p.role] }}>
                       {p.role}
                     </span>
-                    <button type="button" className="player-link" onClick={() => onSelectPlayer(p.pid)}>
+                    <button type="button" className="player-link" data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>
                       {p.ign}
                     </button>
                     <span className="preview-sub">
@@ -1929,6 +1932,7 @@ export function FreeAgentsView({
                 <button
                   type="button"
                   className="btn"
+                  data-hover-pid={p.pid}
                   style={{ width: '100%', minHeight: 44, marginTop: 8 }}
                   onClick={() => onSelectPlayer(p.pid)}
                 >

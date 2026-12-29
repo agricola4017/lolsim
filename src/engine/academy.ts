@@ -1,4 +1,4 @@
-import { LeagueState, Player, ROLES, Team, TimelineEvent } from '../types';
+import { AcademyMold, LeagueState, Player, PlayerArchetype, RatingKey, Role, ROLES, Team, TimelineEvent } from '../types';
 import { canAfford, chargeIfSeasonPaid, hasBudget } from './budget';
 import { cloneState } from './cloneState';
 import { concludeSeasonLoans } from './academyLoans';
@@ -24,9 +24,9 @@ export const PROSPECT_MAX_AGE = 16;
 export const SEND_DOWN_MAX_AGE = 19;
 export const CALL_UP_AGE = 17;
 const ACADEMY_LEAVE_AGE = 20;
-const PROSPECTS_PER_YEAR = 12;
-/** Shares of a youth class with 75+ POT, and with 63+. */
-const KID_BANDS = [0.3, 0.7];
+const PROSPECTS_PER_YEAR = 16;
+/** Shares of a youth class with 72–85 POT, and with 60–71 POT. Remaining 50% are 44–59. */
+const KID_BANDS = [0.16, 0.50];
 /** Rosters this big have no place for a graduate, except the user's. */
 const FULL_ROSTER = 9;
 /** A graduate this good, or with this much potential, joins the roster at 20. */
@@ -49,10 +49,57 @@ export const ACADEMY_LEVELS: Record<
     spread: number;
   }
 > = {
-  1: { cost: 0, growth: 1.6, upTo: 50, spread: 7 },
-  2: { cost: 100, growth: 2.3, upTo: 55, spread: 5 },
-  3: { cost: 200, growth: 3, upTo: 60, spread: 3 },
+  1: { cost: 0, growth: 1.35, upTo: 46, spread: 8 },
+  2: { cost: 100, growth: 1.75, upTo: 51, spread: 5 },
+  3: { cost: 225, growth: 2.15, upTo: 56, spread: 3 },
 };
+
+export interface AcademyMoldInfo {
+  label: string;
+  desc: string;
+  keys: RatingKey[];
+  targetArchetype?: PlayerArchetype;
+}
+
+export const ACADEMY_MOLD_INFO: Record<AcademyMold, AcademyMoldInfo> = {
+  lane_bully: {
+    label: 'Lane Bully',
+    desc: 'Focuses on early pressure, CSing, and laning stats.',
+    keys: ['laning', 'lastHitting', 'skillShots', 'riskTaking'],
+    targetArchetype: 'lane_bully',
+  },
+  teamfight_carry: {
+    label: 'Teamfight Carry',
+    desc: 'Builds late-game 5v5 positioning and damage output.',
+    keys: ['teamFighting', 'positioning', 'fortitude', 'consistency'],
+    targetArchetype: 'teamfight_carry',
+  },
+  macro_brain: {
+    label: 'Macro Brain',
+    desc: 'Develops map awareness, shotcalling, and leadership.',
+    keys: ['awareness', 'leadership', 'teamPlayer', 'consistency'],
+    targetArchetype: 'shotcaller',
+  },
+  mechanical_prodigy: {
+    label: 'Mechanical Prodigy',
+    desc: 'Sharpens raw mechanics, skill shots, and reaction timing.',
+    keys: ['skillShots', 'positioning', 'summonerSpells', 'adaptability'],
+    targetArchetype: 'mechanical_prodigy',
+  },
+  flex_sub: {
+    label: 'Flex Sub',
+    desc: 'Cross-trains a secondary role and boosts adaptability.',
+    keys: ['adaptability', 'teamPlayer', 'awareness', 'consistency'],
+  },
+};
+
+export const ACADEMY_MOLDS: AcademyMold[] = [
+  'lane_bully',
+  'teamfight_carry',
+  'macro_brain',
+  'mechanical_prodigy',
+  'flex_sub',
+];
 
 /** Seasons in a first professional deal. */
 export const PRO_YEARS = 4;
@@ -66,7 +113,7 @@ const POACH_CHANCE = 0.35;
 /** Share of the usual price a homegrown player asks for, until they leave. */
 const HOMEGROWN_SHARE = 0.75;
 /** Matches in each half of the second team's season. */
-const HALF_SEASON = 11;
+const HALF_SEASON = 15;
 /** Cash a rival keeps back when it pays for its academy. */
 const AI_RESERVE = 250;
 
@@ -106,18 +153,21 @@ export function refreshProspects(state: LeagueState, season: number): void {
   state.players = state.players.filter((p) => p.tid !== ACADEMY_TID || p.academyTid !== undefined);
   const usedIgns = new Set(state.players.map((p) => p.ign.toLowerCase()));
   const archetypes = ['exciting_newbie', 'mechanical_prodigy', 'late_bloomer', 'lane_bully', 'teamfight_carry'] as const;
+  const userTeam = state.settings.spectatorMode ? undefined : state.teams.find((t) => t.tid === state.userTid);
+  const scoutRole = userTeam?.academyScoutRole;
   for (let i = 0; i < PROSPECTS_PER_YEAR; i++) {
-    // Three in ten have a real ceiling
+    // 16% high-ceiling (72-85), 34% solid (60-71), 50% developmental (44-59)
     const roll = Math.random();
     const targetPot = Math.round(
-      roll < KID_BANDS[0] ? 75 + Math.random() * 13 : roll < KID_BANDS[1] ? 63 + Math.random() * 11 : 45 + Math.random() * 17
+      roll < KID_BANDS[0] ? 72 + Math.random() * 13 : roll < KID_BANDS[1] ? 60 + Math.random() * 11 : 44 + Math.random() * 15
     );
+    const role = i >= 10 && i < 15 && scoutRole ? scoutRole : ROLES[i % 5];
     const player = generatePlayer({
       pid: state.nextPid++,
       season,
-      role: ROLES[i % 5],
+      role,
       age: 15 + Math.floor(Math.random() * 2),
-      targetOvr: 18 + Math.floor(Math.random() * 13),
+      targetOvr: 16 + Math.floor(Math.random() * 11),
       exactOvr: true,
       targetPot,
       archetype: archetypes[Math.floor(Math.random() * archetypes.length)],
@@ -131,6 +181,43 @@ export function refreshProspects(state: LeagueState, season: number): void {
     state.players.push(player);
   }
   state.prospectSeason = season;
+}
+
+export function setAcademyScoutRole(state: LeagueState, tid: number, role?: Role): LeagueState {
+  const next = cloneState(state);
+  const team = next.teams.find((t) => t.tid === tid);
+  if (!team) return state;
+  if (role) team.academyScoutRole = role;
+  else delete team.academyScoutRole;
+  return next;
+}
+
+export function setAcademyMold(
+  state: LeagueState,
+  pid: number,
+  mold?: AcademyMold,
+  secondaryRole?: Role
+): LeagueState {
+  const next = cloneState(state);
+  const player = inAcademy(next, pid);
+  if (!player) return state;
+  if (!mold) {
+    delete player.academyMold;
+    delete player.academySecondaryRole;
+    delete player.academyMoldYears;
+    return next;
+  }
+  if (player.academyMold !== mold) {
+    player.academyMoldYears = 0;
+  }
+  player.academyMold = mold;
+  if (mold === 'flex_sub') {
+    const fallback = ROLES[(ROLES.indexOf(player.role) + 1) % ROLES.length];
+    player.academySecondaryRole = secondaryRole && secondaryRole !== player.role ? secondaryRole : fallback;
+  } else {
+    delete player.academySecondaryRole;
+  }
+  return next;
 }
 
 /** Why a player can't join a team's academy, or undefined if they can. */

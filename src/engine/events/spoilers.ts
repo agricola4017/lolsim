@@ -3,7 +3,7 @@ import { teamRivalryKey, heatToTier } from '../rivalries';
 import { EventModule, gamesLeft, regularGames } from './common';
 import { raceStatus } from './race';
 
-const FIRST_DAY = 15;
+const FIRST_DAY = 20;
 const EXTRA_HEAT = 8;
 
 export const spoilers: EventModule = {

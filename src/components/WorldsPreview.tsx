@@ -220,7 +220,7 @@ export const WorldsPreview: React.FC<{
         </button>
       );
     }
-    return <strong>{p.ign}</strong>;
+    return <strong data-hover-pid={p.pid}>{p.ign}</strong>;
   };
 
   return (

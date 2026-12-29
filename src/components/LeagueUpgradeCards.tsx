@@ -21,7 +21,7 @@ export interface LeagueUpgradeCardsProps {
   onCompetitive: (accept: boolean) => void;
 }
 
-/** Optional one-time changes offered to leagues that started before 12 teams and slower growth. */
+/** Optional one-time changes offered to leagues that started before 16 teams and slower growth. */
 export const LeagueUpgradeCards: React.FC<LeagueUpgradeCardsProps> = ({
   state,
   onAddClubs,
@@ -103,7 +103,7 @@ export const LeagueUpgradeCards: React.FC<LeagueUpgradeCardsProps> = ({
               className="btn btn-success"
               onClick={() => onAddClubs(keptOnTeam)}
             >
-              Add Both Clubs
+              {clubs.length === 2 ? 'Add Both Clubs' : `Add ${clubs.length} Clubs`}
             </button>
             <button type="button" className="btn" onClick={onDeclineClubs}>
               Not This Year

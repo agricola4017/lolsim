@@ -1,4 +1,5 @@
 import { GamePlayerBox, LeagueState } from '../types';
+import { computeGameOpggRatings } from './opggRatings';
 
 export interface PlayerRecentGame {
   gid: number;
@@ -15,6 +16,7 @@ export interface PlayerRecentGame {
   csm: number;
   gd15: number;
   mvpScore: number;
+  opScore: number;
 }
 
 export interface PlayerLastNStats {
@@ -29,6 +31,7 @@ export interface PlayerLastNStats {
   avgCsm: number;
   avgGd15: number;
   avgMvp: number;
+  avgOp: number;
   trend: 'hot' | 'steady' | 'cold' | 'none';
   games: PlayerRecentGame[];
 }
@@ -57,6 +60,7 @@ export function getPlayerLastNStats(
     }
     if (!pb) continue;
 
+    const opScore = computeGameOpggRatings(g).get(pid)?.score ?? 5.0;
     recent.push({
       gid: g.gid,
       season: g.season,
@@ -72,6 +76,7 @@ export function getPlayerLastNStats(
       csm: Math.round((pb.cs / Math.max(1, g.durationMin)) * 10) / 10,
       gd15: pb.goldDiff15,
       mvpScore: pb.mvpScore,
+      opScore,
     });
   }
 
@@ -91,6 +96,7 @@ export function getPlayerLastNStats(
       avgCsm: 0,
       avgGd15: 0,
       avgMvp: 0,
+      avgOp: 0,
       trend: 'none',
       games: [],
     };
@@ -104,6 +110,7 @@ export function getPlayerLastNStats(
   let csmSum = 0;
   let gd15Sum = 0;
   let mvpSum = 0;
+  let opSum = 0;
 
   for (const g of games) {
     if (g.won) wins++;
@@ -114,10 +121,12 @@ export function getPlayerLastNStats(
     csmSum += g.csm;
     gd15Sum += g.gd15;
     mvpSum += g.mvpScore;
+    opSum += g.opScore;
   }
 
   const kda = Math.round(((kills + assists) / Math.max(1, deaths)) * 100) / 100;
   const avgMvp = Math.round((mvpSum / gp) * 10) / 10;
+  const avgOp = Math.round((opSum / gp) * 10) / 10;
   const winRate = wins / gp;
   const trend: PlayerLastNStats['trend'] =
     gp >= 3 && (kda >= 4.5 || (winRate >= 0.75 && avgMvp >= 62))
@@ -138,6 +147,7 @@ export function getPlayerLastNStats(
     avgCsm: Math.round((csmSum / gp) * 10) / 10,
     avgGd15: Math.round(gd15Sum / gp),
     avgMvp,
+    avgOp,
     trend,
     games,
   };

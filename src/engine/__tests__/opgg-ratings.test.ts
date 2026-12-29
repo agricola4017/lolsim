@@ -7,7 +7,8 @@ import { ResultBanner } from '../../components/ResultBanner';
 import { GamePlayerBox, GameRecord, LeagueState } from '../../types';
 import { withSeed } from '../../utils/seededRandom';
 import { createNewLeague, simNextDay } from '../league';
-import { computeGameOpggRatings, getGameAce } from '../opggRatings';
+import { computeGameOpggRatings, getGameAce, playerLineOp } from '../opggRatings';
+import { getPlayerLastNStats } from '../trends';
 
 const makeBox = (patch: Partial<GamePlayerBox> & { pid: number; ign: string; role: GamePlayerBox['role'] }): GamePlayerBox => ({
   champId: 'ahri',
@@ -159,6 +160,14 @@ describe('OP.GG-style match ratings', () => {
     expect(boxHtml).toContain('box-dmg-card');
     expect(boxHtml).toContain('Damage to Champions');
     expect(boxHtml).toContain('box-dmg-bar');
+    expect(boxHtml).not.toContain('MVP score');
+
+    const lineWithOp = { op: 8.4, mvpScore: 90, gp: 1, kills: 3, deaths: 1, assists: 6 } as any;
+    expect(playerLineOp(lineWithOp)).toBe(8.4);
+    const legacyLine = { mvp: 100, wins: 1, gp: 1, kills: 3, deaths: 1, assists: 6 } as any;
+    const legacyOp = playerLineOp(legacyLine);
+    expect(legacyOp).toBeGreaterThanOrEqual(1.0);
+    expect(legacyOp).toBeLessThanOrEqual(10.0);
 
     const bannerHtml = renderToStaticMarkup(
       createElement(ResultBanner, { state, game, onSelectPlayer: () => {} })
@@ -167,6 +176,9 @@ describe('OP.GG-style match ratings', () => {
     expect(bannerHtml).toContain('ACE');
 
     const samplePid = game.blue.players[0].pid;
+    const last5 = getPlayerLastNStats(state, samplePid, 5);
+    expect(last5.avgOp).toBeGreaterThanOrEqual(1.0);
+    expect(last5.avgOp).toBeLessThanOrEqual(10.0);
     const recentHtml = renderToStaticMarkup(
       createElement(RecentMatchups, { state, pid: samplePid, gids: [game.gid] })
     );

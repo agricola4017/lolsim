@@ -37,7 +37,7 @@ describe('Season and Worlds reviews', () => {
     expect(report.form).toHaveLength(report.record.wins + report.record.losses);
     expect(report.players.length).toBeGreaterThanOrEqual(5);
     expect(report.moments.length).toBeGreaterThan(2);
-    expect(report.opponents.length).toBe(11);
+    expect(report.opponents.length).toBe(15);
     expect(report.story.length).toBeGreaterThan(2);
     expect(JSON.stringify(report)).not.toMatch(/NaN|Infinity|\?\?\?/);
   });

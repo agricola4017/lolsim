@@ -50,7 +50,7 @@ export const QuickPlayerModal: React.FC<QuickPlayerModalProps> = ({
     <div className="lolsim-modal-backdrop" onClick={onClose}>
       <div
         className="lolsim-modal-card"
-        style={{ maxWidth: 460, animation: 'none' }}
+        style={{ maxWidth: 520, animation: 'none' }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -166,7 +166,7 @@ export const QuickPlayerModal: React.FC<QuickPlayerModalProps> = ({
                 </strong>
               </span>
               <span>
-                {last5.kda.toFixed(2)} KDA · {last5.avgDpm} DPM · {formatSigned(last5.avgGd15)} GD@15
+                {last5.kda.toFixed(2)} KDA · {last5.avgDpm} DPM · {formatSigned(last5.avgGd15)} GD@15 · OP {last5.avgOp.toFixed(1)}
               </span>
             </div>
           )}

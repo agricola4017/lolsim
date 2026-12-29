@@ -3,7 +3,7 @@ import { evaluateMatchStakes } from '../engine/rivalries';
 import { getTeamStarters } from '../engine/ratings';
 import { COUNTER_EDGE, habitOf, planOdds } from '../engine/matchPlans';
 import { bigStageLine, STYLE_NAMES, styleOf, STYLES, teamEdge } from '../engine/meta';
-import { freshness, matchesInSeries } from '../engine/benchCalls';
+import { freshness, matchesInSeries, regularFreshness } from '../engine/benchCalls';
 import { GamePlan, LeagueState } from '../types';
 
 interface Props {
@@ -110,6 +110,27 @@ export const GamePlanRow: React.FC<Props> = ({ state, onChoose, onSetManualBench
         {chosen[2]} {chosen[0] ? `Beating their plan adds ${COUNTER_EDGE} points of win chance.` : `Your style is ${STYLE_NAMES[styleOf(team)]}.`}
         {note && ` ${note}.`}
       </div>
+      {state.phase === 'REGULAR_SEASON' && (
+        <div className="row-wrap" style={{ gap: 10, marginTop: 6, alignItems: 'center' }}>
+          <label className="row-wrap" style={{ gap: 6, fontSize: 12.5 }}>
+            <input
+              type="checkbox"
+              checked={!team.manualBench}
+              onChange={(e) => onSetManualBench(!e.target.checked)}
+            />
+            Coaches rest tired starters
+          </label>
+          <span className="preview-sub" style={{ fontSize: 11.5 }}>
+            Energy:{' '}
+            {getTeamStarters(state.players, team.tid)
+              .map((p) => {
+                const pct = Math.round(regularFreshness(p) * 100);
+                return `${p.ign} ${pct}%${p.restNextGame ? ' (resting)' : ''}`;
+              })
+              .join(' · ')}
+          </span>
+        </div>
+      )}
     </div>
   );
 };

@@ -191,7 +191,7 @@ describe('What reaches Worlds', () => {
     expect(abroad.map((p) => p.id)).toEqual(abroadQualified(s));
     for (const p of abroad) {
       const row = abroadTable(s, leagueOfClub(p.id)).find((r) => r.id === p.id)!;
-      expect(row.wins + row.losses).toBe(22);
+      expect(row.wins + row.losses).toBe(30);
       expect(p.blurb!.record).toBe(`${row.wins}–${row.losses}`);
     }
     expect(worlds.participants.at(-1)!.id.startsWith('wild')).toBe(true);

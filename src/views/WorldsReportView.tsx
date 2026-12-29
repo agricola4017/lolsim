@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { GameLink, Jumps, SeasonPicker, Section, Table, Tiles } from '../components/report/parts';
 import { Record2 } from '../engine/seasonReport';
+import { playerLineOp } from '../engine/opggRatings';
 import { worldsPlace, worldsReward } from '../engine/worldsFinish';
 import { isSwiss } from '../engine/worldsFormat';
 import { getWorldsReport, listWorldsSeasons, WorldsReport, WorldsRunSeries } from '../engine/worldsReport';
@@ -46,7 +47,7 @@ export const WorldsReportView: React.FC<Props> = ({ state, onSelectPlayer, onSel
         {p.ign}
       </button>
     ) : (
-      <strong>{p.ign}</strong>
+      <strong data-hover-pid={p.pid}>{p.ign}</strong>
     );
   // Old matches are dropped to keep saves small, so only link the ones still here
   const link = (gid: number) => (findGame(state, gid) ? <GameLink gid={gid} onSelect={onSelectGame} /> : null);
@@ -126,7 +127,7 @@ export const WorldsReportView: React.FC<Props> = ({ state, onSelectPlayer, onSel
 
       {you && report.players.length > 0 && (
         <Section id="wr-players" title="Your players at Worlds" sub="Against their own regular season.">
-          <div className="preview-grid">
+          <div className="report-player-grid">
             {report.players.map(({ worlds: w, season: s }) => (
               <PlayerCompare key={w.pid} w={w} s={s} name={name(w)} />
             ))}
@@ -311,19 +312,22 @@ const PlayerCompare: React.FC<{ w: SeasonPlayerLine; s?: SeasonPlayerLine; name:
     ['KDA', kda, (v) => v.toFixed(2)],
     ['DPM', (p) => p.dpm, (v) => String(Math.round(v))],
     ['CS/min', (p) => p.csm, (v) => v.toFixed(1)],
-    ['Gold diff @15', (p) => p.gd15, (v) => formatSigned(Math.round(v))],
+    ['Gold @15', (p) => p.gd15, (v) => formatSigned(Math.round(v))],
     ['Kill part.', (p) => p.kp, (v) => `${Math.round(v * 100)}%`],
-    ['MVP score', (p) => p.mvp, (v) => v.toFixed(1)],
+    ['OP', playerLineOp, (v) => v.toFixed(1)],
   ];
   const better = s ? rows.filter(([, of]) => of(w) > of(s)).length : 0;
   return (
     <div className="card">
-      <div className="card-title">
+      <div className="card-title" style={{ flexWrap: 'wrap', gap: 6 }}>
         <span>
           {w.role} · {name}
         </span>
         {s && (
-          <span className={`pick-result ${better >= 4 ? 'right' : better <= 2 ? 'wrong' : ''}`}>
+          <span
+            className={`pick-result ${better >= 4 ? 'right' : better <= 2 ? 'wrong' : ''}`}
+            style={{ whiteSpace: 'nowrap' }}
+          >
             {better >= 4 ? 'Stepped up' : better <= 2 ? 'Fell off' : 'Held level'}
           </span>
         )}
@@ -331,26 +335,28 @@ const PlayerCompare: React.FC<{ w: SeasonPlayerLine; s?: SeasonPlayerLine; name:
       <p>
         {w.wins}–{w.gp - w.wins} in {w.gp} games · {w.kills}/{w.deaths}/{w.assists}
       </p>
-      <table className="z-table" style={{ width: '100%' }}>
-        <thead>
-          <tr>
-            <th>Stat</th>
-            <th className="num">Worlds</th>
-            <th className="num">Season</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(([label, of, show]) => (
-            <tr key={label}>
-              <td>{label}</td>
-              <td className="num">
-                <strong className={s ? `pick-result ${of(w) >= of(s) ? 'right' : 'wrong'}` : undefined}>{show(of(w))}</strong>
-              </td>
-              <td className="num">{s ? show(of(s)) : '—'}</td>
+      <div className="table-wrap">
+        <table className="z-table" style={{ width: '100%' }}>
+          <thead>
+            <tr>
+              <th>Stat</th>
+              <th className="num">Worlds</th>
+              <th className="num">Season</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map(([label, of, show]) => (
+              <tr key={label}>
+                <td>{label}</td>
+                <td className="num">
+                  <strong className={s ? `pick-result ${of(w) >= of(s) ? 'right' : 'wrong'}` : undefined}>{show(of(w))}</strong>
+                </td>
+                <td className="num">{s ? show(of(s)) : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 };

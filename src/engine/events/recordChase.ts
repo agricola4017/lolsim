@@ -2,7 +2,7 @@ import { Player } from '../../types';
 import { TEXT } from '../../data/seasonEventText';
 import { Ctx, EventModule, gamesLeft, gamesPlayed } from './common';
 
-export const RECORD_DAY = 18;
+export const RECORD_DAY = 24;
 /** How close to the record counts as chasing it. */
 const NEAR = 0.85;
 

@@ -302,7 +302,7 @@ export function updateHomeHighlights(state: LeagueState): void {
     }
   }
 
-  if (state.day >= 12 && !seen.has('expiring:midseason')) {
+  if (state.day >= 16 && !seen.has('expiring:midseason')) {
     const expiringCount = state.players.filter(
       (p) =>
         p.tid === state.userTid &&

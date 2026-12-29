@@ -13,7 +13,7 @@ import {
   isResident,
   starterImportCount,
 } from '../../engine/imports';
-import { abroadTargets, abroadTransferProblem } from '../../engine/transfers';
+import { abroadTargets, abroadTransferProblem, shopPlayerAbroad } from '../../engine/transfers';
 import { LeagueState, Role, ROLES } from '../../types';
 import { formatMoney, getRatingColor } from '../../utils/format';
 
@@ -21,6 +21,7 @@ export interface TransferMarketTabProps {
   state: LeagueState;
   onNavigate: Navigate;
   onBuyout: (clubId: string, rivalPid: number) => void;
+  onSellAbroad?: (pid: number, clubId: string) => void;
   onSelectPlayer?: (pid: number) => void;
 }
 
@@ -36,9 +37,11 @@ export const TransferMarketTab: React.FC<TransferMarketTabProps> = ({
   state,
   onNavigate,
   onBuyout,
+  onSellAbroad,
   onSelectPlayer,
 }) => {
   const [search, setSearch] = useState('');
+  const [listedPid, setListedPid] = useState<number | null>(null);
   const [leagueFilter, setLeagueFilter] = useState<(typeof LEAGUES)[number]>('ALL');
   const [roleFilter, setRoleFilter] = useState<Role | 'ALL'>('ALL');
   const [minOvr, setMinOvr] = useState<number>(0);
@@ -203,6 +206,20 @@ export const TransferMarketTab: React.FC<TransferMarketTabProps> = ({
   );
 
   const log = useMemo(() => [...(state.transferLog ?? [])].reverse(), [state.transferLog]);
+
+  const userRoster = useMemo(
+    () =>
+      windowOpen && !state.settings.spectatorMode
+        ? state.players
+            .filter((p) => p.tid === state.userTid)
+            .sort((a, b) => a.rosterSlot - b.rosterSlot || b.ratings.ovr - a.ratings.ovr)
+        : [],
+    [state.players, state.userTid, state.settings.spectatorMode, windowOpen]
+  );
+  const listedBids = useMemo(
+    () => (listedPid !== null ? shopPlayerAbroad(state, listedPid) : []),
+    [state, listedPid]
+  );
 
   return (
     <div className="stack">
@@ -587,6 +604,120 @@ export const TransferMarketTab: React.FC<TransferMarketTabProps> = ({
               ))
             )}
           </div>
+
+          {!state.settings.spectatorMode && onSellAbroad && userRoster.length > 0 && (
+            <div className="card home-lines">
+              <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 8 }}>
+                <div>
+                  <div className="card-title" style={{ marginBottom: 4 }}>
+                    <ArrowRightLeft size={16} aria-hidden="true" /> List Your Players Abroad
+                  </div>
+                  <p className="preview-sub" style={{ margin: 0 }}>
+                    Shop any player on your roster to LCK, LPL, LEC, or PCS clubs for a transfer fee and salary relief.
+                    {userRoster.length <= 5 ? ' (Sign a 6th player first to keep a full lineup.)' : ''}
+                  </p>
+                </div>
+              </div>
+              {userRoster.map((p) => {
+                const isOpen = listedPid === p.pid;
+                const locked = Boolean(p.locked) || userRoster.length <= 5;
+                return (
+                  <div key={p.pid} className="stack" style={{ gap: 6, padding: '6px 0', borderTop: '1px solid var(--border)' }}>
+                    <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 8 }}>
+                      <div className="row-wrap" style={{ gap: 8, minWidth: 0 }}>
+                        <span className="home-mark">{p.role}</span>
+                        {onSelectPlayer ? (
+                          <button
+                            type="button"
+                            className="player-link"
+                            data-pid={p.pid}
+                            onClick={() => onSelectPlayer(p.pid)}
+                          >
+                            {p.ign}
+                          </button>
+                        ) : (
+                          <strong data-hover-pid={p.pid}>{p.ign}</strong>
+                        )}
+                        <span className={getRatingColor(p.ratings.ovr)} style={{ fontWeight: 700 }}>
+                          {p.ratings.ovr} OVR
+                        </span>
+                        <span className="preview-sub">
+                          POT {p.ratings.pot} · Age {p.age} · {formatMoney(p.contract.amount)}/yr (exp {p.contract.exp})
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className={`btn btn-sm${isOpen ? ' btn-primary' : ''}`}
+                        disabled={locked && !isOpen}
+                        title={
+                          p.locked
+                            ? 'Player is locked'
+                            : userRoster.length <= 5
+                              ? 'Must keep at least 5 players on your roster'
+                              : undefined
+                        }
+                        onClick={() => setListedPid(isOpen ? null : p.pid)}
+                      >
+                        {isOpen ? 'Hide Bids' : 'List Abroad'}
+                      </button>
+                    </div>
+                    {isOpen && (
+                      <div className="stack" style={{ gap: 6, paddingLeft: 12 }}>
+                        {listedBids.length === 0 ? (
+                          <p className="preview-sub" style={{ margin: 0 }}>
+                            No overseas club is currently looking to buy {p.ign}.
+                          </p>
+                        ) : (
+                          listedBids.map((bid) => (
+                            <div
+                              key={bid.club.id}
+                              className="row-wrap"
+                              style={{
+                                justifyContent: 'space-between',
+                                gap: 8,
+                                padding: '6px 10px',
+                                borderRadius: 8,
+                                background: 'var(--bg-surface-alt)',
+                              }}
+                            >
+                              <div className="row-wrap" style={{ gap: 8, minWidth: 0 }}>
+                                <Crest club={bid.club} />
+                                <div className="stack" style={{ gap: 1 }}>
+                                  <div className="row-wrap" style={{ gap: 6 }}>
+                                    <button
+                                      type="button"
+                                      className="player-link"
+                                      onClick={() => onNavigate(`world/${bid.club.id}`)}
+                                    >
+                                      {bid.club.name}
+                                    </button>
+                                    <span className="home-mark">{bid.league}</span>
+                                  </div>
+                                  <span className="preview-sub">
+                                    {bid.reason} · Frees {formatMoney(p.contract.amount)}/yr
+                                  </span>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-primary"
+                                onClick={() => {
+                                  onSellAbroad(p.pid, bid.club.id);
+                                  setListedPid(null);
+                                }}
+                              >
+                                Sell for {formatMoney(bid.fee)}
+                              </button>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </>
       )}
 
@@ -617,11 +748,11 @@ export const TransferMarketTab: React.FC<TransferMarketTabProps> = ({
                 <span className="home-mark">{loan.league}</span>
                 <span className="home-row-text">
                   {onSelectPlayer ? (
-                    <button type="button" className="player-link" onClick={() => onSelectPlayer(p.pid)}>
+                    <button type="button" className="player-link" data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>
                       {p.ign}
                     </button>
                   ) : (
-                    <strong>{p.ign}</strong>
+                    <strong data-hover-pid={p.pid}>{p.ign}</strong>
                   )}{' '}
                   <span className="preview-sub">
                     ({parent?.abbrev ?? 'PRL'} →{' '}

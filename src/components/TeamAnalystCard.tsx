@@ -122,6 +122,7 @@ export const TeamAnalystCardView: React.FC<{
                     <button
                       type="button"
                       className="btn btn-sm"
+                      data-hover-pid={c.pid}
                       style={{ padding: '1px 6px', fontSize: 11, minHeight: 22 }}
                       onClick={() => onSelectPlayer(c.pid!)}
                     >

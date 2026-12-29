@@ -2,7 +2,7 @@ import { Player } from '../../types';
 import { TEXT } from '../../data/seasonEventText';
 import { Ctx, EventModule } from './common';
 
-export const ACADEMY_CUP_DAY = 15;
+export const ACADEMY_CUP_DAY = 20;
 const LUCK = 15;
 
 const academy = (ctx: Ctx, tid: number): Player[] =>

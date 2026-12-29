@@ -9,6 +9,7 @@ import {
   answerKidOffer,
   callUp,
   getAcademy,
+  getProspects,
   graduateAcademies,
   homegrownPrice,
   matchPay,
@@ -17,7 +18,10 @@ import {
   payAcademies,
   poachFee,
   proPay,
+  refreshProspects,
+  setAcademyMold,
   setAcademyPlan,
+  setAcademyScoutRole,
   settleKids,
   signProDeal,
 } from '../academy';
@@ -176,5 +180,42 @@ describe('An older league', () => {
     find(s, pid).academySeason = undefined;
     openAcademies(s);
     expect(find(s, pid).academySeason).toBeUndefined();
+  });
+});
+
+describe('Academy scouting focus and molds', () => {
+  it('biases incoming youth prospects toward the club’s scouted role', () => {
+    const s = setAcademyScoutRole(fresh, fresh.userTid, 'ADC');
+    expect(mine(s).academyScoutRole).toBe('ADC');
+    refreshProspects(s, s.season + 1);
+    const adcCount = getProspects(s).filter((p) => p.role === 'ADC').length;
+    expect(adcCount).toBeGreaterThanOrEqual(7); // 3 base slots + 5 scout-biased slots (10..14)
+    const cleared = setAcademyScoutRole(s, s.userTid, undefined);
+    expect(mine(cleared).academyScoutRole).toBeUndefined();
+  });
+
+  it('unlocks secondaryRole via flex_sub mold and evolves archetype after 2 years under lane_bully', () => {
+    const flex = withKid(16, 85);
+    const flexKid = find(flex.s, flex.pid);
+    flexKid.role = 'MID';
+    delete flexKid.secondaryRole;
+    const molded = setAcademyMold(flex.s, flex.pid, 'flex_sub', 'TOP');
+    academyMidseason(molded);
+    withSeed(77, () => runOffseasonProgression(molded));
+    expect(find(molded, flex.pid).secondaryRole).toBe('TOP');
+    expect(find(molded, flex.pid).academyMoldYears).toBe(1);
+
+    const bully = withKid(16, 85);
+    const bullyKid = find(bully.s, bully.pid);
+    bullyKid.archetype = 'exciting_newbie';
+    const b = setAcademyMold(bully.s, bully.pid, 'lane_bully');
+    academyMidseason(b);
+    withSeed(78, () => runOffseasonProgression(b));
+    expect(find(b, bully.pid).academyMoldYears).toBe(1);
+    b.season += 1;
+    academyMidseason(b);
+    withSeed(79, () => runOffseasonProgression(b));
+    expect(find(b, bully.pid).academyMoldYears).toBe(2);
+    expect(find(b, bully.pid).archetype).toBe('lane_bully');
   });
 });

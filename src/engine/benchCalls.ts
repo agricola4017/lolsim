@@ -1,8 +1,35 @@
-import { LeagueState, Player, PlayoffSeries, ROLES } from '../types';
-import { RATING_KEYS } from './ratings';
+import { LeagueState, Player, PlayoffSeries, Role, ROLES } from '../types';
+import { cloneState } from './cloneState';
+import { isResident } from './imports';
+import { getRoleFitMultiplier, RATING_KEYS } from './ratings';
 
 /** Skill lost per match after the second in a series, for a player with no stamina at all. */
 const FATIGUE_PER_MATCH = 0.05;
+
+/** Regular-season fatigue threshold where coaches rest a starter for a fresh sub. */
+export const AUTO_REST_FATIGUE = 56;
+export const SUB_READY_FATIGUE = 42;
+
+/** Effective role multiplier for a bench substitute filling a given role. */
+export function subRoleFit(sub: Player, role: Role): number {
+  if (sub.role === role) return 1.0;
+  if (sub.secondaryRole === role) return 0.93;
+  if (sub.academyMold === 'flex_sub' || sub.secondaryRole) return 0.84;
+  return 0.78;
+}
+
+/** How much of their skill a player has in a regular-season match given fatigue (0..100). */
+export function regularFreshness(player: Player): number {
+  const f = Math.max(0, Math.min(100, player.fatigue ?? 0));
+  if (f <= 35) return 1;
+  return Math.max(0.84, 1 - ((f - 35) / 65) * 0.14);
+}
+
+/** Fatigue added to a player after playing a regular-season match. */
+export function fatigueGain(player: Player): number {
+  const stamina = Math.max(0, Math.min(100, player.ratings.stamina));
+  return Math.round(14 + ((100 - stamina) / 100) * 14);
+}
 
 export function matchesInSeries(state: LeagueState, series: PlayoffSeries, pid: number): number {
   const gids = new Set(series.gids);
@@ -29,7 +56,7 @@ function tire(player: Player, factor: number): Player {
 
 /**
  * Who plays the next match of a series. Unless the user has taken over, coaches bring on a
- * substitute when a rested one is better than the tired starter.
+ * substitute when a rested one is better than the tired starter (supporting secondary roles).
  */
 export function seriesLineup(
   state: LeagueState,
@@ -40,15 +67,114 @@ export function seriesLineup(
   const team = state.teams.find((t) => t.tid === tid);
   const manual = tid === state.userTid && !state.settings.spectatorMode && team?.manualBench;
   const starting = new Set(starters.map((p) => p.pid));
+  const used = new Set<number>();
   const now = (p: Player) => freshness(p, matchesInSeries(state, series, p.pid));
   return starters.map((starter, slot) => {
+    const role = ROLES[slot];
     let pick = starter;
+    let pickScore = starter.ratings.ovr * now(starter) * getRoleFitMultiplier(starter, role);
     if (!manual) {
       for (const sub of state.players) {
-        if (sub.tid !== tid || starting.has(sub.pid) || sub.role !== ROLES[slot]) continue;
-        if (sub.ratings.ovr * now(sub) > pick.ratings.ovr * now(pick)) pick = sub;
+        if (sub.tid !== tid || starting.has(sub.pid) || used.has(sub.pid)) continue;
+        if (sub.role !== role && sub.secondaryRole !== role) continue;
+        const score = sub.ratings.ovr * now(sub) * getRoleFitMultiplier(sub, role);
+        if (score > pickScore) {
+          pick = sub;
+          pickScore = score;
+        }
       }
     }
+    used.add(pick.pid);
     return tire(pick, now(pick));
   });
+}
+
+/**
+ * Who plays the next regular-season match. Honors manual `restNextGame` flags even when
+ * `manualBench` is on, and otherwise rests starters at fatigue >= AUTO_REST_FATIGUE when a
+ * rested substitute (< SUB_READY_FATIGUE) is available within the import cap.
+ */
+export function regularLineup(
+  state: LeagueState,
+  tid: number,
+  starters: Player[],
+  importLimit = 5
+): Player[] {
+  const team = state.teams.find((t) => t.tid === tid);
+  const manual = tid === state.userTid && !state.settings.spectatorMode && Boolean(team?.manualBench);
+  const startingPids = new Set(starters.map((p) => p.pid));
+  const usedSubs = new Set<number>();
+  const out = [...starters];
+
+  const isImp = (p: Player) => (team ? !isResident(p, team) : false);
+  const countImports = (lineup: Player[]) => lineup.filter(isImp).length;
+
+  for (let slot = 0; slot < out.length; slot++) {
+    const starter = out[slot];
+    const role = ROLES[slot];
+    const wantRest = Boolean(starter.restNextGame);
+    const autoRest = !manual && (starter.fatigue ?? 0) >= AUTO_REST_FATIGUE;
+    if (!wantRest && !autoRest) continue;
+
+    const currentImports = countImports(out);
+    let bestSub: Player | undefined;
+    let bestScore = -1;
+
+    for (const sub of state.players) {
+      if (sub.tid !== tid || startingPids.has(sub.pid) || usedSubs.has(sub.pid)) continue;
+      if (!wantRest && (sub.fatigue ?? 0) >= SUB_READY_FATIGUE) continue;
+      const nextImports = currentImports - (isImp(starter) ? 1 : 0) + (isImp(sub) ? 1 : 0);
+      if (nextImports > importLimit) continue;
+      const fit = subRoleFit(sub, role);
+      const score = sub.ratings.ovr * regularFreshness(sub) * fit;
+      if (score > bestScore) {
+        bestSub = sub;
+        bestScore = score;
+      }
+    }
+
+    if (bestSub) {
+      out[slot] = bestSub;
+      usedSubs.add(bestSub.pid);
+    }
+  }
+
+  return out.map((p) => tire(p, regularFreshness(p)));
+}
+
+/** Update team fatigue after a regular-season game: played players gain fatigue, rested players recover. */
+export function applyRegularFatigue(state: LeagueState, tid: number, playedPids: Set<number>): void {
+  for (const p of state.players) {
+    if (p.tid !== tid) continue;
+    if (playedPids.has(p.pid)) {
+      p.fatigue = Math.min(100, (p.fatigue ?? 0) + fatigueGain(p));
+      if (p.restNextGame) delete p.restNextGame;
+    } else {
+      const recovery = 26 + Math.round((Math.min(100, p.ratings.stamina) / 100) * 14);
+      p.fatigue = Math.max(0, (p.fatigue ?? 0) - recovery);
+      if (p.restNextGame) delete p.restNextGame;
+    }
+  }
+}
+
+/** Recover league-wide regular-season fatigue (e.g., midseason break, playoffs, new season). */
+export function recoverLeagueFatigue(state: LeagueState, amount: number): void {
+  for (const p of state.players) {
+    if (p.fatigue !== undefined && p.fatigue > 0) {
+      p.fatigue = Math.max(0, p.fatigue - amount);
+    }
+    if (amount >= 100 && p.restNextGame) {
+      delete p.restNextGame;
+    }
+  }
+}
+
+/** Toggle a starter's manual rest-next-game flag for the user's team. */
+export function toggleRestNextGame(state: LeagueState, pid: number): LeagueState {
+  const next = cloneState(state);
+  const player = next.players.find((p) => p.pid === pid && p.tid === next.userTid);
+  if (!player) return state;
+  if (player.restNextGame) delete player.restNextGame;
+  else player.restNextGame = true;
+  return next;
 }
