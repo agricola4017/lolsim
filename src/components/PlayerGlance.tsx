@@ -67,6 +67,7 @@ export const PerformanceTable: React.FC<{ state: LeagueState; player: Player }> 
               <th scope="row">
                 {r.label}
                 <small>{r.record}</small>
+                {r.key === 'last' && <FormDots results={last5.games.map((x) => (x.won ? 'W' : 'L'))} />}
               </th>
               <td>{r.stats ? r.stats.gp : 0}</td>
               <td>{r.stats ? r.stats.kda.toFixed(2) : '—'}</td>
@@ -78,12 +79,6 @@ export const PerformanceTable: React.FC<{ state: LeagueState; player: Player }> 
           ))}
         </tbody>
       </table>
-      {last5.gp > 0 && (
-        <div className="glance-form">
-          <span className="preview-sub">Form</span>
-          <FormDots results={last5.games.map((g) => (g.won ? 'W' : 'L'))} />
-        </div>
-      )}
     </div>
   );
 };

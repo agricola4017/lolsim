@@ -7,8 +7,9 @@ import { playerWheel, ratingsWheel } from '../engine/wheel';
 import { isUnseenProspect } from '../engine/origin';
 import { StatWheel } from './StatWheel';
 import { ExternalLink, GitCompare, Star, X } from 'lucide-react';
-import { LeagueState, Player, SKILL_BADGE_INFO } from '../types';
-import { calcPlayerValue } from '../engine/ratings';
+import { LeagueState, Player, RatingKey, SKILL_BADGE_INFO } from '../types';
+import { calcPlayerValue, RATING_GROUPS } from '../engine/ratings';
+import { getYearsStarted } from '../engine/veterancy';
 import { summarizeImpact } from '../engine/impact';
 import { formatMoney, getRoleColor } from '../utils/format';
 import { moodOf } from '../engine/mood';
@@ -30,12 +31,27 @@ export interface QuickPlayerModalProps {
   actions: PlayerAction[];
 }
 
-type PeekTab = 'overview' | 'wheel' | 'career';
+type PeekTab = 'wheel' | 'career';
 const PEEK_TABS: [PeekTab, string][] = [
-  ['overview', 'Overview'],
   ['wheel', 'Stat wheel'],
   ['career', 'Career'],
 ];
+/** Rating names short enough for four columns on a phone. */
+const SHORT_NAMES: Partial<Record<RatingKey, string>> = {
+  adaptability: 'Adapt',
+  fortitude: 'Grit',
+  consistency: 'Steady',
+  teamPlayer: 'Team play',
+  leadership: 'Leader',
+  teamFighting: 'Teamfight',
+  riskTaking: 'Risk',
+  positioning: 'Position',
+  skillShots: 'Skillshot',
+  lastHitting: 'Last hit',
+  summonerSpells: 'Spells',
+  injuryResistance: 'Durable',
+};
+const tone = (value: number) => (value >= 70 ? 'up' : value < 40 ? 'down' : undefined);
 const CAREER_PAGE = 5;
 
 /**
@@ -47,7 +63,7 @@ export const QuickPlayerModal: React.FC<QuickPlayerModalProps> = (props) => {
   return player ? <PeekCard key={player.pid} {...props} player={player} /> : null;
 };
 
-/** Age and performance stay in view; everything else sits behind the tabs. */
+/** Everything worth reading is on the first view; the tabs only open deeper detail. */
 const PeekCard: React.FC<QuickPlayerModalProps & { player: Player }> = ({
   state,
   player,
@@ -57,7 +73,7 @@ const PeekCard: React.FC<QuickPlayerModalProps & { player: Player }> = ({
   onToggleWatch,
   actions,
 }) => {
-  const [tab, setTab] = useState<PeekTab>('overview');
+  const [tab, setTab] = useState<PeekTab | null>(null);
   const [page, setPage] = useState(0);
   const [showRatings, setShowRatings] = useState(false);
   const [overlay, setOverlay] = useState(false);
@@ -130,15 +146,75 @@ const PeekCard: React.FC<QuickPlayerModalProps & { player: Player }> = ({
             <strong>{potText(state, player)}</strong>
           </div>
           <div>
+            <span>
+              <Term of="impact">Impact</Term>
+            </span>
+            <strong>{summarizeImpact(player.stats)?.impact.toFixed(0) ?? '—'}</strong>
+            <small>career</small>
+          </div>
+          <div>
             <span>Pay</span>
             <strong>{formatMoney(player.contract.amount)}</strong>
             {team && <small className={expiring ? 'down' : undefined}>{expiring ? 'expiring' : `to S${player.contract.exp}`}</small>}
+          </div>
+          <div>
+            <span>Value</span>
+            <strong>{calcPlayerValue(player)}</strong>
           </div>
         </div>
 
         <PerformanceTable state={state} player={player} />
 
-        <div className="tabs peek-tabs" role="tablist" aria-label="More about this player">
+        {!unseen && season.mode === 'season' && (
+          <>
+            <div className="peek-label">This season against other {player.role} players, out of 100</div>
+            <div className="peek-versus">
+              {season.axes.map((axis, i) => (
+                <div key={axis}>
+                  <span>{axis}</span>
+                  <strong className={tone(season.values[i])}>{season.values[i]}</strong>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {!unseen && (
+          <div className="peek-groups">
+            {RATING_GROUPS.map((group) => (
+              <div key={group.title}>
+                <div className="peek-label">{group.title}</div>
+                {group.keys.map(({ key, label }) => (
+                  <div key={key} className="peek-rating">
+                    <span>{SHORT_NAMES[key] ?? label}</span>
+                    <strong className={tone(player.ratings[key])}>{player.ratings[key]}</strong>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="peek-about">
+          <div className="row-wrap" style={{ gap: 4 }}>
+            <ArchetypeBadge archetype={player.archetype} compact />
+            {player.skills.map((sk) => (
+              <span key={sk} className="skill-badge" title={SKILL_BADGE_INFO[sk].desc}>
+                {SKILL_BADGE_INFO[sk].name}
+              </span>
+            ))}
+          </div>
+          <div className="preview-sub">
+            {team && `${player.yearsWithTeam} yr with team · started ${getYearsStarted(player)} · `}
+            {mood && `${mood} · `}
+            {(player.fatigue ?? 0) >= 40 && `${(player.fatigue ?? 0) >= 56 ? 'Tired' : 'Worn'} · `}
+            {player.streak && `${player.streak.hot ? 'Hot' : 'Cold'} streak · `}
+            {persona.title}
+          </div>
+          <p>{story}</p>
+        </div>
+
+        <div className="tabs peek-tabs" role="tablist" aria-label="Deeper detail">
           {PEEK_TABS.map(([id, label]) => (
             <button
               key={id}
@@ -146,59 +222,12 @@ const PeekCard: React.FC<QuickPlayerModalProps & { player: Player }> = ({
               role="tab"
               aria-selected={tab === id}
               className={`tab-btn${tab === id ? ' active' : ''}`}
-              onClick={() => setTab(id)}
+              onClick={() => setTab(tab === id ? null : id)}
             >
-              {label}
+              {label} {tab === id ? '▴' : '▾'}
             </button>
           ))}
         </div>
-
-        {tab === 'overview' && (
-          <div className="peek-panel">
-            {!unseen && (
-              <div className="peek-ratings">
-                {(
-                  [
-                    ['Laning', player.ratings.laning],
-                    ['Teamfight', player.ratings.teamFighting],
-                    ['Awareness', player.ratings.awareness],
-                    ['Skill shots', player.ratings.skillShots],
-                    ['Positioning', player.ratings.positioning],
-                    ['Last hit', player.ratings.lastHitting],
-                  ] as const
-                ).map(([label, value]) => (
-                  <div key={label}>
-                    {label} <strong>{value}</strong>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="row-wrap" style={{ gap: 6 }}>
-              <ArchetypeBadge archetype={player.archetype} compact />
-              <span className="preview-sub">
-                <Term of="impact">Career impact</Term> {summarizeImpact(player.stats)?.impact.toFixed(0) ?? '—'} · Value{' '}
-                {calcPlayerValue(player)}
-                {mood && ` · ${mood}`}
-              </span>
-            </div>
-            <p>
-              <strong>{persona.title}.</strong> {story}
-            </p>
-            {player.skills.length > 0 && (
-              <div className="row-wrap" style={{ gap: 4 }}>
-                {player.skills.map((sk) => (
-                  <span
-                    key={sk}
-                    className="skill-badge"
-                    title={`${SKILL_BADGE_INFO[sk].name}: ${SKILL_BADGE_INFO[sk].desc}`}
-                  >
-                    {sk}
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
 
         {tab === 'wheel' &&
           (unseen ? (
