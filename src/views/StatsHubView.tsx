@@ -55,7 +55,7 @@ export const StatsHubView: React.FC<StatsHubViewProps> = ({
     <div className="page-header">
       <div>
         <h1 className="page-title">Stats &amp; Reviews</h1>
-        <p className="page-subtitle">
+        <p className="page-subtitle phone-hide">
           Season {state.season} · {SUBTITLES[tab]}
         </p>
       </div>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Hint } from './Hint';
 import {
   ACADEMY_LEVELS,
   ACADEMY_MOLD_INFO,
@@ -107,10 +108,10 @@ export const AcademyPanel: React.FC<Props> = ({
           {academy.length} of {ACADEMY_SIZE} places{record && ` · second team ${record.wins}-${record.losses}`}
         </span>
       </div>
-      <p className="preview-sub">
+      <Hint short="Kids of 15 and 16. They take seasons to be ready.">
         Scout raw 15–16 year olds and mold them into the exact player your club needs. Prospects start weak and take
         seasons to develop — use Free Agency for ready-now starters, and the Academy to groom successors to your mold.
-      </p>
+      </Hint>
 
       {onScoutRole && (
         <div className="row-wrap" style={{ gap: 6, marginTop: 8, marginBottom: 8, alignItems: 'center' }}>
@@ -334,12 +335,10 @@ export const AcademyPanel: React.FC<Props> = ({
           </button>
         ))}
       </div>
-      <p className="preview-sub">
-        Paid as each season starts.{' '}
-        {next === level ? `You stay at level ${level}.` : `You move to level ${next} next season, one level a year.`} At
-        level {plan}, players improve {ACADEMY_LEVELS[plan].growth} times as fast until {ACADEMY_LEVELS[plan].upTo} OVR,
-        and you read a kid’s POT to within {ACADEMY_LEVELS[plan].spread}.
-      </p>
+      <Hint short={next === level ? `You stay at level ${level}.` : `You move to level ${next} next season.`}>
+        Paid as each season starts, one level a year. At level {plan}, players improve {ACADEMY_LEVELS[plan].growth} times
+        as fast until {ACADEMY_LEVELS[plan].upTo} OVR, and you read a kid’s POT to within {ACADEMY_LEVELS[plan].spread}.
+      </Hint>
     </div>
   );
 };

@@ -648,7 +648,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
         <div className="page-header">
           <div>
             <h1 className="page-title">Development</h1>
-            <p className="page-subtitle">
+            <p className="page-subtitle phone-hide">
               What your staff work on, who is likely to grow next and how each offseason went.
             </p>
           </div>

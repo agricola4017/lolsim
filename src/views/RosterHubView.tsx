@@ -74,7 +74,7 @@ export const RosterHubView: React.FC<RosterHubViewProps> = ({
           <div className="page-header">
             <div>
               <h1 className="page-title">Roster &amp; Dev</h1>
-              <p className="page-subtitle">
+              <p className="page-subtitle phone-hide">
                 Manage your starting five, academy prospects and player growth.
               </p>
             </div>
