@@ -1884,7 +1884,11 @@ export function FreeAgentsView({
                     )}
                   </>
                 }
-                sub={`Age ${p.age}${hardCapBlocked ? ' · over cap' : ''}${wanted(p.pid) ? ` · ${wanted(p.pid)}` : ''}`}
+                sub={`${
+                  metrics
+                    ? `S${metrics.season}: ${metrics.kda} KDA${metrics.impact !== undefined ? ` · ${metrics.impact} impact` : ''}`
+                    : 'No games on record'
+                }${hardCapBlocked ? ' · over cap' : ''}${wanted(p.pid) ? ` · ${wanted(p.pid)}` : ''}`}
                 stats={
                   <span className="roster-cols">
                     {(columns === 'Price'

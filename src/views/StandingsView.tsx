@@ -7,7 +7,7 @@ import { ChevronDown, ChevronUp, GitCompare, Search } from 'lucide-react';
 import { useShowMore } from '../components/ShowMore';
 import { CompactTable, ColumnSet } from '../components/CompactTable';
 import { FormDots } from '../components/FormDots';
-import { PlayerWheel } from '../components/StatWheel';
+import { PlayerChip } from '../components/PlayerChip';
 import { useNarrow } from '../utils/useNarrow';
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { TeamLogo } from '../components/TeamLogo';
@@ -529,7 +529,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
   type RatingRow = (typeof playerRatingRows)[number];
   const playerLead = ({ player, teamAbbrev }: { player: Player; teamAbbrev: string }) => (
     <>
-      <PlayerWheel player={player} size={32} />
+      <PlayerChip player={player} size={34} />
       <span className="ctable-name" data-press-pid={player.pid}>
         <strong>{player.ign}</strong>
         <span className="preview-sub">

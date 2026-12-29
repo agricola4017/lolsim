@@ -3947,9 +3947,33 @@ button.game-story-line:hover { color: var(--text-main); }
 .peek-head { display: flex; align-items: center; gap: 10px; }
 .peek-head-text { flex: 1; min-width: 0; line-height: 1.25; }
 .peek-head-text strong { display: block; font-size: 16px; }
-.peek-five { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 12px 0 8px; }
-.peek-five button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; min-width: 0; background: none; border: 1px solid var(--border); border-radius: var(--radius); color: inherit; cursor: pointer; font: inherit; font-size: 12px; }
-.peek-five strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.peek-five { margin: 12px 0 8px; }
+.peek-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) 34px 46px 44px 26px; align-items: center; gap: 6px; width: 100%; padding: 4px 0; background: none; border: 0; border-bottom: 1px solid var(--border); color: inherit; font: inherit; font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; cursor: pointer; }
+.peek-row > :nth-child(2) { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.peek-row .form-dots, .peek-row > .preview-sub { justify-self: end; }
+.peek-row-head { cursor: default; font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--text-muted); }
+.player-chip { display: inline-flex; flex-direction: column; align-items: center; flex-shrink: 0; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.player-chip b { font-size: 10px; }
+.player-chip strong { font-size: 13px; white-space: nowrap; }
+.player-chip small { font-size: 9px; font-weight: 600; color: var(--text-muted); }
+.glance-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 10px; text-align: center; }
+.glance-strip > div { display: flex; flex-direction: column; align-items: center; padding: 6px 2px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-surface-alt); }
+.glance-strip span { font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--text-muted); }
+.glance-strip strong { font-size: 18px; white-space: nowrap; }
+.glance-strip small { font-size: 10px; color: var(--text-muted); }
+.glance-strip small.down, .glance-perf td.down { color: var(--accent-red); }
+.glance-perf td.up { color: var(--accent-green); }
+.glance-perf { margin-top: 8px; font-variant-numeric: tabular-nums; }
+.glance-perf table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.glance-perf th, .glance-perf td { padding: 4px 3px; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.glance-perf thead th { font-size: 10px; text-transform: uppercase; color: var(--text-muted); }
+.glance-perf th:first-child { text-align: left; }
+.glance-perf tbody th small { display: block; font-size: 10px; font-weight: 500; color: var(--text-muted); }
+.glance-form { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 6px; }
+.peek-tabs { margin-top: 10px; margin-bottom: 0; }
+.peek-panel { min-height: 96px; margin-top: 8px; font-size: 13px; }
+.peek-panel p { margin: 6px 0; }
+.peek-pager { justify-content: center; gap: 10px; margin-top: 8px; }
 .peek-story { margin: 6px 0; font-size: 13px; }
 
 /* Compact tables: one 44px row, no sideways scrolling */

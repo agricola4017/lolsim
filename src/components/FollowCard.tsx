@@ -1,7 +1,7 @@
 import React from 'react';
 import { nextBeat } from '../engine/story/spot';
 import { LeagueState } from '../types';
-import { PlayerWheel } from './StatWheel';
+import { PlayerChip } from './PlayerChip';
 import { StoryTag } from './StoryTag';
 import { Nick } from './story/Nick';
 import { useShowMore } from './ShowMore';
@@ -16,7 +16,7 @@ export const FollowCard: React.FC<{ state: LeagueState; onSelectPlayer: (pid: nu
       <div className="card-title">Following</div>
       {shown.map((p) => (
         <div key={p.pid} className="follow-row">
-          <PlayerWheel player={p} size={32} />
+          <PlayerChip player={p} size={32} />
           <div className="follow-text">
             <div className="row-wrap" style={{ gap: 6 }}>
               <button type="button" className="player-link" data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>

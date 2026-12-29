@@ -65,6 +65,8 @@ import { leagueOfClub } from '../engine/worldLeagues';
 import { moodOf } from '../engine/mood';
 import { isUnseenProspect } from '../engine/origin';
 import { useNarrow } from '../utils/useNarrow';
+import { StatWheel } from '../components/StatWheel';
+import { playerWheel } from '../engine/wheel';
 import { PlayerEditor, PlayerEditPatch } from '../components/PlayerEditor';
 import { Flash, FlashBanner } from '../components/FlashBanner';
 
@@ -1611,6 +1613,18 @@ function PlayerProfile({
 
       {tab === 'stats' && (
         <>
+          {!isUnseenProspect(state, player) && (
+            <div className="card">
+              <div className="card-title">Stat wheel</div>
+              <div className="peek-wheel">
+                <StatWheel wheel={playerWheel(state, player)} size={220} labels mid={player.ratings.ovr} />
+              </div>
+              <p className="preview-sub" style={{ textAlign: 'center' }}>
+                {playerWheel(state, player).mode === 'season' ? `Against other ${player.role} players, out of 100` : 'Ratings, out of 100'}
+              </p>
+            </div>
+          )}
+
           {/* Advanced Analytics (Season vs Career) Card */}
           <div className="card">
             <div className="card-title" style={{ flexWrap: 'wrap' }}>

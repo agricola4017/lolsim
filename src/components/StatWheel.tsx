@@ -1,6 +1,5 @@
-import React, { createContext, useContext } from 'react';
-import { isUnseenProspect } from '../engine/origin';
-import { playerWheel, Wheel } from '../engine/wheel';
+import React, { createContext } from 'react';
+import { Wheel } from '../engine/wheel';
 import { LeagueState, Player } from '../types';
 
 /** The league, for the small wheels that sit on rows deep inside lists. */
@@ -99,24 +98,4 @@ export const ROLE_INK: Record<Player['role'], string> = {
   MID: '#2563eb',
   ADC: '#dc2626',
   SUP: '#7c3aed',
-};
-
-/** A row-sized wheel for any player, with their role in the middle. */
-export const PlayerWheel: React.FC<{ player: Player; size?: number; role?: string }> = ({ player, size = 40, role }) => {
-  const state = useContext(LeagueContext);
-  if (state && isUnseenProspect(state, player)) {
-    return (
-      <span className="badge archetype-badge" style={{ minWidth: size, justifyContent: 'center' }}>
-        {role ?? player.role}
-      </span>
-    );
-  }
-  return (
-    <StatWheel
-      wheel={playerWheel(state, player)}
-      size={size}
-      mid={role ?? player.role}
-      midColor={ROLE_INK[(role ?? player.role) as Player['role']] ?? 'var(--text-muted)'}
-    />
-  );
 };

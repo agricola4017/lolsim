@@ -1,10 +1,11 @@
 import React from 'react';
 import { getStandings } from '../engine/league';
 import { seasonStories } from '../engine/story/seasonStory';
-import { getTeamLastNForm } from '../engine/trends';
+import { getPlayerLastNStats, getTeamLastNForm } from '../engine/trends';
 import { LeagueState } from '../types';
 import { FormDots } from './FormDots';
-import { PlayerWheel } from './StatWheel';
+import { PlayerChip } from './PlayerChip';
+import { seasonRow } from './PlayerGlance';
 import { TeamLogo } from './TeamLogo';
 
 interface Props {
@@ -53,13 +54,27 @@ export const TeamPeek: React.FC<Props> = ({ state, tid, onClose, onPlayer, onRos
           </button>
         </div>
         <div className="peek-five">
-          {five.map((p) => (
-            <button type="button" key={p.pid} onClick={() => onPlayer(p.pid)}>
-              <PlayerWheel player={p} size={52} />
-              <strong>{p.ign}</strong>
-              <span className="preview-sub">{p.ratings.ovr}</span>
-            </button>
-          ))}
+          <div className="peek-row peek-row-head" aria-hidden="true">
+            <span />
+            <span>Player</span>
+            <span>KDA</span>
+            <span>Impact</span>
+            <span>Last 5</span>
+            <span>OVR</span>
+          </div>
+          {five.map((p) => {
+            const now = seasonRow(p, state.season);
+            return (
+              <button type="button" className="peek-row" key={p.pid} onClick={() => onPlayer(p.pid)}>
+                <PlayerChip player={p} size={36} />
+                <strong>{p.ign}</strong>
+                <span>{now.gp > 0 ? now.kda.toFixed(1) : '—'}</span>
+                <span>{now.impact?.toFixed(0) ?? '—'}</span>
+                <FormDots results={getPlayerLastNStats(state, p.pid, 5).games.map((g) => (g.won ? 'W' : 'L'))} />
+                <strong>{p.ratings.ovr}</strong>
+              </button>
+            );
+          })}
         </div>
         {stories.map((s) => (
           <p key={s.id} className="peek-story">

@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { PlayerLine, playerMarks, PlayerNotes } from '../components/PlayerLine';
 import { FormDots } from '../components/FormDots';
-import { PlayerWheel } from '../components/StatWheel';
+import { PlayerChip } from '../components/PlayerChip';
 import { getAcademy } from '../engine/academy';
 import { personaOf } from '../engine/story/persona';
 import { moodOf } from '../engine/mood';
@@ -1392,10 +1392,10 @@ export const RosterView: React.FC<RosterViewProps> = ({
           {academy.length > 0 && <div className="roster-academy-head">Academy ({academy.length})</div>}
           {academy.map((p) => (
             <button type="button" key={p.pid} className="roster-kid" onClick={() => onSelectPlayer(p.pid)}>
-              <PlayerWheel player={p} />
+              <PlayerChip player={p} />
               <span className="player-line-text">
                 <strong>{p.ign}</strong> <Nick player={p} />
-                <span className="preview-sub">{p.role} · age {p.age} · {personaOf(p).title}</span>
+                <span className="preview-sub">{personaOf(p).title}</span>
               </span>
               <span className="player-line-right">
                 <strong>{p.ratings.ovr}</strong>

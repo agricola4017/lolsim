@@ -1,7 +1,7 @@
 import React from 'react';
 import { answerDiary, dueDiary, friendRecord } from '../engine/originLife';
 import { LeagueState, Player } from '../types';
-import { PlayerWheel } from './StatWheel';
+import { PlayerChip } from './PlayerChip';
 
 /** A page from the child you raised, in their first season. */
 export const DiaryCard: React.FC<{ state: LeagueState; onChange: (make: (prev: LeagueState) => LeagueState) => void }> = ({
@@ -42,7 +42,7 @@ export const FriendThread: React.FC<{ state: LeagueState; player: Player; onSele
     const club = p.tid >= 0 ? state.teams.find((t) => t.tid === p.tid)?.abbrev : p.tid === -2 ? 'Retired' : 'No club';
     return (
       <div className="friend-side">
-        <PlayerWheel player={p} size={40} />
+        <PlayerChip player={p} />
         <button type="button" className="player-link" data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>
           {p.ign}
         </button>

@@ -1,5 +1,5 @@
 import { CompactTable } from '../components/CompactTable';
-import { PlayerWheel } from '../components/StatWheel';
+import { PlayerChip } from '../components/PlayerChip';
 import { useNarrow } from '../utils/useNarrow';
 import { Who } from '../components/story/Who';
 import React, { useState } from 'react';
@@ -233,7 +233,7 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onReleaseKid, onSel
           ]}
           lead={(p) => (
             <>
-              <PlayerWheel player={p} size={32} />
+              <PlayerChip player={p} size={34} />
               <span className="ctable-name" data-press-pid={p.pid}>
                 <strong>{p.ign}</strong>
                 <span className="preview-sub">{p.role} · {hidden(p) ? 'you raised them' : ARCHETYPE_LABELS[p.archetype]}</span>
