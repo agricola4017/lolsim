@@ -2,6 +2,7 @@ import { LastSeasonBadge } from '../components/LastSeasonBadge';
 import { OvrDelta } from '../components/OvrDelta';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArchetypeBadge } from '../components/ArchetypeBadge';
+import { ConfirmModal } from '../components/ConfirmModal';
 import {
   AlertTriangle,
   ArrowDown,
@@ -159,6 +160,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
   const [dragPid, setDragPid] = useState<number | null>(null);
   const [dragOverPid, setDragOverPid] = useState<number | null>(null);
   const [swapWarning, setSwapWarning] = useState<string | null>(null);
+  const [releaseTarget, setReleaseTarget] = useState<Player | null>(null);
 
   const unlimitedImports = importsUnlimited(state);
   const maxImports = importCap(state);
@@ -175,13 +177,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
   };
 
   const confirmRelease = (p: Player) => {
-    const penalty =
-      state.settings.enabled || state.settings.noReleasePenalty
-        ? 'There is no release penalty.'
-        : `This costs ${formatMoney(Math.min(team.cash, Math.round(p.contract.amount * 0.25)))} from team cash.`;
-    if (window.confirm(`Release ${p.ign} (${p.role}, ${p.ratings.ovr} OVR) to free agency? ${penalty}`)) {
-      onReleasePlayer(p.pid);
-    }
+    setReleaseTarget(p);
   };
 
   // Clear active drag when switching teams
@@ -1313,6 +1309,27 @@ export const RosterView: React.FC<RosterViewProps> = ({
       </div>
 
       <DuoCard state={state} tid={team.tid} onSelectPlayer={onSelectPlayer} />
+
+      <ConfirmModal
+        dialog={
+          releaseTarget
+            ? {
+                title: `Release ${releaseTarget.ign}?`,
+                badge: 'Release Player',
+                tone: 'danger',
+                body: `${releaseTarget.role} · ${releaseTarget.ratings.ovr} OVR — ${
+                  state.settings.enabled || state.settings.noReleasePenalty
+                    ? 'There is no release penalty.'
+                    : `This costs ${formatMoney(Math.min(team.cash, Math.round(releaseTarget.contract.amount * 0.25)))} from team cash.`
+                }`,
+                confirmLabel: state.settings.enabled ? 'Send to FA' : 'Release',
+                cancelLabel: 'Cancel',
+                onConfirm: () => onReleasePlayer(releaseTarget.pid),
+              }
+            : null
+        }
+        onClose={() => setReleaseTarget(null)}
+      />
     </div>
   );
 };

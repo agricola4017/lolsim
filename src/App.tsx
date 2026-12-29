@@ -89,6 +89,7 @@ import { getPlayActions, getPlayLinks } from './utils/playActions';
 import { buildPlayerActions } from './utils/playerActions';
 import { PaletteQuickAction } from './utils/paletteSearch';
 import { CommandPalette } from './components/CommandPalette';
+import { ConfirmDialogSpec, ConfirmModal } from './components/ConfirmModal';
 import { LeagueUpgradeCards } from './components/LeagueUpgradeCards';
 import { TeamLogo } from './components/TeamLogo';
 import { PlayerHoverCard } from './components/PlayerHoverCard';
@@ -258,6 +259,7 @@ export default function App({ boot }: { boot: BootResult }) {
   const [playMenuOpen, setPlayMenuOpen] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogSpec | null>(null);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [watching, setWatching] = useState<{ gid: number; prev: LeagueState; next: LeagueState } | null>(null);
   const [mainAction, chooseMainAction] = usePlayDefault();
@@ -292,6 +294,10 @@ export default function App({ boot }: { boot: BootResult }) {
   useOverlayBack(table !== null, () => setTable(null));
   useOverlayBack(quickScoutPid !== null, () => setQuickScoutPid(null));
   useOverlayBack(paletteOpen, () => setPaletteOpen(false));
+  useOverlayBack(confirmDialog !== null, () => {
+    confirmDialog?.onCancel?.();
+    setConfirmDialog(null);
+  });
 
   const handleToggleSfx = useCallback(() => {
     setSfxEnabledState((prev) => {
@@ -443,19 +449,44 @@ export default function App({ boot }: { boot: BootResult }) {
     [pushRoute]
   );
 
-  const acceptsPromise = (pid: number): boolean => {
+  const withPromiseConfirm = (pid: number, run: () => void): boolean => {
     const player = state.players.find((p) => p.pid === pid);
     const req = player && getContractRequest(state, player);
-    if (!player || !req || state.settings.spectatorMode) return true;
+    if (!player || !req || state.settings.spectatorMode) {
+      run();
+      return true;
+    }
     const text = req.text || PROMISE_TEXT[req.kind];
-    return window.confirm(
-      `${player.ign} wants a promise: ${text}. Break it and you pay a quarter of their salary, hurt FA Trust, and they may refuse to re-sign.\n\nSign them anyway?`
-    );
+    setConfirmDialog({
+      title: `${player.ign} wants a promise`,
+      badge: 'Contract Promise',
+      tone: 'warning',
+      body: `${player.ign} is asking for ${text}.`,
+      detail: 'Breaking this promise costs 25% of their salary, hurts FA Trust, and may make them refuse to re-sign.',
+      confirmLabel: 'Agree & Sign',
+      cancelLabel: 'Cancel',
+      onConfirm: run,
+    });
+    return false;
   };
 
-  const keepsWord = (pids: number[]): boolean => {
+  const withOwnerConfirm = (pids: number[], run: () => void): boolean => {
     const broken = demandsAtRisk(state, pids);
-    return broken.length === 0 || window.confirm(`This goes against what the owner asked: ${broken.join('; ')}.\n\nGo ahead?`);
+    if (broken.length === 0) {
+      run();
+      return true;
+    }
+    setConfirmDialog({
+      title: 'Conflicts with Owner Mandate',
+      badge: 'Owner Demand',
+      tone: 'warning',
+      body: `This goes against what the owner asked: ${broken.join('; ')}.`,
+      detail: 'Proceeding will cost job security at season review.',
+      confirmLabel: 'Go Ahead',
+      cancelLabel: 'Cancel',
+      onConfirm: run,
+    });
+    return false;
   };
 
   const handleSimResultNavigation = useCallback(
@@ -520,16 +551,30 @@ export default function App({ boot }: { boot: BootResult }) {
       const leaving = state.players
         .filter((p) => p.tid === state.userTid && p.contract.exp <= state.season)
         .map((p) => p.ign);
-      const question =
-        leaving.length > 0
-          ? `Move on to free agency? These players will leave your team: ${leaving.join(', ')}.`
-          : 'Move on to free agency? Your expiring contracts are all handled.';
-      if (!window.confirm(question)) return;
+      setConfirmDialog({
+        title: 'Move on to Free Agency?',
+        badge: 'Offseason',
+        tone: leaving.length > 0 ? 'warning' : 'default',
+        body:
+          leaving.length > 0
+            ? `These expiring players will leave your club: ${leaving.join(', ')}.`
+            : 'All expiring contracts are handled.',
+        confirmLabel: 'Start Free Agency',
+        cancelLabel: 'Stay in Re-Signing',
+        onConfirm: () => finishSim(advancePhase(state)),
+      });
+      return;
     }
     finishSim(advancePhase(state));
   }, [state, finishSim]);
 
-  const popupOpen = table !== null || quickScoutPid !== null || paletteOpen || shareCard !== null || trophyOpen;
+  const popupOpen =
+    table !== null ||
+    quickScoutPid !== null ||
+    paletteOpen ||
+    shareCard !== null ||
+    trophyOpen ||
+    confirmDialog !== null;
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -645,12 +690,20 @@ export default function App({ boot }: { boot: BootResult }) {
 
   const canLeaveLeague = async (): Promise<boolean> => {
     const res = await saveLeague(state, activeSlotId);
-    return (
-      res.ok ||
-      window.confirm(
-        `"${state.name}" could not be saved (${res.error}). If you leave it now, everything since its last save is lost.\n\nPress Cancel to stay and export a backup first, or OK to leave anyway.`
-      )
-    );
+    if (res.ok) return true;
+    return new Promise<boolean>((resolve) => {
+      setConfirmDialog({
+        title: 'Unsaved League Changes',
+        badge: 'Save Warning',
+        tone: 'danger',
+        body: `"${state.name}" could not be saved (${res.error}). Leaving now will lose changes since the last save.`,
+        detail: 'Stay to export a JSON backup first, or leave anyway.',
+        confirmLabel: 'Leave Anyway',
+        cancelLabel: 'Stay & Export',
+        onConfirm: () => resolve(true),
+        onCancel: () => resolve(false),
+      });
+    });
   };
 
   const openLeagueSlot = async (slotId: string): Promise<boolean> => {
@@ -762,18 +815,20 @@ export default function App({ boot }: { boot: BootResult }) {
   };
 
   const keepAsCornerstone = (pid: number) => {
-    if (!acceptsPromise(pid)) return;
-    const res = signCornerstone(state, pid);
-    if (!res.ok) return showToast('info', 'Not re-signed', res.error ?? '', '#dc3545');
-    announceSigning(res.state, pid);
+    withPromiseConfirm(pid, () => {
+      const res = signCornerstone(state, pid);
+      if (!res.ok) return showToast('info', 'Not re-signed', res.error ?? '', '#dc3545');
+      announceSigning(res.state, pid);
+    });
   };
 
   const resignPlayer = (pid: number) => {
     if (tableNeeded(state, pid)) return setTable({ pid });
-    if (!acceptsPromise(pid)) return;
-    const res = signFreeAgent(state, state.userTid, pid);
-    if (!res.ok) return showToast('info', 'Not re-signed', res.error ?? '', '#dc3545');
-    announceSigning(res.state, pid);
+    withPromiseConfirm(pid, () => {
+      const res = signFreeAgent(state, state.userTid, pid);
+      if (!res.ok) return showToast('info', 'Not re-signed', res.error ?? '', '#dc3545');
+      announceSigning(res.state, pid);
+    });
   };
 
   const shownRecord = (team: { tid: number; wins: number; losses: number }): string => {
@@ -849,20 +904,21 @@ export default function App({ boot }: { boot: BootResult }) {
   };
 
   const handleSellAbroad = (pid: number, clubId: string) => {
-    if (!keepsWord([pid])) return;
-    const player = state.players.find((p) => p.pid === pid);
-    const res = acceptAbroadSale(state, pid, clubId);
-    if (res.ok && res.fee !== undefined) {
-      setState(res.state);
-      showToast(
-        'trade',
-        `SOLD ABROAD: ${player?.ign ?? 'Player'}`,
-        `Transferred to ${res.clubName ?? 'abroad'} for $${res.fee}K.`,
-        userTeam.color
-      );
-    } else if (res.error) {
-      showToast('info', 'Transfer unavailable', res.error, '#dc3545');
-    }
+    withOwnerConfirm([pid], () => {
+      const player = state.players.find((p) => p.pid === pid);
+      const res = acceptAbroadSale(state, pid, clubId);
+      if (res.ok && res.fee !== undefined) {
+        setState(res.state);
+        showToast(
+          'trade',
+          `SOLD ABROAD: ${player?.ign ?? 'Player'}`,
+          `Transferred to ${res.clubName ?? 'abroad'} for $${res.fee}K.`,
+          userTeam.color
+        );
+      } else if (res.error) {
+        showToast('info', 'Transfer unavailable', res.error, '#dc3545');
+      }
+    });
   };
 
   const playerActions = (pid: number) =>
@@ -871,8 +927,11 @@ export default function App({ boot }: { boot: BootResult }) {
       navigate,
       resignPlayer,
       swapSlots: handleSwapSlots,
-      releasePlayer: (id) =>
-        keepsWord([id]) && setState((prev) => releasePlayer(prev, id, prev.settings.enabled ? true : undefined)),
+      releasePlayer: (id) => {
+        withOwnerConfirm([id], () =>
+          setState((prev) => releasePlayer(prev, id, prev.settings.enabled ? true : undefined))
+        );
+      },
       tradeFor: (tid) => {
         setCounterTid(tid);
         pushRoute({ view: 'trade' });
@@ -972,7 +1031,12 @@ export default function App({ boot }: { boot: BootResult }) {
       state={state}
       onBuy={(pid) => setState((prev) => buyOut(prev, prev.userTid, pid, tidyRoster))}
       onAnswerBid={(accept) => {
-        if (accept && state.buyoutBid && !keepsWord([state.buyoutBid.pid])) return;
+        if (accept && state.buyoutBid) {
+          withOwnerConfirm([state.buyoutBid.pid], () =>
+            setState((prev) => answerBid(prev, true, tidyRoster))
+          );
+          return;
+        }
         setState((prev) => answerBid(prev, accept, tidyRoster));
       }}
       onSelectPlayer={openPlayer}
@@ -1370,10 +1434,11 @@ export default function App({ boot }: { boot: BootResult }) {
               onCornerstone={keepAsCornerstone}
               onShowTrophy={() => setTrophyOpen(true)}
               onWindowSign={(pid) => {
-                if (!acceptsPromise(pid)) return;
-                const res = signForWorlds(state, pid);
-                if (res.ok) setState(res.state);
-                else showToast('info', 'Not signed', res.error ?? '', '#dc3545');
+                withPromiseConfirm(pid, () => {
+                  const res = signForWorlds(state, pid);
+                  if (res.ok) setState(res.state);
+                  else showToast('info', 'Not signed', res.error ?? '', '#dc3545');
+                });
               }}
               onCamp={(pid) => setState((prev) => toggleCamp(prev, pid))}
               onClashPlan={(id, plan) => setState((prev) => setClashPlan(prev, id, plan))}
@@ -1419,10 +1484,17 @@ export default function App({ boot }: { boot: BootResult }) {
                     state={state}
                     onSelectPlayer={openPlayer}
                     onAccept={(id) => {
-                      if (!keepsWord(state.tradeOffers?.find((o) => o.id === id)?.wants ?? [])) return { ok: false };
-                      const res = acceptTradeOffer(state, id);
-                      if (res.ok) setState(res.state);
-                      return { ok: res.ok, error: res.error };
+                      const wants = state.tradeOffers?.find((o) => o.id === id)?.wants ?? [];
+                      let syncRes: { ok: boolean; error?: string } = { ok: false };
+                      const ranNow = withOwnerConfirm(wants, () => {
+                        const res = acceptTradeOffer(state, id);
+                        if (res.ok) setState(res.state);
+                        else if (res.error && wants.length > 0) {
+                          showToast('info', 'Trade unavailable', res.error, '#dc3545');
+                        }
+                        syncRes = { ok: res.ok, error: res.error };
+                      });
+                      return ranNow ? syncRes : { ok: false };
                     }}
                     onDecline={(id) => setState((prev) => declineTradeOffer(prev, id))}
                     onCounter={(tid) => {
@@ -1572,9 +1644,11 @@ export default function App({ boot }: { boot: BootResult }) {
               onSelectPlayer={openPlayer}
               onComparePlayer={addComparePlayer}
               onSwapSlots={handleSwapSlots}
-              onReleasePlayer={(pid) =>
-                keepsWord([pid]) && setState((prev) => releasePlayer(prev, pid, prev.settings.enabled ? true : undefined))
-              }
+              onReleasePlayer={(pid) => {
+                withOwnerConfirm([pid], () =>
+                  setState((prev) => releasePlayer(prev, pid, prev.settings.enabled ? true : undefined))
+                );
+              }}
               onResignPlayer={resignPlayer}
               onAutoSortRoster={(tid) => setState((prev) => autoSortTeamRoster(prev, tid))}
               onNavigate={navigate}
@@ -1799,22 +1873,27 @@ export default function App({ boot }: { boot: BootResult }) {
                   setTable({ pid, amount, years, withBonus });
                   return { ok: false, pending: true };
                 }
-                if (!acceptsPromise(pid)) return { ok: false };
-                const res = signFreeAgent(state, state.userTid, pid, amount, years, withBonus);
-                if (res.ok) {
-                  setState(res.state);
-                  const signed = res.state.players.find((p) => p.pid === pid);
-                  if (target && signed) {
-                    showToast(
-                      'signing',
-                      `${isResign ? 'RE-SIGNED' : 'SIGNED'}: ${signed.ign}!`,
-                      `${userTeam.name} · ${signed.role} (${signed.ratings.ovr} OVR) · $${signed.contract.amount}K/yr`,
-                      userTeam.color
-                    );
+                let syncRes: { ok: boolean; error?: string } = { ok: false };
+                const ranNow = withPromiseConfirm(pid, () => {
+                  const res = signFreeAgent(state, state.userTid, pid, amount, years, withBonus);
+                  if (res.ok) {
+                    setState(res.state);
+                    const signed = res.state.players.find((p) => p.pid === pid);
+                    if (target && signed) {
+                      showToast(
+                        'signing',
+                        `${isResign ? 'RE-SIGNED' : 'SIGNED'}: ${signed.ign}!`,
+                        `${userTeam.name} · ${signed.role} (${signed.ratings.ovr} OVR) · $${signed.contract.amount}K/yr`,
+                        userTeam.color
+                      );
+                    }
+                  } else if (res.error) {
+                    showToast('info', 'Signing unavailable', res.error, '#dc3545');
                   }
-                }
-                if (!res.ok && res.state !== state) setState(res.state);
-                return { ok: res.ok, error: res.error };
+                  if (!res.ok && res.state !== state) setState(res.state);
+                  syncRes = { ok: res.ok, error: res.error };
+                });
+                return ranNow ? syncRes : { ok: false, pending: true };
               }}
               onMakePromise={(pid) => {
                 const res = makeFaPromise(state, pid);
@@ -1848,20 +1927,25 @@ export default function App({ boot }: { boot: BootResult }) {
               state={state}
               initialPartnerTid={counterTid}
               onExecuteTrade={(partnerTid, userGives, partnerGives) => {
-                if (!keepsWord(userGives)) return { ok: false };
-                const res = executeTrade(state, state.userTid, partnerTid, userGives, partnerGives);
-                if (res.ok) {
-                  setState(res.state);
-                  const partner = state.teams.find((t) => t.tid === partnerTid);
-                  showToast(
-                    'trade',
-                    'TRADE COMPLETE!',
-                    `${userTeam.abbrev} & ${partner?.abbrev ?? 'Partner'} swapped ${userGives.length + partnerGives.length} player(s).`,
-                    '#2563eb'
-                  );
-                }
-                if (!res.ok && res.state !== state) setState(res.state);
-                return { ok: res.ok, error: res.error };
+                let syncRes: { ok: boolean; error?: string } = { ok: false };
+                const ranNow = withOwnerConfirm(userGives, () => {
+                  const res = executeTrade(state, state.userTid, partnerTid, userGives, partnerGives);
+                  if (res.ok) {
+                    setState(res.state);
+                    const partner = state.teams.find((t) => t.tid === partnerTid);
+                    showToast(
+                      'trade',
+                      'TRADE COMPLETE!',
+                      `${userTeam.abbrev} & ${partner?.abbrev ?? 'Partner'} swapped ${userGives.length + partnerGives.length} player(s).`,
+                      '#2563eb'
+                    );
+                  } else if (res.error) {
+                    showToast('info', 'Trade unavailable', res.error, '#dc3545');
+                  }
+                  if (!res.ok && res.state !== state) setState(res.state);
+                  syncRes = { ok: res.ok, error: res.error };
+                });
+                return ranNow ? syncRes : { ok: false, pending: true };
               }}
               onSelectPlayer={openPlayer}
               onComparePlayers={openCompareList}
@@ -1943,16 +2027,19 @@ export default function App({ boot }: { boot: BootResult }) {
             if (cur.abroad) {
               const res = buyOutAbroadPlayer(state, state.userTid, cur.abroad.clubId, cur.pid);
               if (res.ok || res.state !== state) setState(res.state);
-              if (!res.ok && res.error) window.alert(res.error);
+              if (!res.ok && res.error) showToast('info', 'Signing unavailable', res.error, '#dc3545');
               return;
             }
-            if (!acceptsPromise(cur.pid)) return;
-            const res = signFreeAgent(state, state.userTid, cur.pid, cur.amount, cur.years, cur.withBonus);
-            if (res.ok || res.state !== state) setState(res.state);
-            if (!res.ok && res.error) window.alert(res.error);
+            withPromiseConfirm(cur.pid, () => {
+              const res = signFreeAgent(state, state.userTid, cur.pid, cur.amount, cur.years, cur.withBonus);
+              if (res.ok || res.state !== state) setState(res.state);
+              if (!res.ok && res.error) showToast('info', 'Signing unavailable', res.error, '#dc3545');
+            });
           }}
         />
       )}
+
+      <ConfirmModal dialog={confirmDialog} onClose={() => setConfirmDialog(null)} />
 
       <CommandPalette
         open={paletteOpen}

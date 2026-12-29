@@ -28,7 +28,7 @@ export interface TradeViewProps {
     partnerTid: number,
     userGivesPids: number[],
     partnerGivesPids: number[]
-  ) => { ok: boolean; error?: string };
+  ) => { ok: boolean; error?: string; pending?: boolean };
   onSelectPlayer: (pid: number) => void;
   onComparePlayers: (pids: number[]) => void;
   /** Team to open with, such as one whose offer is being countered. */
@@ -359,6 +359,7 @@ export function TradeView({
 
   const handlePropose = () => {
     const res = onExecuteTrade(partnerTid, userGives, partnerGives);
+    if (res.pending) return;
     if (res.ok) {
       setToast({
         ok: true,
