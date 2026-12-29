@@ -91,7 +91,7 @@ export const AcademyLinks: React.FC<{ state: LeagueState; onChange: Change; onSe
       </div>
 
       <div className="card-title" style={{ marginTop: 12 }}>House scrim</div>
-      <Hint short={scrims.length ? 'Your starters against the academy.' : `First one on match day ${SCRIM_EVERY}.`}>
+      <Hint short={scrims.length ? 'Your starters against the academy.' : `Next one on match day ${(Math.floor(state.day / SCRIM_EVERY) + 1) * SCRIM_EVERY}.`}>
         Every {SCRIM_EVERY} match days the academy, filled out from your bench, plays your starters. A close challenger
         puts a starter on notice, and a win for the academy stings.
       </Hint>

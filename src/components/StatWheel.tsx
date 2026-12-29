@@ -23,7 +23,8 @@ export const StatWheel: React.FC<Props> = ({ wheel, size, compare, labels, mid, 
   const c = size / 2;
   const pad = labels ? 34 : 1;
   const outer = c - pad;
-  const inner = outer * 0.36;
+  // Small wheels keep a wider hole, so the role in the middle stays clear of the wedges
+  const inner = outer * (mid !== undefined && size <= 60 ? 0.56 : 0.36);
   const n = wheel.values.length;
   const at = (angle: number, r: number) =>
     `${(c + r * Math.cos(angle)).toFixed(1)} ${(c + r * Math.sin(angle)).toFixed(1)}`;
@@ -81,7 +82,7 @@ export const StatWheel: React.FC<Props> = ({ wheel, size, compare, labels, mid, 
           y={c}
           textAnchor="middle"
           dominantBaseline="central"
-          fontSize={size > 90 ? 19 : size > 34 ? 9 : 8}
+          fontSize={size > 90 ? 19 : size > 44 ? 9 : 8}
           fontWeight={800}
           fill={midColor ?? 'var(--text-main)'}
         >
@@ -101,7 +102,7 @@ export const ROLE_INK: Record<Player['role'], string> = {
 };
 
 /** A row-sized wheel for any player, with their role in the middle. */
-export const PlayerWheel: React.FC<{ player: Player; size?: number; role?: string }> = ({ player, size = 38, role }) => {
+export const PlayerWheel: React.FC<{ player: Player; size?: number; role?: string }> = ({ player, size = 40, role }) => {
   const state = useContext(LeagueContext);
   if (state && isUnseenProspect(state, player)) {
     return (
