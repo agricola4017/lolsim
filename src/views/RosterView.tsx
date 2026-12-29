@@ -13,6 +13,11 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { PlayerLine, playerMarks, PlayerNotes } from '../components/PlayerLine';
+import { FormDots } from '../components/FormDots';
+import { PlayerWheel } from '../components/StatWheel';
+import { getAcademy } from '../engine/academy';
+import { personaOf } from '../engine/story/persona';
+import { moodOf } from '../engine/mood';
 import { DuoCard } from '../components/story/DuoCard';
 import { Nick } from '../components/story/Nick';
 import { PlayerAvatar } from '../components/PlayerAvatar';
@@ -147,6 +152,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
 
   const starters = useMemo(() => roster.slice(0, 5), [roster]);
   const bench = useMemo(() => roster.slice(5), [roster]);
+  const academy = useMemo(() => getAcademy(state, selectedTid), [state, selectedTid]);
 
   const teamOvr = useMemo(() => calcTeamOvr(state.players, team.tid), [state.players, team.tid]);
   const payroll = useMemo(() => getTeamPayroll(state, team.tid), [state, team.tid]);
@@ -157,6 +163,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
   const capType = state.settings.capType;
   const capDiff = cap - payroll;
 
+  const [columns, setColumns] = useState<'Season' | 'Lane' | 'Club'>('Season');
   const [dragPid, setDragPid] = useState<number | null>(null);
   const [dragOverPid, setDragOverPid] = useState<number | null>(null);
   const [swapWarning, setSwapWarning] = useState<string | null>(null);
@@ -753,6 +760,32 @@ export const RosterView: React.FC<RosterViewProps> = ({
     );
   };
 
+  const rosterColumns = (p: Player, agg: ReturnType<typeof aggregateStats>): React.ReactNode[] => {
+    const gd = agg.gp > 0 ? formatSigned(Math.round(agg.goldDiff15 / agg.gp)) : '—';
+    if (columns === 'Lane') return [agg.gp > 0 ? agg.csm.toFixed(1) : '—', gd, agg.gp > 0 ? Math.round(agg.dpm) : '—'];
+    if (columns === 'Club') {
+      return [
+        formatMoney(p.contract.amount),
+        moodOf(state, p)?.word ?? '—',
+        `${Math.round(100 - (p.fatigue ?? 0))}%`,
+      ];
+    }
+    return [
+      agg.gp > 0 ? formatKda(agg.kills, agg.deaths, agg.assists) : '—',
+      gd,
+      <FormDots key="f" results={recentResults(p.pid)} />,
+    ];
+  };
+  const recentResults = (pid: number): string[] => {
+    const out: string[] = [];
+    for (let i = state.games.length - 1; i >= 0 && out.length < 5; i--) {
+      const g = state.games[i];
+      const side = g.blue.players.some((b) => b.pid === pid) ? g.blue : g.red.players.some((b) => b.pid === pid) ? g.red : null;
+      if (side) out.push(side.won ? 'W' : 'L');
+    }
+    return out.reverse();
+  };
+
   const renderMobileCard = (p: Player, slotIdx: number, isStarter: boolean) => {
     const {
       slotRole,
@@ -763,6 +796,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
     } = getPlayerRowMeta(p, slotIdx, isStarter);
     const rosterIdx = slotIdx;
     const gd15Avg = agg.gp > 0 ? Math.round(agg.goldDiff15 / agg.gp) : 0;
+    const marks = (playerMarks(state, p) ?? []) as React.ReactNode[];
 
     return (
       <PlayerLine
@@ -781,18 +815,15 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 {p.role}
               </span>
             )}
-            {playerMarks(state, p)}
           </>
         }
-        sub={
-          <>
-            {`${isStarter ? '' : `${p.role} · `}Age ${p.age} · YWT ${p.yearsWithTeam} · YSt ${getYearsStarted(p)} · ${formatMoney(p.contract.amount)} to S${p.contract.exp}`}
-            <span className="player-line-stats">
-              {agg.gp > 0
-                ? `${agg.gp} GP · ${formatKda(agg.kills, agg.deaths, agg.assists)} KDA · ${formatSigned(gd15Avg)} gold@15`
-                : 'No games this season'}
-            </span>
-          </>
+        sub={marks.length > 0 ? <span className="roster-marks">{marks}</span> : personaOf(p).title}
+        stats={
+          <span className="roster-cols">
+            {rosterColumns(p, agg).map((cell, i) => (
+              <span key={i}>{cell}</span>
+            ))}
+          </span>
         }
         right={
           <>
@@ -1281,6 +1312,25 @@ export const RosterView: React.FC<RosterViewProps> = ({
         </div>
 
         <div className="mobile-only-cards player-lines">
+          <div className="roster-cols-head">
+            {(['Season', 'Lane', 'Club'] as const).map((name) => (
+              <button
+                key={name}
+                type="button"
+                className={`btn btn-sm${columns === name ? ' btn-primary' : ''}`}
+                aria-pressed={columns === name}
+                onClick={() => setColumns(name)}
+              >
+                {name}
+              </button>
+            ))}
+            <span className="roster-cols">
+              {(columns === 'Season' ? ['KDA', 'GD@15', 'Last 5'] : columns === 'Lane' ? ['CS/m', 'GD@15', 'DPM'] : ['Pay', 'Mood', 'Energy']).map((h) => (
+                <span key={h}>{h}</span>
+              ))}
+            </span>
+            <span className="roster-ovr-head">OVR</span>
+          </div>
           {starters.map((p, idx) => renderMobileCard(p, idx, true))}
 
           {bench.length > 0 && (
@@ -1299,6 +1349,21 @@ export const RosterView: React.FC<RosterViewProps> = ({
           )}
 
           {bench.map((p, idx) => renderMobileCard(p, idx + 5, false))}
+
+          {academy.length > 0 && <div className="roster-academy-head">Academy ({academy.length})</div>}
+          {academy.map((p) => (
+            <button type="button" key={p.pid} className="roster-kid" onClick={() => onSelectPlayer(p.pid)}>
+              <PlayerWheel player={p} />
+              <span className="player-line-text">
+                <strong>{p.ign}</strong> <Nick player={p} />
+                <span className="preview-sub">{p.role} · age {p.age} · {personaOf(p).title}</span>
+              </span>
+              <span className="player-line-right">
+                <strong>{p.ratings.ovr}</strong>
+                <span className="preview-sub">{potText(state, p)}</span>
+              </span>
+            </button>
+          ))}
 
           {roster.length === 0 && (
             <div style={{ textAlign: 'center', padding: 20, color: 'var(--text-muted)' }}>

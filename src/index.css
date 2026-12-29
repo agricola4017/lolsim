@@ -3930,3 +3930,60 @@ button.game-story-line:hover { color: var(--text-main); }
   gap: 8px;
   margin-top: 16px;
 }
+
+/* Peek sheet: a player or team at a glance, from the bottom of a phone screen */
+@media (max-width: 768px) {
+  .lolsim-modal-backdrop.peek-backdrop { align-items: flex-end; padding: 0; }
+  .lolsim-modal-card.peek-card { border-radius: 14px 14px 0 0; max-height: 86dvh; padding: 14px 14px calc(16px + var(--safe-bottom)); max-width: 100% !important; }
+}
+.peek-wheel { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; margin-top: 10px; }
+.peek-wheel-side { flex: 1 1 140px; min-width: 0; font-size: 12.5px; }
+.peek-wheel-side p { margin: 4px 0 8px; }
+.stat-wheel { flex-shrink: 0; display: block; overflow: visible; }
+.form-dots { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; flex-shrink: 0; }
+.form-dots b { width: 7px; border-radius: 2px; }
+.form-dots b.w { height: 12px; background: var(--accent-blue); }
+.form-dots b.l { height: 6px; background: var(--accent-red); }
+.peek-head { display: flex; align-items: center; gap: 10px; }
+.peek-head-text { flex: 1; min-width: 0; line-height: 1.25; }
+.peek-head-text strong { display: block; font-size: 16px; }
+.peek-five { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 12px 0 8px; }
+.peek-five button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; min-width: 0; background: none; border: 1px solid var(--border); border-radius: var(--radius); color: inherit; cursor: pointer; font: inherit; font-size: 12px; }
+.peek-five strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.peek-story { margin: 6px 0; font-size: 13px; }
+
+/* Compact tables: one 44px row, no sideways scrolling */
+.ctable.card { padding: 0; overflow: hidden; }
+.ctable-bar { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; }
+.ctable-help { margin-left: auto; min-width: 32px; justify-content: center; }
+.ctable-legend { margin: 0; padding: 0 12px 8px 24px; font-size: 12px; color: var(--text-muted); }
+.ctable-row { display: grid; align-items: center; column-gap: 4px; min-height: 44px; padding: 3px 8px; border-top: 1px solid var(--border); cursor: pointer; font-variant-numeric: tabular-nums; }
+.ctable-row.mine { background: var(--row-user); }
+.ctable-row.cut { border-bottom: 2px dashed var(--accent-amber); }
+.ctable-head { min-height: 30px; cursor: default; }
+.ctable-head button { background: none; border: 0; padding: 4px 0; color: var(--text-muted); font-size: 10.5px; font-weight: 700; text-transform: uppercase; cursor: pointer; font-family: inherit; }
+.ctable-head button.ctable-lead { justify-content: flex-start; }
+.ctable-head button[aria-sort] { color: var(--text-main); }
+.ctable-lead { display: flex; align-items: center; gap: 6px; min-width: 0; text-align: left; }
+.ctable-lead > .ctable-name { min-width: 0; line-height: 1.2; }
+.ctable-name strong, .ctable-name .preview-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctable-name strong { font-size: 13px; }
+.ctable-name .preview-sub { font-size: 11px; }
+.ctable-num { text-align: right; justify-content: flex-end; font-size: 12.5px; white-space: nowrap; }
+span.ctable-num { padding: 3px 4px; border-radius: 4px; }
+.ctable-num.hi { background: rgba(37, 99, 235, 0.17); font-weight: 700; }
+.ctable-num.lo { background: rgba(220, 53, 69, 0.15); }
+.ctable-empty { padding: 16px; text-align: center; }
+.ctable-rank { width: 16px; flex-shrink: 0; font-size: 11px; color: var(--text-muted); }
+
+/* Roster rows: three numbers a row, chosen by the chips above */
+.roster-cols { display: grid; grid-template-columns: repeat(3, 44px); gap: 2px; flex-shrink: 0; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; align-items: center; justify-items: end; white-space: nowrap; }
+.roster-cols-head { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.roster-cols-head .btn { min-height: 28px; padding: 2px 8px; font-size: 11.5px; }
+.roster-cols-head .roster-cols { margin-left: auto; font-size: 10px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; }
+.roster-ovr-head { width: 36px; text-align: right; font-size: 10px; font-weight: 700; color: var(--text-muted); }
+.roster-marks .player-mark:first-child { margin-left: 0; }
+.player-lines .player-line-right { min-width: 36px; }
+@media (max-width: 380px) { .roster-cols { grid-template-columns: repeat(3, 40px); font-size: 11.5px; } .roster-cols-head .btn { padding: 2px 6px; } }
+.roster-academy-head { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); padding: 6px 8px 2px; border-top: 1px solid var(--border); }
+.roster-kid { display: flex; width: 100%; align-items: center; gap: 8px; min-height: 46px; padding: 4px 8px; background: none; border: 0; border-bottom: 1px solid var(--border); color: inherit; font: inherit; text-align: left; cursor: pointer; }

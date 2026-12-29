@@ -11,6 +11,7 @@ import { getYearsStarted } from '../engine/veterancy';
 import { ARCHETYPE_LABELS, LeagueState, Player, SKILL_BADGE_INFO, SkillBadge, Team } from '../types';
 import { formatMoney, formatSigned, getRatingColor } from '../utils/format';
 import { PlayerAvatar } from './PlayerAvatar';
+import { PlayerWheel } from './StatWheel';
 
 export interface PlayerHoverSummary {
   player: Player;
@@ -484,6 +485,7 @@ export const PlayerHoverCard: React.FC<{ state: LeagueState; routeKey?: string }
             {summary.locationLabel} · Age {player.age} · {player.region}
           </div>
         </div>
+        {!summary.unseen && <PlayerWheel player={player} size={46} />}
         {!summary.unseen && (
           <div className="phc-ratings">
             <strong className={getRatingColor(summary.ovr)}>{summary.ovr}</strong>

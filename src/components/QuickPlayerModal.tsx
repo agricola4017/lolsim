@@ -1,6 +1,11 @@
 import { Nick } from './story/Nick';
 import { summarizeImpact } from '../engine/impact';
-import React from 'react';
+import React, { useState } from 'react';
+import { careerStory } from '../engine/story/career';
+import { personaOf } from '../engine/story/persona';
+import { playerWheel, ratingsWheel } from '../engine/wheel';
+import { isUnseenProspect } from '../engine/origin';
+import { StatWheel } from './StatWheel';
 import { ExternalLink, GitCompare, Star, X } from 'lucide-react';
 import { LeagueState, SKILL_BADGE_INFO } from '../types';
 import { getPlayerAdvancedStats } from '../engine/analytics';
@@ -35,9 +40,23 @@ export const QuickPlayerModal: React.FC<QuickPlayerModalProps> = ({
   onToggleWatch,
   actions,
 }) => {
+  const [showRatings, setShowRatings] = useState(false);
+  const [overlay, setOverlay] = useState(false);
   if (pid === null) return null;
   const player = state.players.find((p) => p.pid === pid);
   if (!player) return null;
+
+  const unseen = isUnseenProspect(state, player);
+  const season = playerWheel(state, player);
+  const wheel = showRatings ? ratingsWheel(player) : season;
+  // The other player in this role at the same club, to lay over this one
+  const mate = state.players
+    .filter((p) => p.pid !== player.pid && p.role === player.role && player.tid >= 0 && p.tid === player.tid)
+    .sort((a, b) => a.rosterSlot - b.rosterSlot)[0];
+  const mateWheel = mate && (wheel.mode === 'ratings' ? ratingsWheel(mate) : playerWheel(state, mate));
+  const persona = personaOf(player);
+  const latest = player.storyline[player.storyline.length - 1]?.text;
+  const story = latest ?? (player.stats.length > 0 ? careerStory(state, player).summary : persona.line);
 
   const team = player.tid >= 0 ? state.teams.find((t) => t.tid === player.tid) : undefined;
   const seasonLines = player.stats.filter((s) => s.season === state.season && !s.playoffs);
@@ -47,9 +66,9 @@ export const QuickPlayerModal: React.FC<QuickPlayerModalProps> = ({
   const val = calcPlayerValue(player);
 
   return (
-    <div className="lolsim-modal-backdrop" onClick={onClose}>
+    <div className="lolsim-modal-backdrop peek-backdrop" onClick={onClose}>
       <div
-        className="lolsim-modal-card"
+        className="lolsim-modal-card peek-card"
         style={{ maxWidth: 520, animation: 'none' }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -121,23 +140,41 @@ export const QuickPlayerModal: React.FC<QuickPlayerModalProps> = ({
           </div>
         </div>
 
-        {/* Key Ratings Snapshot */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-            gap: 6,
-            marginTop: 10,
-            fontSize: 12,
-          }}
-        >
-          <div>Laning: <strong>{player.ratings.laning}</strong></div>
-          <div>Teamfight: <strong>{player.ratings.teamFighting}</strong></div>
-          <div>Awareness: <strong>{player.ratings.awareness}</strong></div>
-          <div>Skill Shots: <strong>{player.ratings.skillShots}</strong></div>
-          <div>Positioning: <strong>{player.ratings.positioning}</strong></div>
-          <div>Last Hit: <strong>{player.ratings.lastHitting}</strong></div>
-        </div>
+        {!unseen && (
+          <div className="peek-wheel">
+            <StatWheel
+              wheel={wheel}
+              size={200}
+              labels
+              mid={player.ratings.ovr}
+              compare={overlay && mateWheel?.mode === wheel.mode ? mateWheel.values : undefined}
+            />
+            <div className="peek-wheel-side">
+              <strong>{persona.title}</strong>
+              <p>{story}</p>
+              <div className="row-wrap" style={{ gap: 4 }}>
+                {season.mode === 'season' && (
+                  <button type="button" className="btn btn-sm" onClick={() => setShowRatings((v) => !v)}>
+                    {showRatings ? 'Show season' : 'Show ratings'}
+                  </button>
+                )}
+                {mate && (
+                  <button
+                    type="button"
+                    className={`btn btn-sm${overlay ? ' btn-primary' : ''}`}
+                    aria-pressed={overlay}
+                    onClick={() => setOverlay((v) => !v)}
+                  >
+                    vs {mate.ign}
+                  </button>
+                )}
+              </div>
+              <span className="preview-sub">
+                {wheel.mode === 'season' ? `Against other ${player.role} players, out of 100` : 'Ratings, out of 100'}
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* Season & Last 5 Form */}
         <div

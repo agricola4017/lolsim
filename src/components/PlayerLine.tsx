@@ -1,16 +1,9 @@
 import React from 'react';
+import { PlayerWheel } from './StatWheel';
 import { moodOf } from '../engine/mood';
 import { choicesOf, isCornerstone } from '../engine/decisions';
 import { importRampPenalty, importsUnlimited, isResident, RESIDENCY_YEARS } from '../engine/imports';
 import { LeagueState, Player, Role } from '../types';
-
-const ROLE_COLORS: Record<Role, string> = {
-  TOP: '#d97706',
-  JGL: '#059669',
-  MID: '#2563eb',
-  ADC: '#dc2626',
-  SUP: '#7c3aed',
-};
 
 interface Props {
   player: Player;
@@ -20,26 +13,23 @@ interface Props {
   marks?: React.ReactNode;
   sub: React.ReactNode;
   right: React.ReactNode;
+  /** Columns of numbers between the name and the right edge. */
+  stats?: React.ReactNode;
   className?: string;
   children: React.ReactNode;
 }
 
 /** A player on one line, which opens to the details and what you can do. */
-export const PlayerLine: React.FC<Props> = ({ player, slot, marks, sub, right, className = '', children }) => (
+export const PlayerLine: React.FC<Props> = ({ player, slot, marks, sub, right, stats, className = '', children }) => (
   <details className={`player-line ${className}`}>
     <summary>
-      {slot === 'BN' ? (
-        <span className="badge archetype-badge">BN</span>
-      ) : (
-        <span className="badge role-badge" style={{ background: ROLE_COLORS[slot ?? player.role] }}>
-          {slot ?? player.role}
-        </span>
-      )}
+      <PlayerWheel player={player} role={slot ?? player.role} />
       <span className="player-line-text">
         <strong>{player.ign}</strong>
         {marks}
         <span className="preview-sub">{sub}</span>
       </span>
+      {stats}
       <span className="player-line-right">{right}</span>
     </summary>
     <div className="player-line-body">{children}</div>

@@ -4,6 +4,10 @@ import React, { useMemo, useState } from 'react';
 import { ArchetypeBadge } from '../components/ArchetypeBadge';
 import { ChevronDown, ChevronUp, GitCompare, Search } from 'lucide-react';
 import { useShowMore } from '../components/ShowMore';
+import { CompactTable, ColumnSet } from '../components/CompactTable';
+import { FormDots } from '../components/FormDots';
+import { PlayerWheel } from '../components/StatWheel';
+import { useNarrow } from '../utils/useNarrow';
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { TeamLogo } from '../components/TeamLogo';
 import { AdvancedMetrics, computeAdvancedMetrics } from '../engine/analytics';
@@ -516,6 +520,121 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
   }, [state.players, teamMap, searchQuery, roleFilter, ratingsSort]);
 
   const mine = ({ player }: { player: Player }) => player.tid === state.userTid;
+  const narrow = useNarrow();
+
+  type StandingRow = (typeof rankedStandings)[number];
+  type StatRow = (typeof playerStatRows)[number];
+  type AdvRow = (typeof advPlayerStatRows)[number];
+  type RatingRow = (typeof playerRatingRows)[number];
+  const playerLead = ({ player, teamAbbrev }: { player: Player; teamAbbrev: string }) => (
+    <>
+      <PlayerWheel player={player} size={32} />
+      <span className="ctable-name">
+        <strong>{player.ign}</strong>
+        <span className="preview-sub">{teamAbbrev}</span>
+      </span>
+    </>
+  );
+  const fixed = (v: number | undefined, digits = 1) => (v === undefined ? '—' : v.toFixed(digits));
+  const standingsSets: ColumnSet<StandingRow>[] = [
+    {
+      name: 'Form',
+      columns: [
+        { key: 'record', label: 'W-L', value: (t) => t.winPct, show: (t) => `${t.wins}-${t.losses}` },
+        { key: 'last5', label: 'Last 5', value: (t) => getTeamLastNForm(state, t.tid, 5).wins, show: (t) => <FormDots results={getTeamLastNForm(state, t.tid, 5).results} /> },
+        { key: 'streak', label: 'Run', value: (t) => parseStreakScore(t.streak), show: (t) => t.streak },
+      ],
+    },
+    {
+      name: 'Margins',
+      columns: [
+        { key: 'gold', label: 'Gold±', value: (t) => goldMargin(t.tid), show: (t) => `${goldMargin(t.tid) > 0 ? '+' : ''}${(goldMargin(t.tid) / 1000).toFixed(1)}k`, shade: 'high', help: 'Average gold margin at the end of a match' },
+        { key: 'kills', label: 'Kill±', value: (t) => killMargin(t.tid), show: (t) => `${killMargin(t.tid) > 0 ? '+' : ''}${killMargin(t.tid).toFixed(1)}`, shade: 'high', help: 'Average kill margin a match' },
+        { key: 'ovr', label: 'OVR', value: (t) => t.teamOvr, show: (t) => t.teamOvr, shade: 'high', help: 'Strength of the starting five' },
+      ],
+    },
+    {
+      name: 'Money',
+      columns: [
+        { key: 'payroll', label: 'Payroll', value: (t) => t.payroll, show: (t) => formatMoney(t.payroll) },
+        { key: 'plan', label: 'Plan', value: (t) => t.rank, show: (t) => TEAM_STRATEGY_LABELS[t.strategy].short },
+      ],
+    },
+  ];
+  const statSets: ColumnSet<StatRow>[] = [
+    {
+      name: 'Combat',
+      columns: [
+        { key: 'kda', label: 'KDA', value: (r) => r.agg.kda, show: (r) => r.agg.kda.toFixed(1), shade: 'high', help: 'Kills and assists for each death' },
+        { key: 'dpm', label: 'DPM', value: (r) => r.agg.dpm, show: (r) => Math.round(r.agg.dpm), shade: 'high', help: 'Damage a minute' },
+        { key: 'dmg', label: 'Dmg%', value: (r) => r.agg.damageShare, show: (r) => `${Math.round(r.agg.damageShare * 100)}%`, shade: 'high', help: 'Share of the team’s damage' },
+        { key: 'kp', label: 'KP%', value: (r) => r.agg.kp, show: (r) => `${Math.round(r.agg.kp * 100)}%`, shade: 'high', help: 'Share of the team’s kills taken part in' },
+      ],
+    },
+    {
+      name: 'Lane',
+      columns: [
+        { key: 'gd', label: 'GD@15', value: (r) => r.agg.goldDiff15 / r.agg.gp, show: (r) => formatSigned(Math.round(r.agg.goldDiff15 / r.agg.gp)), shade: 'high', help: 'Gold lead over the lane opponent at 15 minutes' },
+        { key: 'csd', label: 'CSD@15', value: (r) => r.agg.csDiff15 / r.agg.gp, show: (r) => formatSigned(r.agg.csDiff15 / r.agg.gp, 1), shade: 'high', help: 'Minion lead at 15 minutes' },
+        { key: 'csm', label: 'CS/m', value: (r) => r.agg.csm, show: (r) => r.agg.csm.toFixed(1), shade: 'high', help: 'Minions a minute' },
+      ],
+    },
+    {
+      name: 'More',
+      columns: [
+        { key: 'vision', label: 'Vision', value: (r) => r.visionPerGame, show: (r) => r.visionPerGame.toFixed(0), shade: 'high', help: 'Vision score a match' },
+        { key: 'gp', label: 'GP', value: (r) => r.agg.gp, show: (r) => r.agg.gp, help: 'Games played' },
+        { key: 'wins', label: 'W-L', value: (r) => r.agg.wins - r.agg.losses, show: (r) => `${r.agg.wins}-${r.agg.losses}` },
+        { key: 'kills', label: 'K/D/A', value: (r) => r.agg.kills / r.agg.gp, show: (r) => `${Math.round(r.agg.kills / r.agg.gp)}/${Math.round(r.agg.deaths / r.agg.gp)}/${Math.round(r.agg.assists / r.agg.gp)}` },
+      ],
+    },
+  ];
+  const advancedSets: ColumnSet<AdvRow>[] = [
+    {
+      name: 'Impact',
+      columns: [
+        { key: 'impact', label: 'Impact', value: (r) => r.impact?.impact ?? 0, show: (r) => fixed(r.impact?.impact, 0), shade: 'high', help: '100 is average for the role, whatever the team did' },
+        { key: 'winsAdded', label: 'Wins+', value: (r) => r.impact?.winsAdded ?? 0, show: (r) => fixed(r.impact?.winsAdded), shade: 'high', help: 'Matches won over what a cheap replacement would have won' },
+        { key: 'consistency', label: 'Solid', value: (r) => r.impact?.consistency ?? 0, show: (r) => (r.impact ? `${Math.round(r.impact.consistency * 100)}%` : '—'), shade: 'high', help: 'Share of matches at 90 Impact or better' },
+      ],
+    },
+    {
+      name: 'Ratings',
+      columns: [
+        { key: 'lane', label: 'Lane', value: (r) => r.adv.laneRating, show: (r) => r.adv.laneRating.toFixed(0), shade: 'high' },
+        { key: 'fight', label: 'Fight', value: (r) => r.adv.teamfightRating, show: (r) => r.adv.teamfightRating.toFixed(0), shade: 'high' },
+        { key: 'dpg', label: 'DPG', value: (r) => r.adv.dmgPerGold, show: (r) => r.adv.dmgPerGold.toFixed(2), shade: 'high', help: 'Damage for each gold earned' },
+      ],
+    },
+    {
+      name: 'Kills',
+      columns: [
+        { key: 'share', label: 'Share', value: (r) => r.adv.killShare, show: (r) => `${Math.round(r.adv.killShare * 100)}%`, shade: 'high', help: 'Share of the team’s kills' },
+        { key: 'solo', label: 'Solo', value: (r) => r.adv.soloKillRate, show: (r) => r.adv.soloKillRate.toFixed(2), shade: 'high', help: 'Solo kills a match' },
+        { key: 'fb', label: '1st', value: (r) => r.adv.firstBloodRate, show: (r) => `${Math.round(r.adv.firstBloodRate * 100)}%`, shade: 'high', help: 'Share of matches with a part in first blood' },
+      ],
+    },
+  ];
+  const ratingSets: ColumnSet<RatingRow>[] = [
+    {
+      name: 'Overall',
+      columns: [
+        { key: 'ovr', label: 'OVR', value: (r) => r.player.ratings.ovr, show: (r) => r.player.ratings.ovr, shade: 'high' },
+        { key: 'pot', label: 'POT', value: (r) => potMid(state, r.player), show: (r) => potText(state, r.player), shade: 'high' },
+        { key: 'age', label: 'Age', value: (r) => r.player.age, show: (r) => r.player.age, shade: 'low' },
+        { key: 'pay', label: 'Pay', value: (r) => (r.player.tid >= 0 ? r.player.contract.amount : 0), show: (r) => (r.player.tid >= 0 ? formatMoney(r.player.contract.amount) : '—') },
+      ],
+    },
+    {
+      name: 'Skills',
+      columns: [
+        { key: 'laning', label: 'Lane', value: (r) => r.player.ratings.laning, show: (r) => r.player.ratings.laning, shade: 'high' },
+        { key: 'tf', label: 'Fight', value: (r) => r.player.ratings.teamFighting, show: (r) => r.player.ratings.teamFighting, shade: 'high' },
+        { key: 'aw', label: 'Aware', value: (r) => r.player.ratings.awareness, show: (r) => r.player.ratings.awareness, shade: 'high' },
+        { key: 'mech', label: 'Mech', value: (r) => r.mechanics, show: (r) => r.mechanics, shade: 'high' },
+      ],
+    },
+  ];
   const stats = useShowMore(playerStatRows, 25, mine);
   const advanced = useShowMore(advPlayerStatRows, 25, mine);
   const ratings = useShowMore(playerRatingRows, 25, mine);
@@ -659,7 +778,28 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
       </div>}
 
       {/* TAB 1: STANDINGS */}
-      {activeTab === 'standings' && (
+      {activeTab === 'standings' && narrow && (
+        <CompactTable
+          rows={rankedStandings}
+          sets={standingsSets}
+          id={(t) => t.tid}
+          leadLabel="Team"
+          mine={(t) => t.tid === state.userTid}
+          cutAfter={6}
+          count={40}
+          onOpen={(t) => onSelectTeam(t.tid)}
+          lead={(t) => (
+            <>
+              <span className="ctable-rank">{t.rank}</span>
+              <TeamLogo abbrev={t.abbrev} color={t.color} secondaryColor={t.secondaryColor} icon={t.icon} size={20} />
+              <span className="ctable-name">
+                <strong>{t.abbrev}</strong>
+              </span>
+            </>
+          )}
+        />
+      )}
+      {activeTab === 'standings' && !narrow && (
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
             <table className="z-table">
@@ -1065,7 +1205,19 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
       )}
 
       {/* TAB 2: LEAGUE PLAYER STATS */}
-      {activeTab === 'stats' && statsMode === 'standard' && (
+      {activeTab === 'stats' && statsMode === 'standard' && narrow && (
+        <CompactTable
+          rows={playerStatRows}
+          sets={statSets}
+          sortBy="kda"
+          id={(r) => r.player.pid}
+          leadLabel="Player"
+          mine={mine}
+          onOpen={(r) => onSelectPlayer(r.player.pid)}
+          lead={playerLead}
+        />
+      )}
+      {activeTab === 'stats' && statsMode === 'standard' && !narrow && (
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
             <table className="z-table">
@@ -1245,7 +1397,19 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
       )}
 
       {/* TAB 2 (ALT): ADVANCED STATS (BBGM) */}
-      {activeTab === 'stats' && statsMode === 'advanced' && (
+      {activeTab === 'stats' && statsMode === 'advanced' && narrow && (
+        <CompactTable
+          rows={advPlayerStatRows}
+          sets={advancedSets}
+          sortBy="impact"
+          id={(r) => r.player.pid}
+          leadLabel="Player"
+          mine={mine}
+          onOpen={(r) => onSelectPlayer(r.player.pid)}
+          lead={playerLead}
+        />
+      )}
+      {activeTab === 'stats' && statsMode === 'advanced' && !narrow && (
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
             <table className="z-table">
@@ -1405,7 +1569,19 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
       )}
 
       {/* TAB 3: LEAGUE PLAYER RATINGS */}
-      {activeTab === 'ratings' && (
+      {activeTab === 'ratings' && narrow && (
+        <CompactTable
+          rows={playerRatingRows}
+          sets={ratingSets}
+          sortBy="ovr"
+          id={(r) => r.player.pid}
+          leadLabel="Player"
+          mine={mine}
+          onOpen={(r) => onSelectPlayer(r.player.pid)}
+          lead={playerLead}
+        />
+      )}
+      {activeTab === 'ratings' && !narrow && (
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
             <table className="z-table">

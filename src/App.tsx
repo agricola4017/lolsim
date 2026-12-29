@@ -93,6 +93,9 @@ import { ConfirmDialogSpec, ConfirmModal } from './components/ConfirmModal';
 import { LeagueUpgradeCards } from './components/LeagueUpgradeCards';
 import { TeamLogo } from './components/TeamLogo';
 import { PlayerHoverCard } from './components/PlayerHoverCard';
+import { LeagueContext } from './components/StatWheel';
+import { TeamPeek } from './components/TeamPeek';
+import { isTouch } from './utils/touch';
 import { QuickPlayerModal } from './components/QuickPlayerModal';
 import { Notices } from './components/Notices';
 import { SaveStatus } from './components/SaveStatus';
@@ -267,6 +270,7 @@ export default function App({ boot }: { boot: BootResult }) {
   const [shareCard, setShareCard] = useState<ShareCardSpec | null>(null);
   const [sfxEnabled, setSfxEnabledState] = useState<boolean>(() => isSfxEnabled());
   const [quickScoutPid, setQuickScoutPid] = useState<number | null>(null);
+  const [peekTid, setPeekTid] = useState<number | null>(null);
   const [counterTid, setCounterTid] = useState<number>();
   const [faUiState, setFaUiState] = useState<FreeAgentsUiState>(() => ({
     ...DEFAULT_FA_UI_STATE,
@@ -293,6 +297,7 @@ export default function App({ boot }: { boot: BootResult }) {
   useOverlayBack(shareCard !== null, () => setShareCard(null));
   useOverlayBack(table !== null, () => setTable(null));
   useOverlayBack(quickScoutPid !== null, () => setQuickScoutPid(null));
+  useOverlayBack(peekTid !== null, () => setPeekTid(null));
   useOverlayBack(paletteOpen, () => setPaletteOpen(false));
   useOverlayBack(confirmDialog !== null, () => {
     confirmDialog?.onCancel?.();
@@ -366,6 +371,7 @@ export default function App({ boot }: { boot: BootResult }) {
     setEditPlayer(Boolean(route.edit));
     if (route.comparePids !== undefined) setComparePids(route.comparePids);
     setQuickScoutPid(null);
+    setPeekTid(null);
     setTable(null);
     setShareCard(null);
     setPaletteOpen(false);
@@ -436,6 +442,23 @@ export default function App({ boot }: { boot: BootResult }) {
 
   const openPlayer = useCallback((pid: number) => pushRoute({ view: 'player', pid }), [pushRoute]);
   const openGame = useCallback((gid: number, live = false) => pushRoute({ view: 'game', gid, live }), [pushRoute]);
+  // On a touch screen a first tap peeks; the sheet leads to the full page
+  const peekPlayer = useCallback(
+    (pid: number) => {
+      if (isTouch() && state.players.some((p) => p.pid === pid)) {
+        setPeekTid(null);
+        setQuickScoutPid(pid);
+      } else openPlayer(pid);
+    },
+    [openPlayer, state.players]
+  );
+  const peekTeam = useCallback(
+    (tid: number) => {
+      if (isTouch() && state.teams.some((t) => t.tid === tid)) setPeekTid(tid);
+      else navigate('roster', tid);
+    },
+    [navigate, state.teams]
+  );
 
   const addComparePlayer = useCallback(
     (pid: number) => {
@@ -568,9 +591,24 @@ export default function App({ boot }: { boot: BootResult }) {
     finishSim(advancePhase(state));
   }, [state, finishSim]);
 
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (!isTouch() || !(e.target instanceof Element)) return;
+      const el = e.target.closest('[data-hover-pid], [data-pid]');
+      if (!el || e.target.closest('button, a, input, select, label, summary, [role="button"]')) return;
+      // A row that does something when tapped keeps doing only that
+      if (window.getComputedStyle(el).cursor === 'pointer') return;
+      const pid = Number(el.getAttribute('data-hover-pid') ?? el.getAttribute('data-pid'));
+      if (state.players.some((p) => p.pid === pid)) setQuickScoutPid(pid);
+    };
+    document.addEventListener('click', onClick);
+    return () => document.removeEventListener('click', onClick);
+  }, [state.players]);
+
   const popupOpen =
     table !== null ||
     quickScoutPid !== null ||
+    peekTid !== null ||
     paletteOpen ||
     shareCard !== null ||
     trophyOpen ||
@@ -994,7 +1032,7 @@ export default function App({ boot }: { boot: BootResult }) {
   );
 
   const change = (make: (prev: LeagueState) => LeagueState) => setState((prev) => make(prev));
-  const story = { state, onChange: change, onSelectPlayer: openPlayer };
+  const story = { state, onChange: change, onSelectPlayer: peekPlayer };
   const handleHireAnalyst = () => {
     const res = hireScoutAdvisor(state);
     if (res.ok) {
@@ -1017,7 +1055,7 @@ export default function App({ boot }: { boot: BootResult }) {
       onChoose={(staff, pids) => setState((prev) => chooseStaff(prev, staff, pids))}
       onMentor={(mentee, mentor, lesson) => setState((prev) => chooseMentor(prev, mentee, mentor, lesson))}
       onToken={(pid) => setState((prev) => toggleToken(prev, pid))}
-      onSelectPlayer={openPlayer}
+      onSelectPlayer={peekPlayer}
     />
   );
   const series = userSeries(state);
@@ -1039,7 +1077,7 @@ export default function App({ boot }: { boot: BootResult }) {
         }
         setState((prev) => answerBid(prev, accept, tidyRoster));
       }}
-      onSelectPlayer={openPlayer}
+      onSelectPlayer={peekPlayer}
     />
   );
 
@@ -1089,6 +1127,7 @@ export default function App({ boot }: { boot: BootResult }) {
   };
 
   return (
+    <LeagueContext.Provider value={state}>
     <div className="app-shell">
       <header className="topbar">
         <button
@@ -1424,9 +1463,9 @@ export default function App({ boot }: { boot: BootResult }) {
               state={state}
               play={main}
               badge={navBadges.pendingCount}
-              onSelectPlayer={openPlayer}
+              onSelectPlayer={peekPlayer}
               onSelectGame={(gid) => openGame(gid, false)}
-              onSelectTeam={(tid) => navigate('roster', tid)}
+              onSelectTeam={peekTeam}
               onNavigate={navigate}
               onSkipToFinal={() => finishSim(simToFinal(state))}
               onToMyMatch={() => finishSim(simToMyMatch(state))}
@@ -1471,7 +1510,7 @@ export default function App({ boot }: { boot: BootResult }) {
                   state={state}
                   compact
                   onHire={handleHireAnalyst}
-                  onSelectPlayer={openPlayer}
+                  onSelectPlayer={peekPlayer}
                   onNavigate={navigate}
                 />
               }
@@ -1482,7 +1521,7 @@ export default function App({ boot }: { boot: BootResult }) {
                 trade: (
                   <TradeOfferCards
                     state={state}
-                    onSelectPlayer={openPlayer}
+                    onSelectPlayer={peekPlayer}
                     onAccept={(id) => {
                       const wants = state.tradeOffers?.find((o) => o.id === id)?.wants ?? [];
                       let syncRes: { ok: boolean; error?: string } = { ok: false };
@@ -1508,14 +1547,14 @@ export default function App({ boot }: { boot: BootResult }) {
                   <KidOfferCard
                     state={state}
                     onAnswer={(match) => setState((prev) => answerKidOffer(prev, match))}
-                    onSelectPlayer={openPlayer}
+                    onSelectPlayer={peekPlayer}
                   />
                 ),
                 intlBid: (
                   <IntlBidCard
                     state={state}
                     onAnswer={(accept) => setState((prev) => answerIntlBid(prev, accept))}
-                    onSelectPlayer={openPlayer}
+                    onSelectPlayer={peekPlayer}
                     onNavigate={navigate}
                   />
                 ),
@@ -1528,7 +1567,7 @@ export default function App({ boot }: { boot: BootResult }) {
                   <ChapterCard
                     state={state}
                     onAnswer={(choice) => setState((prev) => answerChapter(prev, choice))}
-                    onSelectPlayer={openPlayer}
+                    onSelectPlayer={peekPlayer}
                   />
                 ),
                 comeback: <ComebackCard {...story} />,
@@ -1559,8 +1598,8 @@ export default function App({ boot }: { boot: BootResult }) {
                   {state.phase === 'PRESEASON' && <SeasonReviewCard state={state} />}
                   {['PRESEASON', 'RESIGNING', 'FREE_AGENCY'].includes(state.phase) && (
                     <>
-                      <OffseasonNews state={state} onSelectPlayer={openPlayer} />
-                      <Retirements state={state} onSelectPlayer={openPlayer} onNavigate={navigate} />
+                      <OffseasonNews state={state} onSelectPlayer={peekPlayer} />
+                      <Retirements state={state} onSelectPlayer={peekPlayer} onNavigate={navigate} />
                     </>
                   )}
                 </>
@@ -1582,7 +1621,7 @@ export default function App({ boot }: { boot: BootResult }) {
                 <TeamAnalystCardView
                   state={state}
                   onHire={handleHireAnalyst}
-                  onSelectPlayer={openPlayer}
+                  onSelectPlayer={peekPlayer}
                   onNavigate={navigate}
                 />
               }
@@ -1597,7 +1636,7 @@ export default function App({ boot }: { boot: BootResult }) {
                   state={state}
                   selectedTid={selectedTid}
                   onSelectTid={(tid) => pushRoute({ view: 'club', tid, tab: 'history' })}
-                  onSelectPlayer={openPlayer}
+                  onSelectPlayer={peekPlayer}
                   onComparePlayer={addComparePlayer}
                   onToggleWatch={handleToggleWatch}
                   onShareDynasty={(tid) => setShareCard({ kind: 'dynasty', tid })}
@@ -1641,7 +1680,7 @@ export default function App({ boot }: { boot: BootResult }) {
               tab={((activeTab === 'academy' || activeTab === 'dev') ? activeTab : 'lineup') as RosterHubTab}
               onTabChange={(next) => pushRoute({ view: 'roster', tid: selectedTid, tab: next })}
               onSelectTid={(tid) => pushRoute({ view: 'roster', tid, tab: tid === state.userTid ? activeTab : 'lineup' })}
-              onSelectPlayer={openPlayer}
+              onSelectPlayer={peekPlayer}
               onComparePlayer={addComparePlayer}
               onSwapSlots={handleSwapSlots}
               onReleasePlayer={(pid) => {
@@ -1681,8 +1720,8 @@ export default function App({ boot }: { boot: BootResult }) {
               state={state}
               tab={((activeTab === 'rankings' || activeTab === 'preview' || activeTab === 'analysts') ? activeTab : 'table') as StandingsHubTab}
               onTabChange={(next) => pushRoute({ view: 'standings', tab: next })}
-              onSelectTeam={(tid) => navigate('roster', tid)}
-              onSelectPlayer={openPlayer}
+              onSelectTeam={peekTeam}
+              onSelectPlayer={peekPlayer}
               onComparePlayer={addComparePlayer}
               onToggleWatch={handleToggleWatch}
               onQuickScoutPlayer={setQuickScoutPid}
@@ -1697,8 +1736,8 @@ export default function App({ boot }: { boot: BootResult }) {
               tab={((activeTab === 'ratings' || activeTab === 'archive' || activeTab === 'review' || activeTab === 'storylines') ? activeTab : 'players') as StatsHubTab}
               initialSeason={routeSeason}
               onTabChange={(next) => pushRoute({ view: 'stats', tab: next, season: routeSeason })}
-              onSelectTeam={(tid) => navigate('roster', tid)}
-              onSelectPlayer={openPlayer}
+              onSelectTeam={peekTeam}
+              onSelectPlayer={peekPlayer}
               onSelectGame={(gid) => openGame(gid, false)}
               onComparePlayer={addComparePlayer}
               onToggleWatch={handleToggleWatch}
@@ -1716,7 +1755,7 @@ export default function App({ boot }: { boot: BootResult }) {
               onChange={change}
               onBuyoutAbroad={handleBuyoutAbroad}
               onSellAbroad={handleSellAbroad}
-              onSelectPlayer={openPlayer}
+              onSelectPlayer={peekPlayer}
             />
           )}
 
@@ -1728,7 +1767,7 @@ export default function App({ boot }: { boot: BootResult }) {
               onTabChange={(next) => pushRoute({ view: 'draft', tab: next, season: next === 'lookback' ? routeSeason : undefined })}
               onDraft={(pid) => setState((prev) => draftPlayer(prev, pid))}
               onReleaseKid={(pid) => setState((prev) => releaseFromAcademy(prev, pid))}
-              onSelectPlayer={openPlayer}
+              onSelectPlayer={peekPlayer}
             />
           )}
 
@@ -1741,15 +1780,15 @@ export default function App({ boot }: { boot: BootResult }) {
               onTabChange={(next) => pushRoute({ view: 'other_world', tab: next, worldId: next === 'world' ? routeWorldId : undefined, season: next === 'world' ? routeSeason : undefined })}
               onChange={change}
               onRecordPuzzleReward={(puzzleId, points) => setState((prev) => recordPuzzleReward(prev, puzzleId, points))}
-              onSelectPlayer={openPlayer}
+              onSelectPlayer={peekPlayer}
             />
           )}
 
           {view === 'lore' && (
             <LoreAndDreamView
               state={state}
-              onSelectPlayer={openPlayer}
-              onSelectTeam={(tid) => navigate('roster', tid)}
+              onSelectPlayer={peekPlayer}
+              onSelectTeam={peekTeam}
               onSharePlayer={(pid) => setShareCard({ kind: 'player', pid })}
             />
           )}
@@ -1757,8 +1796,8 @@ export default function App({ boot }: { boot: BootResult }) {
           {view === 'quests' && (
             <QuestsView
               state={state}
-              onSelectPlayer={openPlayer}
-              onSelectTeam={(tid) => navigate('roster', tid)}
+              onSelectPlayer={peekPlayer}
+              onSelectTeam={peekTeam}
               onSelectGame={(gid) => openGame(gid, false)}
             />
           )}
@@ -1779,8 +1818,8 @@ export default function App({ boot }: { boot: BootResult }) {
                 onSimWorldsRound={() => finishSim(simWorldsRound(state))}
                 onSimRemainingWorlds={() => finishSim(simRemainingWorlds(state))}
                 onSelectGame={(gid) => openGame(gid, false)}
-                onSelectPlayer={openPlayer}
-                onSelectTeam={(tid) => navigate('roster', tid)}
+                onSelectPlayer={peekPlayer}
+                onSelectTeam={peekTeam}
                 onReadReview={(yr) => pushRoute({ view: 'playoffs', tab: 'review', season: yr })}
                 onNavigate={navigate}
               />
@@ -1792,7 +1831,7 @@ export default function App({ boot }: { boot: BootResult }) {
               state={state}
               onSelectGame={(gid) => openGame(gid, false)}
               onSimNextDay={handleSimNextDay}
-              onSelectTeam={(tid) => navigate('roster', tid)}
+              onSelectTeam={peekTeam}
             />
           )}
 
@@ -1803,8 +1842,8 @@ export default function App({ boot }: { boot: BootResult }) {
               autoPlayLive={autoPlayLive}
               onLiveFinished={setLiveRevealedGid}
               onSelectGame={(gid) => openGame(gid, false)}
-              onSelectPlayer={openPlayer}
-              onSelectTeam={(tid) => navigate('roster', tid)}
+              onSelectPlayer={peekPlayer}
+              onSelectTeam={peekTeam}
               onNavigate={navigate}
               onBack={() => window.history.back()}
               onChange={change}
@@ -1819,8 +1858,8 @@ export default function App({ boot }: { boot: BootResult }) {
               state={state}
               pid={selectedPid}
               openEditor={editPlayer}
-              onSelectPlayer={openPlayer}
-              onSelectTeam={(tid) => navigate('roster', tid)}
+              onSelectPlayer={peekPlayer}
+              onSelectTeam={peekTeam}
               onNavigate={navigate}
               onComparePlayer={addComparePlayer}
               onToggleWatch={handleToggleWatch}
@@ -1841,7 +1880,7 @@ export default function App({ boot }: { boot: BootResult }) {
               }
               comparePids={comparePids}
               onUpdatePids={(pids) => pushRoute({ view: 'compare', tab: 'compare', comparePids: pids })}
-              onSelectPlayer={openPlayer}
+              onSelectPlayer={peekPlayer}
               onComparePlayer={addComparePlayer}
               onToggleWatch={handleToggleWatch}
             />
@@ -1851,8 +1890,8 @@ export default function App({ boot }: { boot: BootResult }) {
             <AwardsHistoryView
               state={state}
               initialTab={activeTab === 'history' || activeTab === 'hof' || activeTab === 'races' ? activeTab : undefined}
-              onSelectPlayer={openPlayer}
-              onSelectTeam={(tid) => navigate('roster', tid)}
+              onSelectPlayer={peekPlayer}
+              onSelectTeam={peekTeam}
               onNavigate={navigate}
             />
           )}
@@ -1912,7 +1951,7 @@ export default function App({ boot }: { boot: BootResult }) {
                 if (res.ok) setState(res.state);
                 return { ok: res.ok, error: res.error };
               }}
-              onSelectPlayer={openPlayer}
+              onSelectPlayer={peekPlayer}
               onComparePlayer={addComparePlayer}
               onQuickScoutPlayer={setQuickScoutPid}
               onBuyoutAbroad={handleBuyoutAbroad}
@@ -1947,7 +1986,7 @@ export default function App({ boot }: { boot: BootResult }) {
                 });
                 return ranNow ? syncRes : { ok: false, pending: true };
               }}
-              onSelectPlayer={openPlayer}
+              onSelectPlayer={peekPlayer}
               onComparePlayers={openCompareList}
             />
           )}
@@ -2072,6 +2111,16 @@ export default function App({ boot }: { boot: BootResult }) {
         onToggleWatch={handleToggleWatch}
         actions={quickScoutPid === null ? [] : playerActions(quickScoutPid)}
       />
+      <TeamPeek
+        state={state}
+        tid={peekTid}
+        onClose={() => setPeekTid(null)}
+        onPlayer={peekPlayer}
+        onRoster={(tid) => {
+          setPeekTid(null);
+          navigate('roster', tid);
+        }}
+      />
       <PlayerHoverCard
         state={state}
         routeKey={`${view}:${activeTab ?? ''}:${selectedTid}:${selectedPid ?? ''}:${selectedGid ?? ''}`}
@@ -2122,5 +2171,6 @@ export default function App({ boot }: { boot: BootResult }) {
         </button>
       </nav>
     </div>
+    </LeagueContext.Provider>
   );
 }
