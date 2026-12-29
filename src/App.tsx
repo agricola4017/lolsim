@@ -1,3 +1,5 @@
+import { isUnseenProspect } from './engine/origin';
+import { ChampionPeek } from './components/ChampionPeek';
 import { getGameStory } from './engine/story/gameStory';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -272,6 +274,7 @@ export default function App({ boot }: { boot: BootResult }) {
   const [sfxEnabled, setSfxEnabledState] = useState<boolean>(() => isSfxEnabled());
   const [quickScoutPid, setQuickScoutPid] = useState<number | null>(null);
   const [peekTid, setPeekTid] = useState<number | null>(null);
+  const [peekChamp, setPeekChamp] = useState<string | null>(null);
   const [counterTid, setCounterTid] = useState<number>();
   const [faUiState, setFaUiState] = useState<FreeAgentsUiState>(() => ({
     ...DEFAULT_FA_UI_STATE,
@@ -299,6 +302,7 @@ export default function App({ boot }: { boot: BootResult }) {
   useOverlayBack(table !== null, () => setTable(null));
   useOverlayBack(quickScoutPid !== null, () => setQuickScoutPid(null));
   useOverlayBack(peekTid !== null, () => setPeekTid(null));
+  useOverlayBack(peekChamp !== null, () => setPeekChamp(null));
   useOverlayBack(paletteOpen, () => setPaletteOpen(false));
   useOverlayBack(confirmDialog !== null, () => {
     confirmDialog?.onCancel?.();
@@ -373,6 +377,7 @@ export default function App({ boot }: { boot: BootResult }) {
     if (route.comparePids !== undefined) setComparePids(route.comparePids);
     setQuickScoutPid(null);
     setPeekTid(null);
+    setPeekChamp(null);
     setTable(null);
     setShareCard(null);
     setPaletteOpen(false);
@@ -592,9 +597,73 @@ export default function App({ boot }: { boot: BootResult }) {
     finishSim(advancePhase(state));
   }, [state, finishSim]);
 
+  // Hold a finger on a name to set that player beside yours in the same role
+  useEffect(() => {
+    let timer: number | undefined;
+    let from = { x: 0, y: 0 };
+    let held = false;
+    const cancel = () => window.clearTimeout(timer);
+    const nameAt = (target: EventTarget | null) =>
+      target instanceof Element ? target.closest('[data-press-pid], [data-hover-pid], [data-pid]') : null;
+    const onDown = (e: TouchEvent) => {
+      held = false;
+      const el = nameAt(e.target);
+      if (!el || e.touches.length !== 1) return;
+      const pid = Number(el.getAttribute('data-press-pid') ?? el.getAttribute('data-hover-pid') ?? el.getAttribute('data-pid'));
+      const player = state.players.find((p) => p.pid === pid);
+      // A kid you raised keeps their ratings out of sight until draft day
+      if (!player || isUnseenProspect(state, player)) return;
+      from = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      cancel();
+      timer = window.setTimeout(() => {
+        held = true;
+        const beside = state.players
+          .filter((p) => p.tid === state.userTid && p.role === player.role && p.pid !== pid)
+          .sort((a, b) => a.rosterSlot - b.rosterSlot)[0];
+        setQuickScoutPid(null);
+        setPeekTid(null);
+        openCompareList(beside ? [beside.pid, pid] : [pid]);
+      }, 550);
+    };
+    const onMove = (e: TouchEvent) => {
+      if (Math.hypot(e.touches[0].clientX - from.x, e.touches[0].clientY - from.y) > 10) cancel();
+    };
+    // The finger lifting after a long press mustn't also count as a tap
+    const swallow = (e: Event) => {
+      if (!held) return;
+      held = false;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const onMenu = (e: Event) => {
+      if (isTouch() && nameAt(e.target)) e.preventDefault();
+    };
+    document.addEventListener('touchstart', onDown, { passive: true });
+    document.addEventListener('touchmove', onMove, { passive: true });
+    document.addEventListener('touchend', cancel);
+    document.addEventListener('touchcancel', cancel);
+    document.addEventListener('click', swallow, true);
+    document.addEventListener('contextmenu', onMenu);
+    return () => {
+      cancel();
+      document.removeEventListener('touchstart', onDown);
+      document.removeEventListener('touchmove', onMove);
+      document.removeEventListener('touchend', cancel);
+      document.removeEventListener('touchcancel', cancel);
+      document.removeEventListener('click', swallow, true);
+      document.removeEventListener('contextmenu', onMenu);
+    };
+  }, [state, openCompareList]);
+
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
-      if (!isTouch() || !(e.target instanceof Element)) return;
+      if (!(e.target instanceof Element)) return;
+      const champ = e.target.closest('[data-champ]');
+      if (champ) {
+        setPeekChamp(champ.getAttribute('data-champ'));
+        return;
+      }
+      if (!isTouch()) return;
       const el = e.target.closest('[data-hover-pid], [data-pid]');
       if (!el || e.target.closest('button, a, input, select, label, summary, [role="button"]')) return;
       // A row that does something when tapped keeps doing only that
@@ -610,6 +679,7 @@ export default function App({ boot }: { boot: BootResult }) {
     table !== null ||
     quickScoutPid !== null ||
     peekTid !== null ||
+    peekChamp !== null ||
     paletteOpen ||
     shareCard !== null ||
     trophyOpen ||
@@ -2117,6 +2187,7 @@ export default function App({ boot }: { boot: BootResult }) {
         onToggleWatch={handleToggleWatch}
         actions={quickScoutPid === null ? [] : playerActions(quickScoutPid)}
       />
+      <ChampionPeek state={state} name={peekChamp} onClose={() => setPeekChamp(null)} onPlayer={(pid) => { setPeekChamp(null); peekPlayer(pid); }} />
       <TeamPeek
         state={state}
         tid={peekTid}

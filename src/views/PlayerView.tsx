@@ -1913,7 +1913,7 @@ function PlayerProfile({
                       }}
                     >
                       <span style={{ fontWeight: 600 }}>
-                        {champ.name}{' '}
+                        <span className="champ-tap" data-champ={champ.name}>{champ.name}</span>{' '}
                         <span style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 400 }}>
                           · {champ.champClass}
                           {games > 0 ? ` · ${games}G` : ''}

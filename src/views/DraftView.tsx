@@ -1,3 +1,6 @@
+import { CompactTable } from '../components/CompactTable';
+import { PlayerWheel } from '../components/StatWheel';
+import { useNarrow } from '../utils/useNarrow';
 import { Who } from '../components/story/Who';
 import React, { useState } from 'react';
 import { RaisedRookies } from '../components/RaisedRookies';
@@ -34,6 +37,7 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onReleaseKid, onSel
   const [sort, setSort] = useState<Sort>('pot');
   const [minPot, setMinPot] = useState(0);
   const [upgradesOnly, setUpgradesOnly] = useState(false);
+  const narrow = useNarrow();
   const draft = state.draft;
   if (!draft) {
     return (
@@ -202,7 +206,52 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onReleaseKid, onSel
         </div>
       )}
 
-      {open && (
+      {open && narrow && (
+        <CompactTable
+          rows={shown}
+          id={(p) => p.pid}
+          leadLabel={youth ? 'Kid' : 'Rookie'}
+          onOpen={(p) => onSelectPlayer(p.pid)}
+          count={40}
+          sets={[
+            {
+              name: 'Ratings',
+              columns: [
+                { key: 'ovr', label: 'OVR', value: (p) => (hidden(p) ? 0 : p.ratings.ovr), show: (p) => (hidden(p) ? '?' : p.ratings.ovr), shade: 'high' as const },
+                { key: 'pot', label: 'POT', value: (p) => (hidden(p) ? 0 : potMid(state, p)), show: (p) => (hidden(p) ? '?' : potText(state, p)), shade: 'high' as const },
+                { key: 'mine', label: 'Yours', value: (p) => starterFor(p)?.ratings.ovr ?? 0, show: (p) => starterFor(p)?.ratings.ovr ?? '—', help: 'Your starter in that role' },
+              ],
+            },
+            {
+              name: 'Details',
+              columns: [
+                { key: 'age', label: 'Age', value: (p) => p.age, show: (p) => p.age },
+                { key: 'region', label: 'Reg', value: (p) => Number(Boolean(userTeam && isResident(p, userTeam))), show: (p) => p.region },
+                ...(youth ? [] : [{ key: 'refuse', label: 'Refuse', value: (p: Player) => refusal(p), show: (p: Player) => `${Math.round(refusal(p) * 100)}%`, help: 'Chance they refuse to sign' }]),
+              ],
+            },
+          ]}
+          lead={(p) => (
+            <>
+              <PlayerWheel player={p} size={32} />
+              <span className="ctable-name" data-press-pid={p.pid}>
+                <strong>{p.ign}</strong>
+                <span className="preview-sub">{p.role} · {hidden(p) ? 'you raised them' : ARCHETYPE_LABELS[p.archetype]}</span>
+              </span>
+            </>
+          )}
+          action={
+            myTurn
+              ? (p) => (
+                  <button type="button" className="btn btn-sm btn-primary" disabled={blocked} onClick={() => onDraft(p.pid)}>
+                    Draft
+                  </button>
+                )
+              : undefined
+          }
+        />
+      )}
+      {open && !narrow && (
         <div className="table-wrap">
           <table className="z-table">
             <thead>

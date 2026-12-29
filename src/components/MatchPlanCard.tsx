@@ -1,3 +1,4 @@
+import { Hint } from './Hint';
 import React from 'react';
 import { evaluateMatchStakes } from '../engine/rivalries';
 import { getTeamStarters } from '../engine/ratings';
@@ -106,10 +107,10 @@ export const GamePlanRow: React.FC<Props> = ({ state, onChoose, onSetManualBench
           </button>
         ))}
       </div>
-      <div className="preview-sub">
-        {chosen[2]} {chosen[0] ? `Beating their plan adds ${COUNTER_EDGE} points of win chance.` : `Your style is ${STYLE_NAMES[styleOf(team)]}.`}
-        {note && ` ${note}.`}
-      </div>
+      <Hint short={chosen[0] ? `Beat their plan for +${COUNTER_EDGE}.` : `Your style: ${STYLE_NAMES[styleOf(team)]}.`}>
+        {chosen[2]} {chosen[0] ? `Beating their plan adds ${COUNTER_EDGE} points of win chance.` : ''}
+      </Hint>
+      {note && <div className="preview-sub">{note}.</div>}
       {state.phase === 'REGULAR_SEASON' && (
         <div className="row-wrap" style={{ gap: 10, marginTop: 6, alignItems: 'center' }}>
           <label className="row-wrap" style={{ gap: 6, fontSize: 12.5 }}>

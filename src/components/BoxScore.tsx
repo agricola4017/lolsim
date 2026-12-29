@@ -341,7 +341,7 @@ export const BoxScore: React.FC<{
                       <td>
                         <span className="box-h2h-player">
                           {name(a)}
-                          <span className="box-muted">{a.champName}</span>
+                          <span className="box-muted champ-tap" data-champ={a.champName}>{a.champName}</span>
                         </span>
                       </td>
                       <td className="num">{`${a.kills}/${a.deaths}/${a.assists}`}</td>
@@ -373,7 +373,7 @@ export const BoxScore: React.FC<{
                       <td>{`${b.kills}/${b.deaths}/${b.assists}`}</td>
                       <td className="box-right">
                         <span className="box-h2h-player box-right">
-                          <span className="box-muted">{b.champName}</span>
+                          <span className="box-muted champ-tap" data-champ={b.champName}>{b.champName}</span>
                           {name(b)}
                         </span>
                       </td>
@@ -419,7 +419,7 @@ export const BoxScore: React.FC<{
                     <tr key={p.pid}>
                       <td className="sticky-col">{name(p)}</td>
                       <td style={{ color: ROLE_COLORS[p.role], fontWeight: 700 }}>{p.role}</td>
-                      <td>{p.champName}</td>
+                      <td><span className="champ-tap" data-champ={p.champName}>{p.champName}</span></td>
                       {COLUMNS.map((c) => (
                         <td key={c.head} className="num">
                           {c.player(p)}
@@ -559,14 +559,14 @@ export const BoxScore: React.FC<{
           {lanes.map(({ role, a, b }) => (
             <React.Fragment key={role}>
               <span>
-                <strong data-hover-pid={a.pid}>{a.ign}</strong> <span className="box-muted">{a.champName}</span>
+                <strong data-hover-pid={a.pid}>{a.ign}</strong> <span className="box-muted champ-tap" data-champ={a.champName}>{a.champName}</span>
                 {nickFor(a.pid) && <span className="market-line">“{nickFor(a.pid)}”</span>}
               </span>
               <strong className="box-key-role" style={{ color: ROLE_COLORS[role] }}>
                 {role}
               </strong>
               <span className="box-right">
-                <span className="box-muted">{b.champName}</span> <strong data-hover-pid={b.pid}>{b.ign}</strong>
+                <span className="box-muted champ-tap" data-champ={b.champName}>{b.champName}</span> <strong data-hover-pid={b.pid}>{b.ign}</strong>
                 {nickFor(b.pid) && <span className="market-line">“{nickFor(b.pid)}”</span>}
               </span>
             </React.Fragment>

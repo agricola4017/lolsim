@@ -22,7 +22,7 @@ interface Props {
 /** A player on one line, which opens to the details and what you can do. */
 export const PlayerLine: React.FC<Props> = ({ player, slot, marks, sub, right, stats, className = '', children }) => (
   <details className={`player-line ${className}`}>
-    <summary>
+    <summary data-press-pid={player.pid}>
       <PlayerWheel player={player} role={slot ?? player.role} />
       <span className="player-line-text">
         <strong>{player.ign}</strong>

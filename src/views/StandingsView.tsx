@@ -530,7 +530,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
   const playerLead = ({ player, teamAbbrev }: { player: Player; teamAbbrev: string }) => (
     <>
       <PlayerWheel player={player} size={32} />
-      <span className="ctable-name">
+      <span className="ctable-name" data-press-pid={player.pid}>
         <strong>{player.ign}</strong>
         <span className="preview-sub">
           {teamAbbrev}
@@ -788,6 +788,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
           sets={standingsSets}
           id={(t) => t.tid}
           leadLabel="Team"
+          name={(t) => t.abbrev}
           mine={(t) => t.tid === state.userTid}
           cutAfter={6}
           count={40}
@@ -1218,6 +1219,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
           sortBy="kda"
           id={(r) => r.player.pid}
           leadLabel="Player"
+          name={(r) => r.player.ign}
           mine={mine}
           onOpen={(r) => onSelectPlayer(r.player.pid)}
           lead={playerLead}
@@ -1411,6 +1413,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
           sortBy="impact"
           id={(r) => r.player.pid}
           leadLabel="Player"
+          name={(r) => r.player.ign}
           mine={mine}
           onOpen={(r) => onSelectPlayer(r.player.pid)}
           lead={playerLead}
@@ -1584,6 +1587,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
           sortBy="ovr"
           id={(r) => r.player.pid}
           leadLabel="Player"
+          name={(r) => r.player.ign}
           mine={mine}
           onOpen={(r) => onSelectPlayer(r.player.pid)}
           lead={playerLead}

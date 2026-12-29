@@ -26,6 +26,10 @@ interface Props<T> {
   lead: (row: T) => React.ReactNode;
   leadLabel: string;
   onOpen: (row: T) => void;
+  /** A short name for a row, to name who leads each column. */
+  name?: (row: T) => string;
+  /** Something to press at the end of a row. */
+  action?: (row: T) => React.ReactNode;
   mine?: (row: T) => boolean;
   /** Sorted by this to begin with; without one the rows stay in the order given. */
   sortBy?: string;
@@ -36,7 +40,7 @@ interface Props<T> {
 }
 
 /** A table that fits a phone: a few numbers at a time, chosen with the chips above it. */
-export function CompactTable<T>({ rows, sets, id, lead, leadLabel, onOpen, mine, sortBy, cutAfter, count = 25 }: Props<T>) {
+export function CompactTable<T>({ rows, sets, id, lead, leadLabel, onOpen, name, action, mine, sortBy, cutAfter, count = 25 }: Props<T>) {
   const [setName, setSetName] = useState(sets[0].name);
   const [sort, setSort] = useState<{ key: string; up: boolean } | null>(sortBy ? { key: sortBy, up: false } : null);
   const [help, setHelp] = useState(false);
@@ -60,8 +64,18 @@ export function CompactTable<T>({ rows, sets, id, lead, leadLabel, onOpen, mine,
     return share >= 0.72 ? ' hi' : share <= 0.22 ? ' lo' : '';
   };
 
-  const grid = { gridTemplateColumns: `minmax(0, 1fr) repeat(${columns.length}, minmax(44px, auto))` };
-  const helps = columns.filter((c) => c.help);
+  const grid = {
+    gridTemplateColumns: `minmax(0, 1fr) repeat(${columns.length}, minmax(44px, auto))${action ? ' 56px' : ''}`,
+  };
+  const helps = columns.filter((c) => c.help || name);
+  const leaders = (c: Column<T>) =>
+    name && rows.length >= 3
+      ? [...rows]
+          .sort((a, b) => (c.value(a) - c.value(b)) * (c.shade === 'low' ? 1 : -1))
+          .slice(0, 3)
+          .map(name)
+          .join(', ')
+      : '';
 
   return (
     <div className="ctable card">
@@ -89,6 +103,7 @@ export function CompactTable<T>({ rows, sets, id, lead, leadLabel, onOpen, mine,
           {helps.map((c) => (
             <li key={c.key}>
               <strong>{c.label}</strong> {c.help}
+              {leaders(c) && <span className="ctable-leaders">{c.shade === 'low' ? 'Lowest' : 'Top'}: {leaders(c)}</span>}
             </li>
           ))}
         </ul>
@@ -110,6 +125,7 @@ export function CompactTable<T>({ rows, sets, id, lead, leadLabel, onOpen, mine,
               {sort?.key === c.key ? (sort.up ? '▴' : '▾') : ''}
             </button>
           ))}
+          {action && <span />}
         </div>
         {shown.map((row, index) => (
           <div
@@ -129,6 +145,11 @@ export function CompactTable<T>({ rows, sets, id, lead, leadLabel, onOpen, mine,
                 {c.show(row)}
               </span>
             ))}
+            {action && (
+              <span className="ctable-action" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                {action(row)}
+              </span>
+            )}
           </div>
         ))}
         {rows.length === 0 && <div className="preview-sub ctable-empty">Nothing to show yet.</div>}

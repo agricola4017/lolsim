@@ -1,3 +1,4 @@
+import { Hint } from '../components/Hint';
 import { Who } from '../components/story/Who';
 import { marketLine } from '../engine/story/spot';
 import { useMemo, useState, type CSSProperties } from 'react';
@@ -348,6 +349,8 @@ export function FreeAgentsView({
     return n ? `${n} ${n === 1 ? 'rival wants' : 'rivals want'} them` : '';
   };
 
+  /** Which three numbers the phone list shows. */
+  const [columns, setColumns] = useState<'Price' | 'Form' | 'Value'>('Price');
   const { shown, more } = useShowMore(freeAgents, 15);
   const shownImpacts = useMemo(() => {
     const map = new Map<number, ReturnType<typeof projectRosterWithTargets>>();
@@ -713,9 +716,9 @@ export function FreeAgentsView({
             )}
           </div>
           {!advisorActive ? (
-            <p className="preview-sub" style={{ margin: '6px 0 0' }}>
+            <Hint short="Upgrade picks and market advice.">
               Get tailored upgrade picks, value/youth targets, combo packages, and promise/trust advice for this market. Free with a Level 3 Academy.
-            </p>
+            </Hint>
           ) : (
             <div className="stack" style={{ gap: 8, marginTop: 8 }}>
               {advisorOutlook && (
@@ -1764,6 +1767,19 @@ export function FreeAgentsView({
 
       {/* Free Agents Stacked Cards (Mobile) */}
       <div className="mobile-only-cards card player-lines">
+        <div className="roster-cols-head">
+          {(['Price', 'Form', 'Value'] as const).map((name) => (
+            <button key={name} type="button" className={`btn btn-sm${columns === name ? ' btn-primary' : ''}`} aria-pressed={columns === name} onClick={() => setColumns(name)}>
+              {name}
+            </button>
+          ))}
+          <span className="roster-cols">
+            {(columns === 'Price' ? ['Asking', 'Years', 'Odds'] : columns === 'Form' ? ['KDA', 'Impact', 'DPM'] : ['Value', 'Age', 'POT']).map((label) => (
+              <span key={label}>{label}</span>
+            ))}
+          </span>
+          <span className="roster-ovr-head">OVR</span>
+        </div>
         {freeAgents.length === 0 ? (
           <div className="card" style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>
             No free agents match the current filters.
@@ -1794,7 +1810,19 @@ export function FreeAgentsView({
                     )}
                   </>
                 }
-                sub={`Age ${p.age} · ${formatMoney(demand.amount)}/${demand.years}yr${metrics ? ` · S${metrics.season}: ${metrics.kda} KDA${metrics.impact !== undefined ? ` / ${metrics.impact} Imp` : ''}` : ''}${hardCapBlocked ? ' · over cap' : ''}${odds.chance < 100 ? ` · ${odds.chance}% odds` : ''}${wanted(p.pid) ? ` · ${wanted(p.pid)}` : ''}`}
+                sub={`Age ${p.age}${hardCapBlocked ? ' · over cap' : ''}${wanted(p.pid) ? ` · ${wanted(p.pid)}` : ''}`}
+                stats={
+                  <span className="roster-cols">
+                    {(columns === 'Price'
+                      ? [formatMoney(demand.amount), `${demand.years}yr`, `${odds.chance}%`]
+                      : columns === 'Form'
+                        ? [metrics?.kda ?? '—', metrics?.impact ?? '—', metrics?.dpm ?? '—']
+                        : [value.toFixed(1), p.age, potText(state, p)]
+                    ).map((cell, i) => (
+                      <span key={i}>{cell}</span>
+                    ))}
+                  </span>
+                }
                 right={
                   <>
                     <strong>{p.ratings.ovr}</strong>

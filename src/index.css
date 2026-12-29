@@ -4044,3 +4044,13 @@ span.ctable-num { padding: 3px 4px; border-radius: 4px; }
 /* Childhood friends */
 .friend-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 6px 0; }
 .friend-side { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border: 1px solid var(--border); border-radius: var(--radius); text-align: center; }
+
+/* Champion sheet, leaders and row actions */
+.champ-tap { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
+.champ-phase { display: grid; grid-template-columns: 40px minmax(0, 1fr) 30px; gap: 8px; align-items: center; font-size: 12px; margin-top: 6px; }
+.champ-phase i { display: block; height: 8px; border-radius: 4px; background: var(--bg-surface-alt); overflow: hidden; }
+.champ-phase b { display: block; height: 100%; background: var(--accent-blue); }
+.champ-player { display: flex; justify-content: space-between; padding: 4px 0; }
+.ctable-leaders { display: block; color: var(--text-muted); }
+.ctable-action { display: flex; justify-content: flex-end; }
+@media (hover: none) { [data-pid], [data-press-pid], [data-hover-pid] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } }
