@@ -1,3 +1,4 @@
+import { StoryTag } from '../components/StoryTag';
 import { summarizeImpact } from '../engine/impact';
 import { LastSeasonBadge } from '../components/LastSeasonBadge';
 import React, { useMemo, useState } from 'react';
@@ -531,7 +532,10 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
       <PlayerWheel player={player} size={32} />
       <span className="ctable-name">
         <strong>{player.ign}</strong>
-        <span className="preview-sub">{teamAbbrev}</span>
+        <span className="preview-sub">
+          {teamAbbrev}
+          <StoryTag pid={player.pid} />
+        </span>
       </span>
     </>
   );
@@ -794,6 +798,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
               <TeamLogo abbrev={t.abbrev} color={t.color} secondaryColor={t.secondaryColor} icon={t.icon} size={20} />
               <span className="ctable-name">
                 <strong>{t.abbrev}</strong>
+                <StoryTag tid={t.tid} />
               </span>
             </>
           )}
@@ -900,6 +905,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                             {isFollowing(state, clubKey(t.tid)) && <span className="world-star" title="Followed club">★ </span>}
                             {t.name}
                           </button><LastSeasonBadge state={state} tid={t.tid} />
+                          <StoryTag tid={t.tid} />
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 2, flexWrap: 'wrap' }}>
                           <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
@@ -1307,6 +1313,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                             >
                               {p.ign}
                             </button>
+                            <StoryTag pid={p.pid} />
                             {renderQuickScoutBtn(p)}
                           </div>
                         </td>
@@ -1500,6 +1507,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                             >
                               {p.ign}
                             </button>
+                            <StoryTag pid={p.pid} />
                             {renderQuickScoutBtn(p)}
                           </div>
                         </td>
@@ -1663,6 +1671,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                             >
                               {p.ign}
                             </button>
+                            <StoryTag pid={p.pid} />
                             {renderQuickScoutBtn(p)}
                           </div>
                         </td>

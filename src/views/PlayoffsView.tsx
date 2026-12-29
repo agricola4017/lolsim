@@ -1,3 +1,5 @@
+import { Nick } from '../components/story/Nick';
+import { nicknameOf } from '../engine/story/nicknames';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Award, Eye, FastForward, Globe, Play, Sparkles, Trophy } from 'lucide-react';
 import { getStandings, getWorldsPlaces } from '../engine/league';
@@ -662,6 +664,15 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
     );
   };
 
+  /** Each side's best named player, or simply its best. */
+  const starsOf = (series: PlayoffSeries) =>
+    [series.highSeedTid, series.lowSeedTid].flatMap((tid) =>
+      state.players
+        .filter((p) => p.tid === tid && p.rosterSlot < 5)
+        .sort((a, b) => Number(Boolean(nicknameOf(b))) - Number(Boolean(nicknameOf(a))) || b.ratings.ovr - a.ratings.ovr)
+        .slice(0, 1)
+    );
+
   const renderSeriesCard = (series: PlayoffSeries, labelOverride?: string) => {
     const canSimLive =
       isCurrentSeason &&
@@ -702,6 +713,17 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
 
         {renderTeamRow(series, series.highSeedTid, series.highSeed, series.highWins)}
         {renderTeamRow(series, series.lowSeedTid, series.lowSeed, series.lowWins)}
+        {series.winnerTid === undefined && starsOf(series).length > 0 && (
+          <div className="preview-sub" style={{ padding: '2px 8px', fontSize: 11 }}>
+            Watch{' '}
+            {starsOf(series).map((p, i) => (
+              <span key={p.pid}>
+                {i > 0 && ' and '}
+                <strong data-hover-pid={p.pid}>{p.ign}</strong> <Nick player={p} />
+              </span>
+            ))}
+          </div>
+        )}
         {renderThirdPlace(series)}
 
         {series.winnerTid !== undefined && mvp && (
@@ -725,6 +747,7 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
             >
               {mvp.ign}
             </button>
+            <Nick player={mvp} />
           </div>
         )}
 

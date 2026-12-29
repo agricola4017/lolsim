@@ -1,3 +1,4 @@
+import { StoryTag } from './StoryTag';
 import { Nick } from './story/Nick';
 import { summarizeImpact } from '../engine/impact';
 import React, { useState } from 'react';
@@ -85,6 +86,7 @@ export const QuickPlayerModal: React.FC<QuickPlayerModalProps> = ({
               <div className="row-wrap" style={{ gap: 6 }}>
                 <span className={`badge role-badge ${getRoleColor(player.role)}`}>{player.role}</span>
                 <strong style={{ fontSize: 17 }}>{player.ign}</strong> <Nick player={player} />
+                <StoryTag pid={player.pid} />
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
                 {team ? team.name : player.tid === -1 ? 'Free Agent' : 'Retired'} · Age {player.age} · {player.region}
@@ -236,7 +238,7 @@ export const QuickPlayerModal: React.FC<QuickPlayerModalProps> = ({
               onClick={() => onToggleWatch(player.pid)}
             >
               <Star size={13} fill={player.watch ? 'currentColor' : 'none'} />
-              {player.watch ? 'Watching' : 'Flag'}
+              {player.watch ? 'Following' : 'Follow'}
             </button>
             <button
               type="button"

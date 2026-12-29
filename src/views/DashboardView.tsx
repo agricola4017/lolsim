@@ -1,3 +1,4 @@
+import { FollowCard } from '../components/FollowCard';
 import React from 'react';
 import { ClashResult } from '../components/home/ClashResult';
 import { HomeHighlightsCard } from '../components/home/HomeHighlightsCard';
@@ -58,6 +59,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ playbook, analyst,
               onAll={() => onNavigate('stats/storylines')}
             />
           )}
+          <FollowCard state={state} onSelectPlayer={onSelectPlayer} />
           {!fired && <HomeHighlightsCard state={state} onNavigate={onNavigate} />}
           {!fired && analyst}
           <NewsCard state={state} onSelectPlayer={onSelectPlayer} onSelectGame={onSelectGame} />

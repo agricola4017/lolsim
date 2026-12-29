@@ -1,3 +1,5 @@
+import { getGameStory } from '../engine/story/gameStory';
+import { matchHook } from '../engine/story/spot';
 import { GameTags } from '../components/GameTags';
 import { LastSeasonBadge } from '../components/LastSeasonBadge';
 import { useShowMore } from '../components/ShowMore';
@@ -297,6 +299,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                             · {formatDuration(row.game.durationMin)}
                           </span>
                           <GameTags game={row.game} />
+                          <span className="match-headline">
+                            {getGameStory(state, row.game, (box) => teamMap.get(box.tid)?.abbrev ?? '???').headline}
+                          </span>
                         </span>
                       ) : (
                         <span
@@ -309,6 +314,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                         >
                           Upcoming
                         </span>
+                      )}
+                      {!row.played && matchHook(state, row.blueTid, row.redTid) && (
+                        <span className="match-hook">{matchHook(state, row.blueTid, row.redTid)}</span>
                       )}
                       <AnalystOddsLine
                         state={state}

@@ -1,3 +1,5 @@
+import { Who } from '../components/story/Who';
+import { marketLine } from '../engine/story/spot';
 import { useMemo, useState, type CSSProperties } from 'react';
 import {
   AlertCircle,
@@ -1572,7 +1574,9 @@ export function FreeAgentsView({
                                   GOD
                                 </span>
                               )}
+                              <Who player={p} />
                             </div>
+                            <span className="market-line">{marketLine(state, p)}</span>
                             <div className="row-wrap" style={{ gap: 4 }}>
                               {imp && imp.ovrDelta > 0 && (
                                 <span className="badge" style={{ fontSize: 9.5, background: 'var(--row-success)', color: 'var(--accent-green)' }}>
@@ -1777,6 +1781,7 @@ export function FreeAgentsView({
                 player={p}
                 marks={
                   <>
+                    <Who player={p} />
                     <RegionPill region={p.region} />
                     {p.fromAbroad && (
                       <span className="player-mark blue">INTL · {p.fromAbroad.league}</span>
@@ -1797,6 +1802,7 @@ export function FreeAgentsView({
                   </>
                 }
               >
+                <span className="market-line">{marketLine(state, p)}</span>
                 <div className="row-wrap" style={{ gap: 6, fontSize: 12 }}>
                   <ArchetypeBadge archetype={p.archetype} compact />
                   <span className="preview-sub">{p.region}</span>

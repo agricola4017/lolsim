@@ -1,3 +1,5 @@
+import { Who } from './story/Who';
+import { marketLine } from '../engine/story/spot';
 import React, { useState } from 'react';
 import { LeagueState } from '../types';
 import { potText } from '../engine/scouting';
@@ -24,10 +26,12 @@ export const TradeOfferCards: React.FC<Props> = ({ state, onAccept, onDecline, o
         <span key={pid}>
           <button type="button" className="player-link" data-pid={pid} onClick={() => onSelectPlayer(pid)}>
             {p.ign}
-          </button>{' '}
+          </button>
+          <Who player={p} />{' '}
           <span className="preview-sub">
             {p.role} · {p.ratings.ovr}/{potText(state, p)} · age {p.age} · ${p.contract.amount}K
           </span>
+          <span className="market-line">{marketLine(state, p)}</span>
         </span>
       );
     });

@@ -1,4 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { LeagueContext } from './StatWheel';
+import { nicknameOf } from '../engine/story/nicknames';
+import React, { useEffect, useMemo, useState, useContext } from 'react';
 import { Star } from 'lucide-react';
 import { computeGameOpggRatings, opScoreTone } from '../engine/opggRatings';
 import { GamePlayerBox, GameRecord, GameTeamBox, KillKind, ROLES } from '../types';
@@ -203,6 +205,8 @@ export const BoxScore: React.FC<{
   const rightMetricSum = right.box.players.reduce((s, p) => s + activeMetric.of(p), 0);
   const formatSigned1 = (v: number) => (v > 0 ? `+${v.toFixed(1)}` : v < 0 ? `−${Math.abs(v).toFixed(1)}` : '0.0');
 
+  const league = useContext(LeagueContext);
+  const nickFor = (pid: number) => nicknameOf(league?.players.find((p) => p.pid === pid));
   const lanes = ROLES.map((role) => ({
     role,
     a: left.box.players.find((p) => p.role === role),
@@ -556,12 +560,14 @@ export const BoxScore: React.FC<{
             <React.Fragment key={role}>
               <span>
                 <strong data-hover-pid={a.pid}>{a.ign}</strong> <span className="box-muted">{a.champName}</span>
+                {nickFor(a.pid) && <span className="market-line">“{nickFor(a.pid)}”</span>}
               </span>
               <strong className="box-key-role" style={{ color: ROLE_COLORS[role] }}>
                 {role}
               </strong>
               <span className="box-right">
                 <span className="box-muted">{b.champName}</span> <strong data-hover-pid={b.pid}>{b.ign}</strong>
+                {nickFor(b.pid) && <span className="market-line">“{nickFor(b.pid)}”</span>}
               </span>
             </React.Fragment>
           ))}

@@ -1,3 +1,4 @@
+import { matchHook } from '../../engine/story/spot';
 import React, { useMemo } from 'react';
 import { combineOdds, getAnalystOdds, openAnalystDesk } from '../../engine/analysts';
 import { activePressReaction } from '../../engine/pressQuotes';
@@ -68,6 +69,7 @@ export const SeasonHero: React.FC<HeroProps & { planRow?: React.ReactNode }> = (
         const line = edge ? `Press buzz: ${edge.text}.` : latest ? `Press desk: ${latest.headline}` : undefined;
         return line ? <p className="preview-sub" style={{ marginTop: 4 }}>{line}</p> : null;
       })()}
+      {matchHook(state, game.blueTid, game.redTid) && <p className="match-hook">{matchHook(state, game.blueTid, game.redTid)}</p>}
       {planRow}
       <PlayNow play={play} badge={badge} dayLabel={`Play day ${game.day}`} />
     </Hero>

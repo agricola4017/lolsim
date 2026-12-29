@@ -1,3 +1,4 @@
+import { getGameStory } from './engine/story/gameStory';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
@@ -1413,6 +1414,11 @@ export default function App({ boot }: { boot: BootResult }) {
                         </span>
                         <span>{hidden ? '—' : g.red.kills}</span>
                       </div>
+                      {!hidden && (
+                        <div className="ticker-headline">
+                          {getGameStory(state, g, (box) => state.teams.find((t) => t.tid === box.tid)?.abbrev ?? '???').headline}
+                        </div>
+                      )}
                       <div className="ticker-sub">
                         <span>
                           {hidden

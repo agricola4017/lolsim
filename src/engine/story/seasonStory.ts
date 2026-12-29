@@ -413,6 +413,31 @@ function detect(state: LeagueState): Found[] {
   return found;
 }
 
+function toStoryline(state: LeagueState, f: Found, used: Set<string>): Storyline {
+  const [headlines, lines] = STORIES[f.kind];
+  // Two stories of a kind never share a headline
+  const start = hashSeed(state.season, f.kind, f.key) % headlines.length;
+  const headline = headlines.map((_, i) => headlines[(start + i) % headlines.length]).find((h) => !used.has(h)) ?? headlines[start];
+  used.add(headline);
+  return {
+    id: `${state.season}-${f.kind}-${f.key}`,
+    kind: f.kind,
+    headline: fill(headline, f.vars),
+    line: fill(pick(lines, f.kind, f.key, state.season, 'line'), f.vars),
+    tids: f.tids,
+    pids: f.pids,
+    gid: f.gid,
+  };
+}
+
+/** Every story running right now, the biggest first, with none held back to make room for others. */
+export function allStories(state: LeagueState): Storyline[] {
+  const used = new Set<string>();
+  return detect(state)
+    .sort((a, b) => b.weight - a.weight)
+    .map((f) => toStoryline(state, f, used));
+}
+
 /** How often one club or player may lead the list, so one story doesn't crowd out the rest. */
 const PER_SUBJECT = 2;
 
@@ -431,20 +456,7 @@ export function seasonStories(state: LeagueState, limit = 12): Storyline[] {
     if (subjects.some((s) => (seen.get(s) ?? 0) >= PER_SUBJECT) || (kinds.get(f.kind) ?? 0) >= 2) continue;
     for (const s of subjects) seen.set(s, (seen.get(s) ?? 0) + 1);
     kinds.set(f.kind, (kinds.get(f.kind) ?? 0) + 1);
-    const [headlines, lines] = STORIES[f.kind];
-    // Two stories of a kind never share a headline
-    const start = hashSeed(state.season, f.kind, f.key) % headlines.length;
-    const headline = headlines.map((_, i) => headlines[(start + i) % headlines.length]).find((h) => !used.has(h)) ?? headlines[start];
-    used.add(headline);
-    out.push({
-      id: `${state.season}-${f.kind}-${f.key}`,
-      kind: f.kind,
-      headline: fill(headline, f.vars),
-      line: fill(pick(lines, f.kind, f.key, state.season, 'line'), f.vars),
-      tids: f.tids,
-      pids: f.pids,
-      gid: f.gid,
-    });
+    out.push(toStoryline(state, f, used));
     if (out.length >= limit) break;
   }
   return out;

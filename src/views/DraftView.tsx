@@ -1,3 +1,4 @@
+import { Who } from '../components/story/Who';
 import React, { useState } from 'react';
 import { RaisedRookies } from '../components/RaisedRookies';
 import { RegionPill } from '../components/RegionPill';
@@ -124,6 +125,7 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onReleaseKid, onSel
                     <button type="button" className="player-link" data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>
                       {p.ign}
                     </button>
+                    <Who player={p} />
                     <span className="preview-sub">
                       {p.role} · age {p.age} · {p.ratings.ovr} OVR · {potText(state, p)} POT
                     </span>
@@ -226,6 +228,7 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onReleaseKid, onSel
                       <button type="button" className="player-link" data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>
                         {p.ign}
                       </button>
+                      <Who player={p} />
                       {isUnseenProspect(state, p) && <span className="preview-sub"> you raised them</span>}
                     </td>
                     <td>
@@ -287,6 +290,7 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onReleaseKid, onSel
                     <button type="button" className="player-link" data-pid={player.pid} onClick={() => onSelectPlayer(player.pid)}>
                       {player.ign}
                     </button>
+                    <Who player={player} />
                     <span className="preview-sub">
                       {player.role} · {player.ratings.ovr} OVR{pick.heldOut ? ' · refused to sign' : ''}
                     </span>

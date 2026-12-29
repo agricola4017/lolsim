@@ -1,3 +1,4 @@
+import { StoryTag } from '../components/StoryTag';
 import { LastSeasonBadge } from '../components/LastSeasonBadge';
 import { OvrDelta } from '../components/OvrDelta';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -403,6 +404,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 </button>
                 {p.number !== undefined && <span className="preview-sub">#{p.number}</span>}
                 <Nick player={p} />
+                <StoryTag pid={p.pid} />
                 <RegionPill region={p.region} />
                 {!unlimitedImports && (() => {
                   const tag = residencyTag(p, team);
@@ -807,6 +809,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
         marks={
           <>
             <Nick player={p} />
+            <StoryTag pid={p.pid} />
             {outOfRole && (
               <span
                 className={`player-mark ${isSecondaryRole ? 'amber' : 'red'}`}
