@@ -141,6 +141,7 @@ export const RosterHubView: React.FC<RosterHubViewProps> = ({
           onToggleRest={onToggleRest}
           onSetManualBench={onSetManualBench}
           onNavigate={onNavigate}
+          onChange={onChange}
         />
       )}
 
