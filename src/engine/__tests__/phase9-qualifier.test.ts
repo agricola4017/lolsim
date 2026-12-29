@@ -11,6 +11,7 @@ import { getStage, userStillIn } from '../stages';
 import {
   CAMP_PLACES, campCandidates, campOf, coachesPicks, setWorldsStyle, signForWorlds, signingProblem, toggleCamp, windowOpen, windowTargets,
 } from '../worldsPrep';
+import { paidThisSeason } from '../progression';
 
 const start = withSeed(12, () => {
   let s = createNewLeague();
@@ -122,7 +123,8 @@ describe('Roster window', () => {
       while (s.phase !== 'PRESEASON') s = simToPhaseEnd(s);
       expect(s.prep).toBeUndefined();
       const entry = s.lastProgressionReport.find((r) => r.pid === pick.pid);
-      if (entry) expect(entry.oldOvr).toBe(before);
+      // The report compares with the start of the season, before any mid-season growth
+      if (entry) expect(entry.oldOvr).toBe(before - paidThisSeason(start, player(start)));
     });
   }, 60_000);
 });

@@ -22,6 +22,7 @@ import { buildCareerBlurb, isNotableRetiree } from '../engine/retirements';
 import { evaluateHallOfFame } from '../engine/awards';
 import { ImpactCard } from '../components/ImpactCard';
 import { getPlayerLastNStats } from '../engine/trends';
+import { paidThisSeason } from '../engine/progression';
 import { RecentMatchups } from '../components/RecentMatchups';
 import {
   ARCHETYPE_PROFILES,
@@ -66,6 +67,8 @@ import { isUnseenProspect } from '../engine/origin';
 import { useNarrow } from '../utils/useNarrow';
 import { PlayerEditor, PlayerEditPatch } from '../components/PlayerEditor';
 import { Flash, FlashBanner } from '../components/FlashBanner';
+
+const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
 export interface PlayerViewProps {
   state: LeagueState;
@@ -1123,6 +1126,17 @@ function PlayerProfile({
 
       {tab === 'growth' && (
         <>
+          {player.growthYear?.season === state.season && player.growthYear.beats.length > 0 && (
+            <div className="card" style={{ fontSize: 13 }}>
+              <strong>This season so far: {signed(paidThisSeason(state, player))} OVR.</strong>
+              {player.growthYear.beats.map((b) => (
+                <div key={b.day}>
+                  Matchday {b.day}: {signed(b.delta)}. {b.why}.
+                </div>
+              ))}
+            </div>
+          )}
+
           {change && (
             <div className="card" style={{ fontSize: 13 }}>
               <strong>

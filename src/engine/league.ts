@@ -134,7 +134,7 @@ import {
   simWorldsGame,
 } from './international';
 import { buildCareerBlurb, calcRetirementChance, isNotableRetiree } from './retirements';
-import { runOffseasonProgression } from './progression';
+import { runGrowthCheckpoint, runOffseasonProgression } from './progression';
 import { recordOffRoleGames } from './roleAdaptation';
 import { advanceQualifier, buildQualifier, QUALIFIER_PLACES, qualifierDone, qualifierStatus, worldsEntrants } from './qualifier';
 import { closeWindow, openWindow, rosterLock, userPlace, windowOpen } from './worldsPrep';
@@ -1855,6 +1855,8 @@ export function simNextDay(state: LeagueState): LeagueState {
     const mine = next.games.find((g) => g.why && g.season === next.season && g.day === targetDay);
     // The table means nothing until a few matches are in
     if (mine && targetDay > 3) mine.moved = [placeBefore, place()];
+
+    runGrowthCheckpoint(next, targetDay);
 
     if (targetDay === CLASH_DAY) {
       recoverLeagueFatigue(next, 25);
