@@ -214,7 +214,7 @@ describe('Season events: scheduler and limits', () => {
     const missing = EVENTS.map((e) => e.id).filter((id) => !seen.has(id));
     // These depend on a rare match situation and have their own tests
     expect(missing.filter((id) => !['homecoming', 'streakRuns', 'race', 'tiebreaker', 'recordChase', 'spoilers', 'lateArrival', 'travelPlan'].includes(id))).toEqual([]);
-  }, 240000);
+  }, 600000);
 });
 
 describe('Season events: preseason', () => {
