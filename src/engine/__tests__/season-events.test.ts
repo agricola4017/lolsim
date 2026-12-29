@@ -112,8 +112,8 @@ function career(state: LeagueState, seasons: number, watch?: (s: LeagueState) =>
 }
 
 describe('Season events: scheduler and limits', () => {
-  it('has all 22 events', () => {
-    expect(new Set(EVENTS.map((e) => e.id)).size).toBe(22);
+  it('has all 27 events', () => {
+    expect(new Set(EVENTS.map((e) => e.id)).size).toBe(27);
   });
 
   it('keeps question days clear of evenings and trade days', () => {
@@ -209,8 +209,8 @@ describe('Season events: scheduler and limits', () => {
         }));
       }
     }
-    // Media Day and the optional two, plus picking an opponent and the flight to Worlds
-    expect(Math.max(...perSeason.values())).toBeLessThanOrEqual(OPTIONAL_QUESTIONS + 3);
+    // Media Day, the midseason review and the optional four, plus picking an opponent and the flight to Worlds
+    expect(Math.max(...perSeason.values())).toBeLessThanOrEqual(OPTIONAL_QUESTIONS + 4);
     const missing = EVENTS.map((e) => e.id).filter((id) => !seen.has(id));
     // These depend on a rare match situation and have their own tests
     expect(missing.filter((id) => !['homecoming', 'streakRuns', 'race', 'tiebreaker', 'recordChase', 'spoilers', 'lateArrival', 'travelPlan'].includes(id))).toEqual([]);
@@ -820,5 +820,110 @@ describe('Season events: offseason', () => {
     expect(openQuestion(s)).toBeUndefined();
     beforeMatchDay(s, 1, eventTools);
     expect(s.seasonEvents!.queue).toEqual([]);
+  });
+});
+
+describe('Season events: midseason, bootcamp, camera crew, trials and call-outs', () => {
+  /** Nothing waiting, and only the named optional question can be asked, on the day given. */
+  const at = (s: LeagueState, day: number, ...plan: EventId[]) => {
+    only(s, ...plan);
+    s.day = day;
+    afterMatchDay(s, day, eventTools);
+    return s.seasonEvents!.queue.find((q) => plan.includes(q.event));
+  };
+  const pick = (s: LeagueState, choice: string) => answer(s, choice);
+  const front = (s: LeagueState, id: EventId) => {
+    s.seasonEvents!.queue = s.seasonEvents!.queue.filter((q) => q.event === id);
+    return s;
+  };
+
+  it('midseason review: asked once, and a promised job is remembered until the end', () => {
+    const s = started();
+    at(s, 12);
+    front(s, 'midseason');
+    const q = openQuestion(s)!;
+    expect(q.choices.map((c) => c.id)).toEqual(['playoffs', 'back', 'rest', 'none']);
+    const backed = pick(s, 'back');
+    expect(backed.seasonEvents!.vow).toEqual({ kind: 'job', pid: q.n.pid });
+    const last = backed.schedule[backed.schedule.length - 1].day;
+    const before = byPid(backed, q.n.pid).happiness ?? 65;
+    byPid(backed, q.n.pid).rosterSlot = 7;
+    backed.day = last;
+    afterMatchDay(backed, last, eventTools);
+    expect(byPid(backed, q.n.pid).happiness).toBeLessThan(before);
+    expect(backed.seasonEvents!.vow).toBeUndefined();
+  });
+
+  it('bootcamp: solo queue sharpens champions and tires the starters; staying home changes nothing', () => {
+    const s = started();
+    expect(at(s, 9, 'bootcamp')).toBeDefined();
+    front(s, 'bootcamp');
+    const total = (x: LeagueState) =>
+      mine(x).slice(0, 5).reduce((n, p) => n + Object.values(p.champMastery).reduce((a, b) => a + b, 0), 0);
+    const trained = pick(s, 'soloq');
+    expect(total(trained)).toBeGreaterThan(total(s));
+    expect(mine(trained)[0].fatigue).toBeGreaterThan(mine(s)[0].fatigue ?? 0);
+    expect(total(pick(s, 'stay'))).toBe(total(s));
+  });
+
+  it('documentary: five matches on camera, then it lands one way or the other', () => {
+    const s = started();
+    expect(at(s, 3, 'documentary')).toBeDefined();
+    front(s, 'documentary');
+    const star = s.seasonEvents!.queue[0].choices[0].id;
+    const filming = pick(s, star);
+    const days = [...new Set(filming.schedule.map((g) => g.day))].filter((d) => d > 3).slice(0, 5);
+    for (const day of days) {
+      playDay(filming, day, (b, r) => (r === filming.userTid ? r : b));
+      afterMatchDay(filming, day, eventTools);
+    }
+    expect(filming.seasonEvents!.film).toBeUndefined();
+    expect(stories(filming, 'documentary').length).toBe(7);
+  });
+
+  it('prove it: the sub starts, and goes back to the bench without the better scores', () => {
+    const s = started();
+    const starter = mine(s)[0];
+    const sub = mine(s).find((p) => p.rosterSlot >= 5) ?? mine(s, (s.userTid + 1) % s.teams.length)[0];
+    Object.assign(sub, { tid: s.userTid, rosterSlot: 9, role: starter.role, region: starter.region });
+    sub.ratings.ovr = starter.ratings.ovr;
+    for (const other of mine(s)) if (other.rosterSlot >= 5 && other.pid !== sub.pid) other.role = 'SUP';
+    expect(at(s, 6, 'proveIt')).toBeDefined();
+    front(s, 'proveIt');
+    const q = openQuestion(s)!;
+    const trying = pick(s, 'start');
+    expect(byPid(trying, q.n.pid).rosterSlot).toBeLessThan(5);
+    expect(byPid(trying, q.n.forPid).rosterSlot).toBeGreaterThanOrEqual(5);
+    trying.seasonEvents!.trial!.bar = 1000;
+    const days = [...new Set(trying.schedule.map((g) => g.day))].filter((d) => d > 6).slice(0, 3);
+    for (const day of days) {
+      playDay(trying, day);
+      const game = trying.games.find((g) => g.day === day && (g.blue.tid === trying.userTid || g.red.tid === trying.userTid))!;
+      game.blue.players = [{ pid: q.n.pid, mvpScore: 10 } as never];
+      afterMatchDay(trying, day, eventTools);
+    }
+    expect(trying.seasonEvents!.trial).toBeUndefined();
+    expect(byPid(trying, q.n.pid).rosterSlot).toBeGreaterThanOrEqual(5);
+    expect(byPid(trying, q.n.forPid).rosterSlot).toBeLessThan(5);
+  });
+
+  it('called out: letting the player answer gives them an edge and something to lose', () => {
+    const s = started();
+    // The next opponent has to matter: give the two clubs a heated history
+    const match = s.schedule.find((g) => !g.played && [g.blueTid, g.redTid].includes(s.userTid))!;
+    const vs = match.blueTid === s.userTid ? match.redTid : match.blueTid;
+    const [a, b] = [Math.min(vs, s.userTid), Math.max(vs, s.userTid)];
+    s.rivalryTracker ??= { teamRivalries: {} } as never;
+    s.rivalryTracker!.teamRivalries ??= {};
+    s.rivalryTracker!.teamRivalries[`${a}-${b}`] = {
+      key: `${a}-${b}`, tidA: a, tidB: b, heat: 60, tier: 'heated', title: 'Old grudge', winsA: 0, winsB: 0, playoffSeriesA: 0, playoffSeriesB: 0,
+    } as never;
+    expect(at(s, 9, 'calledOut')).toBeDefined();
+    front(s, 'calledOut');
+    const q = openQuestion(s)!;
+    const answered = pick(s, 'let');
+    expect(eventEdge(answered, answered.userTid, q.n.vs)).toBe(1);
+    expect(answered.seasonEvents!.callout).toMatchObject({ pid: q.n.pid, vs: q.n.vs });
+    expect(eventEdge(pick(s, 'quiet'), s.userTid, q.n.vs)).toBe(0);
   });
 });
