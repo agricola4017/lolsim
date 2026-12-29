@@ -432,9 +432,11 @@ export function buildSeasonReport(state: LeagueState, season: number): SeasonRep
   if (judged.length === 1) story.push(`Off the bench, only ${called(judged[0])} played enough to judge.`);
   if (judged.length > 1) story.push(`Off the bench, ${called(judged[0])} did best and ${called(judged[judged.length - 1])} did worst.`);
   if (worn.length > 0) {
+    const most = Math.max(...worn.map((w) => w.played));
+    const least = Math.min(...worn.map((w) => w.played));
     story.push(
       `${worn.map((w) => w.ign).join(', ')} went into the playoffs worn after playing ` +
-        `${worn.map((w) => w.played).join(', ')} of ${worn[0].total} matches. More rest would have kept their full skill.`
+        `${least === most ? most : `${least} to ${most}`} of ${worn[0].total} matches. More rest would have kept their full skill.`
     );
   }
 
