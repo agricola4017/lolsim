@@ -33,15 +33,16 @@ import {
   importCap,
   importRampPenalty,
   importsUnlimited,
+  openSlotImportProblem,
   residencyTag,
   starterImportCount,
   swapImportProblem,
 } from '../engine/imports';
-import { getStandings, getTeamPayroll } from '../engine/league';
+import { getStandings, getTeamPayroll, keepsOpenSlots, moveToOpenSlot } from '../engine/league';
 import { roleAdaptHint } from '../engine/roleAdaptation';
 import { ABROAD_TID } from '../engine/transfers';
 import { bonusText, getYearsStarted, VETERAN_YEARS } from '../engine/veterancy';
-import { calcTeamOvr } from '../engine/ratings';
+import { calcTeamOvr, fillLineup, lineupSlots } from '../engine/ratings';
 import { getPlayerLastNStats } from '../engine/trends';
 type RankKey = 'kda' | 'dpm' | 'csm' | 'goldDiff15';
 const RANK_LABELS: Record<RankKey, string> = { kda: 'KDA', dpm: 'DPM', csm: 'CS/m', goldDiff15: 'GD@15' };
@@ -157,8 +158,16 @@ export const RosterView: React.FC<RosterViewProps> = ({
     [state.players, team.tid]
   );
 
-  const starters = useMemo(() => roster.slice(0, 5), [roster]);
-  const bench = useMemo(() => roster.slice(5), [roster]);
+  // The five by role, where an open slot stays empty on screen
+  const lineup = useMemo(() => lineupSlots(roster), [roster]);
+  const starters = useMemo(() => lineup.filter((p): p is Player => Boolean(p)), [lineup]);
+  const bench = useMemo(() => roster.filter((p) => !lineup.includes(p)), [roster, lineup]);
+  const standIns = useMemo(
+    () => fillLineup(roster, { team, importLimit: importCap(state) }),
+    [roster, team, state]
+  );
+  // Every place on screen, in order, so up and down can move into an open slot
+  const spots = useMemo(() => [...lineup, ...bench], [lineup, bench]);
   const academy = useMemo(() => getAcademy(state, selectedTid), [state, selectedTid]);
 
   const teamOvr = useMemo(() => calcTeamOvr(state.players, team.tid), [state.players, team.tid]);
@@ -188,6 +197,21 @@ export const RosterView: React.FC<RosterViewProps> = ({
     }
     setSwapWarning(null);
     onSwapSlots(team.tid, pidA, pidB);
+  };
+
+  const tryFillSlot = (pid: number, slot: number) => {
+    const problem = openSlotImportProblem(state, team.tid, pid);
+    if (problem) {
+      setSwapWarning(problem);
+      return;
+    }
+    setSwapWarning(null);
+    onChange?.((s) => moveToOpenSlot(s, team.tid, pid, slot));
+  };
+
+  const moveProblem = (pid: number, targetIdx: number): string | undefined => {
+    const target = spots[targetIdx];
+    return target ? swapImportProblem(state, team.tid, pid, target.pid) : openSlotImportProblem(state, team.tid, pid);
   };
 
   const confirmRelease = (p: Player) => {
@@ -233,22 +257,23 @@ export const RosterView: React.FC<RosterViewProps> = ({
 
   const handleMoveAdjacent = (pid: number, dir: -1 | 1) => {
     if (!canManage) return;
-    const idx = roster.findIndex((p) => p.pid === pid);
+    const idx = spots.findIndex((p) => p?.pid === pid);
     const targetIdx = idx + dir;
-    if (idx < 0 || targetIdx < 0 || targetIdx >= roster.length) return;
-    trySwapSlots(pid, roster[targetIdx].pid);
+    if (idx < 0 || targetIdx < 0 || targetIdx >= spots.length) return;
+    const target = spots[targetIdx];
+    if (target) trySwapSlots(pid, target.pid);
+    else tryFillSlot(pid, targetIdx);
   };
 
   const handlePromoteToNaturalRole = (p: Player) => {
     if (!canManage) return;
     const naturalSlot = ROLES.indexOf(p.role);
-    const targetStarter = starters[naturalSlot];
-    if (targetStarter && targetStarter.pid !== p.pid) {
-      trySwapSlots(p.pid, targetStarter.pid);
-    }
+    const targetStarter = lineup[naturalSlot];
+    if (!targetStarter) tryFillSlot(p.pid, naturalSlot);
+    else if (targetStarter.pid !== p.pid) trySwapSlots(p.pid, targetStarter.pid);
   };
 
-  const outOfRoleCount = starters.filter((p, idx) => p.role !== ROLES[idx]).length;
+  const outOfRoleCount = lineup.filter((p, idx) => p && p.role !== ROLES[idx]).length;
 
   const leagueRanks = React.useMemo(() => {
     const rows = state.players
@@ -777,6 +802,83 @@ export const RosterView: React.FC<RosterViewProps> = ({
     );
   };
 
+  /** Who covers an open slot, and the ways to fill it. */
+  const openSlotBody = (slot: number) => {
+    const next = standIns[slot];
+    return (
+      <div className="open-slot">
+        <span className="preview-sub">
+          {next
+            ? `${next.ign} (${next.role}, ${next.ratings.ovr} OVR) ${keepsOpenSlots(state) ? 'starts here when the season begins, unless you fill it.' : 'covers this spot.'}`
+            : 'Nobody on the bench can cover this spot.'}
+        </span>
+        {canManage && (
+          <span className="row-wrap" style={{ gap: 8 }}>
+            {bench.length > 0 && (
+              <select
+                aria-label={`Fill the open ${ROLES[slot]} spot`}
+                value=""
+                onChange={(e) => tryFillSlot(Number(e.target.value), slot)}
+              >
+                <option value="" disabled>
+                  Fill from bench…
+                </option>
+                {bench.map((p) => (
+                  <option key={p.pid} value={p.pid}>
+                    {p.ign} · {p.role}
+                    {p.secondaryRole ? `/${p.secondaryRole}` : ''} · {p.ratings.ovr} OVR
+                  </option>
+                ))}
+              </select>
+            )}
+            {isUserTeam && onNavigate && (
+              <button type="button" className="btn btn-sm" onClick={() => onNavigate('free_agents')}>
+                Free agents
+              </button>
+            )}
+          </span>
+        )}
+      </div>
+    );
+  };
+
+  const renderOpenRow = (slot: number) => (
+    <tr
+      key={`open-${slot}`}
+      className="row-warning"
+      onDragOver={(e) => {
+        if (canManage && dragPid !== null) e.preventDefault();
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        if (canManage && dragPid !== null) tryFillSlot(dragPid, slot);
+        handleDragEnd();
+      }}
+    >
+      <td>
+        <span className="badge role-badge" style={{ backgroundColor: ROLE_COLORS[ROLES[slot]] }}>
+          {ROLES[slot]}
+        </span>
+      </td>
+      <td className="sticky-col">
+        <strong>Open spot</strong>
+      </td>
+      <td colSpan={15}>{openSlotBody(slot)}</td>
+    </tr>
+  );
+
+  const renderOpenCard = (slot: number) => (
+    <div key={`open-${slot}`} className="open-slot-card">
+      <div className="cell-inline" style={{ gap: 8 }}>
+        <span className="badge role-badge" style={{ backgroundColor: ROLE_COLORS[ROLES[slot]] }}>
+          {ROLES[slot]}
+        </span>
+        <strong>Open spot</strong>
+      </div>
+      {openSlotBody(slot)}
+    </div>
+  );
+
   /** What a bench player has done with the matches they got. */
   const creditLine = (p: Player) => {
     const { gp, wins } = benchCredit(state, p);
@@ -979,7 +1081,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 type="button"
                 className="btn"
                 style={{ minHeight: 44, minWidth: 44 }}
-                disabled={rosterIdx <= 0 || Boolean(roster[rosterIdx - 1] && swapImportProblem(state, team.tid, p.pid, roster[rosterIdx - 1].pid))}
+                disabled={rosterIdx <= 0 || Boolean(moveProblem(p.pid, rosterIdx - 1))}
                 onClick={() => handleMoveAdjacent(p.pid, -1)}
                 title="Move up one slot"
                 aria-label="Move up"
@@ -990,7 +1092,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 type="button"
                 className="btn"
                 style={{ minHeight: 44, minWidth: 44 }}
-                disabled={rosterIdx >= roster.length - 1 || Boolean(roster[rosterIdx + 1] && swapImportProblem(state, team.tid, p.pid, roster[rosterIdx + 1].pid))}
+                disabled={rosterIdx >= spots.length - 1 || Boolean(moveProblem(p.pid, rosterIdx + 1))}
                 onClick={() => handleMoveAdjacent(p.pid, 1)}
                 title="Move down one slot"
                 aria-label="Move down"
@@ -998,8 +1100,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 <ArrowDown size={15} />
               </button>
               {!isStarter && (() => {
-                const targetStarter = starters[ROLES.indexOf(p.role)];
-                const impErr = targetStarter ? swapImportProblem(state, team.tid, p.pid, targetStarter.pid) : undefined;
+                const impErr = moveProblem(p.pid, ROLES.indexOf(p.role));
                 return (
                   <button
                     type="button"
@@ -1096,7 +1197,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
           </div>
           <p className="page-subtitle">
             {team.region} • {roster.length} Players ({starters.length} Starters, {bench.length}{' '}
-            Bench)
+            Bench{starters.length < 5 ? `, ${5 - starters.length} open` : ''})
             {!unlimitedImports && (
               <>
                 {' '}
@@ -1326,7 +1427,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {starters.map((p, idx) => renderPlayerRow(p, idx, true))}
+                {roster.length > 0 && lineup.map((p, idx) => (p ? renderPlayerRow(p, idx, true) : renderOpenRow(idx)))}
 
                 {bench.length > 0 && (
                   <tr>
@@ -1384,7 +1485,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
             </span>
             <span className="roster-ovr-head">OVR</span>
           </div>
-          {starters.map((p, idx) => renderMobileCard(p, idx, true))}
+          {roster.length > 0 && lineup.map((p, idx) => (p ? renderMobileCard(p, idx, true) : renderOpenCard(idx)))}
 
           {bench.length > 0 && (
             <div

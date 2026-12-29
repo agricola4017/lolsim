@@ -67,6 +67,7 @@ import {
   canAiSignImport,
   importCap,
   ImportSortOpts,
+  openSlotImportProblem,
   importsUnlimited,
   isResident,
   pickBlocRegion,
@@ -171,9 +172,11 @@ import {
   calcPlayerValue,
   calcSkills,
   calcTeamOvr,
+  fillLineup,
   getRoleFitMultiplier,
   getTeamStarters,
   limitRating,
+  lineupSlots,
   RATING_KEYS,
 } from './ratings';
 import { recordBonds, settleDuos } from './duos';
@@ -1078,49 +1081,47 @@ function isUserManaged(state: LeagueState, tid: number): boolean {
 }
 
 /**
- * Close gaps in a roster after players leave or arrive, WITHOUT moving starters who still have a
+ * True while the user's open starter slots stay open for them to see and fill: from re-signing until
+ * the season starts. After that the bench fills them.
+ */
+export const keepsOpenSlots = (state: LeagueState) =>
+  state.phase === 'RESIGNING' || state.phase === 'FREE_AGENCY' || state.phase === 'PRESEASON';
+
+/**
+ * Tidy the user's roster after players leave or arrive, WITHOUT moving starters who still have a
  * slot. Slots 0-4 are roles (TOP..SUP), so shifting everyone up would put them in the wrong role.
- * An empty starter slot goes to the best-fitting bench player. With no bench it stays empty.
+ * With keepOpen, the bench stays where it is and only a new arrival takes an open slot, in their own
+ * role. Otherwise each open slot goes to the best bench player for it (see fillLineup).
  */
 export function repairRosterSlots(
   players: Player[],
   tid: number,
-  importOpts?: ImportSortOpts
+  importOpts?: ImportSortOpts,
+  keepOpen = false
 ): void {
   const roster = players
     .filter((p) => p.tid === tid)
     .sort((a, b) => a.rosterSlot - b.rosterSlot);
-  const lineup: (Player | undefined)[] = ROLES.map(() => undefined);
-  const bench: Player[] = [];
-  for (const p of roster) {
-    if (p.rosterSlot >= 0 && p.rosterSlot < 5 && !lineup[p.rosterSlot]) lineup[p.rosterSlot] = p;
-    else bench.push(p);
+  let lineup: (Player | undefined)[];
+  if (keepOpen) {
+    lineup = lineupSlots(roster);
+    const enforceCap = Boolean(importOpts && importOpts.importLimit < UNLIMITED_IMPORTS);
+    const arrivals = roster
+      .filter((p) => p.rosterSlot === NEW_ARRIVAL_SLOT)
+      .sort((a, b) => b.ratings.ovr - a.ratings.ovr);
+    for (const p of arrivals) {
+      const slot = ROLES.indexOf(p.role);
+      if (lineup[slot]) continue;
+      const overCap =
+        enforceCap &&
+        !isResident(p, importOpts!.team) &&
+        lineup.filter((x) => x && !isResident(x, importOpts!.team)).length >= importOpts!.importLimit;
+      if (!overCap) lineup[slot] = p;
+    }
+  } else {
+    lineup = fillLineup(roster, importOpts);
   }
-  const enforceCap = Boolean(importOpts && importOpts.importLimit < UNLIMITED_IMPORTS);
-  let importsUsed = enforceCap
-    ? lineup.filter((p): p is Player => Boolean(p && !isResident(p, importOpts!.team))).length
-    : 0;
-  // Natural-role replacements first, so one gap doesn't take another gap's specialist
-  for (const naturalOnly of [true, false]) {
-    ROLES.forEach((role, slot) => {
-      if (lineup[slot]) return;
-      const baseOptions = naturalOnly ? bench.filter((p) => p.role === role) : bench;
-      const capFiltered =
-        enforceCap && importsUsed >= importOpts!.importLimit
-          ? baseOptions.filter((p) => isResident(p, importOpts!.team))
-          : baseOptions;
-      const options = capFiltered.length > 0 ? capFiltered : naturalOnly ? [] : baseOptions;
-      const best = [...options].sort(
-        (a, b) =>
-          b.ratings.ovr * getRoleFitMultiplier(b, role) -
-          a.ratings.ovr * getRoleFitMultiplier(a, role)
-      )[0];
-      if (!best) return;
-      lineup[slot] = best;
-      if (enforceCap && !isResident(best, importOpts!.team)) importsUsed += 1;
-      bench.splice(bench.indexOf(best), 1);
-    });
-  }
+  const bench = roster.filter((p) => !lineup.includes(p));
   lineup.forEach((p, slot) => {
     if (p) p.rosterSlot = slot;
   });
@@ -1129,7 +1130,6 @@ export function repairRosterSlots(
   });
 }
 
-/** Tidy a roster after any move: AI teams re-optimize, the user's own lineup is kept. */
 /** Whether a team can take on another salary: it needs room under a hard cap and the cash. */
 export function fitsCap(state: LeagueState, tid: number, amount: number): boolean {
   const { capType, salaryCap } = state.settings;
@@ -1137,13 +1137,14 @@ export function fitsCap(state: LeagueState, tid: number, amount: number): boolea
   return capType !== 'hard' || getTeamPayroll(state, tid) + amount <= salaryCap;
 }
 
+/** Tidy a roster after any move: AI teams re-optimize, the user's own lineup is kept. */
 export function tidyRoster(state: LeagueState, tid: number): void {
   if (tid < 0) return;
   settleDuos(state);
   settleHeirlooms(state);
   const team = state.teams.find((t) => t.tid === tid);
   const opts = team ? { team, importLimit: importCap(state) } : undefined;
-  if (isUserManaged(state, tid)) repairRosterSlots(state.players, tid, opts);
+  if (isUserManaged(state, tid)) repairRosterSlots(state.players, tid, opts, keepsOpenSlots(state));
   else autoSortTeamRosterInPlace(state.players, tid, opts);
   assignNumbers(state, tid);
 }
@@ -1164,9 +1165,14 @@ export function dropDepartedDevSlots(state: LeagueState, tid: number): void {
  */
 export function ensureTeamStarters(state: LeagueState, tid: number): Player[] {
   let roster = state.players.filter((p) => p.tid === tid);
-  if (roster.length >= 5) return getTeamStarters(state.players, tid);
-
   const team = state.teams.find((t) => t.tid === tid);
+  const importOpts = team ? { team, importLimit: importCap(state) } : undefined;
+  if (roster.length >= 5) {
+    // Once the season is on, an open slot is filled for good
+    if (isUserManaged(state, tid) && !keepsOpenSlots(state)) repairRosterSlots(state.players, tid, importOpts);
+    return getTeamStarters(state.players, tid, importOpts);
+  }
+
   const { minContract, maxContract, salaryCap, capType } = state.settings;
   while (roster.length < 5) {
     const neededRole =
@@ -1221,12 +1227,9 @@ export function ensureTeamStarters(state: LeagueState, tid: number): Player[] {
     }
     roster = state.players.filter((p) => p.tid === tid);
   }
-  autoSortTeamRosterInPlace(
-    state.players,
-    tid,
-    team ? { team, importLimit: importCap(state) } : undefined
-  );
-  return getTeamStarters(state.players, tid);
+  if (isUserManaged(state, tid)) repairRosterSlots(state.players, tid, importOpts, keepsOpenSlots(state));
+  else autoSortTeamRosterInPlace(state.players, tid, importOpts);
+  return getTeamStarters(state.players, tid, importOpts);
 }
 
 function buildPlayoffBracket(state: LeagueState): PlayoffSeries[] {
@@ -2109,11 +2112,15 @@ export function autoSortTeamRosterInPlace(
 export function autoSortTeamRoster(state: LeagueState, tid: number): LeagueState {
   const next = cloneState(state);
   const team = next.teams.find((t) => t.tid === tid);
-  autoSortTeamRosterInPlace(
-    next.players,
-    tid,
-    team ? { team, importLimit: importCap(next) } : undefined
-  );
+  const opts = team ? { team, importLimit: importCap(next) } : undefined;
+  const roster = next.players.filter((p) => p.tid === tid);
+  if (roster.length >= 5) {
+    autoSortTeamRosterInPlace(next.players, tid, opts);
+  } else {
+    // Short of five: seat each player by role, so the right slot is the one left open
+    for (const p of roster) p.rosterSlot = NEW_ARRIVAL_SLOT;
+    repairRosterSlots(next.players, tid, opts);
+  }
   return next;
 }
 
@@ -2319,6 +2326,11 @@ export function advancePhase(state: LeagueState): LeagueState {
     runAiOffseasonSignings(next);
     for (const t of next.teams) {
       ensureTeamStarters(next, t.tid);
+    }
+    // The season starts now, so the bench fills whatever the user left open
+    const mine = next.teams.find((t) => t.tid === next.userTid);
+    if (mine && isUserManaged(next, mine.tid)) {
+      repairRosterSlots(next.players, mine.tid, { team: mine, importLimit: importCap(next) });
     }
     stockAiAcademies(next);
     aiAcademyLoans(next);
@@ -2603,14 +2615,31 @@ export function swapRosterSlots(
   const a = next.players.find((p) => p.pid === pidA && p.tid === tid);
   const b = next.players.find((p) => p.pid === pidB && p.tid === tid);
   if (!a || !b) return state;
-  // Number the roster exactly as it is shown, so duplicate slots can't turn a swap into a no-op
-  const roster = next.players
-    .filter((p) => p.tid === tid)
-    .sort((x, y) => x.rosterSlot - y.rosterSlot);
-  if (roster.length >= 5) roster.forEach((p, idx) => (p.rosterSlot = idx));
+  numberRoster(next, tid);
   const tmp = a.rosterSlot;
   a.rosterSlot = b.rosterSlot;
   b.rosterSlot = tmp;
+  return next;
+}
+
+/** Number the roster exactly as it is shown, so duplicate slots can't turn a move into a no-op. */
+function numberRoster(state: LeagueState, tid: number): void {
+  const roster = state.players
+    .filter((p) => p.tid === tid)
+    .sort((x, y) => x.rosterSlot - y.rosterSlot);
+  const lineup = lineupSlots(roster);
+  roster.filter((p) => !lineup.includes(p)).forEach((p, idx) => (p.rosterSlot = 5 + idx));
+}
+
+/** Put a player into an open starter slot. A starter who moves leaves their old slot open. */
+export function moveToOpenSlot(state: LeagueState, tid: number, pid: number, slot: number): LeagueState {
+  if (slot < 0 || slot > 4 || openSlotImportProblem(state, tid, pid)) return state;
+  const next = cloneState(state);
+  const player = next.players.find((p) => p.pid === pid && p.tid === tid);
+  if (!player || next.players.some((p) => p.tid === tid && p.rosterSlot === slot)) return state;
+  numberRoster(next, tid);
+  player.rosterSlot = slot;
+  numberRoster(next, tid);
   return next;
 }
 

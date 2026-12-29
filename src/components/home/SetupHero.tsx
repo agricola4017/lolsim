@@ -3,7 +3,7 @@ import { academyLevel, getAcademy } from '../../engine/academy';
 import { choicesOf } from '../../engine/decisions';
 import { canDare } from '../../engine/numbers';
 import { AIMS, canChooseAim } from '../../engine/owner';
-import { getTeamStarters } from '../../engine/ratings';
+import { lineupSlots } from '../../engine/ratings';
 import { LeagueState, ROLES } from '../../types';
 import { Checklist, ChecklistRow, Hero, HeroProps, openAcademy, openClub, PlayNow, showCard, teamOf } from './shared';
 
@@ -29,12 +29,13 @@ export function setupRows(state: LeagueState, onNavigate: HeroProps['onNavigate'
     status: staff ? 'done' : 'matters',
     open: () => (staff ? openClub(onNavigate, 'club-staff') : showCard('q-staff')),
   });
-  const starters = getTeamStarters(state.players, team.tid);
-  const offRole = starters.filter((p, i) => p.role !== ROLES[i] && p.secondaryRole !== ROLES[i]).length;
+  const lineup = lineupSlots(state.players.filter((p) => p.tid === team.tid));
+  const open = ROLES.filter((_, i) => !lineup[i]);
+  const offRole = lineup.filter((p, i) => p && p.role !== ROLES[i] && p.secondaryRole !== ROLES[i]).length;
   rows.push({
     label: 'Lineup',
-    detail: starters.length < 5 ? `${starters.length} of 5 starters` : offRole ? `${offRole} out of role` : undefined,
-    status: starters.length < 5 || offRole ? 'matters' : 'done',
+    detail: open.length ? `${open.join(', ')} open` : offRole ? `${offRole} out of role` : undefined,
+    status: open.length || offRole ? 'matters' : 'done',
     open: () => onNavigate('roster', team.tid),
   });
   const kids = getAcademy(state, team.tid).length;

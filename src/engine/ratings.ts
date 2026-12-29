@@ -7,6 +7,7 @@ import {
   ROLES,
   SkillBadge,
 } from '../types';
+import { ImportSortOpts, isResident, UNLIMITED_IMPORTS } from './imports';
 
 export const RATING_KEYS: RatingKey[] = [
   'adaptability',
@@ -377,27 +378,69 @@ export const ARCHETYPE_BIASES: Record<PlayerArchetype, Partial<Record<RatingKey,
  * Compute starting-5 team OVR cleanly.
  */
 export function calcTeamOvr(players: Player[], tid: number): number {
-  const starters = getTeamStarters(players, tid);
-  if (starters.length === 0) return 0;
-  const total = starters.reduce((acc, s, idx) => {
-    // A short roster has empty slots, so list position no longer matches the role
-    const slot = starters.length === 5 ? idx : Math.min(4, Math.max(0, s.rosterSlot));
-    const fit = getRoleFitMultiplier(s, ROLES[slot]);
-    return acc + s.ratings.ovr * fit;
-  }, 0);
-  return Math.round(total / starters.length);
+  const five = fillLineup(players.filter((p) => p.tid === tid));
+  let total = 0;
+  let count = 0;
+  five.forEach((s, slot) => {
+    if (!s) return;
+    total += s.ratings.ovr * getRoleFitMultiplier(s, ROLES[slot]);
+    count += 1;
+  });
+  return count === 0 ? 0 : Math.round(total / count);
+}
+
+/** The five role slots (TOP..SUP) as they stand on the roster. An open slot is undefined. */
+export function lineupSlots(roster: Player[]): (Player | undefined)[] {
+  const lineup: (Player | undefined)[] = ROLES.map(() => undefined);
+  for (const p of [...roster].sort((a, b) => a.rosterSlot - b.rosterSlot)) {
+    if (p.rosterSlot >= 0 && p.rosterSlot < 5 && !lineup[p.rosterSlot]) lineup[p.rosterSlot] = p;
+  }
+  return lineup;
 }
 
 /**
- * Return the 5 starters ordered by rosterSlot (0=TOP..4=SUP), auto-filling if needed.
+ * The five with every open slot filled from the bench, without changing the roster. Starters keep
+ * their slots. Each open slot takes the bench player with the highest OVR after the role penalty
+ * (own role in full, secondary role 90%, any other 72%), so only the newcomer changes role.
  */
+export function fillLineup(roster: Player[], importOpts?: ImportSortOpts): (Player | undefined)[] {
+  const lineup = lineupSlots(roster);
+  if (lineup.every(Boolean)) return lineup;
+  const bench = roster.filter((p) => !lineup.includes(p));
+  const enforceCap = Boolean(importOpts && importOpts.importLimit < UNLIMITED_IMPORTS);
+  const isImport = (p: Player) => enforceCap && !isResident(p, importOpts!.team);
+  let imports = lineup.filter((p) => p && isImport(p)).length;
+
+  while (bench.length > 0) {
+    // An import over the limit only plays if no resident is left for any open slot
+    const overCap = (p: Player) => isImport(p) && imports >= importOpts!.importLimit;
+    const options = ROLES.flatMap((role, slot) =>
+      lineup[slot]
+        ? []
+        : bench.map((p) => ({ p, slot, natural: p.role === role, strength: p.ratings.ovr * getRoleFitMultiplier(p, role) }))
+    );
+    const best = options.sort(
+      (a, b) =>
+        Number(overCap(a.p)) - Number(overCap(b.p)) ||
+        b.strength - a.strength ||
+        Number(b.natural) - Number(a.natural) ||
+        a.slot - b.slot ||
+        a.p.pid - b.p.pid
+    )[0];
+    if (!best) break;
+    lineup[best.slot] = best.p;
+    if (isImport(best.p)) imports += 1;
+    bench.splice(bench.indexOf(best.p), 1);
+  }
+  return lineup;
+}
+
 /** The average rating of a five, 0 for none. */
 export const avgOvr = (five: Player[]): number =>
   five.reduce((sum, p) => sum + p.ratings.ovr, 0) / Math.max(1, five.length);
 
-export function getTeamStarters(players: Player[], tid: number): Player[] {
-  const roster = players
-    .filter((p) => p.tid === tid)
-    .sort((a, b) => a.rosterSlot - b.rosterSlot);
-  return roster.slice(0, 5);
+/** Who would play now, ordered TOP..SUP. An open slot is covered from the bench (see fillLineup). */
+export function getTeamStarters(players: Player[], tid: number, importOpts?: ImportSortOpts): Player[] {
+  const roster = players.filter((p) => p.tid === tid);
+  return fillLineup(roster, importOpts).filter((p): p is Player => Boolean(p));
 }

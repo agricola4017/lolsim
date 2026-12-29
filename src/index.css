@@ -4103,3 +4103,8 @@ span.ctable-num { padding: 3px 4px; border-radius: 4px; }
 .scout-pick { background: none; border-width: 1px 0 0; border-style: solid; border-color: var(--border); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .scout-pick > span { min-width: 0; }
 .scout-verdict { display: block; }
+
+/* A starter slot the user has left empty */
+.open-slot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.open-slot select { min-height: 36px; max-width: 100%; }
+.open-slot-card { display: grid; gap: 8px; padding: 10px 4px; border-bottom: 1px solid var(--border); background: var(--row-warning); }

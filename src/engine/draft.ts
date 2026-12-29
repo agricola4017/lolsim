@@ -2,7 +2,7 @@ import { splitWorld } from './otherWorldSplit';
 import { DraftPick, LeagueState, Player, ROLES, Team } from '../types';
 import { calcStrategyAdjustedValue } from './aiStrategy';
 import { cloneState } from './cloneState';
-import { firstContractSeason, fitsCap, NEW_ARRIVAL_SLOT, tidyRoster } from './league';
+import { firstContractSeason, fitsCap, tidyRoster } from './league';
 import { academyProblem, draftKid, getProspects, readKid } from './academy';
 import { getTeamStarters } from './ratings';
 import { remember } from './memories';
@@ -56,7 +56,8 @@ export function holdoutChance(state: LeagueState, tid: number, player: Player): 
 function joinTeam(state: LeagueState, player: Player, tid: number, amount: number, how: string): void {
   const team = state.teams.find((t) => t.tid === tid)!;
   player.tid = tid;
-  player.rosterSlot = NEW_ARRIVAL_SLOT;
+  // A raw draftee joins the bench, so they never take an open slot on their own
+  player.rosterSlot = 5;
   player.yearsWithTeam = 0;
   player.yearsStarted = 0;
   player.contract = { amount, exp: firstContractSeason(state) + 1 };

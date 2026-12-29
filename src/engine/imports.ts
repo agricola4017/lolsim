@@ -82,18 +82,39 @@ export function swapImportProblem(
   const idxB = roster.findIndex((p) => p.pid === pidB);
   if (idxA < 0 || idxB < 0 || idxA === idxB) return undefined;
 
+  // The first player in each of slots 0-4 starts, as an open slot can sit anywhere among them
+  const slots = new Set<number>();
+  const starting = new Set<number>();
+  for (const p of roster) {
+    if (p.rosterSlot < 0 || p.rosterSlot > 4 || slots.has(p.rosterSlot)) continue;
+    slots.add(p.rosterSlot);
+    starting.add(p.pid);
+  }
+  const a = roster[idxA];
+  const b = roster[idxB];
+  if (starting.has(a.pid) === starting.has(b.pid)) return undefined;
+  const [out, incoming] = starting.has(a.pid) ? [a, b] : [b, a];
+
   const limit = importCap(state);
-  const before = roster.slice(0, 5).filter((p) => !isResident(p, team)).length;
-  const nextRoster = [...roster];
-  const tmp = nextRoster[idxA];
-  nextRoster[idxA] = nextRoster[idxB];
-  nextRoster[idxB] = tmp;
-  const after = nextRoster.slice(0, 5).filter((p) => !isResident(p, team)).length;
+  const before = roster.filter((p) => starting.has(p.pid) && !isResident(p, team)).length;
+  const after = before - Number(!isResident(out, team)) + Number(!isResident(incoming, team));
 
   if (after > limit && after > before) {
     return `Import limit reached (${limit} max in starting 5). Bench an import first.`;
   }
   return undefined;
+}
+
+/** Why a bench player can't take an open starter slot, or undefined if they can. */
+export function openSlotImportProblem(state: LeagueState, tid: number, pid: number): string | undefined {
+  if (state.settings.enabled || importsUnlimited(state)) return undefined;
+  const team = state.teams.find((t) => t.tid === tid);
+  const player = state.players.find((p) => p.pid === pid && p.tid === tid);
+  if (!team || !player || player.rosterSlot < 5 || isResident(player, team)) return undefined;
+  const limit = importCap(state);
+  return starterImportCount(state.players, team) >= limit
+    ? `Import limit reached (${limit} max in starting 5). Bench an import first.`
+    : undefined;
 }
 
 export function canAiSignImport(
