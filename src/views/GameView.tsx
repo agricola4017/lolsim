@@ -1,10 +1,9 @@
 import { GameHighlights } from '../components/GameHighlights';
 import { BoxScore } from '../components/BoxScore';
 import { Fold } from '../components/Fold';
-import { MatchTimeline } from '../components/MatchTimeline';
+import { MatchStory } from '../components/MatchStory';
 import { ResultBanner } from '../components/ResultBanner';
 import { PressQuoteCard } from '../components/PressQuoteCard';
-import { WinChanceChart } from '../components/WinChanceChart';
 import { GameTags } from '../components/GameTags';
 import { LastSeasonBadge } from '../components/LastSeasonBadge';
 import { TeamLogo } from '../components/TeamLogo';
@@ -743,8 +742,8 @@ export const GameView: React.FC<GameViewProps> = ({
       </Fold>
   );
 
-  const renderWinChart = () => (
-    <WinChanceChart
+  const renderStory = () => (
+    <MatchStory
       game={game}
       blueName={blueTeam?.abbrev ?? 'Blue'}
       redName={redTeam?.abbrev ?? 'Red'}
@@ -752,15 +751,6 @@ export const GameView: React.FC<GameViewProps> = ({
       axisMinutes={axisMinutes}
       selectedEvent={selectedEvent}
       onSelectEvent={setSelectedEvent}
-    />
-  );
-
-  const renderTimeline = () => (
-    <MatchTimeline
-      game={game}
-      lastEvent={lastSeenEvent}
-      axisMinutes={axisMinutes}
-      selectedEvent={selectedEvent}
     />
   );
 
@@ -961,10 +951,7 @@ export const GameView: React.FC<GameViewProps> = ({
         <>
           {renderScoreHeader()}
           {renderPlayByPlayCard(true)}
-          <div className="grid-2">
-            {renderTimeline()}
-            {renderWinChart()}
-          </div>
+          {renderStory()}
           {renderSideBySideScoreboard()}
         </>
       )}
@@ -972,10 +959,7 @@ export const GameView: React.FC<GameViewProps> = ({
       {liveFinished && tab === 'box' && (
         <div className="stack">
           <BoxScore game={game} blue={blueTeam} red={redTeam} userTid={state.userTid} renderName={renderPlayerName} />
-          <div className="grid-2">
-            {renderTimeline()}
-            {renderWinChart()}
-          </div>
+          {renderStory()}
           <GameHighlights game={game} abbrevOf={(tid) => (tid === game.blue.tid ? blueTeam : redTeam)?.abbrev ?? ''} renderName={renderPlayerName} />
           {renderDraft()}
         </div>
