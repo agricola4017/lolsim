@@ -439,6 +439,10 @@ export interface PlayerOrigin {
   debutOvr?: number;
   strength?: OriginArea;
   weakness?: OriginArea;
+  /** The object they left on your shelf. */
+  keepsake?: string;
+  /** What you told them through their first season. */
+  diary?: string[];
 }
 
 export type OriginArea = 'laning' | 'fights' | 'mechanics' | 'sense' | 'nerve';

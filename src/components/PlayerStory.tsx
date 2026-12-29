@@ -1,3 +1,4 @@
+import { FriendThread } from './OriginExtras';
 import React from 'react';
 import { WISH_TEXT } from '../data/originDeck';
 import { LETTER_SEALED } from '../engine/letters';
@@ -24,8 +25,9 @@ export const PlayerStory: React.FC<Props> = ({ state, player, onSelectPlayer }) 
   const year = state.r2?.classOf?.[player.pid];
   const class_ = classmates(state, player.pid).slice(0, 6);
   const school = state.r2?.schools?.find((s) => s.pids.includes(player.pid));
+  const grewUpWith = state.players.some((p) => p.origin?.friendPid === player.pid);
   const has =
-    parent || heirloom || opened.length || sealed || origin || memories.length || player.duo || player.ghost || nickname || school || class_.length;
+    grewUpWith || parent || heirloom || opened.length || sealed || origin || memories.length || player.duo || player.ghost || nickname || school || class_.length;
   if (!has) return null;
 
   return (
@@ -98,6 +100,11 @@ export const PlayerStory: React.FC<Props> = ({ state, player, onSelectPlayer }) 
           </ul>
         </>
       )}
+      {(origin || grewUpWith) && <FriendThread state={state} player={player} onSelectPlayer={onSelectPlayer} />}
+      {origin?.keepsake && <p style={{ margin: '8px 0 0', fontSize: 13 }}>Keepsake: {origin.keepsake}</p>}
+      {origin?.diary?.map((line) => (
+        <p key={line} className="preview-sub" style={{ margin: '4px 0 0' }}>{line}</p>
+      ))}
       {origin && (
         <details style={{ marginTop: 8 }}>
           <summary style={{ cursor: 'pointer', fontSize: 13 }}>

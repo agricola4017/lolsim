@@ -1,3 +1,5 @@
+import { originShape } from '../engine/originLife';
+import { StatWheel } from './StatWheel';
 import React, { useState } from 'react';
 import { WISH_CARDS, WISH_TEXT } from '../data/originDeck';
 import {
@@ -31,6 +33,9 @@ const AGES = [12, 13, 14, 15, 16, 17];
 const Sheet: React.FC<{ state: LeagueState }> = ({ state }) => {
   const sheet = originSheet(state);
   if (!sheet || sheet.story.length === 0) return null;
+  const shape = originShape(state);
+  const last = sheet.story[sheet.story.length - 1];
+  const gamble = / \((it paid off|it didn’t pay off)\)$/.exec(last)?.[1];
   const most = Math.max(1, ...ROLES.map((r) => sheet.roles[r] ?? 0));
   const rows: [string, string][] = [
     ['Style', sheet.champClass ?? 'Not clear yet'],
@@ -41,6 +46,13 @@ const Sheet: React.FC<{ state: LeagueState }> = ({ state }) => {
   return (
     <div style={{ marginTop: 12, borderTop: '1px solid var(--border)', paddingTop: 10, fontSize: 13 }}>
       <strong>Your prospect so far</strong>
+      {gamble && <p style={{ margin: '4px 0 0', color: 'var(--accent-amber)' }}>The gamble: {gamble}.</p>}
+      {shape && (
+        <div style={{ textAlign: 'center', margin: '6px 0' }}>
+          <StatWheel wheel={shape} size={170} labels />
+          <span className="preview-sub" style={{ display: 'block' }}>Taking shape. It says who they are, not how good.</span>
+        </div>
+      )}
       {ROLES.map((r) => (
         <div key={r} style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 3 }}>
           <span style={{ width: 56 }}>{ROLE_LABELS[r]}</span>
@@ -129,6 +141,7 @@ const Finish: React.FC<Props> = ({ state, onChange }) => {
       {areas('strength')}
       {heading('Weakest at')}
       {areas('weakness')}
+      <Sheet state={state} />
       <div className="row-wrap" style={{ marginTop: 14 }}>
         <button
           type="button"

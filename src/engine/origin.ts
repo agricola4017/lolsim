@@ -1,3 +1,4 @@
+import { addHeirloom } from './heirlooms';
 import { REGION_COUNTRIES } from '../data/names';
 import { ORIGIN_CARDS, OriginCard, WISH_CARDS, WISH_TEXT } from '../data/originDeck';
 import { ChampionClass, LeagueState, OriginArea, OriginBuild, OriginRun, OriginWish, Player, RatingKey, Region, Role, ROLES, TraitId } from '../types';
@@ -47,8 +48,40 @@ function historyCards(state: LeagueState): OriginCard[] {
       ],
     });
   }
+  // Someone you raised earlier is now part of the next child's world
+  const raised = raisedBefore(state);
+  if (raised) {
+    cards.push(
+      {
+        id: 'hist-raised-poster',
+        age: 14,
+        time: 'Poster day',
+        scene: `There is one space on your wall, and ${raised.ign} from ${raised.origin!.hometown} is all over the highlights.`,
+        choices: [
+          { label: `Put ${raised.ign} up`, lean: `r:${raised.role} t:clutch` },
+          { label: 'Find your own hero', lean: 't:trendsetter' },
+        ],
+      },
+      {
+        id: 'hist-raised-coach',
+        age: 15,
+        time: 'Weekend camp',
+        scene: `${raised.ign} is coaching a camp near you for two days.`,
+        choices: [
+          { label: 'Copy everything they do', lean: `r:${raised.role} t:quick_study` },
+          { label: 'Challenge them', lean: `r:${raised.role} t:upset_artist` },
+        ],
+      }
+    );
+  }
   return cards;
 }
+
+/** The best of the children raised in earlier years. */
+const raisedBefore = (state: LeagueState) =>
+  state.players
+    .filter((p) => p.origin && p.origin.season < state.season)
+    .sort((a, b) => b.peakOvr - a.peakOvr || a.pid - b.pid)[0];
 
 function findCard(state: LeagueState, id: string): OriginCard | undefined {
   return [...ORIGIN_CARDS, ...WISH_CARDS, ...historyCards(state)].find((c) => c.id === id);
@@ -93,7 +126,9 @@ export function startOrigin(state: LeagueState, seed = Math.floor(Math.random() 
   const cards = withSeed(seed, () => {
     const history = historyCards(next);
     // One card from the league's own past, when there is one
-    const own = history.length ? shuffle(history)[0] : undefined;
+    const raised = history.filter((c) => c.id.startsWith('hist-raised'));
+    const from = raised.length && Math.random() < 0.6 ? raised : history;
+    const own = from.length ? shuffle(from)[0] : undefined;
     const drawn = DRAW.flatMap(([age, count]) => {
       const mine = own?.age === age ? [own] : [];
       return [...mine, ...shuffle(ORIGIN_CARDS.filter((c) => c.age === age)).slice(0, count - mine.length)];
@@ -140,6 +175,8 @@ export interface OriginSheet {
   region?: Region;
   wish?: OriginWish;
   story: string[];
+  /** How often each tag has come up. */
+  leans: Record<string, number>;
 }
 
 /** Traits in different situations only, strongest lean first. */
@@ -160,8 +197,11 @@ function tally(state: LeagueState, run: OriginRun) {
     const card = findCard(state, run.cards[i]);
     if (!card) return;
     const choice = card.choices[pick];
-    story.push(`Age ${card.age}, ${card.time}: ${choice.label}`);
-    for (const tag of choice.lean.split(' ')) {
+    // A gamble is settled by the run's seed, so going back a card can't reroll it
+    const lost = choice.or !== undefined && withSeed(run.seed + 7919 * (i + 1), () => Math.random() >= 0.5);
+    const outcome = choice.or === undefined ? '' : lost ? ' (it didn’t pay off)' : ' (it paid off)';
+    story.push(`Age ${card.age}, ${card.time}: ${choice.label.replace(' (a gamble)', '')}${outcome}`);
+    for (const tag of (lost ? choice.or! : choice.lean).split(' ')) {
       const [kind, value] = tag.split(':');
       if (kind === 'h') region ??= value as Region;
       else if (kind === 'w') wish = value as OriginWish;
@@ -190,6 +230,7 @@ export function originSheet(state: LeagueState): OriginSheet | undefined {
     region,
     wish,
     story,
+    leans: Object.fromEntries(score),
   };
 }
 
@@ -354,6 +395,16 @@ export function applyOrigin(state: LeagueState, rookiePids: number[], make: Make
   ];
   state.players[state.players.indexOf(slot)] = kid;
   state.originRun!.pid = kid.pid;
+
+  // Something of theirs stays behind, and can be handed down like any other keepsake
+  const things = ['cracked first mouse', 'signed poster', 'school notebook of jungle paths', 'taped-up headset'];
+  const thing = things[state.originRun!.seed % things.length];
+  kid.origin.keepsake = `${kid.ign}’s ${thing}`;
+  addHeirloom(
+    state,
+    { id: `origin-${kid.pid}`, name: kid.origin.keepsake, trait: result.traits.find((id) => TRAITS[id].good) ?? 'gamer' },
+    `${kid.ign} left you their ${thing} before the draft. It is on your shelf.`
+  );
 }
 
 /** Whether the user raised this player and no club has taken them yet, so ratings stay unseen. */

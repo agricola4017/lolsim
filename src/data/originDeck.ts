@@ -9,7 +9,8 @@ export interface OriginCard {
   age: number;
   time: string;
   scene: string;
-  choices: [{ label: string; lean: string }, { label: string; lean: string }];
+  /** A choice with `or` is a gamble: it leans one way if it pays off and the other if it doesn't. */
+  choices: [{ label: string; lean: string; or?: string }, { label: string; lean: string; or?: string }];
 }
 
 type Row = [number, string, string, string, string, string, string];
@@ -98,6 +99,26 @@ export const ORIGIN_CARDS: OriginCard[] = ROWS.map(([age, time, scene, a, leanA,
     { label: b, lean: leanB },
   ],
 }));
+
+/** Days that can go either way. They swap one trait for another and never touch rating or potential. */
+const RISKY: [number, string, string, string, string, string, string, string][] = [
+  [13, 'Arcade', 'An older kid bets a week of café time on one game.', 'Take the bet', 't:clutch', 't:shaky_hands', 'Walk away', 't:metronome'],
+  [15, 'Tournament', 'Your coach wants to try something nobody has practised.', 'Go for it', 't:trendsetter', 't:coin_flipper', 'Stick to the plan', 't:practice_hero'],
+  [16, 'Stream', 'A famous streamer offers to duo, live, in front of thousands.', 'Go live', 't:playoff_riser', 't:stage_fright', 'Not tonight', 't:overthinker'],
+];
+
+ORIGIN_CARDS.push(
+  ...RISKY.map(([age, time, scene, a, win, lose, b, leanB], i): OriginCard => ({
+    id: `risk${i}`,
+    age,
+    time,
+    scene,
+    choices: [
+      { label: `${a} (a gamble)`, lean: win, or: lose },
+      { label: b, lean: leanB },
+    ],
+  }))
+);
 
 /** Every run ends on one of these, which sets what the child still wants. */
 export const WISH_CARDS: OriginCard[] = (

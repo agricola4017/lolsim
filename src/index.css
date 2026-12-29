@@ -4040,3 +4040,7 @@ span.ctable-num { padding: 3px 4px; border-radius: 4px; }
 .bench-option { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: space-between; padding: 7px 0; border-top: 1px solid var(--border); font-size: 13px; }
 .bench-option span { flex: 1 1 180px; }
 .bench-credit { display: block; }
+
+/* Childhood friends */
+.friend-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 6px 0; }
+.friend-side { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border: 1px solid var(--border); border-radius: var(--radius); text-align: center; }

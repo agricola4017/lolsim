@@ -20,7 +20,7 @@ export function storeHeirloom(state: LeagueState, h: Heirloom): void {
   if (list.length > 30) list.shift();
 }
 
-function addHeirloom(state: LeagueState, heirloom: Omit<Heirloom, 'carriers' | 'season'>, text: string): void {
+export function addHeirloom(state: LeagueState, heirloom: Omit<Heirloom, 'carriers' | 'season'>, text: string): void {
   state.heirlooms ??= [];
   if (state.heirlooms.some((h) => h.id === heirloom.id)) return;
   state.heirlooms.push({ ...heirloom, season: state.season, carriers: [] });

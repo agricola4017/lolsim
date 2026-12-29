@@ -1,3 +1,4 @@
+import { DiaryCard } from '../components/OriginExtras';
 import { BenchCallCard } from '../components/BenchCallCard';
 import { SeasonCalendar } from '../components/SeasonCalendar';
 import { FollowCard } from '../components/FollowCard';
@@ -47,6 +48,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ playbook, analyst,
             <NowHero {...now} />
           </div>
           <ClashResult state={state} onNavigate={onNavigate} />
+          {!fired && <DiaryCard state={state} onChange={onChange} />}
           {!fired && <SeasonCalendar state={state} />}
           {!fired && <div className="home-slot">{playbook}</div>}
           <Questions state={state} asked={homeQuestions(state)} cards={questions} />
