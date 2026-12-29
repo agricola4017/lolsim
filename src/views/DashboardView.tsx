@@ -1,3 +1,4 @@
+import { SeasonCalendar } from '../components/SeasonCalendar';
 import { FollowCard } from '../components/FollowCard';
 import React from 'react';
 import { ClashResult } from '../components/home/ClashResult';
@@ -45,6 +46,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ playbook, analyst,
             <NowHero {...now} />
           </div>
           <ClashResult state={state} onNavigate={onNavigate} />
+          {!fired && <SeasonCalendar state={state} />}
           {!fired && <div className="home-slot">{playbook}</div>}
           <Questions state={state} asked={homeQuestions(state)} cards={questions} />
           {!fired && ['PLAYOFFS', 'WORLDS_QUALIFIER', 'WORLDS'].includes(state.phase) && (

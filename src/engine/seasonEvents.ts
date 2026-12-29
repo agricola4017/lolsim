@@ -4,7 +4,12 @@ import { hasBudget, spendable } from './budget';
 import { EVENING_DAYS } from './evenings';
 import { TRADE_DAY_LIST } from './events/days';
 import { academyCup } from './events/academyCup';
+import { bootcamp } from './events/bootcamp';
 import { bounty } from './events/bounty';
+import { calledOut } from './events/calledOut';
+import { documentary } from './events/documentary';
+import { midseason } from './events/midseason';
+import { proveIt } from './events/proveIt';
 import { charity, holdCharity } from './events/charity';
 import { atRisk, Ctx, EventId, EventModule, LeagueTools, Question, SeasonEventsState, subFor } from './events/common';
 import { fluWeek } from './events/fluWeek';
@@ -40,10 +45,11 @@ export const EVENTS: EventModule[] = [
   { id: 'tiebreaker' },
   pickOpponent, hostCity, travelPlan,
   newMoney, worldsStar, charity,
+  midseason, bootcamp, documentary, proveIt, calledOut,
 ];
 
-/** Optional questions a season, on top of Media Day and the two that depend on winning. */
-export const OPTIONAL_QUESTIONS = 2;
+/** Optional questions a season, on top of Media Day, the midseason review and the two that depend on winning. */
+export const OPTIONAL_QUESTIONS = 4;
 export const EDGE_CAP = 2;
 export const QUESTION_DAYS = [0, 3, 6, 9, 12, 16, 19, 23, 26];
 const STORIES_KEPT = 40;
@@ -52,6 +58,7 @@ const STORIES_KEPT = 40;
 const WINDOW: Partial<Record<EventId, number>> = {
   kickoffCup: 0, lateArrival: 0, fluWeek: 14, homecoming: 15, showmatch: 16,
   sponsorShoot: 20, academyCup: 20, worldsStar: 100, charity: 101,
+  bootcamp: 9, documentary: 12, proveIt: 16, calledOut: 19,
 };
 
 function hash(text: string): number {
@@ -76,7 +83,10 @@ export function buildPlan(seed: number, season: number, fired: Record<string, nu
   if (roll('plan', 'flu') < 0.8) rare.push('fluWeek');
   if (roll('plan', 'late') < 0.25) rare.push('lateArrival');
   if (roll('plan', 'charity') < 0.3) rare.push('charity');
-  const usual: EventId[] = ['showmatch', 'academyCup', 'homecoming', 'sponsorShoot', 'kickoffCup'];
+  const usual: EventId[] = [
+    'showmatch', 'academyCup', 'homecoming', 'sponsorShoot', 'kickoffCup',
+    'bootcamp', 'documentary', 'proveIt', 'calledOut',
+  ];
   usual.sort((a, b) => roll('order', a) - roll('order', b));
   return [...rare, ...usual].filter((id) => fired[id] !== season - 1);
 }
@@ -100,6 +110,10 @@ export function ensureEvents(state: LeagueState): SeasonEventsState {
     delete se.billed;
     delete se.mysteryDay;
     delete se.star;
+    delete se.vow;
+    delete se.film;
+    delete se.trial;
+    delete se.callout;
   }
   return se;
 }

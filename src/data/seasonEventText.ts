@@ -3,6 +3,83 @@ import { Player, ROLE_LABELS, TraitId } from '../types';
 
 /** The words for season events. Rumours are always told as rumours. */
 export const TEXT = {
+  midseason: {
+    grade: (ign: string, grade: number) =>
+      `${ign} ${['A: “the best I’ve played.”', 'B+: “solid half.”', 'B: “steady enough.”', 'C: “I owe the team more.”', 'D: “rough, honestly.”'][grade]}`,
+    ask: (grades: string[], low: string) => ({
+      title: 'Midseason review',
+      text: `Your starters grade their half. ${grades.join(' ')} What do you promise for the second half?`,
+      choices: [
+        { id: 'playoffs', label: 'Promise playoffs' },
+        { id: 'back', label: `Back ${low}` },
+        { id: 'rest', label: 'Lighter weeks' },
+        { id: 'none', label: 'Promise nothing' },
+      ],
+    }),
+    promisedPlayoffs: 'You promised the room a playoff place.',
+    playoffsKept: 'The playoff promise was kept. The room believes you.',
+    playoffsBroken: 'The playoffs were promised and missed. It was noticed.',
+    backed: (ign: string) => `You told ${ign} the job is theirs for the season.`,
+    jobKept: (ign: string) => `${ign} kept the job, as you said.`,
+    jobBroken: (ign: string) => `${ign} was told the job was safe, and lost it anyway.`,
+    rested: 'Scrim hours cut for a week. Everyone looks fresher.',
+  },
+  bootcamp: {
+    ask: (next: string) => ({
+      title: 'Bootcamp week',
+      text: `A free week. Solo queue sharpens champions but tires the starters, a retreat lifts the mood, and film study gives an edge against ${next}.`,
+      choices: [
+        { id: 'soloq', label: 'Solo queue' },
+        { id: 'retreat', label: 'Team retreat' },
+        { id: 'film', label: 'Film study' },
+        { id: 'stay', label: 'Stay home' },
+      ],
+    }),
+    soloq: 'Bootcamp: long nights in solo queue. Champion pools are sharper, legs are heavier.',
+    retreat: 'Bootcamp: a week away from screens. The team came back closer.',
+    film: (next: string) => `Bootcamp: the whole week went on ${next}.`,
+  },
+  documentary: {
+    ask: (picks: { pid: number; ign: string }[]) => ({
+      title: 'Documentary crew',
+      text: 'A crew wants to follow one player for five matches. Win three with them on screen and the fans fall for it.',
+      choices: [...picks.map((p) => ({ id: `p${p.pid}`, label: p.ign })), { id: 'no', label: 'No cameras' }],
+    }),
+    started: (ign: string) => `The cameras are on ${ign} for the next five matches.`,
+    scene: (n: number, ign: string, line: string, won: boolean) =>
+      `Documentary, scene ${n}: ${ign} goes ${line} in a ${won ? 'win' : 'loss'}.`,
+    benched: (n: number, ign: string) => `Documentary, scene ${n}: ${ign} watches from the bench.`,
+    hit: (ign: string) => `The ${ign} documentary is a hit.`,
+    flop: (ign: string) => `The ${ign} documentary is hard to watch. ${ign} has stopped taking questions.`,
+  },
+  proveIt: {
+    ask: (sub: string, starter: string) => ({
+      title: 'Prove it',
+      text: `${sub} asks for three starts in place of ${starter}. Outplay what ${starter} has been doing and the job is theirs.`,
+      choices: [
+        { id: 'start', label: 'Three starts' },
+        { id: 'no', label: 'Not now' },
+      ],
+    }),
+    started: (sub: string, starter: string) => `${sub} gets three starts to take the job from ${starter}.`,
+    kept: (sub: string, starter: string) => `${sub} did it. The job is theirs, and ${starter} is on the bench.`,
+    back: (sub: string, starter: string) => `${sub} had three matches. ${starter} takes the job back.`,
+  },
+  calledOut: {
+    ask: (star: string, club: string, target: string) => ({
+      title: 'Called out',
+      text: `${star} of ${club} told a stream that ${target} is overrated. Answering yourself thrills fans but fires ${club} up. Letting ${target} answer gives them something to play for, and to lose.`,
+      choices: [
+        { id: 'quiet', label: 'Stay quiet' },
+        { id: 'answer', label: 'Answer it' },
+        { id: 'let', label: `Let ${target}` },
+      ],
+    }),
+    answered: (club: string) => `You answered ${club} in public. They have saved the clip.`,
+    theirs: (ign: string) => `${ign} promised to settle it on the Rift.`,
+    backedIt: (ign: string) => `${ign} backed up every word.`,
+    ate: (ign: string) => `${ign} talked, lost, and has gone quiet.`,
+  },
   mediaDay: {
     ask: (rival: string) => ({
       title: 'Media Day',

@@ -1,3 +1,4 @@
+import { DeadlineHour } from './DeadlineHour';
 import { Who } from './story/Who';
 import { marketLine } from '../engine/story/spot';
 import React, { useState } from 'react';
@@ -38,13 +39,15 @@ export const TradeOfferCards: React.FC<Props> = ({ state, onAccept, onDecline, o
 
   return (
     <div className="card">
-      <div className="card-title">Trade offers</div>
+      <div className="card-title">Deadline hour: trade offers</div>
       {error && <p className="pick-result wrong">{error}</p>}
-      <ul className="preview-list">
-        {offers.map((offer) => {
+      <DeadlineHour
+        state={state}
+        offers={offers}
+        renderOffer={(offer) => {
           const team = state.teams.find((t) => t.tid === offer.fromTid);
           return (
-            <li key={offer.id}>
+            <div className="preview-list deadline-card">
               <strong>{team?.abbrev}</strong>
               <span>offers</span> {players(offer.gives)}
               <span>for</span> {players(offer.wants)}
@@ -63,10 +66,10 @@ export const TradeOfferCards: React.FC<Props> = ({ state, onAccept, onDecline, o
                   Decline
                 </button>
               </span>
-            </li>
+            </div>
           );
-        })}
-      </ul>
+        }}
+      />
       <p className="preview-sub">Offers lapse at the next match day.</p>
     </div>
   );

@@ -9,7 +9,8 @@ export type EventId =
   | 'showmatch' | 'sponsorShoot' | 'academyCup'
   | 'race' | 'spoilers' | 'rumours' | 'recordChase' | 'tiebreaker'
   | 'pickOpponent' | 'hostCity' | 'travelPlan'
-  | 'newMoney' | 'worldsStar' | 'charity';
+  | 'newMoney' | 'worldsStar' | 'charity'
+  | 'midseason' | 'bootcamp' | 'documentary' | 'proveIt' | 'calledOut';
 
 export interface Choice {
   id: string;
@@ -95,6 +96,14 @@ export interface SeasonEventsState {
   newMoney?: { tid: number; until: number };
   /** The international star, until someone signs them. */
   star?: Player;
+  /** The promise made at the midseason review. */
+  vow?: { kind: 'playoffs' } | { kind: 'job'; pid: number };
+  /** The player the documentary crew is following. */
+  film?: { pid: number; tid: number; scenes: number; wins: number };
+  /** A bench player on trial in the starting five, and the mark they have to beat. */
+  trial?: { pid: number; forPid: number; tid: number; played: number; total: number; bar: number };
+  /** A player answering a rival, until the two clubs meet. */
+  callout?: { pid: number; tid: number; vs: number };
 }
 
 export interface TableRow {
