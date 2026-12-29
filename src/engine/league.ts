@@ -76,6 +76,7 @@ import {
   UNLIMITED_IMPORTS,
 } from './imports';
 import { ABROAD_TID, openWinterMarket, runAiCrossRegionBuyouts, settleIntlBid } from './transfers';
+import { academyAfterDay, debutLineup, settleHeirs } from './academyLife';
 import { applyRegularFatigue, recoverLeagueFatigue, regularLineup, seriesLineup } from './benchCalls';
 import {
   canAfford,
@@ -1809,8 +1810,8 @@ export function simNextDay(state: LeagueState): LeagueState {
       const blueTeam = next.teams.find((t) => t.tid === sg.blueTid)!;
       const redTeam = next.teams.find((t) => t.tid === sg.redTid)!;
       const impCap = importCap(next);
-      const blueStarters = regularLineup(next, sg.blueTid, eventLineup(next, sg.blueTid, ensureTeamStarters(next, sg.blueTid)), impCap);
-      const redStarters = regularLineup(next, sg.redTid, eventLineup(next, sg.redTid, ensureTeamStarters(next, sg.redTid)), impCap);
+      const blueStarters = debutLineup(next, sg.blueTid, regularLineup(next, sg.blueTid, eventLineup(next, sg.blueTid, ensureTeamStarters(next, sg.blueTid)), impCap));
+      const redStarters = debutLineup(next, sg.redTid, regularLineup(next, sg.redTid, eventLineup(next, sg.redTid, ensureTeamStarters(next, sg.redTid)), impCap));
 
       const plans: [GamePlan, GamePlan] = [planFor(next, blueTeam, redTeam, targetDay), planFor(next, redTeam, blueTeam, targetDay)];
       const game = simulateGame({
@@ -1874,6 +1875,7 @@ export function simNextDay(state: LeagueState): LeagueState {
     }
 
     afterMatchDay(next, targetDay, eventTools);
+    academyAfterDay(next, targetDay);
 
     const userDayGame = next.games.find(
       (g) =>
@@ -2272,6 +2274,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     addSeasonPreview(next);
     offerProveWrong(next);
     delete next.comebackOffer;
+    settleHeirs(next);
     for (const t of next.teams) assignNumbers(next, t.tid);
     dareGhosts(next);
     writeLetters(next);

@@ -159,6 +159,7 @@ export const RosterHubView: React.FC<RosterHubViewProps> = ({
             onRelease={onReleaseAcademy}
             onSendLoan={onSendLoan}
             onRecallLoan={onRecallLoan}
+            onChange={onChange}
           />
         </div>
       )}

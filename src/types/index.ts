@@ -737,6 +737,14 @@ export interface Team {
   faTrust?: number; // 0..100 free-agent trust reputation (default 75)
   scoutAdvisorSeason?: number; // season through which the paid scout advisor is active
   mentorPairs: MentorPair[];
+  /** A starter looking after each of these academy players. */
+  siblings?: { starterPid: number; kidPid: number }[];
+  /** Who follows each of these veterans once they are gone. */
+  heirs?: { veteranPid: number; heirPid: number }[];
+  /** The academy player who plays the next match. */
+  debut?: number;
+  /** The academy against the starters, the latest last. */
+  scrims?: { season: number; day: number; gap: number; won: boolean; score: string; closestPid?: number }[];
   /** Season whose salaries have been paid. */
   paidSeason?: number;
   /** True once the owner has covered a shortfall, which happens only once. */

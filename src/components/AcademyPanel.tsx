@@ -1,3 +1,4 @@
+import { AcademyLinks, KidLinks } from './AcademyLinks';
 import React, { useState } from 'react';
 import { Hint } from './Hint';
 import {
@@ -40,6 +41,7 @@ interface Props {
   onSendLoan?: (pid: number, clubId: string) => { ok: boolean; error?: string };
   onRecallLoan?: (pid: number) => void;
   onSelectPlayer: (pid: number) => void;
+  onChange?: (make: (prev: LeagueState) => LeagueState) => void;
 }
 
 const LEVELS: AcademyLevel[] = [1, 2, 3];
@@ -68,6 +70,7 @@ export const AcademyPanel: React.FC<Props> = ({
   onSendLoan,
   onRecallLoan,
   onSelectPlayer,
+  onChange,
 }) => {
   const [loanPid, setLoanPid] = useState<number | null>(null);
   const [loanClubId, setLoanClubId] = useState<string>('');
@@ -229,6 +232,7 @@ export const AcademyPanel: React.FC<Props> = ({
                   )}
                 </div>
               )}
+              {onChange && <KidLinks state={state} kid={p} onChange={onChange} />}
               <span className="row-wrap" style={{ gap: 6 }}>
                 {!p.proDeal &&
                   !early &&
@@ -317,6 +321,8 @@ export const AcademyPanel: React.FC<Props> = ({
           <p className="preview-sub">They train there only if they arrive in the first half of the season.</p>
         </>
       )}
+
+      {onChange && <AcademyLinks state={state} onChange={onChange} onSelectPlayer={onSelectPlayer} />}
 
       <div className="card-title" style={{ marginTop: 12 }}>
         <span>Academy level</span>
