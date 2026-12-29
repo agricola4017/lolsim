@@ -1,7 +1,8 @@
-import { Player, Role, Team } from '../../types';
+import { Player, PlaystyleId, Role, Team } from '../../types';
 import {
   ACE, ARCHETYPE_KILL, BARON, BASE_TOWER, DIVE, DRAGON, DUO_PLAY, ELDER, FIRST_BLOOD, FIRST_TOWER, GANK, HERALD,
-  INHIBITOR, INNER_TOWER, LANE_REPORT, NEXUS_TOWER, NICKNAMED, OLD, OUTER_TOWER, PICK, PREGAME, SOLO, SOUL, STEAL,
+  INHIBITOR, INNER_TOWER, LANE_REPORT, NEXUS_TOWER, NICKNAMED, OLD, OUTER_TOWER, PICK, PREGAME, SOLO, SOUL, SPLIT_TOWER, STEAL,
+  STYLE_MOMENTS,
   TAILS, TEAMFIGHT, TURNAROUND, VICTORY, YOUNG,
 } from './lines';
 import { createVoice, roll, Vars } from './text';
@@ -171,6 +172,15 @@ export function createBooth(input: BoothInput) {
       }[kind];
       return say(pool, { t: team.abbrev, o: otherAbbrev(team.tid), n: towers });
     },
+
+    /** The first time a player's style shows in a match. `other` is the teammate they saved. */
+    style: (id: PlaystyleId, who: Caller, team: Team, other?: Caller) =>
+      say(STYLE_MOMENTS[id], {
+        p: who.player.ign, c: who.champ.name, t: team.abbrev, o: otherAbbrev(team.tid), m: other?.player.ign ?? '',
+      }),
+
+    split: (who: Caller, team: Team) =>
+      say(SPLIT_TOWER, { p: who.player.ign, c: who.champ.name, t: team.abbrev, o: otherAbbrev(team.tid) }),
 
     duoPlay: (team: Team, a: Player, b: Player) =>
       say(DUO_PLAY, { a: a.ign, b: b.ign, play: a.duo!.play, t: team.abbrev, o: otherAbbrev(team.tid) }),

@@ -23,6 +23,7 @@ import { FormDots } from '../components/FormDots';
 import { PlayerChip } from '../components/PlayerChip';
 import { getAcademy } from '../engine/academy';
 import { personaOf } from '../engine/story/persona';
+import { styleName } from '../engine/playstyle';
 import { moodOf } from '../engine/mood';
 import { DuoCard } from '../components/story/DuoCard';
 import { Nick } from '../components/story/Nick';
@@ -959,7 +960,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
         }
         sub={
           <>
-            {marks.length > 0 ? <span className="roster-marks">{marks}</span> : personaOf(p).title}
+            {marks.length > 0 ? <span className="roster-marks">{marks}</span> : styleName(p)}
             {isUserTeam && !isStarter && creditLine(p)}
           </>
         }

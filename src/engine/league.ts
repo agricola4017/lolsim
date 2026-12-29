@@ -1060,6 +1060,10 @@ function accumulateBox(
   line.barons += teamBox.barons / 5;
   line.mvpScoreSum += pb.mvpScore;
   line.champsPlayed[pb.champName] = (line.champsPlayed[pb.champName] ?? 0) + 1;
+  if (pb.style) {
+    line.styleGp = (line.styleGp ?? 0) + 1;
+    line.styleMoments = (line.styleMoments ?? 0) + (pb.styleMoments ?? 0);
+  }
   if (pb.damageTaken !== undefined) {
     line.defenseGp = (line.defenseGp ?? 0) + 1;
     line.defenseMinutes = (line.defenseMinutes ?? 0) + durationMin;

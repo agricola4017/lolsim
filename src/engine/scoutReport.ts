@@ -1,6 +1,7 @@
 import { GamePlan, LeagueState, Player, ROLES } from '../types';
 import { playerStyle, styleOf } from './meta';
 import { effectiveRating } from './ratings';
+import { leanBonus } from './playstyle';
 import { getKnownTraits, REVEAL_AGE, SITUATION_LABELS, TRAIT_SIZE, TraitInfo } from './traits';
 
 /**
@@ -14,14 +15,16 @@ export interface Phases {
   macro: number;
 }
 
-/** Lane, teamfight and macro strength, weighted as `createTeamState` weighs them before champion and plan. */
+/** Lane, teamfight and macro strength, weighted as `createTeamState` weighs them before champion, style and plan. */
 export function phasesOf(p: Player): Phases {
   const r = p.ratings;
   const e = effectiveRating;
+  // The position's own lean counts in a match too
+  const lean = leanBonus(p, p.role);
   return {
-    lane: Math.round(e(r.laning) * 0.36 + e(r.lastHitting) * 0.22 + e(r.skillShots) * 0.22 + e(r.riskTaking) * 0.1 + e(r.consistency) * 0.1),
-    fight: Math.round(e(r.teamFighting) * 0.32 + e(r.positioning) * 0.24 + e(r.skillShots) * 0.18 + e(r.fortitude) * 0.14 + e(r.teamPlayer) * 0.12),
-    macro: Math.round(e(r.awareness) * 0.34 + e(r.leadership) * 0.26 + e(r.adaptability) * 0.2 + e(r.summonerSpells) * 0.2),
+    lane: Math.round(e(r.laning) * 0.36 + e(r.lastHitting) * 0.22 + e(r.skillShots) * 0.22 + e(r.riskTaking) * 0.1 + e(r.consistency) * 0.1 + lean),
+    fight: Math.round(e(r.teamFighting) * 0.32 + e(r.positioning) * 0.24 + e(r.skillShots) * 0.18 + e(r.fortitude) * 0.14 + e(r.teamPlayer) * 0.12 + lean),
+    macro: Math.round(e(r.awareness) * 0.34 + e(r.leadership) * 0.26 + e(r.adaptability) * 0.2 + e(r.summonerSpells) * 0.2 + lean),
   };
 }
 

@@ -44,6 +44,17 @@ function createTaste(state: LeagueState, field: AwardCandidate[]) {
     return others.length > 0 ? average(others.map((x) => x.impact)) : 100;
   };
 
+  // Recent form is for the regular season. Once playoff games are on a player's record, count it from the matches
+  const playoffsPlayed = state.games.some((g) => g.playoffs && g.season === state.season);
+  const recentForm = (p: Player): number[] => {
+    if (!playoffsPlayed) return p.recentImpact ?? [];
+    return state.games
+      .filter((g) => !g.playoffs && g.season === state.season)
+      .flatMap((g) => [...g.blue.players, ...g.red.players].filter((b) => b.pid === p.pid && b.impact !== undefined))
+      .slice(-5)
+      .map((b) => b.impact!);
+  };
+
   return (voter: VoterId, c: AwardCandidate): number => {
     const tired = c.player.pid === reigning ? REIGNING_MARKDOWN : 0;
     switch (voter) {
@@ -60,7 +71,8 @@ function createTaste(state: LeagueState, field: AwardCandidate[]) {
         return c.impact + 0.6 * (c.impact - teammates(c)) + 2 * Math.min(4, starHonours) - tired;
       }
       case 'form': {
-        const recent = c.player.recentImpact?.length ? average(c.player.recentImpact) : c.impact;
+        const last = recentForm(c.player);
+        const recent = last.length ? average(last) : c.impact;
         return (c.impact + recent) / 2 + 40 * (c.winPct - 0.5) - tired;
       }
       case 'historian':

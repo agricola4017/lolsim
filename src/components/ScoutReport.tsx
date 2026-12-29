@@ -6,6 +6,7 @@ import { Phases, scoutReport } from '../engine/scoutReport';
 import { potText, reportCost, reportProblem } from '../engine/scouting';
 import { getRumor } from '../engine/traits';
 import { LeagueState, Player } from '../types';
+import { PlaystyleCard } from './PlaystyleCard';
 import { formatMoney } from '../utils/format';
 import { useOverlayBack } from '../utils/overlayBack';
 
@@ -33,6 +34,8 @@ export const ScoutReportBody: React.FC<Props> = ({ state, player, onScout }) => 
   return (
     <div className="stack" style={{ gap: 10 }}>
       <p style={{ margin: 0, fontWeight: 700 }}>{report.verdict}</p>
+
+      <PlaystyleCard state={state} player={player} />
 
       {report.habits.length > 0 && (
         <div className="stack" style={{ gap: 4 }}>

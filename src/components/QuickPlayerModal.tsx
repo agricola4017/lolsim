@@ -3,6 +3,7 @@ import { Nick } from './story/Nick';
 import React, { useState } from 'react';
 import { careerStory } from '../engine/story/career';
 import { personaOf } from '../engine/story/persona';
+import { playstyleOf } from '../engine/playstyle';
 import { playerWheel, ratingsWheel } from '../engine/wheel';
 import { isUnseenProspect } from '../engine/origin';
 import { StatWheel } from './StatWheel';
@@ -88,6 +89,7 @@ const PeekCard: React.FC<QuickPlayerModalProps & { player: Player }> = ({
     .sort((a, b) => a.rosterSlot - b.rosterSlot)[0];
   const mateWheel = mate && (wheel.mode === 'ratings' ? ratingsWheel(mate) : playerWheel(state, mate));
   const persona = personaOf(player);
+  const playstyle = playstyleOf(player);
   const latest = player.storyline[player.storyline.length - 1]?.text;
   const story = latest ?? (player.stats.length > 0 ? careerStory(state, player).summary : persona.line);
 
@@ -215,6 +217,10 @@ const PeekCard: React.FC<QuickPlayerModalProps & { player: Player }> = ({
             {player.streak && `${player.streak.hot ? 'Hot' : 'Cold'} streak · `}
             {persona.title}
           </div>
+          <p>
+            <strong>{playstyle?.style.name ?? 'All-rounder'}</strong>
+            {playstyle && `: ${playstyle.style.does}. ${playstyle.style.price}.`}
+          </p>
           <p>{story}</p>
         </div>
 

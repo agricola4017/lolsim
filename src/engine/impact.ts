@@ -1,4 +1,4 @@
-import { GamePlayerBox, PlayerStatsLine, Role } from '../types';
+import { GamePlayerBox, PlaystyleId, PlayerStatsLine, Role } from '../types';
 
 /**
  * Impact: how well a player played, whatever the team did. 100 is average for the role. Each match is
@@ -64,9 +64,20 @@ const VISION_SPREAD = 2.5;
 const z = (value: number, [mean, spread]: Norm) =>
   Math.max(-3, Math.min(3, (value - mean) / spread));
 
+/**
+ * How far each style's usual numbers sit from its role's, in Impact points. Taken off so that a player
+ * is judged against others who play the same way. Measured over simulated matches.
+ */
+const STYLE_LEAN: Partial<Record<PlaystyleId, number>> = {
+  duelist: 7, anchor: -3, split: 2,
+  farmer: 7, warden: -5, ganker: 2,
+  assassin: 8, mage: 3, roamer: -7,
+  bully: 9, safe: -3,
+};
+
 export type ImpactInput = Pick<
   GamePlayerBox,
-  'role' | 'saves' | 'steals' | 'goldDiff15' | 'csDiff15' | 'dpm' | 'kills' | 'assists' | 'deaths' | 'visionScore'
+  'role' | 'saves' | 'steals' | 'goldDiff15' | 'csDiff15' | 'dpm' | 'kills' | 'assists' | 'deaths' | 'visionScore' | 'style'
 >;
 
 export function gameImpact(box: ImpactInput, won: boolean, durationMin: number): GameImpact {
@@ -82,8 +93,9 @@ export function gameImpact(box: ImpactInput, won: boolean, durationMin: number):
   const vision = z(box.visionScore / minutes, [norms.vision[0], norms.vision[1] * VISION_SPREAD]);
   const [wl, wf, wv] = WEIGHTS[box.role];
   const score = (v: number) => Math.round((100 + IMPACT_SCALE * v) * 10) / 10;
+  const usual = (box.style && STYLE_LEAN[box.style]) || 0;
   return {
-    impact: score(wl * laning + wf * fighting + wv * vision),
+    impact: Math.round((score(wl * laning + wf * fighting + wv * vision) - usual) * 10) / 10,
     laning: score(laning),
     fighting: score(fighting),
     vision: score(vision),

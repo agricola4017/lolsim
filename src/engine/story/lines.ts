@@ -2,6 +2,8 @@
  * The play-by-play booth's lines. {k} killer, {v} victim, {kc}/{vc} their champions, {j} jungler,
  * {t} the team that did it, {o} the other team, {a}/{b} two teammates. Lines never gender a player.
  */
+import { PlaystyleId } from '../../types';
+
 
 export const FIRST_BLOOD = {
   solo: [
@@ -585,4 +587,86 @@ export const DUO_PLAY = [
   '{a} starts it, {b} finishes it: the {play}. {t} surge.',
   'Nobody else can run it: {a} and {b} land the {play}!',
   '{o} knew the {play} was coming. {a} and {b} did it anyway.',
+];
+
+/** The first time a playstyle shows in a match: {p} the player, {c} their champion, {t} their club, {o} the other. */
+export const STYLE_MOMENTS: Record<PlaystyleId, string[]> = {
+  split: ['{p} is off on a side lane again, and {o} have to answer it.'],
+  anchor: [
+    '{p} soaks the whole dive and walks out. Anchor work.',
+    '{o} throw everything at {p}, who is still standing.',
+    'They came for {p} and left with nothing.',
+  ],
+  duelist: [
+    'That is what {p} does: one against one, no help wanted.',
+    '{p} wanted the duel, and got it.',
+    'Never give {p} a fair fight.',
+  ],
+  ganker: [
+    '{p} is in lane again. The {c} has not stopped moving.',
+    'Another early visit from {p}.',
+    '{p} lives in other people’s lanes.',
+  ],
+  farmer: [
+    'All that farming pays off: {p} is huge now.',
+    '{p} took the camps early and is taking the fights now.',
+    'The full build on {p} is showing.',
+  ],
+  warden: [
+    '{p} had that objective set up a minute early.',
+    '{t} get the objective, the way {p} drew it up.',
+    'Neutral objectives belong to {p} tonight.',
+  ],
+  roamer: [
+    '{p} left mid to make that happen.',
+    'Nobody tracked {p} walking out of mid.',
+    '{p} shows up where the other side did not count on a mid laner.',
+  ],
+  assassin: [
+    '{p} caught them alone. That is the job.',
+    'One step out of position and {p} was there.',
+    '{p} hunts, and {o} are the ones being hunted.',
+  ],
+  mage: [
+    '{p} shapes the whole fight from the back.',
+    'The fight ran straight into {p}’s {c}.',
+    '{p} waited, and then decided it.',
+  ],
+  hypercarry: [
+    '{p} is taking over. {o} waited too long.',
+    'This is the part of the game {p} was drafted for.',
+    'Late game, and {p} is the one nobody can stop.',
+  ],
+  bully: [
+    '{p} is already bullying the lane.',
+    'Early kill for {p}, who wants this over fast.',
+    '{p} leans on the lane from the first wave.',
+  ],
+  safe: [
+    'They jump {p}, and {p} is already gone.',
+    '{o} had {p} caught, or thought they did.',
+    '{p} simply does not get caught.',
+  ],
+  engage: [
+    '{p} started that one, and {t} were ready.',
+    '{p} goes in first.',
+    'The {c} from {p} opens the fight.',
+  ],
+  protector: [
+    '{p} pulls {m} out alive.',
+    '{m} should be dead. {p} says no.',
+    'Huge save from {p} on {m}.',
+  ],
+  rover: [
+    '{p} has left bot lane to roam with the jungler.',
+    'A support where nobody expected one: {p}.',
+    '{p} is all over the map.',
+  ],
+};
+
+export const SPLIT_TOWER = [
+  '{p} takes a side tower alone while everyone else is elsewhere.',
+  '{p} splits, and another {o} tower falls.',
+  'Nobody went to stop {p}. Tower for {t}.',
+  '{p} chews through a side lane on the {c}.',
 ];

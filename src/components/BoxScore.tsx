@@ -1,3 +1,4 @@
+import { PLAYSTYLE_BY_ID } from '../engine/playstyle';
 import { LeagueContext } from './StatWheel';
 import { nicknameOf } from '../engine/story/nicknames';
 import React, { useEffect, useMemo, useState, useContext } from 'react';
@@ -419,7 +420,17 @@ export const BoxScore: React.FC<{
                     <tr key={p.pid}>
                       <td className="sticky-col">{name(p)}</td>
                       <td style={{ color: ROLE_COLORS[p.role], fontWeight: 700 }}>{p.role}</td>
-                      <td><span className="champ-tap" data-champ={p.champName}>{p.champName}</span></td>
+                      <td>
+                        <span className="champ-tap" data-champ={p.champName}>{p.champName}</span>
+                        {p.style && (
+                          <div
+                            className="box-muted"
+                            title={`${PLAYSTYLE_BY_ID[p.style].does}. ${p.styleMoments ?? 0} ${PLAYSTYLE_BY_ID[p.style].moment} this match.`}
+                          >
+                            {PLAYSTYLE_BY_ID[p.style].name} · {p.styleMoments ?? 0}
+                          </div>
+                        )}
+                      </td>
                       {COLUMNS.map((c) => (
                         <td key={c.head} className="num">
                           {c.player(p)}

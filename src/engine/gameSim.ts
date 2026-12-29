@@ -7,6 +7,7 @@ import {
   KillKind,
   PlayByPlayEvent,
   Player,
+  PlaystyleId,
   Role,
   ROLES,
   Situation,
@@ -33,12 +34,14 @@ import {
   frontLineWeight,
   pickAssisters,
   planSkirmish,
+  playing,
   Play,
   skillEdge,
   TRADE_CHANCE,
   weightedPick,
 } from './plays';
 import { effectiveRating, getRoleFitMultiplier, normRating } from './ratings';
+import { leanBonus, playstyleOf, ROLE_SAY } from './playstyle';
 
 interface SimPlayerState {
   player: Player;
@@ -76,6 +79,12 @@ interface SimPlayerState {
   saves: number;
   steals: number;
   deadUntil: number;
+  playstyle?: PlaystyleId;
+  /** How strongly they play to their style, 0 without one. */
+  strength: number;
+  /** Times their style showed this game, and how many of those the booth called. */
+  moments: number;
+  called: number;
   /** Power before streaks and traits. */
   base: { laning: number; fight: number; macro: number; farm: number; survival: number };
   /** Rating points from a streak and any trait active right now. */
@@ -136,6 +145,8 @@ export interface MatchContext {
   noDuo?: [boolean, boolean];
   /** A line for the log when a called play suits what the other side brought. */
   playLine?: { side: 0 | 1; text: string };
+  /** Styles to play in place of the ones the ratings give, by pid. For measuring balance. */
+  styles?: Record<number, PlaystyleId | 'none'>;
 }
 
 /** A team counts as stronger when its starters average this much more OVR. */
@@ -198,12 +209,63 @@ function applyForm(ts: SimTeamState, matchSituations: Set<Situation>, minute: nu
       veteranBonus(sp.player) +
       importRampPenalty(sp.player) +
       (ts.metaMod ?? 0);
-    sp.laningPower = Math.max(1, sp.base.laning + sp.mod);
-    sp.fightPower = Math.max(1, sp.base.fight + sp.mod);
+    const timing = styleTiming(sp, minute);
+    sp.laningPower = Math.max(1, sp.base.laning + sp.mod + timing.lane);
+    sp.fightPower = Math.max(1, sp.base.fight + sp.mod + timing.fight);
     sp.macroPower = Math.max(1, sp.base.macro + sp.mod);
     sp.farmPower = Math.max(1, sp.base.farm + sp.mod);
     sp.survivalWeight = sp.base.survival * Math.max(0.5, 1 + sp.mod / 30);
   });
+}
+
+/** Rating points a style is worth at this point of the game. */
+function styleTiming(sp: SimPlayerState, minute: number): { lane: number; fight: number } {
+  const s = sp.strength;
+  switch (sp.playstyle) {
+    case 'hypercarry':
+      return minute < 20 ? { lane: -3 * s, fight: -3 * s } : { lane: 0, fight: 8 * s };
+    case 'bully':
+      return minute < 15 ? { lane: 6 * s, fight: 3 * s } : { lane: 0, fight: minute > 28 ? -5 * s : 0 };
+    case 'mage':
+      return minute < 15 ? { lane: 0, fight: 0 } : { lane: 0, fight: minute > 20 ? 8 * s : 0 };
+    case 'farmer':
+      return minute < 15 ? { lane: -4 * s, fight: -3 * s } : { lane: 0, fight: minute > 22 ? 5 * s : 0 };
+    case 'duelist':
+      return { lane: minute < 15 ? 3 * s : 0, fight: 0 };
+    case 'engage':
+      return { lane: 0, fight: minute >= 16 ? 4 * s : 0 };
+    // Time spent on the map is time not spent on their own game
+    case 'warden':
+      return { lane: -6 * s, fight: -6 * s };
+    case 'protector':
+      return { lane: -2 * s, fight: -5 * s };
+    default:
+      return { lane: 0, fight: 0 };
+  }
+}
+
+/** How a style shifts who gets kills, deals damage, survives and soaks. */
+const STYLE_WEIGHTS: Partial<Record<PlaystyleId, { carry?: number; damage?: number; survive?: number; tank?: number; farm?: number }>> = {
+  split: { survive: -0.1, farm: 0.08 },
+  anchor: { carry: -0.3, damage: -0.12, survive: 0.45, tank: 0.5 },
+  ganker: { farm: -0.05 },
+  farmer: { carry: 0.3, farm: 0.16 },
+  warden: { carry: -0.25 },
+  roamer: { farm: -0.1 },
+  assassin: { carry: 0.35, survive: -0.2 },
+  mage: { damage: 0.06, farm: 0.04 },
+  hypercarry: { damage: 0.02 },
+  safe: { carry: -0.1, survive: 0.6 },
+  engage: { survive: -0.25, tank: 0.3 },
+  protector: { carry: -0.3 },
+};
+
+/** Chance a player gets themselves out of a play that would have killed them. */
+function escapeChance(victim: SimPlayerState, kind: KillKind): number {
+  const dived = kind === 'gank' || kind === 'dive';
+  const anchor = dived ? 0.75 : kind === 'teamfight' || kind === 'pick' ? 0.15 : 0;
+  const safe = dived || kind === 'pick' ? 0.5 : kind === 'teamfight' ? 0.14 : 0;
+  return anchor * playing(victim, 'anchor') + safe * playing(victim, 'safe');
 }
 
 function clamp(v: number, min: number, max: number): number {
@@ -354,7 +416,8 @@ function createTeamState(
   starters: Player[],
   picks: Champion[],
   bans: string[],
-  plan?: GamePlan
+  plan?: GamePlan,
+  styles?: MatchContext['styles']
 ): SimTeamState {
   const simPlayers: SimPlayerState[] = starters.map((p, slot) => {
     const role = ROLES[slot];
@@ -362,6 +425,14 @@ function createTeamState(
     const fit = getRoleFitMultiplier(p, role);
     const mastery = clamp(p.champMastery[champ.id] ?? 60, 30, 100);
     const r = p.ratings;
+
+    const forced = styles?.[p.pid];
+    const read = forced ? undefined : playstyleOf(p, role);
+    const playstyle = forced === 'none' ? undefined : (forced ?? read?.style.id);
+    const strength = forced ? (playstyle ? 0.75 : 0) : (read?.strength ?? 0);
+    const tilt = (playstyle && STYLE_WEIGHTS[playstyle]) || {};
+    const by = (share = 0) => 1 + share * strength;
+    const lean = leanBonus(p, role);
 
     const laningPower =
       (effectiveRating(r.laning) * 0.36 +
@@ -425,15 +496,19 @@ function createTeamState(
       champ,
       mastery,
       fit,
-      laningPower,
-      fightPower,
-      macroPower,
+      laningPower: laningPower + lean,
+      fightPower: fightPower + lean,
+      macroPower: macroPower + lean,
       farmPower,
       visionPower,
-      carryWeight,
-      damageWeight,
-      survivalWeight,
-      tankWeight: frontLineWeight({ player: p, role, slot, champ, fit }),
+      carryWeight: carryWeight * by(tilt.carry),
+      damageWeight: damageWeight * by(tilt.damage),
+      survivalWeight: survivalWeight * by(tilt.survive),
+      tankWeight: frontLineWeight({ player: p, role, slot, champ, fit }) * by(tilt.tank),
+      playstyle,
+      strength,
+      moments: 0,
+      called: 0,
       visionForm: Math.exp(gaussian() * 0.1),
       kills: 0,
       deaths: 0,
@@ -495,6 +570,7 @@ function createTeamState(
 
 function teamStagePower(ts: SimTeamState, minute: number, mode: 'lane' | 'fight' | 'macro'): number {
   let sum = 0;
+  let weight = 0;
   let aliveCount = 0;
   for (const sp of ts.players) {
     if (sp.deadUntil > minute) continue;
@@ -513,7 +589,11 @@ function teamStagePower(ts: SimTeamState, minute: number, mode: 'lane' | 'fight'
           : sp.macroPower;
     // Gold advantage gives smooth combat multiplier (clamped so never runaway)
     const goldFactor = clamp(sp.gold / Math.max(800, 500 + minute * 355), 0.8, 1.27);
-    sum += ((base + (ts.gapMod ?? 0)) * 0.85 + champStage * 0.15) * goldFactor;
+    const say = ROLE_SAY[mode][sp.role];
+    // A split pusher is often somewhere else when the fight starts
+    const away = mode === 'fight' ? 1 - 0.2 * playing(sp, 'split') : 1;
+    sum += ((base + (ts.gapMod ?? 0)) * 0.85 + champStage * 0.15) * goldFactor * say * away;
+    weight += say;
   }
   if (aliveCount === 0) return 5;
   const buffMult =
@@ -522,7 +602,7 @@ function teamStagePower(ts: SimTeamState, minute: number, mode: 'lane' | 'fight'
     (ts.elderUntil > minute ? 1.22 : 1.0);
   // Missing teammates hurt heavily in skirmishes/fights
   const manAdvantage = aliveCount / 5;
-  return (sum / 5) * (0.45 + 0.55 * manAdvantage) * buffMult;
+  return (sum / weight) * (0.45 + 0.55 * manAdvantage) * buffMult;
 }
 
 function getTeamGold(ts: SimTeamState): number {
@@ -604,8 +684,8 @@ export function simulateGame(params: {
   } = params;
 
   const draft = buildDraft(blueStarters, redStarters, champions, context.banned, context.kept, context.pocket);
-  const blue = createTeamState(blueTeam, blueStarters, draft.bluePicks, draft.blueBans, context.plans?.[0]);
-  const red = createTeamState(redTeam, redStarters, draft.redPicks, draft.redBans, context.plans?.[1]);
+  const blue = createTeamState(blueTeam, blueStarters, draft.bluePicks, draft.blueBans, context.plans?.[0], context.styles);
+  const red = createTeamState(redTeam, redStarters, draft.redPicks, draft.redBans, context.plans?.[1], context.styles);
 
   const average = (list: Player[]) => list.reduce((sum, p) => sum + effectiveRating(p.ratings.ovr), 0) / list.length;
   const closed = ((average(blueStarters) - average(redStarters)) * GAP_CLOSED) / 2;
@@ -672,6 +752,39 @@ export function simulateGame(params: {
       ...(newKills.length > 0 ? { kills: newKills } : {}),
     });
     newKills = [];
+  };
+
+  /** Count a moment that shows a player's style, and call the first one of the game. */
+  const show = (sp: SimPlayerState, side: SimTeamState, other?: SimPlayerState) => {
+    sp.moments += 1;
+    if (sp.called > 0 || !sp.playstyle) return;
+    sp.called += 1;
+    log('story', side.team.tid, booth.style(sp.playstyle, sp, side.team, other));
+  };
+  /** Kills that show a style. The line is called after the kill's own. */
+  const pending: [SimPlayerState, SimTeamState][] = [];
+  const creditStyles = (kind: KillKind, killer: SimPlayerState, victim: SimPlayerState, helpers: SimPlayerState[], side: SimTeamState) => {
+    const early = minute < 15;
+    const visit = kind === 'gank' || kind === 'dive';
+    const shows: Partial<Record<PlaystyleId, boolean>> = {
+      duelist: kind === 'solo',
+      assassin: kind === 'solo' || kind === 'pick',
+      farmer: minute > 25,
+      mage: kind === 'teamfight',
+      hypercarry: kind === 'teamfight' && minute >= 20,
+      bully: early,
+    };
+    if (killer.playstyle && shows[killer.playstyle]) pending.push([killer, side]);
+    for (const p of [killer, ...helpers]) {
+      if (playing(p, 'ganker') && early && visit) pending.push([p, side]);
+      // A roam is a play away from their own lane
+      const home = p.role === 'MID' ? 'MID' : 'ADC';
+      const away = home === 'MID' ? victim.role !== 'MID' : victim.role !== 'ADC' && victim.role !== 'SUP';
+      if ((playing(p, 'roamer') || playing(p, 'rover')) && early && away && kind !== 'teamfight') pending.push([p, side]);
+    }
+  };
+  const callPending = () => {
+    for (const [sp, side] of pending.splice(0)) show(sp, side);
   };
 
   goldTimeline.push({ min: 0, diff: 0, win: winChance() });
@@ -744,11 +857,13 @@ export function simulateGame(params: {
       // CS & Gold (calibrated so 50s average pro = authentic pro CS/m, 70s-80s stars = elite)
       const bCsRate =
         ROLE_CS_PER_MIN[role] *
+        (1 + (STYLE_WEIGHTS[bp.playstyle!]?.farm ?? 0) * bp.strength) *
         (0.84 + normRating(bp.farmPower) * 0.28 + laneEdgeBlue * (minute <= 15 ? 0.5 : 0.35)) *
         (bAlive ? 1 : 0.15) *
         (!rAlive ? 1.15 : 1);
       const rCsRate =
         ROLE_CS_PER_MIN[role] *
+        (1 + (STYLE_WEIGHTS[rp.playstyle!]?.farm ?? 0) * rp.strength) *
         (0.84 + normRating(rp.farmPower) * 0.28 - laneEdgeBlue * (minute <= 15 ? 0.5 : 0.35)) *
         (rAlive ? 1 : 0.15) *
         (!bAlive ? 1.15 : 1);
@@ -811,24 +926,15 @@ export function simulateGame(params: {
       }
     }
 
-    // 2. Skirmishes, Solo Kills, or Teamfights
-    const fightChance = minute < 4 ? 0.14 : minute < 15 ? 0.38 : minute < 25 ? 0.5 : 0.6;
-    if (Math.random() < fightChance) {
-      const isTeamfight = minute >= 16 && Math.random() < (minute >= 24 ? 0.58 : 0.35);
-      const bluePower = teamStagePower(blue, minute, isTeamfight ? 'fight' : 'lane');
-      const redPower = teamStagePower(red, minute, isTeamfight ? 'fight' : 'lane');
-      const blueWinProb = logistic(bluePower - redPower, isTeamfight ? 16 : 20);
-      const blueWinsFight = Math.random() < blueWinProb;
-      const winSide = blueWinsFight ? blue : red;
-      const loseSide = blueWinsFight ? red : blue;
-
+    /** A fight the winning side turns into kills. `gank` sends the jungler into a lane. */
+    const skirmish = (winSide: SimTeamState, loseSide: SimTeamState, isTeamfight: boolean, gank?: { roamer?: SimPlayerState }) => {
       const winAlive = winSide.players.filter((p) => p.deadUntil <= minute);
       const loseAlive = loseSide.players.filter((p) => p.deadUntil <= minute);
 
       if (winAlive.length > 0 && loseAlive.length > 0) {
         const play: Play<SimPlayerState> = isTeamfight
           ? { kind: 'teamfight', attackers: winAlive, targets: loseAlive }
-          : planSkirmish(winAlive, loseAlive, minute, (p) => 1 / Math.max(0.1, p.survivalWeight));
+          : planSkirmish(winAlive, loseAlive, minute, (p) => 1 / Math.max(0.1, p.survivalWeight), gank);
         const { kind, attackers } = play;
         // Some who are caught get saved, so there are more tries than kills
         const tries = isTeamfight ? Math.min(loseAlive.length, 3 + Math.floor(Math.random() * 3)) : 1;
@@ -860,6 +966,7 @@ export function simulateGame(params: {
             helper.gold += assistPool / helpers.length;
           }
           noteKill(killer, victim, ...helpers);
+          creditStyles(kind, killer, victim, helpers, own);
           return { first, note: booth.record(killer, victim) };
         };
 
@@ -874,7 +981,14 @@ export function simulateGame(params: {
           const burst = (330 + minute * 30) * (0.82 + Math.random() * 0.36);
           const friends = kind === 'solo' ? [] : loseAlive.filter((p) => p !== victim && p.deadUntil <= minute);
           const saver = findSaver(friends);
+          const slips = escapeChance(victim, kind);
+          if (!saver && slips > 0 && Math.random() < slips) {
+            safe.add(victim);
+            show(victim, loseSide);
+            continue;
+          }
           if (saver) {
+            if (playing(saver, 'protector')) show(saver, loseSide, victim);
             saver.saves += 1;
             safe.add(victim);
             for (const p of attackers) dealDamage(p, burst * 0.3 * p.damageWeight, loseAlive, victim);
@@ -924,17 +1038,56 @@ export function simulateGame(params: {
           score(killer, victim, helpers, loseSide, winSide);
         }
 
+        if (killed > 0) {
+          for (const p of attackers) if (playing(p, 'engage') && isTeamfight) show(p, winSide);
+        }
+
         if (isTeamfight && leadKiller && killed >= 2) {
           const isAce = loseSide.players.every((p) => p.deadUntil > minute);
           log('teamfight', winSide.team.tid, booth.teamfight(winSide.team.tid, leadKiller, killed, tradeBack, isAce));
         }
+        callPending();
+      }
+    };
+
+    // 2. Skirmishes, Solo Kills, or Teamfights
+    const engaging = [...blue.players, ...red.players].reduce((n, p) => n + playing(p, 'engage'), 0);
+    const fightChance = (minute < 4 ? 0.14 : minute < 15 ? 0.38 : minute < 25 ? 0.5 : 0.6) + 0.04 * engaging;
+    if (Math.random() < fightChance) {
+      const isTeamfight = minute >= 16 && Math.random() < (minute >= 24 ? 0.58 : 0.35);
+      const bluePower = teamStagePower(blue, minute, isTeamfight ? 'fight' : 'lane');
+      const redPower = teamStagePower(red, minute, isTeamfight ? 'fight' : 'lane');
+      const blueWinProb = logistic(bluePower - redPower, isTeamfight ? 16 : 20);
+      const blueWinsFight = Math.random() < blueWinProb;
+      const winSide = blueWinsFight ? blue : red;
+      const loseSide = blueWinsFight ? red : blue;
+
+      skirmish(winSide, loseSide, isTeamfight);
+    }
+
+    // Gankers and roamers make plays of their own early on
+    if (minute >= 3 && minute < 15) {
+      for (const [own, other] of [[blue, red], [red, blue]]) {
+        const alive = own.players.filter((p) => p.deadUntil <= minute);
+        const hunter = jungler(own);
+        if (!hunter || hunter.deadUntil > minute) continue;
+        const attempt = (roamer?: SimPlayerState) => {
+          // A ganker picks the moment, so their visits land more often
+          const edge = teamStagePower(own, minute, 'lane') - teamStagePower(other, minute, 'lane') + 8 * playing(hunter, 'ganker');
+          if (Math.random() < logistic(edge, 20)) skirmish(own, other, false, { roamer });
+        };
+        if (Math.random() < 0.22 * playing(hunter, 'ganker')) attempt();
+        const wanderer = alive.find((p) => playing(p, 'roamer') || playing(p, 'rover'));
+        if (wanderer && Math.random() < 0.1 * (playing(wanderer, 'roamer') + playing(wanderer, 'rover'))) attempt(wanderer);
       }
     }
 
     // 3. Neutral Objectives (Rift Herald, Dragons, Baron)
     const blueMacro = teamStagePower(blue, minute, 'macro');
     const redMacro = teamStagePower(red, minute, 'macro');
-    const blueObjProb = logistic(blueMacro - redMacro, 17);
+    const wardens = (ts: SimTeamState) => ts.players.filter((p) => p.deadUntil <= minute && playing(p, 'warden'));
+    const setUp = (ts: SimTeamState) => wardens(ts).reduce((n, p) => n + p.strength, 0);
+    const blueObjProb = logistic(blueMacro - redMacro + 0.5 * (setUp(blue) - setUp(red)), 17);
 
     /** Which side gets a dragon or Baron, and who stole it if it was going the other way. */
     const contest = () => {
@@ -953,6 +1106,7 @@ export function simulateGame(params: {
       const side = Math.random() < blueObjProb ? blue : red;
       side.heralds += 1;
       for (const p of side.players) p.gold += 50;
+      for (const p of wardens(side)) p.moments += 1;
       log('herald', side.team.tid, booth.herald(side.team, jungler(side)));
     }
 
@@ -962,6 +1116,7 @@ export function simulateGame(params: {
       const { side, stolen } = contest();
       side.dragons += 1;
       for (const p of side.players) p.gold += 25;
+      for (const p of wardens(side)) show(p, side);
       const isElder = side.dragons >= 5;
       if (isElder) side.elderUntil = minute + 3;
       log('dragon', side.team.tid, booth.dragon(side.team, jungler(side), side.dragons) + stolen);
@@ -975,7 +1130,25 @@ export function simulateGame(params: {
       side.barons += 1;
       side.baronUntil = minute + 3;
       for (const p of side.players) p.gold += 300;
+      for (const p of wardens(side)) show(p, side);
       log('baron', side.team.tid, booth.baron(side.team, jungler(side)) + stolen);
+    }
+
+    // A split pusher takes a side tower while the rest are busy
+    if (minute >= 14) {
+      for (const [own, other] of [[blue, red], [red, blue]]) {
+        const pusher = own.players.find((p) => p.deadUntil <= minute && playing(p, 'split'));
+        if (!pusher || Math.random() >= 0.06 * pusher.strength) continue;
+        if (other.outerTowersLeft > 0) other.outerTowersLeft -= 1;
+        else if (other.innerTowersLeft > 0) other.innerTowersLeft -= 1;
+        else if (other.inhibTowersLeft > 0) other.inhibTowersLeft -= 1;
+        else continue;
+        own.towers += 1;
+        pusher.gold += 180;
+        for (const p of own.players) p.gold += 40;
+        pusher.moments += 1;
+        log('tower', own.team.tid, booth.split(pusher, own.team));
+      }
     }
 
     // 4. Structure Progression (Outer -> Inner -> Inhib Tower -> Inhibitor -> Nexus Towers -> Nexus)
@@ -1122,7 +1295,8 @@ export function simulateGame(params: {
           deaths: sp.deaths * credit.deaths,
           visionScore: Math.round(sp.visionScore),
           saves: sp.saves,
-          steals: sp.steals,
+          steals: sp.steals + (sp.playstyle === 'split' ? sp.moments : 0),
+          style: sp.playstyle,
         },
         won,
         finalMin
@@ -1160,6 +1334,7 @@ export function simulateGame(params: {
         saves: sp.saves,
         steals: sp.steals,
         killKinds: sp.killKinds,
+        ...(sp.playstyle && { style: sp.playstyle, styleMoments: sp.moments }),
         mvpScore,
       };
     });

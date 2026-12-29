@@ -201,6 +201,9 @@ export interface PlayerStatsLine {
   damageTaken?: number;
   saves?: number;
   steals?: number;
+  /** Matches played with a style, and how many times it showed. */
+  styleGp?: number;
+  styleMoments?: number;
 }
 
 export interface PlayerAwardEntry {
@@ -870,6 +873,14 @@ export interface PlayByPlayEvent {
 /** How a kill came about. */
 export type KillKind = 'solo' | 'gank' | 'dive' | 'pick' | 'teamfight';
 
+/** How a player plays. See engine/playstyle. */
+export type PlaystyleId =
+  | 'split' | 'anchor' | 'duelist'
+  | 'ganker' | 'farmer' | 'warden'
+  | 'roamer' | 'assassin' | 'mage'
+  | 'hypercarry' | 'bully' | 'safe'
+  | 'engage' | 'protector' | 'rover';
+
 export interface GamePlayerBox {
   pid: number;
   ign: string;
@@ -908,6 +919,9 @@ export interface GamePlayerBox {
   laningImpact?: number;
   fightingImpact?: number;
   visionImpact?: number;
+  /** The style they played to, and how many times it showed. Missing for all-rounders and older matches. */
+  style?: PlaystyleId;
+  styleMoments?: number;
 }
 
 export interface GameTeamBox {

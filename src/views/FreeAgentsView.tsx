@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { ArchetypeBadge } from '../components/ArchetypeBadge';
+import { styleName } from '../engine/playstyle';
 import { FreeAgentCompare } from '../components/FreeAgentCompare';
 import { BuyoutListing } from '../components/BuyoutListing';
 import { ScoutReportModal } from '../components/ScoutReport';
@@ -1660,6 +1661,7 @@ export function FreeAgentsView({
                       </td>
                       <td>
                         <ArchetypeBadge archetype={p.archetype} />
+                        <div className="preview-sub">{styleName(p)}</div>
                       </td>
                       <td className="num">
                         <span
@@ -1884,7 +1886,7 @@ export function FreeAgentsView({
                     )}
                   </>
                 }
-                sub={`${hardCapBlocked ? 'over cap' : ''}${wanted(p.pid) ? ` ${wanted(p.pid)}` : ''}`.trim()}
+                sub={`${styleName(p)}${hardCapBlocked ? ' · over cap' : ''}${wanted(p.pid) ? ` · ${wanted(p.pid)}` : ''}`}
                 facts={`${formatMoney(demand.amount)} for ${demand.years}yr · ${
                   metrics
                     ? `S${metrics.season}: ${metrics.gp} GP · ${metrics.kda} KDA${metrics.impact !== undefined ? ` · ${metrics.impact} impact` : ''}`

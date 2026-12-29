@@ -142,6 +142,8 @@ export function aggregateSeasonStats(
     agg.damageTaken! += safeNum(s.damageTaken ?? 0);
     agg.saves! += safeNum(s.saves ?? 0);
     agg.steals! += safeNum(s.steals ?? 0);
+    agg.styleGp = (agg.styleGp ?? 0) + safeNum(s.styleGp ?? 0);
+    agg.styleMoments = (agg.styleMoments ?? 0) + safeNum(s.styleMoments ?? 0);
     for (const [cid, count] of Object.entries(s.champsPlayed ?? {})) {
       agg.champsPlayed[cid] = (agg.champsPlayed[cid] ?? 0) + safeNum(count);
     }

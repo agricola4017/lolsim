@@ -13,6 +13,7 @@ import { ARCHETYPE_LABELS, LeagueState, Player, Role, ROLES } from '../types';
 import { formatMoney, getRatingColor } from '../utils/format';
 import { potMid, potText } from '../engine/scouting';
 import { isUnseenProspect } from '../engine/origin';
+import { styleName } from '../engine/playstyle';
 
 interface Props {
   state: LeagueState;
@@ -236,7 +237,7 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onReleaseKid, onSel
               <PlayerChip player={p} size={34} />
               <span className="ctable-name" data-press-pid={p.pid}>
                 <strong>{p.ign}</strong>
-                <span className="preview-sub">{p.role} · {hidden(p) ? 'you raised them' : ARCHETYPE_LABELS[p.archetype]}</span>
+                <span className="preview-sub">{p.role} · {hidden(p) ? 'you raised them' : styleName(p)}</span>
               </span>
             </>
           )}
@@ -310,7 +311,10 @@ export const DraftView: React.FC<Props> = ({ state, onDraft, onReleaseKid, onSel
                     )}
                     <td className="num">{starter ? starter.ratings.ovr : '—'}</td>
                     {!youth && <td className="num">{Math.round(refusal(p) * 100)}%</td>}
-                    <td>{hidden(p) ? '?' : ARCHETYPE_LABELS[p.archetype]}</td>
+                    <td>
+                      {hidden(p) ? '?' : styleName(p)}
+                      {!hidden(p) && <div className="preview-sub">{ARCHETYPE_LABELS[p.archetype]}</div>}
+                    </td>
                   </tr>
                 );
               })}
