@@ -1,5 +1,7 @@
 import type { BenchJob } from '../types';
 import { BENCH_JOBS, benchCredit, setBenchJob } from '../engine/benchLife';
+import { BenchDepthCard } from '../components/BenchDepthCard';
+import { FRESH_SHARE, wearPercent, workload } from '../engine/workload';
 import { StoryTag } from '../components/StoryTag';
 import { LastSeasonBadge } from '../components/LastSeasonBadge';
 import { OvrDelta } from '../components/OvrDelta';
@@ -473,6 +475,15 @@ export const RosterView: React.FC<RosterViewProps> = ({
                     title={`Regular-season fatigue: ${Math.round(p.fatigue ?? 0)}%`}
                   >
                     {(p.fatigue ?? 0) >= 56 ? 'Tired' : 'Worn'} {Math.round(p.fatigue ?? 0)}%
+                  </span>
+                )}
+                {isUserTeam && (state.phase === 'REGULAR_SEASON' || state.phase === 'PLAYOFFS') && workload(state, p).share > FRESH_SHARE && workload(state, p).wear > 0 && (
+                  <span
+                    className="badge"
+                    style={{ background: 'rgba(220, 53, 69, 0.16)', color: 'var(--accent-red)', fontSize: 9.5 }}
+                    title={`Played ${workload(state, p).played} of ${workload(state, p).total} regular season matches`}
+                  >
+                    Playoffs −{wearPercent(workload(state, p).wear)}%
                   </span>
                 )}
                 {isStarter && p.restNextGame && (
@@ -1259,6 +1270,8 @@ export const RosterView: React.FC<RosterViewProps> = ({
           </div>
         </div>
       )}
+
+      {isUserTeam && <BenchDepthCard state={state} onNavigate={(view) => onNavigate?.(view)} />}
 
       {/* Starters & Bench Table */}
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>

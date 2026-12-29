@@ -2,6 +2,7 @@ import { LeagueState, Player, PlayoffSeries, Role, ROLES } from '../types';
 import { cloneState } from './cloneState';
 import { isResident } from './imports';
 import { getRoleFitMultiplier, RATING_KEYS } from './ratings';
+import { overWorked, playoffWear, workload } from './workload';
 
 /** Skill lost per match after the second in a series, for a player with no stamina at all. */
 const FATIGUE_PER_MATCH = 0.05;
@@ -68,7 +69,8 @@ export function seriesLineup(
   const manual = tid === state.userTid && !state.settings.spectatorMode && team?.manualBench;
   const starting = new Set(starters.map((p) => p.pid));
   const used = new Set<number>();
-  const now = (p: Player) => freshness(p, matchesInSeries(state, series, p.pid));
+  // Tiredness within the series, on top of what a heavy regular season left behind
+  const now = (p: Player) => freshness(p, matchesInSeries(state, series, p.pid)) * (1 - playoffWear(state, p));
   return starters.map((starter, slot) => {
     const role = ROLES[slot];
     let pick = starter;
@@ -91,8 +93,9 @@ export function seriesLineup(
 
 /**
  * Who plays the next regular-season match. Honors manual `restNextGame` flags even when
- * `manualBench` is on, and otherwise rests starters at fatigue >= AUTO_REST_FATIGUE when a
- * rested substitute (< SUB_READY_FATIGUE) is available within the import cap.
+ * `manualBench` is on, and otherwise rests starters who are tired (fatigue >= AUTO_REST_FATIGUE)
+ * or on course to be worn for the playoffs, when a rested substitute (< SUB_READY_FATIGUE) is
+ * available within the import cap. The most tired starters get the subs first.
  */
 export function regularLineup(
   state: LeagueState,
@@ -109,12 +112,21 @@ export function regularLineup(
   const isImp = (p: Player) => (team ? !isResident(p, team) : false);
   const countImports = (lineup: Player[]) => lineup.filter(isImp).length;
 
-  for (let slot = 0; slot < out.length; slot++) {
+  const share = new Map(starters.map((p) => [p.pid, workload(state, p).share]));
+  const slots = out
+    .map((_, slot) => slot)
+    .sort(
+      (a, b) =>
+        share.get(out[b].pid)! - share.get(out[a].pid)! || (out[b].fatigue ?? 0) - (out[a].fatigue ?? 0)
+    );
+
+  for (const slot of slots) {
     const starter = out[slot];
     const role = ROLES[slot];
     const wantRest = Boolean(starter.restNextGame);
-    const autoRest = !manual && (starter.fatigue ?? 0) >= AUTO_REST_FATIGUE;
-    if (!wantRest && !autoRest) continue;
+    const tired = !manual && (starter.fatigue ?? 0) >= AUTO_REST_FATIGUE;
+    const worked = !manual && overWorked(state, starter);
+    if (!wantRest && !tired && !worked) continue;
 
     const currentImports = countImports(out);
     let bestSub: Player | undefined;
@@ -122,7 +134,8 @@ export function regularLineup(
 
     for (const sub of state.players) {
       if (sub.tid !== tid || startingPids.has(sub.pid) || usedSubs.has(sub.pid)) continue;
-      if (!wantRest && (sub.fatigue ?? 0) >= SUB_READY_FATIGUE) continue;
+      // A sub who is only a little tired will still do to keep a starter's minutes down
+      if (!wantRest && (sub.fatigue ?? 0) >= (worked ? AUTO_REST_FATIGUE : SUB_READY_FATIGUE)) continue;
       const nextImports = currentImports - (isImp(starter) ? 1 : 0) + (isImp(sub) ? 1 : 0);
       if (nextImports > importLimit) continue;
       const fit = subRoleFit(sub, role);

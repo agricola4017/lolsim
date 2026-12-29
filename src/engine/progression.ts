@@ -50,6 +50,7 @@ import {
   RATING_GROUPS,
   RATING_KEYS,
 } from './ratings';
+import { regularGames } from './workload';
 
 const MENTAL_KEYS: RatingKey[] = [
   'adaptability',
@@ -249,7 +250,7 @@ function beatReason(o: {
     return 'Coming along';
   }
   if (o.pastPeak) return 'Past their peak years';
-  if (o.share < 0.3) return 'Little playing time';
+  if (o.share === 0) return 'No playing time';
   return o.paid > 0 ? 'The season has turned' : 'A rough stretch';
 }
 
@@ -339,11 +340,11 @@ function explainQuietYear(o: {
 }): string {
   if (o.kind === 'regress') {
     if (o.pastPeak) return 'Declined past their peak years';
-    if (o.gp <= 3 && o.age <= 25) return 'Fell back with little playing time';
+    if (o.gp === 0 && o.age <= 25) return 'Fell back with no playing time';
     return 'Bad year';
   }
   if (o.cappedByPot) return 'Has reached their POT';
-  if (o.gp <= 3 && o.age <= 25) return 'Stalled with little playing time';
+  if (o.gp === 0 && o.age <= 25) return 'Stalled with no playing time';
   if (o.age >= 26) return 'Held steady at a veteran age';
   return 'Stalled this year';
 }
@@ -357,7 +358,7 @@ export function findPotEvent(state: LeagueState, player: Player, kind: YearKind)
   const worldsTeam = state.worlds?.participants.find(
     (t) => t.id === final?.blueId || t.id === final?.redId ? t.tid === player.tid : false
   );
-  if (worldsTeam && player.tid >= 0 && player.rosterSlot < 5) return 'Worlds run';
+  if (worldsTeam && player.tid >= 0 && (player.rosterSlot < 5 || regularGames(player, state.season) > 0)) return 'Worlds run';
   if (improving && player.archetype === 'late_bloomer' && player.age >= 24 && player.age <= 28) {
     return 'Late-Career Peak';
   }

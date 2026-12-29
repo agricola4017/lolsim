@@ -5,6 +5,7 @@ import { getTeamStarters } from '../engine/ratings';
 import { COUNTER_EDGE, habitOf, planOdds } from '../engine/matchPlans';
 import { bigStageLine, STYLE_NAMES, styleOf, STYLES, teamEdge } from '../engine/meta';
 import { freshness, matchesInSeries, regularFreshness } from '../engine/benchCalls';
+import { playoffWear } from '../engine/workload';
 import { GamePlan, LeagueState } from '../types';
 
 interface Props {
@@ -77,7 +78,7 @@ export const GamePlanRow: React.FC<Props> = ({ state, onChoose, onSetManualBench
         <div className="preview-sub">
           Freshness:{' '}
           {getTeamStarters(state.players, team.tid)
-            .map((p) => `${p.ign} ${Math.round(freshness(p, matchesInSeries(state, series, p.pid)) * 100)}%`)
+            .map((p) => `${p.ign} ${Math.round(freshness(p, matchesInSeries(state, series, p.pid)) * (1 - playoffWear(state, p)) * 100)}%`)
             .join(' · ')}
         </div>
       </div>

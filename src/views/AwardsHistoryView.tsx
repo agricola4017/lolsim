@@ -622,6 +622,12 @@ export function AwardsHistoryView({
               liveRaces.mipRace,
               'Impact rise'
             )}
+            {renderRecipientTable(
+              'Sixth Man of the Year Race',
+              <Medal size={16} />,
+              liveRaces.sixthManRace,
+              'Impact'
+            )}
           </div>
 
           {/* All-League By Role */}
@@ -986,6 +992,8 @@ export function AwardsHistoryView({
                         activeSeasonAwards.mip,
                         'var(--god-purple)'
                       )}
+                      {activeSeasonAwards.sixthMan &&
+                        renderAwardSpotCard('Sixth Man of the Year', activeSeasonAwards.sixthMan)}
                     </div>
 
                     {/* MVP ballot */}

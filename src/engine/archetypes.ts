@@ -312,8 +312,8 @@ export function getYearOdds(input: YearOddsInput): YearOdds {
   let shift =
     (getArchetypeAgeBaseline(archetype, age) - getArchetypeAgeBaseline('lane_bully', age)) * 0.025;
   if (young) {
-    // Idle prospects stall; regular starters develop a little faster than average
-    if (gp !== undefined) shift += gp <= 0 ? -0.14 : -0.1 + 0.15 * (1 - Math.exp(-gp / 7));
+    // Idle prospects stall. Any games at all cost nothing, and more of them help a little
+    if (gp !== undefined) shift += gp <= 0 ? -0.14 : Math.max(0, -0.1 + 0.15 * (1 - Math.exp(-gp / 7)));
     const gap = pot - ovr;
     shift += gap >= 20 ? 0.07 : gap >= 12 ? 0.03 : 0;
   }
@@ -417,7 +417,7 @@ export function getPlayerDevStatus(
       ? 'Heavy Reps'
       : gp >= 8
         ? 'Active Starter'
-        : gp >= 3
+        : gp >= 1
           ? 'Rotation'
           : player.rosterSlot < 5 && player.tid >= 0
             ? 'Active Starter'
@@ -431,7 +431,7 @@ export function getPlayerDevStatus(
   let cushionStatus: 'Protected' | 'Boosted' | 'Neutral' | 'At Risk' = 'Neutral';
   if (gp >= 6 && rated && rated.impact >= 106) {
     cushionStatus = player.age >= 25 ? 'Protected' : 'Boosted';
-  } else if (player.age >= 26 && (gp < 4 || (rated && rated.impact < 90))) {
+  } else if (player.age >= 26 && (gp === 0 || (gp >= 6 && rated && rated.impact < 90))) {
     cushionStatus = 'At Risk';
   }
 

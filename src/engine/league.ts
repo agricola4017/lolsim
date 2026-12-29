@@ -79,6 +79,7 @@ import { ABROAD_TID, openWinterMarket, runAiCrossRegionBuyouts, settleIntlBid } 
 import { benchAfterDay, benchCallLineup, benchEdge, spendBenchCall } from './benchLife';
 import { academyAfterDay, debutLineup, settleHeirs } from './academyLife';
 import { applyRegularFatigue, recoverLeagueFatigue, regularLineup, seriesLineup } from './benchCalls';
+import { noteWear, SUBS_NEEDED } from './workload';
 import {
   canAfford,
   chargeIfSeasonPaid,
@@ -783,6 +784,7 @@ function buildLeague(options?: NewLeagueOptions): LeagueState {
     season,
     day: 0,
     phase: 'REGULAR_SEASON',
+    restRule: true,
     userTid,
     teams,
     players,
@@ -1630,6 +1632,7 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
   }
   addAward(seasonAwards.roy?.pid, 'Rookie of the Year', seasonAwards.roy?.tid);
   addAward(seasonAwards.mip?.pid, 'Most Improved Player', seasonAwards.mip?.tid);
+  addAward(seasonAwards.sixthMan?.pid, 'Sixth Man of the Year', seasonAwards.sixthMan?.tid);
   for (const r of seasonAwards.allLeagueFirst) addAward(r.pid, '1st Team All-League', r.tid);
   for (const r of seasonAwards.allLeagueSecond) addAward(r.pid, '2nd Team All-League', r.tid);
   for (const r of seasonAwards.allLeagueThird) addAward(r.pid, '3rd Team All-League', r.tid);
@@ -1776,6 +1779,7 @@ export function simNextDay(state: LeagueState): LeagueState {
       next.regularAwards = computeRegularAwards(next);
       next.phase = 'PLAYOFFS';
       recoverLeagueFatigue(next, 100);
+      noteWear(next);
       clearMatchPlan(next);
       syncSeriesCalls(next);
       next.events.push({
@@ -1910,6 +1914,7 @@ export function simNextDay(state: LeagueState): LeagueState {
       next.regularAwards = computeRegularAwards(next);
       next.phase = 'PLAYOFFS';
       recoverLeagueFatigue(next, 100);
+      noteWear(next);
       clearMatchPlan(next);
       syncSeriesCalls(next);
       next.events.push({
@@ -2126,6 +2131,28 @@ function runAiOffseasonSignings(state: LeagueState): void {
     const importOpts = { team, importLimit: importCap(state) };
     autoSortTeamRosterInPlace(state.players, team.tid, importOpts);
 
+    const join = (pick: Player, amount: number, years: number, why: string) => {
+      pick.tid = team.tid;
+      pick.rosterSlot = state.players.filter((p) => p.tid === team.tid).length;
+      pick.yearsWithTeam = 0;
+      pick.yearsStarted = 0;
+      pick.contract = {
+        amount,
+        exp: firstContractSeason(state) + years - 1,
+      };
+      applyImportRamp(state, pick, team);
+      pick.storyline.push({
+        id: `sign-${state.season}-${pick.pid}-${team.tid}`,
+        season: state.season,
+        day: state.day,
+        type: 'signing',
+        text: `Signed a ${years}yr / $${amount}K deal with ${team.name} ${why}.`,
+        pids: [pick.pid],
+        tids: [team.tid],
+      });
+      autoSortTeamRosterInPlace(state.players, team.tid, importOpts);
+    };
+
     for (let pass = 0; pass < 2; pass++) {
       const starters = getTeamStarters(state.players, team.tid);
       const roleStrengths = ROLES.map((role, slot) => {
@@ -2172,30 +2199,50 @@ function runAiOffseasonSignings(state: LeagueState): void {
 
         const demand = calcContractDemand(pick, state.settings.minContract, state.settings.maxContract);
         const amount = offerFor(pick) ?? demand.amount;
-        pick.tid = team.tid;
-        pick.rosterSlot = rosterCount;
-        pick.yearsWithTeam = 0;
-        pick.yearsStarted = 0;
-        pick.contract = {
-          amount,
-          exp: firstContractSeason(state) + demand.years - 1,
-        };
-        applyImportRamp(state, pick, team);
-        pick.storyline.push({
-          id: `sign-${state.season}-${pick.pid}-${team.tid}`,
-          season: state.season,
-          day: state.day,
-          type: 'signing',
-          text: `Signed a ${demand.years}yr / $${amount}K deal with ${team.name} to strengthen ${need.role}.`,
-          pids: [pick.pid],
-          tids: [team.tid],
-        });
-        autoSortTeamRosterInPlace(state.players, team.tid, importOpts);
+        join(pick, amount, demand.years, `to strengthen ${need.role}`);
       }
+    }
+
+    // Starters who play every match are worn by the playoffs, so keep subs to rotate in
+    while (state.players.filter((p) => p.tid === team.tid).length < 5 + SUBS_NEEDED) {
+      const { minContract, maxContract, salaryCap, capType } = state.settings;
+      const roster = state.players.filter((p) => p.tid === team.tid);
+      const covered = new Set(roster.filter((p) => p.rosterSlot >= 5).map((p) => p.role));
+      const payroll = getTeamPayroll(state, team.tid);
+      const pick = state.players
+        .filter((p) => p.tid === -1 && canAiSignImport(state, team, p, undefined))
+        .map((p) => ({ p, demand: calcContractDemand(p, minContract, maxContract) }))
+        .filter(
+          ({ demand }) =>
+            canAfford(state, team.tid, demand.amount + AI_RESERVE) &&
+            (capType !== 'hard' || payroll + demand.amount <= salaryCap)
+        )
+        .sort(
+          (a, b) =>
+            Number(covered.has(a.p.role)) - Number(covered.has(b.p.role)) ||
+            calcPlayerValue(b.p) - calcPlayerValue(a.p)
+        )[0];
+      if (!pick) break;
+      join(pick.p, pick.demand.amount, pick.demand.years, 'to add bench depth');
     }
 
     autoSortTeamRosterInPlace(state.players, team.tid, importOpts);
   }
+}
+
+/** Say so when the user starts a season without the subs to rest anybody. Mutates. */
+function warnThinBench(state: LeagueState): void {
+  if (state.settings.spectatorMode) return;
+  const subs = state.players.filter((p) => p.tid === state.userTid).length - 5;
+  if (subs >= SUBS_NEEDED) return;
+  state.events.push({
+    id: `thin-bench-${state.season}`,
+    season: state.season,
+    day: state.day,
+    type: 'league',
+    text: `Thin bench: ${subs <= 0 ? 'no substitutes' : 'one substitute'}. Starters who play more than 8 of every 10 matches are weaker in the playoffs, so sign ${SUBS_NEEDED - Math.max(0, subs)} more.`,
+    tids: [state.userTid],
+  });
 }
 
 /** Cash an AI team tries to keep back under a real budget. */
@@ -2292,6 +2339,8 @@ export function advancePhase(state: LeagueState): LeagueState {
     eventsSeasonStart(next, eventTools);
     openAbroad(next);
     recoverLeagueFatigue(next, 100);
+    next.restRule = true;
+    warnThinBench(next);
     next.phase = 'REGULAR_SEASON';
     return next;
   }

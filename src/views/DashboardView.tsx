@@ -1,5 +1,6 @@
 import { DiaryCard } from '../components/OriginExtras';
 import { BenchCallCard } from '../components/BenchCallCard';
+import { BenchDepthCard } from '../components/BenchDepthCard';
 import { SeasonCalendar } from '../components/SeasonCalendar';
 import { FollowCard } from '../components/FollowCard';
 import React from 'react';
@@ -55,6 +56,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ playbook, analyst,
           {!fired && ['PLAYOFFS', 'WORLDS_QUALIFIER', 'WORLDS'].includes(state.phase) && (
             <SeriesCallsCard state={state} />
           )}
+          {!fired && <BenchDepthCard state={state} onNavigate={onNavigate} />}
           {!fired && <BenchCallCard state={state} onChange={onChange} />}
           {!fired && (
             <StorylinesCard

@@ -1092,6 +1092,8 @@ export interface SeasonAwards {
   semifinalsMvps: AwardRecipient[];
   roy?: AwardRecipient;
   mip?: AwardRecipient;
+  /** The best player off a bench. */
+  sixthMan?: AwardRecipient;
   allLeagueFirst: AwardRecipient[];
   allLeagueSecond: AwardRecipient[];
   allLeagueThird: AwardRecipient[];
@@ -1103,7 +1105,7 @@ export interface SeasonAwards {
 export interface RegularAwards
   extends Pick<
     SeasonAwards,
-    | 'season' | 'mvp' | 'outstanding' | 'mvpBallots' | 'controversial' | 'roy' | 'mip'
+    | 'season' | 'mvp' | 'outstanding' | 'mvpBallots' | 'controversial' | 'roy' | 'mip' | 'sixthMan'
     | 'allLeagueFirst' | 'allLeagueSecond' | 'allLeagueThird' | 'allStarBlue' | 'allStarRed'
   > {
   mvpRace: AwardRecipient[];
@@ -1700,6 +1702,10 @@ export interface LeagueState {
   playoffs: PlayoffSeries[];
   awards: SeasonAwards[];
   regularAwards?: RegularAwards;
+  /** Set for new leagues, or at an older save's next season start: heavy minutes now cost skill in the playoffs. */
+  restRule?: boolean;
+  /** The user's players who went into each season's playoffs worn. */
+  wornLog?: { season: number; pid: number; ign: string; played: number; total: number; percent: number }[];
   events: TimelineEvent[];
   nextPid: number;
   nextGid: number;

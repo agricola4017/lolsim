@@ -206,6 +206,7 @@ export function buildSeasonSummary(state: LeagueState, season: number): SeasonSu
       ['Finals MVP', awards?.finalsMvp],
       ['Rookie of the Year', awards?.roy],
       ['Most Improved', awards?.mip],
+      ['Sixth Man', awards?.sixthMan],
     ].flatMap(([label, who]) =>
       who && typeof who === 'object'
         ? [{ label: label as string, pid: who.pid, ign: who.ign, team: abbrev.get(who.tid) ?? '???' }]

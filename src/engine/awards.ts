@@ -16,6 +16,7 @@ import {
 import { AwardCandidate, BALLOT_POINTS, CLOSE_VOTE, rankByImpact, voteMvp } from './awardVotes';
 import { seasonPerformance } from './impact';
 import { effectiveRating } from './ratings';
+import { benchPlayers } from './workload';
 
 export type StatLeaderKey = 'kda' | 'dpm' | 'csm' | 'gd15' | 'vision' | 'kp' | 'kills';
 
@@ -23,12 +24,16 @@ export interface LiveAwardRaces {
   mvpRace: AwardRecipient[];
   royRace: AwardRecipient[];
   mipRace: AwardRecipient[];
+  sixthManRace: AwardRecipient[];
   allLeagueByRole: Record<Role, AwardRecipient[]>;
   statLeaders: Record<StatLeaderKey, AwardRecipient[]>;
 }
 
 /** Share of the team's games a player needs for season awards: 16 of 22. */
 export const AWARD_GAMES_SHARE = 16 / 22;
+/** Share of the team's games a substitute needs to be up for Sixth Man. */
+const SIXTH_GAMES_SHARE = 0.15;
+const SIXTH_PRIOR_GAMES = 4;
 
 function safeNum(val: number, fallback = 0): number {
   return Number.isFinite(val) ? val : fallback;
@@ -368,10 +373,27 @@ export function computeLiveAwardRaces(
     }),
   };
 
+  // 4. Sixth Man race: the best off a bench, with a short record pulled toward an average one
+  const offBench = benchPlayers(state.games.filter((g) => g.season === state.season && !g.playoffs));
+  const sixthScore = (c: PlayerCandidate) => (c.impact * c.stats.gp + 100 * SIXTH_PRIOR_GAMES) / (c.stats.gp + SIXTH_PRIOR_GAMES);
+  const sixthManRace = candidates
+    .filter(
+      (c) =>
+        offBench.get(c.tid)?.has(c.player.pid) &&
+        c.stats.gp >= Math.max(3, Math.ceil(c.teamGp * SIXTH_GAMES_SHARE))
+    )
+    .sort((a, b) => sixthScore(b) - sixthScore(a))
+    .slice(0, 5)
+    .map((c) => ({
+      ...c.recipient,
+      summary: `Impact ${Math.round(c.impact)} · ${c.stats.gp} games off the bench · ${c.stats.wins}-${c.stats.losses}`,
+    }));
+
   return {
     mvpRace,
     royRace,
     mipRace,
+    sixthManRace,
     allLeagueByRole,
     statLeaders,
     outstanding: byImpact[0]?.recipient,
@@ -563,6 +585,7 @@ export function computeRegularAwards(state: LeagueState): RegularAwards {
     outstanding: races.outstanding,
     roy: races.royRace[0],
     mip: races.mipRace[0],
+    sixthMan: races.sixthManRace[0],
     allLeagueFirst: teamAt(0),
     allLeagueSecond: teamAt(1),
     allLeagueThird: teamAt(2),
@@ -588,7 +611,7 @@ export function computeSeasonAwards(
   runnerUpTid: number
 ): SeasonAwards {
   const {
-    mvp, outstanding, mvpBallots, controversial, roy, mip,
+    mvp, outstanding, mvpBallots, controversial, roy, mip, sixthMan,
     allLeagueFirst, allLeagueSecond, allLeagueThird, allStarBlue, allStarRed,
   } = regularAwardsFor(state);
 
@@ -676,6 +699,7 @@ export function computeSeasonAwards(
     semifinalsMvps,
     roy,
     mip,
+    sixthMan,
     allLeagueFirst,
     allLeagueSecond,
     allLeagueThird,
@@ -716,7 +740,8 @@ export function applyAwardEffects(state: LeagueState, awards: SeasonAwards): Tim
     const raise =
       (top.has(p.pid) ? AWARD_RAISE.top : 0) +
       (first.has(p.pid) ? AWARD_RAISE.first : second.has(p.pid) ? AWARD_RAISE.second : 0) +
-      (allStars.has(p.pid) ? AWARD_RAISE.allStar : 0);
+      (allStars.has(p.pid) ? AWARD_RAISE.allStar : 0) +
+      (p.pid === awards.sixthMan?.pid ? AWARD_RAISE.second : 0);
     if (raise > 0) p.awardRaise = Math.min(AWARD_RAISE.cap, raise);
     else delete p.awardRaise;
 

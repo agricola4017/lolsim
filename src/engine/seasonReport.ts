@@ -1,4 +1,5 @@
-import { GameRecord, GameTeamBox, LeagueState, PlayoffSeries, ROLES, SeasonPlayerLine } from '../types';
+import { GameRecord, GameTeamBox, LeagueState, PlayoffSeries, Role, ROLES, SeasonPlayerLine } from '../types';
+import { benchPlayers } from './workload';
 import { ordinal } from '../utils/format';
 import { getOddsFor } from './analysts';
 import { getSeasonSummary, playerLines } from './seasonSummary';
@@ -71,6 +72,20 @@ export interface SeriesLine {
   games: ReportGame[];
 }
 
+/** Matches off the bench before a substitute is ranked best or worst. */
+export const MIN_JUDGED_GAMES = 3;
+
+export interface BenchLine {
+  pid: number;
+  ign: string;
+  role: Role;
+  games: number;
+  wins: number;
+  kda: number;
+  /** Average match impact, where 100 is average. */
+  impact?: number;
+}
+
 export interface SeasonReport {
   season: number;
   /** A few plain sentences on how it went. */
@@ -92,6 +107,10 @@ export interface SeasonReport {
   opponents: (Record2 & { team: string; gold15: number })[];
   ranks: TeamRank[];
   players: ReportPlayer[];
+  /** Your substitutes, best first. */
+  bench: BenchLine[];
+  /** Who went into the playoffs worn from playing too much of the season. */
+  worn: { pid: number; ign: string; played: number; total: number; percent: number }[];
   clubChampions: ChampionLine[];
   leagueChampions: ChampionLine[];
   playoffs: SeriesLine[];
@@ -327,6 +346,25 @@ export function buildSeasonReport(state: LeagueState, season: number): SeasonRep
     };
   });
 
+  // Who came off your bench, and how well each of them did there
+  const subs = benchPlayers(league).get(tid) ?? new Set<number>();
+  const bench: BenchLine[] = players
+    .filter((p) => subs.has(p.line.pid))
+    .map(({ line }) => {
+      const impacts = league.flatMap((g) => sideOf(g, tid).players.filter((x) => x.pid === line.pid && x.impact !== undefined));
+      return {
+        pid: line.pid,
+        ign: line.ign,
+        role: line.role,
+        games: line.gp,
+        wins: line.wins,
+        kda: kda(line),
+        impact: impacts.length > 0 ? impacts.reduce((n, x) => n + x.impact!, 0) / impacts.length : undefined,
+      };
+    })
+    .sort((a, b) => (b.impact ?? 0) - (a.impact ?? 0) || b.kda - a.kda || b.games - a.games);
+  const worn = (state.wornLog ?? []).filter((w) => w.season === season);
+
   const saved = state.playoffHistory?.[season] ?? (season === state.season ? state.playoffs : []);
   const qualifier =
     state.qualifier?.season === season
@@ -387,6 +425,19 @@ export function buildSeasonReport(state: LeagueState, season: number): SeasonRep
     );
   }
 
+  const called = (b: BenchLine) =>
+    `${b.ign} (${b.wins}–${b.games - b.wins} in ${b.games} ${b.games === 1 ? 'game' : 'games'}${b.impact === undefined ? '' : `, impact ${Math.round(b.impact)}`})`;
+  // A game or two is too few to call anyone the best or worst
+  const judged = bench.filter((b) => b.games >= MIN_JUDGED_GAMES);
+  if (judged.length === 1) story.push(`Off the bench, only ${called(judged[0])} played enough to judge.`);
+  if (judged.length > 1) story.push(`Off the bench, ${called(judged[0])} did best and ${called(judged[judged.length - 1])} did worst.`);
+  if (worn.length > 0) {
+    story.push(
+      `${worn.map((w) => w.ign).join(', ')} went into the playoffs worn after playing ` +
+        `${worn.map((w) => w.played).join(', ')} of ${worn[0].total} matches. More rest would have kept their full skill.`
+    );
+  }
+
   return {
     season,
     story,
@@ -406,6 +457,8 @@ export function buildSeasonReport(state: LeagueState, season: number): SeasonRep
     opponents,
     ranks,
     players,
+    bench,
+    worn,
     clubChampions: championLines(mine, myBoxes),
     leagueChampions: championLines(games, (g) => [g.blue, g.red]),
     playoffs,

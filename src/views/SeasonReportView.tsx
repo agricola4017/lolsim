@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { GameLink, Jumps, SeasonPicker, Section, Table, Tiles } from '../components/report/parts';
 import { getSeasonRetirements } from '../engine/retirements';
-import { ChampionLine, Record2, ReportPlayer, SeasonReport, SeriesLine, buildSeasonReport } from '../engine/seasonReport';
+import { ChampionLine, MIN_JUDGED_GAMES, Record2, ReportPlayer, SeasonReport, SeriesLine, buildSeasonReport } from '../engine/seasonReport';
 import { getSeasonSummary, listSummarySeasons } from '../engine/seasonSummary';
 import { playerLineOp } from '../engine/opggRatings';
 import { listOtherWorlds, seenYears } from '../engine/otherWorld';
@@ -43,6 +43,7 @@ export const SeasonReportView: React.FC<Props> = ({ state, onSelectPlayer, onSel
   const { report, summary } = data;
   const awards = state.awards.find((a) => a.season === season);
   const choices = state.seasonReviews?.find((r) => r.season === season && r.tid === summary.userTid);
+  const judged = report.bench.filter((b) => b.games >= MIN_JUDGED_GAMES);
   const hasWorlds = Boolean(state.worldsReports?.some((r) => r.season === season)) || [state.worlds, ...(state.worldsHistory ?? [])].some((w) => w?.season === season && w.completed);
   const otherWorldMatch = listOtherWorlds(state).find((w) => seenYears(state, w).some((y) => y.season === season));
   const player = (p: { pid: number; ign: string }) => (
@@ -109,6 +110,7 @@ export const SeasonReportView: React.FC<Props> = ({ state, onSelectPlayer, onSel
           ['sr-story', 'Story'],
           ['sr-moments', 'Moments'],
           ['sr-players', 'Players'],
+          ['sr-bench', 'Bench'],
           ['sr-team', 'Team'],
           ['sr-playoffs', 'Playoffs'],
           ['sr-league', 'League'],
@@ -177,6 +179,43 @@ export const SeasonReportView: React.FC<Props> = ({ state, onSelectPlayer, onSel
             <PlayerReportCard key={p.line.pid} p={p} name={player(p.line)} onSelectGame={onSelectGame} />
           ))}
         </div>
+      </Section>
+
+      <Section id="sr-bench" title="Off the bench" sub="Your substitutes in the regular season, best first.">
+        {report.bench.length === 0 && <div className="card">Nobody came off your bench.</div>}
+        {report.bench.length > 0 && (
+          <div className="card">
+            <Table
+              head={['Substitute', 'Games', 'W–L', 'KDA', 'Impact']}
+              rows={report.bench.map((b) => ({
+                key: b.pid,
+                cells: [
+                  <>
+                    {player(b)} <span className="preview-sub">{b.role}</span>
+                    {judged.length > 1 && b.pid === judged[0].pid && <strong style={{ color: 'var(--accent-green)' }}> Best</strong>}
+                    {judged.length > 1 && b.pid === judged[judged.length - 1].pid && <strong style={{ color: 'var(--accent-red)' }}> Worst</strong>}
+                  </>,
+                  b.games,
+                  `${b.wins}–${b.games - b.wins}`,
+                  b.kda.toFixed(2),
+                  b.impact === undefined ? '—' : Math.round(b.impact),
+                ],
+              }))}
+            />
+          </div>
+        )}
+        {report.worn.length > 0 && (
+          <div className="card">
+            <div className="card-title">Worn for the playoffs</div>
+            <ul className="preview-list">
+              {report.worn.map((w) => (
+                <li key={w.pid}>
+                  {player(w)}: played {w.played} of {w.total}, −{w.percent}% in the playoffs
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </Section>
 
       <Section id="sr-team" title="Your team">
