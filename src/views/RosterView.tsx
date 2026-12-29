@@ -1,3 +1,5 @@
+import type { BenchJob } from '../types';
+import { BENCH_JOBS, benchCredit, setBenchJob } from '../engine/benchLife';
 import { StoryTag } from '../components/StoryTag';
 import { LastSeasonBadge } from '../components/LastSeasonBadge';
 import { OvrDelta } from '../components/OvrDelta';
@@ -70,6 +72,7 @@ export interface RosterViewProps {
   onToggleRest?: (pid: number) => void;
   onSetManualBench?: (manual: boolean) => void;
   onNavigate?: (view: string) => void;
+  onChange?: (make: (prev: LeagueState) => LeagueState) => void;
 }
 
 const ROLE_COLORS: Record<Role, string> = {
@@ -134,6 +137,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
   onToggleRest,
   onSetManualBench,
   onNavigate,
+  onChange,
 }) => {
   const team = useMemo(
     () => state.teams.find((t) => t.tid === selectedTid) ?? state.teams[0],
@@ -762,6 +766,12 @@ export const RosterView: React.FC<RosterViewProps> = ({
     );
   };
 
+  /** What a bench player has done with the matches they got. */
+  const creditLine = (p: Player) => {
+    const { gp, wins } = benchCredit(state, p);
+    return gp > 0 ? <span className="bench-credit">Off the bench: {gp} match{gp === 1 ? '' : 'es'}, {wins} won</span> : null;
+  };
+
   const rosterColumns = (p: Player, agg: ReturnType<typeof aggregateStats>): React.ReactNode[] => {
     const gd = agg.gp > 0 ? formatSigned(Math.round(agg.goldDiff15 / agg.gp)) : '—';
     if (columns === 'Lane') return [agg.gp > 0 ? agg.csm.toFixed(1) : '—', gd, agg.gp > 0 ? Math.round(agg.dpm) : '—'];
@@ -820,7 +830,12 @@ export const RosterView: React.FC<RosterViewProps> = ({
             )}
           </>
         }
-        sub={marks.length > 0 ? <span className="roster-marks">{marks}</span> : personaOf(p).title}
+        sub={
+          <>
+            {marks.length > 0 ? <span className="roster-marks">{marks}</span> : personaOf(p).title}
+            {isUserTeam && !isStarter && creditLine(p)}
+          </>
+        }
         stats={
           <span className="roster-cols">
             {rosterColumns(p, agg).map((cell, i) => (
@@ -836,6 +851,27 @@ export const RosterView: React.FC<RosterViewProps> = ({
         }
       >
         <PlayerNotes state={state} player={p} />
+        {canManage && isUserTeam && !isStarter && onChange && !state.settings.spectatorMode && (
+          <div className="row-wrap" style={{ gap: 6, marginBottom: 8, fontSize: 13 }}>
+            <label htmlFor={`job-${p.pid}`} style={{ fontWeight: 700 }}>
+              Bench job
+            </label>
+            <select
+              id={`job-${p.pid}`}
+              className="select"
+              value={p.benchJob ?? ''}
+              onChange={(e) => onChange((s) => setBenchJob(s, p.pid, (e.target.value || undefined) as BenchJob | undefined))}
+            >
+              <option value="">None</option>
+              {(Object.keys(BENCH_JOBS) as BenchJob[]).map((job) => (
+                <option key={job} value={job}>
+                  {BENCH_JOBS[job].label}
+                </option>
+              ))}
+            </select>
+            {p.benchJob && <span className="preview-sub">{BENCH_JOBS[p.benchJob].desc}</span>}
+          </div>
+        )}
         {outOfRole && slotRole && (
           <div style={{ margin: '0 0 8px', fontSize: 13 }}>
             <p style={{ margin: 0 }}>

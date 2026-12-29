@@ -130,6 +130,8 @@ export interface MatchContext {
   /** Champions banned or kept open by a call before the series. */
   banned?: string[];
   kept?: string[];
+  /** A champion held for one player, whatever the draft would have done. */
+  pocket?: { pid: number; champId: string };
   /** Sides whose duo stays quiet, because its play is called by hand. */
   noDuo?: [boolean, boolean];
   /** A line for the log when a called play suits what the other side brought. */
@@ -221,7 +223,8 @@ function buildDraft(
   redStarters: Player[],
   champions: Champion[],
   banned: string[] = [],
-  kept: string[] = []
+  kept: string[] = [],
+  pocket?: { pid: number; champId: string }
 ): {
   blueBans: string[];
   redBans: string[];
@@ -230,6 +233,12 @@ function buildDraft(
 } {
   const taken = new Set<string>();
   const champById = new Map(champions.map((c) => [c.id, c]));
+
+  // The pocket pick is set aside before anybody else can ban or take it
+  const held = pocket && [...blueStarters, ...redStarters].some((p) => p.pid === pocket.pid)
+    ? champById.get(pocket.champId)
+    : undefined;
+  if (held) taken.add(held.id);
 
   const scoreChampForPlayer = (p: Player, c: Champion, role: Role): number => {
     const roleMatch = c.primaryRole === role ? 1.0 : c.roles.includes(role) ? 0.85 : 0.25;
@@ -273,6 +282,7 @@ function buildDraft(
   }
 
   const pickForSlot = (p: Player, role: Role): Champion => {
+    if (held && p.pid === pocket!.pid) return held;
     const candidates = champions.filter((c) => !taken.has(c.id) && c.roles.includes(role));
     const pool = candidates.length > 0 ? candidates : champions.filter((c) => !taken.has(c.id));
     let best = pool[0] ?? champions[0];
@@ -593,7 +603,7 @@ export function simulateGame(params: {
     context = {},
   } = params;
 
-  const draft = buildDraft(blueStarters, redStarters, champions, context.banned, context.kept);
+  const draft = buildDraft(blueStarters, redStarters, champions, context.banned, context.kept, context.pocket);
   const blue = createTeamState(blueTeam, blueStarters, draft.bluePicks, draft.blueBans, context.plans?.[0]);
   const red = createTeamState(redTeam, redStarters, draft.redPicks, draft.redBans, context.plans?.[1]);
 

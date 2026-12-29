@@ -4035,3 +4035,8 @@ span.ctable-num { padding: 3px 4px; border-radius: 4px; }
 /* Depth ladder */
 .depth-ladder { display: grid; grid-template-columns: 36px repeat(3, minmax(0, 1fr)); gap: 6px 8px; font-size: 13px; align-items: start; }
 .depth-ladder span { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+
+/* Bench calls */
+.bench-option { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: space-between; padding: 7px 0; border-top: 1px solid var(--border); font-size: 13px; }
+.bench-option span { flex: 1 1 180px; }
+.bench-credit { display: block; }

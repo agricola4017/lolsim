@@ -376,6 +376,8 @@ export interface Player {
   number?: number;
   /** A retired legend's number, with what comes attached to it. */
   ghost?: { number: number; ign: string; gift: TraitId; flaw: TraitId; atPeace?: boolean };
+  /** What a bench player does between matches. */
+  benchJob?: BenchJob;
   /** Set for a prospect the user raised in an Origin Run. */
   origin?: PlayerOrigin;
   parentPid?: number;
@@ -1078,6 +1080,8 @@ export interface RegularAwards
   snubbed: number[];
 }
 
+export type BenchJob = 'scout' | 'scrim' | 'voice';
+
 export interface TimelineEvent {
   id: string;
   season: number;
@@ -1645,6 +1649,10 @@ export interface LeagueState {
   teams: Team[];
   players: Player[];
   champions: Champion[];
+  /** A substitute called for one playoff game. */
+  benchCall?: { season: number; seriesId: string; gameNumber: number; kind: 'swap' | 'pocket'; pid: number; forPid: number; champId?: string };
+  /** Series that have had their pocket pick. */
+  pocketSpent?: string[];
   schedule: ScheduleGame[];
   games: GameRecord[];
   playoffs: PlayoffSeries[];

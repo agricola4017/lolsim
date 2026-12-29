@@ -76,6 +76,7 @@ import {
   UNLIMITED_IMPORTS,
 } from './imports';
 import { ABROAD_TID, openWinterMarket, runAiCrossRegionBuyouts, settleIntlBid } from './transfers';
+import { benchAfterDay, benchCallLineup, benchEdge, spendBenchCall } from './benchLife';
 import { academyAfterDay, debutLineup, settleHeirs } from './academyLife';
 import { applyRegularFatigue, recoverLeagueFatigue, regularLineup, seriesLineup } from './benchCalls';
 import {
@@ -1449,8 +1450,11 @@ export function simPlayoffGame(
 
   next.day += 1;
   const analystOdds = getAnalystOdds(openAnalystDesk(next), blueTid, redTid);
-  const blueFive = seriesLineup(next, blueTid, series, blueStarters);
-  const redFive = seriesLineup(next, redTid, series, redStarters);
+  const blueFive = benchCallLineup(next, blueTid, series.id, gameNum, seriesLineup(next, blueTid, series, blueStarters));
+  const redFive = benchCallLineup(next, redTid, series.id, gameNum, seriesLineup(next, redTid, series, redStarters));
+  const call = spendBenchCall(next, series.id, gameNum);
+  const extras = seriesExtras(next, series.id, blueTid, redTid, gameNum, blueFive, redFive);
+  const callEdge = (tid: number) => (tid === next.userTid ? call.edge : 0);
   const game = simulateGame({
     gid: next.nextGid++,
     season: next.season,
@@ -1469,7 +1473,9 @@ export function simPlayoffGame(
       decider: Math.max(series.highWins, series.lowWins) === Math.ceil(series.bestOf / 2) - 1 &&
         series.highWins === series.lowWins,
       foes: matchFoes(next, blueTid, redTid),
-      ...seriesExtras(next, series.id, blueTid, redTid, gameNum, blueFive, redFive),
+      ...extras,
+      edge: [extras.edge[0] + callEdge(blueTid), extras.edge[1] + callEdge(redTid)],
+      ...(call.pocket && { pocket: call.pocket }),
     },
   });
 
@@ -1542,7 +1548,8 @@ function metaContext(
 ) {
   const edge = (tid: number) =>
     teamEdge(state, tid, plans?.[tid === blueTid ? 0 : 1])[playoffs ? 'playoffs' : 'season'] +
-    eventEdge(state, tid, tid === blueTid ? redTid : blueTid, seriesId);
+    eventEdge(state, tid, tid === blueTid ? redTid : blueTid, seriesId) +
+    benchEdge(state, tid);
   const meta = state.meta;
   const extra = extraEdge(state, blueTid, redTid);
   const pEdge = pressEdge(state, blueTid, redTid, blueFive, redFive);
@@ -1876,6 +1883,7 @@ export function simNextDay(state: LeagueState): LeagueState {
 
     afterMatchDay(next, targetDay, eventTools);
     academyAfterDay(next, targetDay);
+    benchAfterDay(next);
 
     const userDayGame = next.games.find(
       (g) =>
