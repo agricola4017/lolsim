@@ -121,6 +121,10 @@ export function runTradeWindow(state: LeagueState): void {
       state.teams = done.state.teams;
       state.events = done.state.events;
       state.rivalryTracker = done.state.rivalryTracker;
+      // This deal may have moved someone an offer to the user named
+      state.tradeOffers = state.tradeOffers?.filter((o) =>
+        o.gives.every((pid) => state.players.some((p) => p.pid === pid && p.tid === o.fromTid))
+      );
       return;
     }
   }
