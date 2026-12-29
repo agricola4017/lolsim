@@ -35,13 +35,13 @@ export const PerformanceTable: React.FC<{ state: LeagueState; player: Player }> 
   const earlier = playedSeasons(player).find((s) => s < state.season);
   const before = earlier === undefined ? undefined : seasonRow(player, earlier);
   const rows = [
-    { key: 'now', label: `S${now.season}`, record: now.gp > 0 ? `${now.wins}-${now.losses}` : 'no games', stats: now.gp > 0 ? now : undefined, impact: now.impact },
+    { key: 'now', label: `S${now.season}`, record: now.gp > 0 ? `${now.wins}-${now.losses}` : '', stats: now.gp > 0 ? now : undefined, impact: now.impact },
     ...(last5.gp > 0
       ? [{
           key: 'last',
           label: `Last ${last5.gp}`,
           record: `${last5.wins}-${last5.losses}`,
-          stats: { kda: last5.kda, dpm: Math.round(last5.avgDpm), gd15: Math.round(last5.avgGd15), csm: last5.avgCsm },
+          stats: { gp: last5.gp, kda: last5.kda, dpm: Math.round(last5.avgDpm), gd15: Math.round(last5.avgGd15), csm: last5.avgCsm },
           impact: undefined,
         }]
       : []),
@@ -53,6 +53,7 @@ export const PerformanceTable: React.FC<{ state: LeagueState; player: Player }> 
         <thead>
           <tr>
             <th />
+            <th title="Games played">GP</th>
             <th>KDA</th>
             <th>DPM</th>
             <th>GD@15</th>
@@ -67,6 +68,7 @@ export const PerformanceTable: React.FC<{ state: LeagueState; player: Player }> 
                 {r.label}
                 <small>{r.record}</small>
               </th>
+              <td>{r.stats ? r.stats.gp : 0}</td>
               <td>{r.stats ? r.stats.kda.toFixed(2) : '—'}</td>
               <td>{r.stats ? r.stats.dpm : '—'}</td>
               <td className={r.stats ? (r.stats.gd15 >= 0 ? 'up' : 'down') : undefined}>{r.stats ? formatSigned(r.stats.gd15) : '—'}</td>

@@ -3948,12 +3948,12 @@ button.game-story-line:hover { color: var(--text-main); }
 .peek-head-text { flex: 1; min-width: 0; line-height: 1.25; }
 .peek-head-text strong { display: block; font-size: 16px; }
 .peek-five { margin: 12px 0 8px; }
-.peek-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) 34px 46px 44px 26px; align-items: center; gap: 6px; width: 100%; padding: 4px 0; background: none; border: 0; border-bottom: 1px solid var(--border); color: inherit; font: inherit; font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; cursor: pointer; }
+.peek-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) 22px 30px 42px 42px 22px; align-items: center; gap: 6px; width: 100%; padding: 4px 0; background: none; border: 0; border-bottom: 1px solid var(--border); color: inherit; font: inherit; font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; cursor: pointer; }
 .peek-row > :nth-child(2) { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .peek-row .form-dots, .peek-row > .preview-sub { justify-self: end; }
 .peek-row-head { cursor: default; font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--text-muted); }
 .player-chip { display: inline-flex; flex-direction: column; align-items: center; flex-shrink: 0; line-height: 1.15; font-variant-numeric: tabular-nums; }
-.player-chip b { font-size: 10px; }
+.player-chip .badge { font-size: 10px; min-width: 34px; justify-content: center; }
 .player-chip strong { font-size: 13px; white-space: nowrap; }
 .player-chip small { font-size: 9px; font-weight: 600; color: var(--text-muted); }
 .glance-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 10px; text-align: center; }
@@ -3974,6 +3974,9 @@ button.game-story-line:hover { color: var(--text-main); }
 .peek-panel { min-height: 96px; margin-top: 8px; font-size: 13px; }
 .peek-panel p { margin: 6px 0; }
 .peek-pager { justify-content: center; gap: 10px; margin-top: 8px; }
+.peek-ratings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 6px; margin-bottom: 8px; font-size: 12px; }
+.player-line > summary:has(.player-line-facts) { flex-wrap: wrap; row-gap: 0; }
+.player-line-facts { flex-basis: 100%; padding-left: 48px; font-size: 11.5px; line-height: 1.35; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .peek-story { margin: 6px 0; font-size: 13px; }
 
 /* Compact tables: one 44px row, no sideways scrolling */

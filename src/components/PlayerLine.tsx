@@ -13,6 +13,8 @@ interface Props {
   marks?: React.ReactNode;
   sub: React.ReactNode;
   right: React.ReactNode;
+  /** A full-width line under the row, for what should be read without opening it. */
+  facts?: React.ReactNode;
   /** Columns of numbers between the name and the right edge. */
   stats?: React.ReactNode;
   className?: string;
@@ -20,7 +22,7 @@ interface Props {
 }
 
 /** A player on one line, which opens to the details and what you can do. */
-export const PlayerLine: React.FC<Props> = ({ player, slot, marks, sub, right, stats, className = '', children }) => (
+export const PlayerLine: React.FC<Props> = ({ player, slot, marks, sub, right, stats, facts, className = '', children }) => (
   <details className={`player-line ${className}`}>
     <summary data-press-pid={player.pid}>
       <PlayerChip player={player} role={slot ?? player.role} />
@@ -31,6 +33,7 @@ export const PlayerLine: React.FC<Props> = ({ player, slot, marks, sub, right, s
       </span>
       {stats}
       <span className="player-line-right">{right}</span>
+      {facts && <span className="player-line-facts">{facts}</span>}
     </summary>
     <div className="player-line-body">{children}</div>
   </details>

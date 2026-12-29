@@ -103,7 +103,7 @@ const PeekCard: React.FC<QuickPlayerModalProps & { player: Player }> = ({
                 <StoryTag pid={player.pid} />
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                {team ? team.name : player.tid === -1 ? 'Free Agent' : 'Retired'} · {player.region}
+                {team ? `${team.name} · ${player.rosterSlot < 5 ? 'Starter' : 'Bench'}` : player.tid === -1 ? 'Free Agent' : player.tid === -3 ? 'Academy' : player.tid === -4 ? 'Abroad' : 'Retired'} · {player.region}
               </div>
             </div>
           </div>
@@ -155,6 +155,24 @@ const PeekCard: React.FC<QuickPlayerModalProps & { player: Player }> = ({
 
         {tab === 'overview' && (
           <div className="peek-panel">
+            {!unseen && (
+              <div className="peek-ratings">
+                {(
+                  [
+                    ['Laning', player.ratings.laning],
+                    ['Teamfight', player.ratings.teamFighting],
+                    ['Awareness', player.ratings.awareness],
+                    ['Skill shots', player.ratings.skillShots],
+                    ['Positioning', player.ratings.positioning],
+                    ['Last hit', player.ratings.lastHitting],
+                  ] as const
+                ).map(([label, value]) => (
+                  <div key={label}>
+                    {label} <strong>{value}</strong>
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="row-wrap" style={{ gap: 6 }}>
               <ArchetypeBadge archetype={player.archetype} compact />
               <span className="preview-sub">

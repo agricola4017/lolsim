@@ -843,6 +843,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
             ))}
           </span>
         }
+        facts={`${agg.gp} GP · ${formatMoney(p.contract.amount)} to S${p.contract.exp} · YWT ${p.yearsWithTeam} · YSt ${getYearsStarted(p)}`}
         right={
           <>
             <strong>{p.ratings.ovr}</strong> <OvrDelta player={p} stat="ovr" />

@@ -8,6 +8,7 @@ import { useShowMore } from '../components/ShowMore';
 import { CompactTable, ColumnSet } from '../components/CompactTable';
 import { FormDots } from '../components/FormDots';
 import { PlayerChip } from '../components/PlayerChip';
+import { seasonRow } from '../components/PlayerGlance';
 import { useNarrow } from '../utils/useNarrow';
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { TeamLogo } from '../components/TeamLogo';
@@ -527,18 +528,22 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
   type StatRow = (typeof playerStatRows)[number];
   type AdvRow = (typeof advPlayerStatRows)[number];
   type RatingRow = (typeof playerRatingRows)[number];
-  const playerLead = ({ player, teamAbbrev }: { player: Player; teamAbbrev: string }) => (
+  const playerLead = (row: { player: Player; teamAbbrev: string; agg?: { gp: number }; adv?: { gp: number } }) => {
+    const { player, teamAbbrev } = row;
+    const gp = (row.adv ?? row.agg)?.gp ?? seasonRow(player, state.season).gp;
+    return (
     <>
-      <PlayerChip player={player} size={34} />
+      <PlayerChip player={player} size={36} />
       <span className="ctable-name" data-press-pid={player.pid}>
         <strong>{player.ign}</strong>
         <span className="preview-sub">
-          {teamAbbrev}
+          {teamAbbrev} · {gp} GP
           <StoryTag pid={player.pid} />
         </span>
       </span>
     </>
-  );
+    );
+  };
   const fixed = (v: number | undefined, digits = 1) => (v === undefined ? '—' : v.toFixed(digits));
   const standingsSets: ColumnSet<StandingRow>[] = [
     {

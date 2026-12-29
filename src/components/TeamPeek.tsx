@@ -57,6 +57,7 @@ export const TeamPeek: React.FC<Props> = ({ state, tid, onClose, onPlayer, onRos
           <div className="peek-row peek-row-head" aria-hidden="true">
             <span />
             <span>Player</span>
+            <span>GP</span>
             <span>KDA</span>
             <span>Impact</span>
             <span>Last 5</span>
@@ -66,8 +67,9 @@ export const TeamPeek: React.FC<Props> = ({ state, tid, onClose, onPlayer, onRos
             const now = seasonRow(p, state.season);
             return (
               <button type="button" className="peek-row" key={p.pid} onClick={() => onPlayer(p.pid)}>
-                <PlayerChip player={p} size={36} />
+                <PlayerChip player={p} size={38} />
                 <strong>{p.ign}</strong>
+                <span>{now.gp}</span>
                 <span>{now.gp > 0 ? now.kda.toFixed(1) : '—'}</span>
                 <span>{now.impact?.toFixed(0) ?? '—'}</span>
                 <FormDots results={getPlayerLastNStats(state, p.pid, 5).games.map((g) => (g.won ? 'W' : 'L'))} />
