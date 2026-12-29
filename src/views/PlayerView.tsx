@@ -48,7 +48,8 @@ import {
   getRatingColor,
   getRoleColor,
 } from '../utils/format';
-import { potMid, potRange, potText, REPORT_COST, reportProblem } from '../engine/scouting';
+import { potMid, potRange, potText } from '../engine/scouting';
+import { ScoutReportBody } from '../components/ScoutReport';
 import { getRoleAdaptStatus } from '../engine/roleAdaptation';
 import { bonusText, getYearsStarted } from '../engine/veterancy';
 import { OtherLifeCard } from '../components/OtherLifeCard';
@@ -894,18 +895,6 @@ function PlayerProfile({
                   {potText(state, player)}
                 </span>
                 {!potUncertain && <OvrDelta player={player} stat="pot" />}
-                {state.settings.realBudget && player.tid !== state.userTid && !state.settings.spectatorMode && (
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    style={{ display: 'block', marginTop: 4 }}
-                    disabled={Boolean(reportProblem(state, player))}
-                    title={reportProblem(state, player)}
-                    onClick={() => onScout(player.pid)}
-                  >
-                    Scout {formatMoney(REPORT_COST)}
-                  </button>
-                )}
               </div>
               <div style={{ textAlign: 'center' }}>
                 <div className="kpi-label">Peak</div>
@@ -991,6 +980,12 @@ function PlayerProfile({
 
       {tab === 'overview' && (
         <>
+          {player.tid !== -2 && (
+            <div className="card">
+              <div className="card-title">Scouting report</div>
+              <ScoutReportBody state={state} player={player} onScout={onScout} />
+            </div>
+          )}
           {mood && (
             <div className="card" style={{ fontSize: 13 }}>
               <strong>{mood.word}</strong>

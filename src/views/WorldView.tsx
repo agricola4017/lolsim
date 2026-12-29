@@ -52,12 +52,11 @@ export const WorldView: React.FC<WorldViewProps> = (props) => {
     path === 'ranking' || path === 'clash' || path === 'transfers' ? path : 'leagues';
   const playing = state.abroad?.season === state.season;
   const day = abroadDay(state);
-  const transferLive = state.phase === 'FREE_AGENCY';
   const tabs = [
     { id: 'leagues', label: 'Leagues', to: 'world' },
     { id: 'ranking', label: 'World ranking', to: 'world/ranking' },
     { id: 'clash', label: 'Midseason Clash', to: 'world/clash' },
-    { id: 'transfers', label: transferLive ? 'Transfers (Live)' : 'Transfers', to: 'world/transfers' },
+    { id: 'transfers', label: 'Moves', to: 'world/transfers' },
   ];
   return (
     <div className="stack">
@@ -79,13 +78,7 @@ export const WorldView: React.FC<WorldViewProps> = (props) => {
         ))}
       </div>
       {tab === 'transfers' ? (
-        <TransferMarketTab
-          state={state}
-          onNavigate={onNavigate}
-          onBuyout={(clubId, rivalPid) => props.onBuyoutAbroad?.(clubId, rivalPid)}
-          onSellAbroad={props.onSellAbroad}
-          onSelectPlayer={props.onSelectPlayer}
-        />
+        <TransferMarketTab state={state} onNavigate={onNavigate} onSelectPlayer={props.onSelectPlayer} />
       ) : tab === 'clash' ? (
         <ClashPage state={state} onNavigate={onNavigate} onSelectGame={onSelectGame} />
       ) : !playing ? (

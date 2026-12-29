@@ -138,6 +138,7 @@ import { draftPlayer } from './engine/draft';
 import { TradeOfferCards } from './components/TradeOfferCards';
 import { acceptTradeOffer, declineTradeOffer, takeStance } from './engine/tradeOffers';
 import { buyReport } from './engine/scouting';
+import { buyListed, sellToClub } from './engine/listings';
 import { PlaybookCard } from './components/round2/PlaybookCard';
 import { Round2Cards } from './components/round2/Round2Cards';
 import { KitchenTable } from './components/round2/KitchenTable';
@@ -1022,6 +1023,37 @@ export default function App({ boot }: { boot: BootResult }) {
           'trade',
           `SOLD ABROAD: ${player?.ign ?? 'Player'}`,
           `Transferred to ${res.clubName ?? 'abroad'} for $${res.fee}K.`,
+          userTeam.color
+        );
+      } else if (res.error) {
+        showToast('info', 'Transfer unavailable', res.error, '#dc3545');
+      }
+    });
+  };
+
+  const handleBuyListed = (pid: number) => {
+    const res = buyListed(state, state.userTid, pid);
+    if (res.ok) {
+      setState(res.state);
+      const arrived = res.state.players.find((p) => p.pid === pid);
+      if (arrived) {
+        showToast('signing', `SIGNED: ${arrived.ign}!`, `${userTeam.name} bought out ${arrived.ign}.`, userTeam.color);
+      }
+    } else if (res.error) {
+      showToast('info', 'Buyout unavailable', res.error, '#dc3545');
+    }
+  };
+
+  const handleSellHome = (pid: number, tid: number) => {
+    withOwnerConfirm([pid], () => {
+      const player = state.players.find((p) => p.pid === pid);
+      const res = sellToClub(state, pid, tid);
+      if (res.ok && res.fee !== undefined) {
+        setState(res.state);
+        showToast(
+          'trade',
+          `SOLD: ${player?.ign ?? 'Player'}`,
+          `Bought out by ${res.clubName} for $${res.fee}K.`,
           userTeam.color
         );
       } else if (res.error) {
@@ -2032,6 +2064,10 @@ export default function App({ boot }: { boot: BootResult }) {
               onQuickScoutPlayer={setQuickScoutPid}
               onBuyoutAbroad={handleBuyoutAbroad}
               onSellAbroad={handleSellAbroad}
+              onBuyListed={handleBuyListed}
+              onSellHome={handleSellHome}
+              onScout={(pid) => setState((prev) => buyReport(prev, pid))}
+              onScoutUpdate={(next) => setState(next)}
               onNavigate={navigate}
             />
           )}

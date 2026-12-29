@@ -38,10 +38,10 @@ export const MarketHero: React.FC<HeroProps> = ({ state, play, badge, onNavigate
     });
     const team = teamOf(state, state.userTid);
     rows.push({
-      label: 'Cross-region transfers',
-      detail: team.intlBuyoutSeason === state.season ? 'winter buyout used' : 'buyouts & international FAs',
+      label: 'Buyouts',
+      detail: team.intlBuyoutSeason === state.season ? 'overseas buyout used' : 'home and overseas, in free agency',
       status: 'optional',
-      open: () => onNavigate('world/transfers'),
+      open: () => onNavigate('free_agents'),
     });
   }
   const subParts = [

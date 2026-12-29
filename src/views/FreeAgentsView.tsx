@@ -4,6 +4,7 @@ import { marketLine } from '../engine/story/spot';
 import { useMemo, useState, type CSSProperties } from 'react';
 import {
   AlertCircle,
+  Binoculars,
   CheckCircle2,
   Compass,
   Handshake,
@@ -17,7 +18,9 @@ import {
 } from 'lucide-react';
 import { ArchetypeBadge } from '../components/ArchetypeBadge';
 import { FreeAgentCompare } from '../components/FreeAgentCompare';
-import { TransferMarketTab } from '../components/world/TransferMarketTab';
+import { BuyoutListing } from '../components/BuyoutListing';
+import { ScoutReportModal } from '../components/ScoutReport';
+import { ScoutTrips } from '../components/ScoutTrips';
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { PlayerLine } from '../components/PlayerLine';
 import { RegionPill } from '../components/RegionPill';
@@ -37,7 +40,9 @@ import {
   SCOUT_ADVISOR_COST,
   suggestSalaryRelief,
 } from '../engine/freeAgency';
-import { abroadTargets } from '../engine/transfers';
+import { hasBudget, spendable } from '../engine/budget';
+import { MarketEntry, marketEntries } from '../engine/market';
+import { habitsSettled, habitsOf } from '../engine/scoutReport';
 import { getContractRequest, getFaTrust } from '../engine/frontOffice';
 import { importCap, importsUnlimited, isResident, starterImportCount } from '../engine/imports';
 import { getTeamPayroll } from '../engine/league';
@@ -66,6 +71,8 @@ export interface FreeAgentsUiState {
   archetypeFilter: PlayerArchetype | 'ALL';
   affordableOnly: boolean;
   intlOnly: boolean;
+  /** Free agents, buyouts or both. */
+  source?: 'all' | 'free' | 'buyout';
   sortBy: FaSortKey;
   sortDesc: boolean;
   bonusDeals: boolean;
@@ -78,6 +85,7 @@ export const DEFAULT_FA_UI_STATE: Omit<FreeAgentsUiState, 'season' | 'slotId'> =
   archetypeFilter: 'ALL',
   affordableOnly: false,
   intlOnly: false,
+  source: 'all',
   sortBy: 'ovr',
   sortDesc: true,
   bonusDeals: false,
@@ -104,6 +112,13 @@ export interface FreeAgentsViewProps {
   onQuickScoutPlayer?: (pid: number) => void;
   onBuyoutAbroad?: (clubId: string, rivalPid: number) => void;
   onSellAbroad?: (pid: number, clubId: string) => void;
+  /** Buy a player a domestic club has up for buyout. */
+  onBuyListed?: (pid: number) => void;
+  /** Sell one of your players to a domestic club. */
+  onSellHome?: (pid: number, tid: number) => void;
+  onScout?: (pid: number) => void;
+  /** Apply a change made by the scouts, such as a scouting trip. */
+  onScoutUpdate?: (next: (state: LeagueState) => LeagueState) => void;
   onNavigate?: (target: string) => void;
 }
 
@@ -138,6 +153,37 @@ function requestBadgeText(req: ReturnType<typeof getContractRequest>): string | 
   return 'Wants: Playoffs';
 }
 
+/** Which club is selling, on a player who costs a fee. */
+function BuyoutMark({ entry }: { entry: MarketEntry }) {
+  return (
+    <span className="player-mark amber">
+      BUYOUT · {entry.club}
+      {entry.league ? ` (${entry.league})` : ''}
+    </span>
+  );
+}
+
+/** A hint of what the scouts know: a player's habits, or that nobody has looked. */
+function HabitMark({ state, player }: { state: LeagueState; player: Player }) {
+  const habits = habitsOf(player);
+  if (habits.length === 0) {
+    return habitsSettled(state, player) ? null : (
+      <span className="player-mark" style={{ color: 'var(--text-muted)' }} title="Habits unknown until scouted">
+        ?
+      </span>
+    );
+  }
+  return (
+    <>
+      {habits.map(({ trait, playsLike }) => (
+        <span key={trait.id} className={`player-mark ${trait.good ? 'green' : 'red'}`} title={`${trait.desc}: plays like ${playsLike}`}>
+          {trait.name}
+        </span>
+      ))}
+    </>
+  );
+}
+
 export function FreeAgentsView({
   state,
   uiState,
@@ -153,6 +199,10 @@ export function FreeAgentsView({
   onQuickScoutPlayer,
   onBuyoutAbroad,
   onSellAbroad,
+  onBuyListed,
+  onSellHome,
+  onScout,
+  onScoutUpdate,
   onNavigate,
 }: FreeAgentsViewProps) {
   const [localUi, setLocalUi] = useState<FreeAgentsUiState>(() => ({
@@ -176,27 +226,18 @@ export function FreeAgentsView({
     sortBy,
     sortDesc,
     bonusDeals,
+    source = 'all',
   } = ui;
 
   const [comparePid, setComparePid] = useState<number | null>(null);
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
-  const [marketTab, setMarketTab] = useState<'free_agents' | 'transfers'>('free_agents');
+  const [reportPid, setReportPid] = useState<number | null>(null);
   const [blockedPlan, setBlockedPlan] = useState<{
     targetName: string;
     targetRole: Role;
     ask: number;
     relief: SalaryReliefPlan;
   } | null>(null);
-
-  const transferWindowOpen = state.phase === 'FREE_AGENCY';
-  const totalPoolCount = useMemo(
-    () => state.players.filter((p) => p.tid === -1).length,
-    [state.players]
-  );
-  const availableTransferCount = useMemo(
-    () => (transferWindowOpen ? abroadTargets(state).filter((t) => t.available).length : 0),
-    [state, transferWindowOpen]
-  );
 
   const userTeam = state.teams.find((t) => t.tid === state.userTid);
   const unlimitedImports = importsUnlimited(state);
@@ -279,25 +320,35 @@ export function FreeAgentsView({
       .sort((a, b) => b.ratings.ovr - a.ratings.ovr);
   }, [state.players, state.phase, state.userTid, state.season]);
 
+  const entries = useMemo(() => marketEntries(state), [state]);
+  const buyoutCount = entries.filter((e) => e.kind !== 'free').length;
+
   const freeAgents = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = state.players
-      .filter((p) => p.tid === -1)
-      .map((p) => {
-        const demand = askingPrice(state, p);
+    const list = entries
+      .map((entry) => {
+        const p = entry.player;
+        const free = entry.kind === 'free';
+        const demand = { amount: entry.salary, years: entry.years };
         const value = calcPlayerValue(p);
         const affordable = capType === 'none' || payroll + demand.amount <= salaryCap;
         const metrics = getPrevSeasonMetrics(state, p);
-        const request = getContractRequest(state, p);
-        const odds = faSigningChance(state, p);
-        return { player: p, demand, value, affordable, metrics, request, odds };
+        const request = free ? getContractRequest(state, p) : undefined;
+        const odds = free ? faSigningChance(state, p) : undefined;
+        return { entry, player: p, demand, value, affordable, metrics, request, odds };
       })
-      .filter(({ player, affordable }) => {
+      .filter(({ entry, player, affordable }) => {
+        if (source === 'free' && entry.kind !== 'free') return false;
+        if (source === 'buyout' && entry.kind === 'free') return false;
         if (q && !player.ign.toLowerCase().includes(q)) return false;
         if (roleFilter !== 'ALL' && player.role !== roleFilter) return false;
         if (archetypeFilter !== 'ALL' && player.archetype !== archetypeFilter) return false;
         if (affordableOnly && !affordable) return false;
-        if (intlOnly && !player.fromAbroad) return false;
+        // A buyout also needs the fee in cash
+        if (affordableOnly && entry.kind !== 'free' && hasBudget(state) && spendable(state, state.userTid) < entry.fee + entry.salary) {
+          return false;
+        }
+        if (intlOnly && !player.fromAbroad && entry.kind !== 'abroad') return false;
         return true;
       });
 
@@ -314,7 +365,7 @@ export function FreeAgentsView({
           diff = a.player.age - b.player.age;
           break;
         case 'ask':
-          diff = a.demand.amount - b.demand.amount;
+          diff = a.demand.amount + a.entry.fee - (b.demand.amount + b.entry.fee);
           break;
         case 'value':
           diff = a.value - b.value;
@@ -329,6 +380,8 @@ export function FreeAgentsView({
     return list;
   }, [
     state,
+    entries,
+    source,
     search,
     roleFilter,
     archetypeFilter,
@@ -355,7 +408,9 @@ export function FreeAgentsView({
   const shownImpacts = useMemo(() => {
     const map = new Map<number, ReturnType<typeof projectRosterWithTargets>>();
     for (const row of shown) {
-      map.set(row.player.pid, projectRosterWithTargets(state, [row.player.pid], { bonusDeals }));
+      if (row.entry.kind === 'free') {
+        map.set(row.player.pid, projectRosterWithTargets(state, [row.player.pid], { bonusDeals }));
+      }
     }
     return map;
   }, [shown, state, bonusDeals]);
@@ -405,6 +460,11 @@ export function FreeAgentsView({
         text: res.error ?? `Unable to ${isResign ? 're-sign' : 'sign'} ${p.ign}.`,
       });
     }
+  };
+
+  const buyOutEntry = (entry: MarketEntry) => {
+    if (entry.kind === 'abroad') onBuyoutAbroad?.(entry.clubId!, entry.player.pid);
+    else onBuyListed?.(entry.player.pid);
   };
 
   const handlePromiseToggle = (p: Player) => {
@@ -466,53 +526,6 @@ export function FreeAgentsView({
         </div>
       </div>
 
-      {/* Market Tabs: Free Agents | Transfers (Live) */}
-      {onBuyoutAbroad && onNavigate && (
-        <div className="tabs" role="tablist" aria-label="Market">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={marketTab === 'free_agents'}
-            className={`tab-btn${marketTab === 'free_agents' ? ' active' : ''}`}
-            onClick={() => setMarketTab('free_agents')}
-          >
-            Free Agents ({totalPoolCount})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={marketTab === 'transfers'}
-            className={`tab-btn${marketTab === 'transfers' ? ' active' : ''}`}
-            onClick={() => setMarketTab('transfers')}
-          >
-            {transferWindowOpen ? 'Transfers (Buy & Sell)' : 'Transfers'}
-            {transferWindowOpen && (
-              <span
-                className="badge"
-                style={{
-                  marginLeft: 6,
-                  background: 'var(--accent-green)',
-                  color: '#fff',
-                  fontSize: 10,
-                }}
-              >
-                LIVE · {availableTransferCount}
-              </span>
-            )}
-          </button>
-        </div>
-      )}
-
-      {marketTab === 'transfers' && onBuyoutAbroad && onNavigate ? (
-        <TransferMarketTab
-          state={state}
-          onNavigate={onNavigate}
-          onBuyout={onBuyoutAbroad}
-          onSellAbroad={onSellAbroad}
-          onSelectPlayer={onSelectPlayer}
-        />
-      ) : (
-        <>
       {/* Multi-Day FA Window & Club Trust Banner */}
       {(fa || trust < 70) && (
         <div
@@ -671,7 +684,7 @@ export function FreeAgentsView({
         <div className="kpi-tile desktop-only-table">
           <div className="kpi-label">Available Pool</div>
           <div className="kpi-val">
-            {state.players.filter((p) => p.tid === -1).length}
+            {entries.length}
           </div>
           <div className="kpi-sub">{freeAgents.length} shown with filters</div>
         </div>
@@ -1354,20 +1367,24 @@ export function FreeAgentsView({
         </div>
       )}
 
-      {state.phase === 'FREE_AGENCY' && onNavigate && (
-        <div className="card row-wrap" style={{ justifyContent: 'space-between', fontSize: 13 }}>
-          <span>
-            <strong>Winter Transfer Window open</strong> — scout &amp; buy out starters from LCK,
-            LPL, LEC &amp; PCS.
-          </span>
-          <button
-            type="button"
-            className="btn btn-sm btn-primary"
-            onClick={() => onNavigate('world/transfers')}
-          >
-            Open Transfer Market ›
-          </button>
-        </div>
+      {state.phase === 'FREE_AGENCY' && buyoutCount > 0 && (
+        <p className="preview-sub" style={{ margin: 0 }}>
+          {buyoutCount} {buyoutCount === 1 ? 'player' : 'players'} on this list can be bought out for a fee, from
+          clubs here and in LCK, LPL, LEC and PCS. You can buy one from each side per offseason.
+        </p>
+      )}
+
+      {onScoutUpdate && !state.settings.spectatorMode && (
+        <ScoutTrips state={state} onSend={onScoutUpdate} onOpenReport={setReportPid} />
+      )}
+
+      {onSellHome && (
+        <BuyoutListing
+          state={state}
+          onSellHome={onSellHome}
+          onSellAbroad={onSellAbroad}
+          onSelectPlayer={onSelectPlayer}
+        />
       )}
 
       {weakest && (
@@ -1428,6 +1445,18 @@ export function FreeAgentsView({
               ))}
             </select>
           </div>
+          {buyoutCount > 0 && (
+            <select
+              className="select"
+              value={source}
+              onChange={(e) => patchUi({ source: e.target.value as FreeAgentsUiState['source'] })}
+              aria-label="Free agents or buyouts"
+            >
+              <option value="all">Free and buyout</option>
+              <option value="free">Free agents</option>
+              <option value="buyout">Buyouts</option>
+            </select>
+          )}
           <details className="filters">
             <summary className="btn btn-sm">Sort and filter</summary>
             <div className="row-wrap" style={{ marginTop: 8 }}>
@@ -1536,7 +1565,8 @@ export function FreeAgentsView({
                   </td>
                 </tr>
               ) : (
-                shown.map(({ player: p, demand, value, affordable, metrics, request, odds }) => {
+                shown.map(({ entry, player: p, demand, value, affordable, metrics, request, odds }) => {
+                  const buyout = entry.kind !== 'free';
                   const hardCapBlocked = capType === 'hard' && !affordable;
                   const imp = shownImpacts.get(p.pid);
                   const inCart = cartSet.has(p.pid);
@@ -1549,10 +1579,14 @@ export function FreeAgentsView({
                           <PlayerAvatar avatar={p.avatar} size={28} />
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                             <div className="cell-inline" style={{ gap: 4 }}>
-                              <button className="player-link" data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>
+                              <button
+                                className="player-link"
+                                data-pid={p.pid}
+                                onClick={() => (entry.kind === 'abroad' ? setReportPid(p.pid) : onSelectPlayer(p.pid))}
+                              >
                                 {p.ign}
                               </button>
-                              {onQuickScoutPlayer && (
+                              {onQuickScoutPlayer && entry.kind !== 'abroad' && (
                                 <button
                                   type="button"
                                   onClick={() => onQuickScoutPlayer(p.pid)}
@@ -1578,6 +1612,8 @@ export function FreeAgentsView({
                                 </span>
                               )}
                               <Who player={p} />
+                              {buyout && <BuyoutMark entry={entry} />}
+                              <HabitMark state={state} player={p} />
                             </div>
                             <span className="market-line">{marketLine(state, p)}</span>
                             <div className="row-wrap" style={{ gap: 4 }}>
@@ -1591,7 +1627,7 @@ export function FreeAgentsView({
                                   {reqLabel}
                                 </span>
                               )}
-                              {odds.chance < 100 && (
+                              {odds && odds.chance < 100 && (
                                 <span
                                   className="badge"
                                   title={odds.reasons.join(' · ')}
@@ -1687,8 +1723,10 @@ export function FreeAgentsView({
                               : undefined,
                         }}
                       >
+                        {buyout && <div>{formatMoney(entry.fee)} fee +</div>}
                         <div>{formatMoney(demand.amount)} / {demand.years}yr</div>
                         {(() => {
+                          if (buyout) return null;
                           const rel = suggestSalaryRelief(state, demand.amount, { replaceRoles: [p.role] });
                           if (rel.need <= 0) return null;
                           return (
@@ -1706,6 +1744,29 @@ export function FreeAgentsView({
                         })()}
                       </td>
                       <td>
+                        {buyout ? (
+                          <div className="fa-actions-row">
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-success"
+                              disabled={Boolean(entry.problem)}
+                              title={entry.problem ?? `Buy out ${p.ign} for ${formatMoney(entry.fee)}`}
+                              onClick={() => buyOutEntry(entry)}
+                            >
+                              <UserPlus size={12} />
+                              Buy out
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm fa-icon-btn"
+                              aria-label={`Scouting report on ${p.ign}`}
+                              title="Scouting report"
+                              onClick={() => setReportPid(p.pid)}
+                            >
+                              <Binoculars size={13} />
+                            </button>
+                          </div>
+                        ) : (
                         <div className="fa-actions-row">
                           <button
                             type="button"
@@ -1748,6 +1809,15 @@ export function FreeAgentsView({
                           <button
                             type="button"
                             className="btn btn-sm fa-icon-btn"
+                            aria-label={`Scouting report on ${p.ign}`}
+                            title="Scouting report"
+                            onClick={() => setReportPid(p.pid)}
+                          >
+                            <Binoculars size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm fa-icon-btn"
                             aria-label={`Compare ${p.ign} with your ${p.role}`}
                             onClick={() => setComparePid(p.pid)}
                             title={`Compare with your ${p.role}`}
@@ -1755,6 +1825,7 @@ export function FreeAgentsView({
                             <Scale size={13} />
                           </button>
                         </div>
+                        )}
                       </td>
                     </tr>
                   );
@@ -1785,7 +1856,8 @@ export function FreeAgentsView({
             No free agents match the current filters.
           </div>
         ) : (
-          shown.map(({ player: p, demand, value, affordable, metrics, request, odds }) => {
+          shown.map(({ entry, player: p, demand, value, affordable, metrics, request, odds }) => {
+            const buyout = entry.kind !== 'free';
             const hardCapBlocked = capType === 'hard' && !affordable;
             const imp = shownImpacts.get(p.pid);
             const inCart = cartSet.has(p.pid);
@@ -1799,6 +1871,8 @@ export function FreeAgentsView({
                   <>
                     <Who player={p} />
                     <RegionPill region={p.region} />
+                    {buyout && <BuyoutMark entry={entry} />}
+                    <HabitMark state={state} player={p} />
                     {p.fromAbroad && (
                       <span className="player-mark blue">INTL · {p.fromAbroad.league}</span>
                     )}
@@ -1814,7 +1888,7 @@ export function FreeAgentsView({
                 stats={
                   <span className="roster-cols">
                     {(columns === 'Price'
-                      ? [formatMoney(demand.amount), `${demand.years}yr`, `${odds.chance}%`]
+                      ? [formatMoney(demand.amount), `${demand.years}yr`, odds ? `${odds.chance}%` : formatMoney(entry.fee)]
                       : columns === 'Form'
                         ? [metrics?.kda ?? '—', metrics?.impact ?? '—', metrics?.dpm ?? '—']
                         : [value.toFixed(1), p.age, potText(state, p)]
@@ -1839,12 +1913,13 @@ export function FreeAgentsView({
                       {reqLabel}
                     </span>
                   )}
-                  {odds.chance < 100 && (
+                  {odds && odds.chance < 100 && (
                     <span className="badge" style={{ fontSize: 10.5, background: 'var(--row-danger)', color: 'var(--accent-red)' }}>
                       {odds.chance}% odds
                     </span>
                   )}
                   {(() => {
+                    if (buyout) return null;
                     const rel = suggestSalaryRelief(state, demand.amount, { replaceRoles: [p.role] });
                     if (rel.need <= 0) return null;
                     return (
@@ -1909,6 +1984,34 @@ export function FreeAgentsView({
                   </span>
                 </div>
 
+                <button
+                  type="button"
+                  className="btn"
+                  style={{ width: '100%', minHeight: 44, marginTop: 10 }}
+                  onClick={() => setReportPid(p.pid)}
+                >
+                  <Binoculars size={14} />
+                  Scouting report
+                </button>
+                {buyout ? (
+                  <>
+                    <p style={{ margin: '10px 0 0', fontSize: 13 }}>
+                      {formatMoney(entry.fee)} fee, then {formatMoney(demand.amount)}/yr for {demand.years}yr.
+                      {entry.problem && <span className="preview-sub"> {entry.problem}</span>}
+                    </p>
+                    <button
+                      type="button"
+                      className="btn btn-success"
+                      style={{ width: '100%', minHeight: 44, marginTop: 8 }}
+                      disabled={Boolean(entry.problem)}
+                      onClick={() => buyOutEntry(entry)}
+                    >
+                      <UserPlus size={14} />
+                      Buy out
+                    </button>
+                  </>
+                ) : (
+                  <>
                 <div
                   style={{
                     display: 'grid',
@@ -1963,15 +2066,19 @@ export function FreeAgentsView({
                     Compare
                   </button>
                 </div>
-                <button
-                  type="button"
-                  className="btn"
-                  data-hover-pid={p.pid}
-                  style={{ width: '100%', minHeight: 44, marginTop: 8 }}
-                  onClick={() => onSelectPlayer(p.pid)}
-                >
-                  Full page
-                </button>
+                  </>
+                )}
+                {entry.kind !== 'abroad' && (
+                  <button
+                    type="button"
+                    className="btn"
+                    data-hover-pid={p.pid}
+                    style={{ width: '100%', minHeight: 44, marginTop: 8 }}
+                    onClick={() => onSelectPlayer(p.pid)}
+                  >
+                    Full page
+                  </button>
+                )}
               </PlayerLine>
             );
           })
@@ -1979,7 +2086,15 @@ export function FreeAgentsView({
       </div>
 
       {more}
-        </>
+
+      {onScout && (
+        <ScoutReportModal
+          state={state}
+          pid={reportPid}
+          onScout={onScout}
+          onClose={() => setReportPid(null)}
+          onSelectPlayer={onSelectPlayer}
+        />
       )}
 
       {comparePid !== null && (

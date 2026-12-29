@@ -240,6 +240,7 @@ function executeAbroadBuyoutInPlace(
       },
     };
     state.players.push(arriving);
+    if (state.scouted?.includes(starter.pid)) state.scouted = [...state.scouted, freshPid];
   }
 
   arriving.contract = { amount, exp: firstContractSeason(state) + years - 1 };
@@ -399,6 +400,7 @@ export function openWinterMarket(state: LeagueState): void {
         pids: [freshPid],
       });
       state.players.push(fa);
+      if (state.scouted?.includes(starter.pid)) state.scouted = [...state.scouted, freshPid];
     }
 
     const rep = generatePlayer({

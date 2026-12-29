@@ -73,7 +73,7 @@ export function buildPlayerActions(
     const list: PlayerAction[] = [];
     if (club) list.push({ label: `Open ${club.name}`, primary: true, run: go(`world/${club.id}`) });
     if (state.phase === 'FREE_AGENCY') {
-      list.push({ label: 'Winter Market', run: go('world/transfers') });
+      list.push({ label: 'Free agency', run: go('free_agents') });
     }
     return list;
   }

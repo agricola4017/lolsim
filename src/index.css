@@ -4054,3 +4054,13 @@ span.ctable-num { padding: 3px 4px; border-radius: 4px; }
 .ctable-leaders { display: block; color: var(--text-muted); }
 .ctable-action { display: flex; justify-content: flex-end; }
 @media (hover: none) { [data-pid], [data-press-pid], [data-hover-pid] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } }
+
+/* Scouting reports and buyout bids */
+.scout-good { color: var(--accent-green); }
+.scout-bad { color: var(--accent-red); }
+.scout-habit { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; }
+.scout-habit > span:last-child { white-space: nowrap; font-weight: 700; }
+.scout-pick, .scout-bid { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; padding: 8px 0; border-top: 1px solid var(--border); }
+.scout-pick { background: none; border-width: 1px 0 0; border-style: solid; border-color: var(--border); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.scout-pick > span { min-width: 0; }
+.scout-verdict { display: block; }

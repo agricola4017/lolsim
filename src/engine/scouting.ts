@@ -2,11 +2,11 @@ import { LeagueState, Player } from '../types';
 import { ACADEMY_LEVELS, ACADEMY_TID, academyLevel } from './academy';
 import { canAfford, hasBudget } from './budget';
 import { cloneState } from './cloneState';
-import { isTraitKnown } from './traits';
+import { ensureTraits, isTraitKnown } from './traits';
 
 /**
  * Under a real budget, POT is an estimate. Other clubs' players carry a wider hidden error, your own
- * narrow as they play, and a scouting report narrows one player and may turn up a hidden trait.
+ * narrow as they play, and a scouting report narrows one player and shows their hidden habits.
  * Display uses the single median estimate from `potRange` via `potText`.
  */
 
@@ -52,22 +52,38 @@ export function potMid(state: LeagueState, player: Player): number {
   return (low + high) / 2;
 }
 
+/** Free in a league without a budget. */
+export const reportCost = (state: LeagueState) => (hasBudget(state) ? REPORT_COST : 0);
+
 export function reportProblem(state: LeagueState, player: Player): string | undefined {
-  if (!hasBudget(state)) return 'This league has no budget to pay scouts from.';
   if (player.tid === state.userTid) return 'You watch your own players already.';
   if (state.scouted?.includes(player.pid)) return 'Already scouted.';
-  if (!canAfford(state, state.userTid, REPORT_COST)) return 'Not enough cash.';
+  if (hasBudget(state) && !canAfford(state, state.userTid, REPORT_COST)) return 'Not enough cash.';
   return undefined;
 }
 
+/** Every copy of a player: the league's own record and, for a starter abroad, the club's. */
+const copiesOf = (state: LeagueState, pid: number): Player[] => [
+  ...state.players.filter((p) => p.pid === pid),
+  ...(state.internationalRivals ?? []).flatMap((r) => r.starters).filter((p) => p.pid === pid),
+];
+
+/** Mark a player as scouted and show every habit they have. Mutates the state. */
+export function revealPlayer(state: LeagueState, pid: number): void {
+  if (!state.scouted?.includes(pid)) state.scouted = [...(state.scouted ?? []), pid];
+  for (const player of copiesOf(state, pid)) {
+    ensureTraits(player);
+    for (const trait of player.traits!) {
+      if (!isTraitKnown(player, trait)) trait.revealed = true;
+    }
+  }
+}
+
 export function buyReport(state: LeagueState, pid: number): LeagueState {
-  const target = state.players.find((p) => p.pid === pid);
+  const target = copiesOf(state, pid)[0];
   if (!target || reportProblem(state, target)) return state;
   const next = cloneState(state);
-  const player = next.players.find((p) => p.pid === pid)!;
-  next.teams.find((t) => t.tid === next.userTid)!.cash -= REPORT_COST;
-  next.scouted = [...(next.scouted ?? []), pid];
-  const hidden = player.traits?.find((t) => !isTraitKnown(player, t));
-  if (hidden) hidden.revealed = true;
+  next.teams.find((t) => t.tid === next.userTid)!.cash -= reportCost(next);
+  revealPlayer(next, pid);
   return next;
 }

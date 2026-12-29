@@ -412,7 +412,7 @@ describe('FA Trust, appeal balancing, contract requests, cart projections & advi
     expect(brief[0].reason).toContain('bot-lane');
     expect(brief[0].reason).toContain('Rebuild');
 
-    // Render FreeAgentsView with Transfers (Live) tab, Outlook, Why reasoning, and Need +$ delta
+    // Render FreeAgentsView with buyouts in the list, Outlook, Why reasoning, and Need +$ delta
     s.settings.capType = 'hard';
     s.settings.salaryCap = 1200;
     const html = renderToStaticMarkup(
@@ -425,7 +425,7 @@ describe('FA Trust, appeal balancing, contract requests, cart projections & advi
         onNavigate: () => {},
       })
     );
-    expect(html).toContain('Transfers (Buy &amp; Sell)');
+    expect(html).not.toContain('Transfers (Buy &amp; Sell)');
     expect(html).toContain('1-Year Outlook');
     expect(html).toContain('3-Year Outlook');
     expect(html).toContain('5-Year Outlook');

@@ -89,6 +89,7 @@ import {
   STARTING_CASH,
 } from './budget';
 import { runAiBuyouts } from './buyouts';
+import { clearListings, openListings, runAiListedBuyouts } from './listings';
 import { honourChampion, openChapter } from './dynasty';
 import { withSeed } from '../utils/seededRandom';
 import {
@@ -2412,6 +2413,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     rivalsGoFirst(next);
     eventsFreeAgencyOpen(next, eventTools);
     openWinterMarket(next);
+    openListings(next);
     return next;
   }
 
@@ -2424,6 +2426,8 @@ export function advancePhase(state: LeagueState): LeagueState {
     settleIntlBid(next);
     rivalsFinish(next);
     runAiCrossRegionBuyouts(next);
+    runAiListedBuyouts(next);
+    clearListings(next);
     runAiOffseasonSignings(next);
     settleFreeAgencyPromises(next);
 

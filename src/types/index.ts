@@ -325,6 +325,8 @@ export interface Player {
   /** An analyst's guess about a young player, not always right. */
   /** How much more the next contract demand asks for after last season's awards, as a share. */
   awardRaise?: number;
+  /** Season whose free agency the club has this player up for buyout. */
+  listedSeason?: number;
   /** Season in which the player narrowly missed an award: less happy, better odds of a good year. */
   snubbedSeason?: number;
   /** Season an All-League player on a struggling team asked for help. */
@@ -757,6 +759,8 @@ export interface Team {
   bailedOut?: boolean;
   /** Season in which the club used its one buyout. */
   buyoutSeason?: number;
+  /** Season in which the club bought its one listed player. */
+  listBuyoutSeason?: number;
   /** Season in which the club used its one cross-region winter buyout. */
   intlBuyoutSeason?: number;
   /** The style the club plays when no game plan is set. */
@@ -1640,6 +1644,15 @@ export interface SeasonChronicle {
   entries: Pick<Storyline, 'kind' | 'headline' | 'line' | 'tids' | 'pids'>[];
 }
 
+/** What the scouts are sent to look for. */
+export type ScoutBrief = 'ready' | 'big_games' | 'lane' | 'fight' | 'macro' | 'raw' | 'bargain';
+
+export interface ScoutTrip {
+  brief: ScoutBrief;
+  role: Role | 'ANY';
+  pids: number[];
+}
+
 export interface LeagueState {
   chronicle?: SeasonChronicle[];
   /** Set once a league from before nicknames has had them handed out. */
@@ -1706,6 +1719,8 @@ export interface LeagueState {
   kidOffer?: { season: number; pid: number; tid: number };
   /** Players the user has bought a scouting report on. */
   scouted?: number[];
+  /** Scouting trips sent in the latest window, with the players each turned up. */
+  scoutTrips?: { window: string; trips: ScoutTrip[] };
   owner?: OwnerState;
   meta?: MetaState;
   heirlooms?: Heirloom[];
