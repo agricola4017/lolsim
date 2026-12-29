@@ -1057,6 +1057,12 @@ textarea {
   justify-content: center;
   letter-spacing: 0.4px;
 }
+/* getRoleColor names these, and white badge text needs a fill behind it */
+.role-badge.text-amber-300 { background: #d97706; }
+.role-badge.text-emerald-300 { background: #059669; }
+.role-badge.text-blue-300 { background: #2563eb; }
+.role-badge.text-rose-300 { background: #dc2626; }
+.role-badge.text-purple-300, .role-badge.text-violet-300 { background: #7c3aed; }
 .skill-badge {
   background: var(--bg-surface-alt);
   border: 1px solid var(--border-strong);
