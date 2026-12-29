@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createNewLeague, simNextDay, simToPhaseEnd } from '../league';
 import { getPlayerDevStatus, getYearOdds } from '../archetypes';
-import { benchPlayers, FRESH_SHARE, playoffWear, workload } from '../workload';
+import { benchPlayers, FRESH_SHARE, inPlayoffs, playoffWear, workload } from '../workload';
 
 const toPlayoffs = (subsDropped: number) => {
   const state = createNewLeague({ userTid: 0 });
@@ -26,8 +26,10 @@ describe('bench depth', () => {
       expect(playoffWear(state, p)).toBeGreaterThan(0.02);
       expect(playoffWear(state, p)).toBeLessThanOrEqual(0.075);
     }
-    expect(state.events.some((e) => e.id === `worn-${state.season}`)).toBe(true);
-    expect(state.wornLog).toHaveLength(5);
+    // The news and the season review only mention it if the club made the playoffs
+    const played = inPlayoffs(state, 0);
+    expect(state.events.some((e) => e.id === `worn-${state.season}`)).toBe(played);
+    expect(state.wornLog ?? []).toHaveLength(played ? 5 : 0);
   });
 
   it('keeps a club with two subs close to fresh', () => {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { restRuleOn, seasonLength, SUBS_NEEDED, wearPercent, workload, FRESH_SHARE } from '../engine/workload';
+import { inPlayoffs, restRuleOn, seasonLength, SUBS_NEEDED, wearPercent, workload, FRESH_SHARE } from '../engine/workload';
 import { LeagueState } from '../types';
 
 /** Warns the user when their bench is too thin, or a starter is playing enough to be worn for the playoffs. */
@@ -7,7 +7,7 @@ export const BenchDepthCard: React.FC<{ state: LeagueState; onNavigate: (view: s
   if (state.settings.spectatorMode) return null;
   const { phase } = state;
   const building = phase === 'PRESEASON' || phase === 'FREE_AGENCY' || phase === 'REGULAR_SEASON';
-  if (!building && phase !== 'PLAYOFFS') return null;
+  if (!building && !(phase === 'PLAYOFFS' && inPlayoffs(state, state.userTid))) return null;
 
   const roster = state.players.filter((p) => p.tid === state.userTid);
   const subs = Math.max(0, roster.length - 5);

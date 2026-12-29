@@ -63,9 +63,12 @@ export function overWorked(state: LeagueState, player: Player): boolean {
   return total >= 2 && (played + 1) / (total + 1) > FRESH_SHARE;
 }
 
+export const inPlayoffs = (state: LeagueState, tid: number): boolean =>
+  state.playoffs.some((s) => s.highSeedTid === tid || s.lowSeedTid === tid);
+
 /** Note which of the user's players go into the playoffs worn, and tell them. Mutates. */
 export function noteWear(state: LeagueState): void {
-  if (!restRuleOn(state) || state.settings.spectatorMode) return;
+  if (!restRuleOn(state) || state.settings.spectatorMode || !inPlayoffs(state, state.userTid)) return;
   const worn = state.players
     .filter((p) => p.tid === state.userTid)
     .map((p) => ({ p, ...workload(state, p) }))
