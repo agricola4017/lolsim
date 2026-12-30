@@ -172,7 +172,8 @@ export function regularLineup(
     }
   }
 
-  return out.map((p) => tire(p, regularFreshness(p)));
+  // Tired from the last few matches, and worn from too many over the season
+  return out.map((p) => tire(p, regularFreshness(p) * (1 - workload(state, p).wear)));
 }
 
 /** A match has been played: drop the calls made for it, and for any day before. */

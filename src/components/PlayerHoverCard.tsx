@@ -517,7 +517,7 @@ export const PlayerHoverCard: React.FC<{ state: LeagueState; routeKey?: string }
             {summary.mood && <span className="phc-pill">{summary.mood}</span>}
             {summary.fatigue !== undefined && summary.fatigue >= 40 && (
               <span className={`phc-pill ${summary.fatigue >= 56 ? 'red' : 'amber'}`}>
-                {summary.fatigue >= 56 ? 'Tired' : 'Worn'}
+                {summary.fatigue >= 56 ? 'Tired' : 'Tiring'}
               </span>
             )}
             {summary.streak && (

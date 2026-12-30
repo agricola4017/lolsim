@@ -1,7 +1,7 @@
 import { LeagueState, Player, ROLES } from '../types';
 import { cloneState } from './cloneState';
 import { calcTeamOvr, getTeamStarters } from './ratings';
-import { FRESH_SHARE, regularGames, restRuleOn, seasonLength, wearFor } from './workload';
+import { freshMatches, regularGames, restRuleOn, seasonLength, wearFor } from './workload';
 
 /**
  * When a club rests its starters. Coaches rest people together, on a few rest days, so that the
@@ -120,7 +120,7 @@ export function restPlan(state: LeagueState, tid: number, starters: Player[]): R
   if (!restRuleOn(state) || fixtures.length === 0) return { fixtures, rests, over };
 
   const planned = Math.floor(seasonLength(state, tid) * PLAY_SHARE);
-  const limit = Math.floor(seasonLength(state, tid) * FRESH_SHARE);
+  const season = seasonLength(state, tid);
   const owed = starters
     .map((p) => {
       const played = regularGames(p, state.season);
@@ -148,6 +148,7 @@ export function restPlan(state: LeagueState, tid: number, starters: Player[]): R
   for (const o of owed) {
     const sat = fixtures.filter((f) => rests.get(f.day)!.get(o.p.pid) !== undefined).length;
     const end = o.played + fixtures.length - sat;
+    const limit = freshMatches(season, o.p.ratings.stamina);
     if (end > limit) over.set(o.p.pid, end - limit);
   }
   return { fixtures, rests, over };
@@ -168,12 +169,11 @@ export function onCourseToWear(state: LeagueState, tid: number): Course[] {
   const starters = getTeamStarters(state.players, tid);
   const { over } = restPlan(state, tid, starters);
   const total = seasonLength(state, tid);
-  const limit = Math.floor(total * FRESH_SHARE);
   return starters
     .filter((p) => over.has(p.pid))
     .map((player) => {
-      const end = limit + over.get(player.pid)!;
-      return { player, end, total, wear: wearFor(end / total, player.ratings.stamina) };
+      const end = freshMatches(total, player.ratings.stamina) + over.get(player.pid)!;
+      return { player, end, total, wear: wearFor(end, total, player.ratings.stamina) };
     })
     .filter((c) => c.wear > 0)
     .sort((a, b) => b.wear - a.wear);

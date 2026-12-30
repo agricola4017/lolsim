@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { expectedFive, firstFive } from '../engine/expectedFive';
 import { coachesOff, isAway, Level, restCall, restPlan, setRestCall } from '../engine/restPlan';
+import { wearPercent, workload } from '../engine/workload';
 import { LeagueState, Player, ROLES } from '../types';
 
 const LEVEL_TEXT: Record<Level, string> = { strong: 'Strong', even: 'Even', weak: 'Weak' };
@@ -78,13 +79,16 @@ export const RestPlanCard: React.FC<{
                 const sub = out.get(p.pid);
                 const noSub = call === true && !sub;
                 const tired = index === 0 && (p.fatigue ?? 0) >= 40;
+                const worn = wearPercent(workload(state, p).wear);
                 const note = away
                   ? 'Out'
                   : rests && sub
                     ? `${sub.ign} on`
                     : noSub
                       ? 'No sub free'
-                      : tired
+                      : worn > 0
+                        ? `Worn −${worn}%`
+                        : tired
                         ? `${Math.round(p.fatigue!)}% tired`
                         : 'Plays';
                 return (

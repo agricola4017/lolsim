@@ -2285,7 +2285,7 @@ function warnThinBench(state: LeagueState): void {
     season: state.season,
     day: state.day,
     type: 'league',
-    text: `Thin bench: ${subs <= 0 ? 'no substitutes' : 'one substitute'}. Starters who play more than 8 of every 10 matches are weaker in the playoffs, so sign ${SUBS_NEEDED - Math.max(0, subs)} more.`,
+    text: `Thin bench: ${subs <= 0 ? 'no substitutes' : 'one substitute'}. Starters who play more matches than their stamina allows play worse, so sign ${SUBS_NEEDED - Math.max(0, subs)} more.`,
     tids: [state.userTid],
   });
 }

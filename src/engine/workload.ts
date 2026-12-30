@@ -1,14 +1,28 @@
 import { GameRecord, LeagueState, Player, ROLES } from '../types';
 
 /**
- * Playing too much of the regular season costs skill in the playoffs, so a club needs a bench it
- * can rotate. Also who counts as that bench, for the season review and Sixth Man of the Year.
+ * Playing too much of the regular season costs skill, then and in the playoffs, so a club needs a
+ * bench it can rotate. How much is too much depends on stamina. Also who counts as that bench, for
+ * the season review and Sixth Man of the Year.
  */
 
-/** Share of the club's regular-season matches a player can play and still be fresh for the playoffs. */
+/** Share of the club's regular-season matches a player of average stamina can play and stay fresh. */
 export const FRESH_SHARE = 0.8;
-/** Playoff skill lost by a player of average stamina who played every regular-season match. */
-export const MAX_WEAR = 0.05;
+/** How much that share moves for each point of stamina above or below 50. */
+export const SHARE_PER_STAMINA = 0.004;
+/** Matches over the share before anything is lost, so an early run of matches costs nothing. */
+export const FRESH_GRACE = 2;
+/** Skill lost for each match past that, and the most that can be lost. */
+export const WEAR_PER_MATCH = 0.015;
+export const MAX_WEAR = 0.1;
+
+/** Share of matches this much stamina carries: about 7 in 10 at the low end, 9 in 10 at the high. */
+export const freshShare = (stamina: number): number =>
+  Math.max(0.68, Math.min(0.95, FRESH_SHARE + (stamina - 50) * SHARE_PER_STAMINA));
+
+/** Most of `total` matches a player can have played and still be fresh. */
+export const freshMatches = (total: number, stamina: number): number =>
+  Math.min(total, Math.floor(total * freshShare(stamina)) + FRESH_GRACE);
 /** Substitutes a club is told it needs. It takes three for rest days to keep every starter fresh. */
 export const SUBS_NEEDED = 2;
 
@@ -43,11 +57,9 @@ export const gamesOffRoster = (state: LeagueState, tid: number): { player: Playe
 export const seasonLength = (state: LeagueState, tid: number): number =>
   state.schedule.filter((g) => g.blueTid === tid || g.redTid === tid).length;
 
-/** Fraction of skill lost in the playoffs by someone who played this share of the season. */
-export function wearFor(share: number, stamina: number): number {
-  const over = Math.max(0, Math.min(1, (share - FRESH_SHARE) / (1 - FRESH_SHARE)));
-  return over * MAX_WEAR * (1.5 - Math.max(0, Math.min(100, stamina)) / 100);
-}
+/** Fraction of skill lost by someone who has played `played` of their club's `total` matches. */
+export const wearFor = (played: number, total: number, stamina: number): number =>
+  Math.min(MAX_WEAR, Math.max(0, played - freshMatches(total, stamina)) * WEAR_PER_MATCH);
 
 export interface Workload {
   played: number;
@@ -56,7 +68,7 @@ export interface Workload {
   share: number;
   /** Most matches of a full season they can play and stay fresh. */
   limit: number;
-  /** Fraction of skill they would lose in the playoffs if the season ended at this share. */
+  /** Fraction of skill the matches they have played cost them now. */
   wear: number;
 }
 
@@ -69,12 +81,12 @@ export function workload(state: LeagueState, player: Player): Workload {
     played,
     total,
     share,
-    limit: team ? Math.floor(seasonLength(state, team.tid) * FRESH_SHARE) : 0,
-    wear: restRuleOn(state) ? wearFor(share, player.ratings.stamina) : 0,
+    limit: team ? freshMatches(seasonLength(state, team.tid), player.ratings.stamina) : 0,
+    wear: restRuleOn(state) ? wearFor(played, total, player.ratings.stamina) : 0,
   };
 }
 
-/** What a player loses in this playoff match. Nothing outside the playoffs. */
+/** What a player loses in this playoff match. Regular-season matches apply theirs in the lineup. */
 export const playoffWear = (state: LeagueState, player: Player): number =>
   state.phase === 'PLAYOFFS' ? workload(state, player).wear : 0;
 
@@ -85,7 +97,7 @@ export const wearPercent = (wear: number): number => (wear > 0 ? Math.max(1, Mat
 export function overWorked(state: LeagueState, player: Player): boolean {
   if (!restRuleOn(state)) return false;
   const { played, total } = workload(state, player);
-  return total >= 2 && (played + 1) / (total + 1) > FRESH_SHARE;
+  return total >= 2 && (played + 1) / (total + 1) > freshShare(player.ratings.stamina);
 }
 
 export const inPlayoffs = (state: LeagueState, tid: number): boolean =>

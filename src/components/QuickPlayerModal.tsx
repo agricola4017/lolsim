@@ -214,7 +214,7 @@ const PeekCard: React.FC<QuickPlayerModalProps & { player: Player }> = ({
           <div className="preview-sub">
             {team && `${player.yearsWithTeam} yr with team · started ${getYearsStarted(player)} · `}
             {mood && `${mood} · `}
-            {(player.fatigue ?? 0) >= 40 && `${(player.fatigue ?? 0) >= 56 ? 'Tired' : 'Worn'} · `}
+            {(player.fatigue ?? 0) >= 40 && `${(player.fatigue ?? 0) >= 56 ? 'Tired' : 'Tiring'} · `}
             {player.streak && `${player.streak.hot ? 'Hot' : 'Cold'} streak · `}
             {persona.title}
           </div>

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createNewLeague, simNextDay, simToPhaseEnd } from '../league';
 import { getPlayerDevStatus, getYearOdds } from '../archetypes';
-import { benchPlayers, FRESH_SHARE, inPlayoffs, playoffWear, workload } from '../workload';
+import { benchPlayers, inPlayoffs, MAX_WEAR, playoffWear, wearFor, workload } from '../workload';
+import { regularLineup } from '../benchCalls';
+import { getTeamStarters } from '../ratings';
 
 const toPlayoffs = (subsDropped: number) => {
   const state = createNewLeague({ userTid: 0 });
@@ -22,14 +24,35 @@ describe('bench depth', () => {
     const mine = state.players.filter((p) => p.tid === 0);
     expect(mine).toHaveLength(5);
     for (const p of mine) {
-      expect(workload(state, p).share).toBeGreaterThan(FRESH_SHARE);
-      expect(playoffWear(state, p)).toBeGreaterThan(0.02);
-      expect(playoffWear(state, p)).toBeLessThanOrEqual(0.075);
+      expect(workload(state, p).played).toBeGreaterThan(workload(state, p).limit);
+      expect(playoffWear(state, p)).toBeGreaterThan(0);
+      expect(playoffWear(state, p)).toBeLessThanOrEqual(MAX_WEAR);
     }
     // The news and the season review only mention it if the club made the playoffs
     const played = inPlayoffs(state, 0);
     expect(state.events.some((e) => e.id === `worn-${state.season}`)).toBe(played);
     expect(state.wornLog ?? []).toHaveLength(played ? 5 : 0);
+  });
+
+  it('wears low stamina sooner and harder, and lets an early run of matches go', () => {
+    expect(wearFor(10, 10, 50)).toBe(0);
+    expect(wearFor(30, 30, 35)).toBeGreaterThan(wearFor(30, 30, 50));
+    expect(wearFor(30, 30, 50)).toBeGreaterThan(wearFor(30, 30, 75));
+    expect(wearFor(25, 30, 35)).toBeGreaterThan(wearFor(25, 30, 75));
+    expect(wearFor(30, 30, 0)).toBeLessThanOrEqual(MAX_WEAR);
+  });
+
+  it('weakens a worn starter in a regular-season match', () => {
+    const state = createNewLeague({ userTid: 0 });
+    for (const p of state.players) if (p.tid === 0 && p.rosterSlot >= 5) p.tid = -1;
+    const five = getTeamStarters(state.players, 0);
+    const fresh = regularLineup(state, 0, five).map((p) => p.ratings.lastHitting);
+    state.teams.find((t) => t.tid === 0)!.wins = 20;
+    for (const p of five) {
+      p.ratings.stamina = 40;
+      p.stats = [{ ...p.stats[0], season: state.season, tid: 0, playoffs: false, gp: 20 }];
+    }
+    regularLineup(state, 0, five).forEach((p, i) => expect(p.ratings.lastHitting).toBeLessThan(fresh[i]));
   });
 
   it('only wears a club with two subs a little', () => {
