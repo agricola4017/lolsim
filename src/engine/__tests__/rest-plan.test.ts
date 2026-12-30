@@ -7,7 +7,7 @@ import { toggleRestNextGame } from '../benchCalls';
 import { openAnalystDesk } from '../analysts';
 import { expectedFive, firstFive } from '../expectedFive';
 import { createNewLeague, simDays, simNextDay, simToPhaseEnd } from '../league';
-import { restingNext, restPlan, setRestCall, tiredLine, Fixture, PLAY_THROUGH_LINE, REST_EARLY_LINE, TIRED_LINE } from '../restPlan';
+import { restingNext, restPlan, setRestCall, tiredLine, Fixture, PLAY_THROUGH_LINE, REST_EARLY_LINE, STRONG_LINE, TIRED_LINE } from '../restPlan';
 import { FRESH_SHARE, regularGames, seasonLength, clubRecord, workload } from '../workload';
 
 const league = () => withSeed(7, () => createNewLeague({ userTid: 0 }));
@@ -29,11 +29,12 @@ describe('rest plan', () => {
     for (const r of plan.rests.values()) expect(new Set(r.values()).size).toBe(r.size);
   });
 
-  it('asks for more tiredness before a strong match and less ahead of one', () => {
+  it('plays tired starters against strong clubs and rests them around those matches', () => {
     expect(tiredLine([fixture('strong'), fixture('weak')])).toBe(PLAY_THROUGH_LINE);
-    expect(tiredLine([fixture('weak'), fixture('strong')])).toBe(REST_EARLY_LINE);
+    expect(tiredLine([fixture('strong'), fixture('strong')])).toBe(STRONG_LINE);
+    expect(tiredLine([fixture('weak'), fixture('even')])).toBe(REST_EARLY_LINE);
+    expect(tiredLine([fixture('even'), fixture('strong')])).toBe(REST_EARLY_LINE);
     expect(tiredLine([fixture('even'), fixture('even')])).toBe(TIRED_LINE);
-    expect(tiredLine([fixture('strong'), fixture('strong')])).toBe(TIRED_LINE);
   });
 
   it('follows the user’s calls, both ways', () => {

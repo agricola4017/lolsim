@@ -13,12 +13,14 @@ export type Level = 'strong' | 'even' | 'weak';
 
 /** How far an opponent has to be above or below a club to count as strong or weak. */
 export const LEVEL_GAP = 3;
-/** Fatigue at which coaches rest a starter in an ordinary week. */
+/** Fatigue at which coaches rest a starter for an even match. */
 export const TIRED_LINE = 56;
-/** Before a strong match comes up they rest sooner, so the starter is fresh for it. */
+/** For a weak opponent, or with a strong one coming up, they rest sooner. */
 export const REST_EARLY_LINE = 42;
-/** In a strong match with an easier one coming they ask for more. */
-export const PLAY_THROUGH_LINE = 70;
+/** A strong opponent: they ask for more before resting anyone. */
+export const STRONG_LINE = 70;
+/** A strong opponent with an easier match coming: play through it and rest then. */
+export const PLAY_THROUGH_LINE = 80;
 
 export interface Fixture {
   day: number;
@@ -84,7 +86,8 @@ export function tiredLine(fixtures: Fixture[]): number {
   const [next, ...later] = fixtures;
   if (!next) return TIRED_LINE;
   const soon = later.slice(0, 2);
-  if (next.level === 'strong') return soon.some((f) => f.level !== 'strong') ? PLAY_THROUGH_LINE : TIRED_LINE;
+  if (next.level === 'strong') return soon.some((f) => f.level !== 'strong') ? PLAY_THROUGH_LINE : STRONG_LINE;
+  if (next.level === 'weak') return REST_EARLY_LINE;
   return soon.some((f) => f.level === 'strong') ? REST_EARLY_LINE : TIRED_LINE;
 }
 
