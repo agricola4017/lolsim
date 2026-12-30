@@ -141,7 +141,7 @@ describe('Mini standings & Home spotlight', () => {
   });
 
   it('rate-limits cross-page highlights and deduplicates milestones even for dominant clubs', () => {
-    let s = league(31);
+    let s = league(32);
     // Boost user starters so they flood leaderboards if anti-spam failed
     for (const p of s.players.filter((x) => x.tid === s.userTid && x.rosterSlot < 5)) {
       p.ratings = { ...p.ratings, ovr: 86, pot: 90, laning: 88, teamFighting: 88, lastHitting: 88 };
@@ -151,7 +151,7 @@ describe('Mini standings & Home spotlight', () => {
     for (let d = 0; d < 12; d++) {
       const before = s.homeHighlights?.items.length ?? 0;
       const beforeIds = new Set((s.homeHighlights?.items ?? []).map((it) => it.id));
-      s = withSeed(31 + d, () => simNextDay(s));
+      s = withSeed(32 + d, () => simNextDay(s));
       const newItems = (s.homeHighlights?.items ?? []).filter((it) => !beforeIds.has(it.id));
       perDayAdds.push(newItems.length);
       expect(newItems.length).toBeLessThanOrEqual(2);
