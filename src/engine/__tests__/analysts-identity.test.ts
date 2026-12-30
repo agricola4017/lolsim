@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { AnalystsPanel } from '../../components/AnalystsPanel';
 import { SeasonPreviewPanel } from '../../components/SeasonPreviewPanel';
 import { SeriesCallsCard } from '../../components/SeriesCallsCard';
-import { LeagueState } from '../../types';
+import { LeagueState, Player } from '../../types';
 import { withSeed } from '../../utils/seededRandom';
 import {
   ANALYSTS,
@@ -48,6 +48,17 @@ function equalizeClubOvrs(state: LeagueState): LeagueState {
   return copy;
 }
 
+/** Each club's first-choice five, or the same players as in `like`. */
+const firstFives = (state: LeagueState, like?: Map<number, Player[]>) =>
+  new Map(
+    state.teams.map((t) => [
+      t.tid,
+      like
+        ? like.get(t.tid)!.map((p) => state.players.find((x) => x.pid === p.pid)!)
+        : getTeamStarters(state.players, t.tid),
+    ])
+  );
+
 describe('Analyst identities & zero-OVR copy', () => {
   it('keeps the Numbers analyst 100% OVR-blind across odds, reasons, and preseason picks', () => {
     const mid = withSeed(91, () => {
@@ -57,8 +68,10 @@ describe('Analyst identities & zero-OVR copy', () => {
     });
     const flipped = invertStarterOvrs(mid);
 
-    const deskA = openAnalystDesk(mid);
-    const deskB = openAnalystDesk(flipped);
+    // Who plays can depend on ratings; what the analysts make of the same five must not
+    const fives = firstFives(mid);
+    const deskA = openAnalystDesk(mid, fives);
+    const deskB = openAnalystDesk(flipped, firstFives(flipped, fives));
     for (let a = 0; a < 4; a++) {
       for (let b = a + 1; b < 4; b++) {
         const oddsA = getAnalystOdds(deskA, a, b)[NUMBERS_IDX];
@@ -87,7 +100,7 @@ describe('Analyst identities & zero-OVR copy', () => {
       { season: base.season - 1, type: '1st Team All-League', tid: 0 }
     );
 
-    const desk = openAnalystDesk(base);
+    const desk = openAnalystDesk(base, firstFives(base));
     const odds = getAnalystOdds(desk, 0, 1)[STAR_IDX];
     expect(odds).toBeGreaterThan(60);
 

@@ -10,6 +10,7 @@ import {
   Team,
 } from '../types';
 import { computeAdvancedMetrics } from './analytics';
+import { expectedFive } from './expectedFive';
 import { forecastSeason, TeamForecast } from './forecast';
 import { seasonPerformance } from './impact';
 import { teamEdge } from './meta';
@@ -400,7 +401,11 @@ function viewSide(
   );
   const awards = starters.reduce((sum, p) => sum + p.awards.filter((a) => TROPHY_AWARDS.test(a.type)).length, 0);
 
-  const sideOf = (g: GameRecord) => (g.blue.players.some((p) => starting.has(p.pid)) ? g.blue : g.red);
+  // A league club's side is its own, even in a match none of this five played
+  const sideOf = (g: GameRecord) =>
+    team && (g.blue.tid === tid || g.red.tid === tid)
+      ? g.blue.tid === tid ? g.blue : g.red
+      : g.blue.players.some((p) => starting.has(p.pid)) ? g.blue : g.red;
   const results = games.map((g) => g.winnerTid === sideOf(g).tid);
   const last5 = games.slice(-5);
   const recentResults = results.slice(-5);
@@ -856,8 +861,12 @@ function openDesk<K extends SideKey>(state: LeagueState, sources: SideSource[], 
   return { state, views: new Map(views.map((v) => [v.key as K, v])), strengths, unit, marks };
 }
 
-/** What the analysts know about the league today. Build it once per page or match day. */
-export function openAnalystDesk(state: LeagueState): AnalystDesk {
+/**
+ * What the analysts know about the league today. Build it once per page or match day. They judge
+ * the five each club is about to field, substitutes included: `playing` gives it for clubs whose
+ * lineup is already set.
+ */
+export function openAnalystDesk(state: LeagueState, playing?: Map<number, Player[]>): AnalystDesk {
   const games = state.games.filter((g) => g.season === state.season);
   return openDesk<number>(
     state,
@@ -866,7 +875,7 @@ export function openAnalystDesk(state: LeagueState): AnalystDesk {
       abbrev: team.abbrev,
       team,
       roster: state.players.filter((p) => p.tid === team.tid),
-      starters: getTeamStarters(state.players, team.tid),
+      starters: playing?.get(team.tid) ?? expectedFive(state, team.tid),
       games: games.filter((g) => g.blue.tid === team.tid || g.red.tid === team.tid),
     })),
     games
@@ -1173,7 +1182,8 @@ function blurFor(pid: number): number {
 
 /** Write the preseason page's picks. They are saved, and never change afterwards. */
 export function buildSeasonPreview(state: LeagueState): SeasonPreview {
-  const desk = openAnalystDesk(state);
+  // Picks for a whole season judge each club's first-choice five, not who sits out the next match
+  const desk = openAnalystDesk(state, new Map(state.teams.map((t) => [t.tid, getTeamStarters(state.players, t.tid)])));
   const forecasts = forecastByAnalyst(state, desk);
   const combined = averageForecasts(forecasts);
   const ranked = rankTeams(combined);

@@ -46,7 +46,7 @@ function playTo(state: LeagueState, phase: LeagueState['phase']): LeagueState {
 }
 
 /** A league in the Worlds knockout, with the user moved to a club that is in it. */
-function inKnockout(seed = 3): LeagueState {
+function inKnockout(seed = 4): LeagueState {
   return withSeed(seed, () => {
     let s = playTo(playTo(createNewLeague(), 'REGULAR_SEASON'), 'WORLDS');
     const tidOf = (id?: string) => s.worlds!.participants.find((p) => p.id === id)?.tid;

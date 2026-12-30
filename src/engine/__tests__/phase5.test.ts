@@ -63,7 +63,8 @@ describe('Phase 5 Tests: Non-Generic Presets, Last-5 Trends, & God Mode Tools', 
     // Advance from PRESEASON -> REGULAR_SEASON and sim 6 match days
     state = simDays(state, 1); // enters REGULAR_SEASON if preseason, or sims day 1
     if (state.phase === 'REGULAR_SEASON' && state.games.length < 25) {
-      state = simDays(state, 6);
+      // Coaches sit starters for some matches, so allow a few extra days
+      state = simDays(state, 10);
     }
 
     const userTeam = state.teams.find((t) => t.tid === state.userTid)!;

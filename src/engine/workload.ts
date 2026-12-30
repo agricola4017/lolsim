@@ -37,6 +37,12 @@ export const gamesOffRoster = (state: LeagueState, tid: number): { player: Playe
 export const seasonLength = (state: LeagueState, tid: number): number =>
   state.schedule.filter((g) => g.blueTid === tid || g.redTid === tid).length;
 
+/** Fraction of skill lost in the playoffs by someone who played this share of the season. */
+export function wearFor(share: number, stamina: number): number {
+  const over = Math.max(0, Math.min(1, (share - FRESH_SHARE) / (1 - FRESH_SHARE)));
+  return over * MAX_WEAR * (1.5 - Math.max(0, Math.min(100, stamina)) / 100);
+}
+
 export interface Workload {
   played: number;
   /** Matches the club has played so far. */
@@ -53,14 +59,12 @@ export function workload(state: LeagueState, player: Player): Workload {
   const total = team ? team.wins + team.losses : 0;
   const played = regularGames(player, state.season);
   const share = total > 0 ? Math.min(1, played / total) : 0;
-  const over = Math.max(0, Math.min(1, (share - FRESH_SHARE) / (1 - FRESH_SHARE)));
-  const stamina = Math.max(0, Math.min(100, player.ratings.stamina));
   return {
     played,
     total,
     share,
     limit: team ? Math.floor(seasonLength(state, team.tid) * FRESH_SHARE) : 0,
-    wear: restRuleOn(state) ? over * MAX_WEAR * (1.5 - stamina / 100) : 0,
+    wear: restRuleOn(state) ? wearFor(share, player.ratings.stamina) : 0,
   };
 }
 

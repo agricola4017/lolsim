@@ -2,13 +2,14 @@ import { LeagueState, Player, PlayoffSeries, Role, ROLES } from '../types';
 import { cloneState } from './cloneState';
 import { isResident } from './imports';
 import { getRoleFitMultiplier, RATING_KEYS } from './ratings';
+import { coachesOff, isAway, restCall, restPlan, tiredLine, TIRED_LINE } from './restPlan';
 import { overWorked, playoffWear, workload } from './workload';
 
 /** Skill lost per match after the second in a series, for a player with no stamina at all. */
 const FATIGUE_PER_MATCH = 0.05;
 
 /** Regular-season fatigue threshold where coaches rest a starter for a fresh sub. */
-export const AUTO_REST_FATIGUE = 56;
+export const AUTO_REST_FATIGUE = TIRED_LINE;
 export const SUB_READY_FATIGUE = 42;
 
 /** Effective role multiplier for a bench substitute filling a given role. */
@@ -92,10 +93,10 @@ export function seriesLineup(
 }
 
 /**
- * Who plays the next regular-season match. Honors manual `restNextGame` flags even when
- * `manualBench` is on, and otherwise rests starters who are tired (fatigue >= AUTO_REST_FATIGUE)
- * or on course to be worn for the playoffs, when a rested substitute (< SUB_READY_FATIGUE) is
- * available within the import cap. The most tired starters get the subs first.
+ * Who plays the next regular-season match. The user's calls come first, even when `manualBench` is
+ * on. Otherwise coaches rest the starters their season plan sits for this match, and tired ones
+ * (see `tiredLine`, which looks at who is coming up), when a substitute is ready and within the
+ * import cap. The most worked starters get the subs first.
  */
 export function regularLineup(
   state: LeagueState,
@@ -104,7 +105,7 @@ export function regularLineup(
   importLimit = 5
 ): Player[] {
   const team = state.teams.find((t) => t.tid === tid);
-  const manual = tid === state.userTid && !state.settings.spectatorMode && Boolean(team?.manualBench);
+  const manual = coachesOff(state, tid);
   const startingPids = new Set(starters.map((p) => p.pid));
   const usedSubs = new Set<number>();
   const out = [...starters];
@@ -112,20 +113,36 @@ export function regularLineup(
   const isImp = (p: Player) => (team ? !isResident(p, team) : false);
   const countImports = (lineup: Player[]) => lineup.filter(isImp).length;
 
+  const plan = restPlan(state, tid, starters);
+  const day = plan.fixtures[0]?.day;
+  const planned = day === undefined ? undefined : plan.rests.get(day);
+  const line = tiredLine(plan.fixtures);
+  const calls = new Map(
+    starters.map((p) => [p.pid, day === undefined ? p.restNextGame || undefined : restCall(p, day, true)])
+  );
+
   const share = new Map(starters.map((p) => [p.pid, workload(state, p).share]));
+  // The user's calls, then whoever is too tired to wait, then the season plan's rest days
+  const first = (p: Player) =>
+    calls.get(p.pid) ? 3 : !manual && (p.fatigue ?? 0) >= line ? 2 : planned?.has(p.pid) ? 1 : 0;
   const slots = out
     .map((_, slot) => slot)
     .sort(
       (a, b) =>
-        share.get(out[b].pid)! - share.get(out[a].pid)! || (out[b].fatigue ?? 0) - (out[a].fatigue ?? 0)
+        first(out[b]) - first(out[a]) ||
+        share.get(out[b].pid)! - share.get(out[a].pid)! ||
+        (out[b].fatigue ?? 0) - (out[a].fatigue ?? 0)
     );
 
   for (const slot of slots) {
     const starter = out[slot];
     const role = ROLES[slot];
-    const wantRest = Boolean(starter.restNextGame);
-    const tired = !manual && (starter.fatigue ?? 0) >= AUTO_REST_FATIGUE;
-    const worked = !manual && overWorked(state, starter);
+    const call = calls.get(starter.pid);
+    if (call === false) continue;
+    const wantRest = call === true;
+    const tired = !manual && (starter.fatigue ?? 0) >= line;
+    // With no schedule to plan against, fall back on the season's share so far
+    const worked = !manual && (day === undefined ? overWorked(state, starter) : Boolean(planned?.has(starter.pid)));
     if (!wantRest && !tired && !worked) continue;
 
     const currentImports = countImports(out);
@@ -134,6 +151,7 @@ export function regularLineup(
 
     for (const sub of state.players) {
       if (sub.tid !== tid || startingPids.has(sub.pid) || usedSubs.has(sub.pid)) continue;
+      if (day !== undefined && isAway(state, sub.pid, day)) continue;
       // A sub who is only a little tired will still do to keep a starter's minutes down
       if (!wantRest && (sub.fatigue ?? 0) >= (worked ? AUTO_REST_FATIGUE : SUB_READY_FATIGUE)) continue;
       const nextImports = currentImports - (isImp(starter) ? 1 : 0) + (isImp(sub) ? 1 : 0);
@@ -155,17 +173,26 @@ export function regularLineup(
   return out.map((p) => tire(p, regularFreshness(p)));
 }
 
+/** A match has been played: drop the calls made for it, and for any day before. */
+function clearCalls(state: LeagueState, p: Player): void {
+  delete p.restNextGame;
+  if (!p.restCalls) return;
+  const left = Object.entries(p.restCalls).filter(([day]) => Number(day) > state.day);
+  if (left.length > 0) p.restCalls = Object.fromEntries(left);
+  else delete p.restCalls;
+}
+
 /** Update team fatigue after a regular-season game: played players gain fatigue, rested players recover. */
 export function applyRegularFatigue(state: LeagueState, tid: number, playedPids: Set<number>): void {
   for (const p of state.players) {
     if (p.tid !== tid) continue;
     if (playedPids.has(p.pid)) {
       p.fatigue = Math.min(100, (p.fatigue ?? 0) + fatigueGain(p));
-      if (p.restNextGame) delete p.restNextGame;
+      clearCalls(state, p);
     } else {
       const recovery = 26 + Math.round((Math.min(100, p.ratings.stamina) / 100) * 14);
       p.fatigue = Math.max(0, (p.fatigue ?? 0) - recovery);
-      if (p.restNextGame) delete p.restNextGame;
+      clearCalls(state, p);
     }
   }
 }
@@ -176,8 +203,9 @@ export function recoverLeagueFatigue(state: LeagueState, amount: number): void {
     if (p.fatigue !== undefined && p.fatigue > 0) {
       p.fatigue = Math.max(0, p.fatigue - amount);
     }
-    if (amount >= 100 && p.restNextGame) {
+    if (amount >= 100) {
       delete p.restNextGame;
+      delete p.restCalls;
     }
   }
 }

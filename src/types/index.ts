@@ -346,6 +346,8 @@ export interface Player {
   fatigue?: number;
   /** Manual request to rest the starter for the next regular-season game. */
   restNextGame?: boolean;
+  /** The user's own call for a match day: true rests the player, false plays them whatever the coaches think. */
+  restCalls?: Record<number, boolean>;
   /** Hidden until confirmed. */
   traits?: PlayerTrait[];
   /** An analyst's guess about a young player, not always right. */
@@ -906,6 +908,10 @@ export interface GamePlayerBox {
   firstBlood: boolean;
   soloKills: number;
   mvpScore: number;
+  /** Came on in place of one of the club's first-choice five. */
+  sub?: boolean;
+  /** The first-choice player they replaced. */
+  subFor?: string;
   /** Damage from enemy players. This and the three below are missing in matches saved before they existed. */
   damageTaken?: number;
   /** Teammates pulled out of a fight they would have died in. */

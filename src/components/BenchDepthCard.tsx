@@ -1,4 +1,5 @@
 import React from 'react';
+import { onCourseToWear } from '../engine/restPlan';
 import { inPlayoffs, restRuleOn, seasonLength, SUBS_NEEDED, wearPercent, workload, FRESH_SHARE } from '../engine/workload';
 import { LeagueState } from '../types';
 
@@ -12,13 +13,20 @@ export const BenchDepthCard: React.FC<{ state: LeagueState; onNavigate: (view: s
   const roster = state.players.filter((p) => p.tid === state.userTid);
   const subs = Math.max(0, roster.length - 5);
   const short = building && subs < SUBS_NEEDED;
+  // In the season, only warn about starters the rest plan can't keep under the line
   const worked =
-    phase === 'REGULAR_SEASON' || phase === 'PLAYOFFS'
-      ? roster
-          .map((p) => ({ p, ...workload(state, p) }))
-          .filter((w) => w.total >= 4 && w.share > FRESH_SHARE && (phase !== 'PLAYOFFS' || w.wear > 0))
-          .sort((a, b) => b.share - a.share)
-      : [];
+    phase === 'REGULAR_SEASON'
+      ? onCourseToWear(state, state.userTid).map((c) => ({
+          p: c.player,
+          text: `on course to play ${c.end} of ${c.total}, −${wearPercent(c.wear)}% in the playoffs`,
+        }))
+      : phase === 'PLAYOFFS'
+        ? roster
+            .map((p) => ({ p, ...workload(state, p) }))
+            .filter((w) => w.wear > 0)
+            .sort((a, b) => b.share - a.share)
+            .map((w) => ({ p: w.p, text: `played ${w.played} of ${w.total}, −${wearPercent(w.wear)}% this playoffs` }))
+        : [];
   if (!short && worked.length === 0) return null;
 
   const matches = seasonLength(state, state.userTid);
@@ -42,8 +50,7 @@ export const BenchDepthCard: React.FC<{ state: LeagueState; onNavigate: (view: s
         <ul className="preview-list">
           {worked.map((w) => (
             <li key={w.p.pid}>
-              <strong>{w.p.ign}</strong>: played {w.played} of {w.total}
-              {phase === 'PLAYOFFS' ? `, −${wearPercent(w.wear)}% this playoffs` : `, on course for −${wearPercent(w.wear)}% in the playoffs`}
+              <strong>{w.p.ign}</strong>: {w.text}
             </li>
           ))}
         </ul>

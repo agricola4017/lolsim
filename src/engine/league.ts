@@ -13,6 +13,7 @@ import {
   GamePlan,
   GamePlayerBox,
   GameRecord,
+  GameTeamBox,
   GodModeSettings,
   LeagueState,
   Player,
@@ -1165,6 +1166,19 @@ export function dropDepartedDevSlots(state: LeagueState, tid: number): void {
   );
 }
 
+/** Note who in a box score came on for one of the first-choice five, and for whom. Mutates. */
+function markSubs(box: GameTeamBox, first: Player[]): void {
+  const inFirst = new Set(first.map((p) => p.pid));
+  const playing = new Set(box.players.map((p) => p.pid));
+  const sitting = first.filter((p) => !playing.has(p.pid));
+  box.players.forEach((line, slot) => {
+    if (inFirst.has(line.pid)) return;
+    line.sub = true;
+    const out = sitting.find((p) => p.pid === first[slot]?.pid) ?? sitting.find((p) => p.role === line.role);
+    if (out) line.subFor = out.ign;
+  });
+}
+
 /**
  * Ensure a team always has 5 playable starters. If short, signs free agents for the roles that are
  * missing, at their normal asking price on a 1-year deal.
@@ -1461,6 +1475,7 @@ export function simPlayoffGame(
   const redStarters = ensureTeamStarters(next, redTid);
 
   next.day += 1;
+  // The desk picks each side's five the same way, before the call is spent
   const analystOdds = getAnalystOdds(openAnalystDesk(next), blueTid, redTid);
   const blueFive = benchCallLineup(next, blueTid, series.id, gameNum, seriesLineup(next, blueTid, series, blueStarters));
   const redFive = benchCallLineup(next, redTid, series.id, gameNum, seriesLineup(next, redTid, series, redStarters));
@@ -1492,6 +1507,8 @@ export function simPlayoffGame(
   });
 
   game.analystOdds = analystOdds;
+  markSubs(game.blue, blueStarters);
+  markSubs(game.red, redStarters);
   explain(next, game, blueFive, redFive);
   next.games.push(game);
   recordGameStatsIntoState(next, game);
@@ -1823,7 +1840,18 @@ export function simNextDay(state: LeagueState): LeagueState {
       next.seasonEvents.billed.tids.includes(next.userTid)
     );
     // Fixed before the first match of the day, so results can't change them
-    const desk = openAnalystDesk(next);
+    const impCap = importCap(next);
+    const firstFives = new Map<number, Player[]>();
+    const fives = new Map<number, Player[]>();
+    for (const sg of todaysGames) {
+      for (const tid of [sg.blueTid, sg.redTid]) {
+        const first = ensureTeamStarters(next, tid);
+        firstFives.set(tid, first);
+        fives.set(tid, debutLineup(next, tid, regularLineup(next, tid, eventLineup(next, tid, first), impCap)));
+      }
+    }
+    const onBooks = new Map(next.players.map((p) => [p.pid, p]));
+    const desk = openAnalystDesk(next, new Map([...fives].map(([tid, five]) => [tid, five.map((p) => onBooks.get(p.pid) ?? p)])));
 
     const place = () => getStandings(next).findIndex((t) => t.tid === next.userTid) + 1;
     const placeBefore = place();
@@ -1831,9 +1859,8 @@ export function simNextDay(state: LeagueState): LeagueState {
     for (const sg of todaysGames) {
       const blueTeam = next.teams.find((t) => t.tid === sg.blueTid)!;
       const redTeam = next.teams.find((t) => t.tid === sg.redTid)!;
-      const impCap = importCap(next);
-      const blueStarters = debutLineup(next, sg.blueTid, regularLineup(next, sg.blueTid, eventLineup(next, sg.blueTid, ensureTeamStarters(next, sg.blueTid)), impCap));
-      const redStarters = debutLineup(next, sg.redTid, regularLineup(next, sg.redTid, eventLineup(next, sg.redTid, ensureTeamStarters(next, sg.redTid)), impCap));
+      const blueStarters = fives.get(sg.blueTid)!;
+      const redStarters = fives.get(sg.redTid)!;
 
       const plans: [GamePlan, GamePlan] = [planFor(next, blueTeam, redTeam, targetDay), planFor(next, redTeam, blueTeam, targetDay)];
       const game = simulateGame({
@@ -1854,6 +1881,8 @@ export function simNextDay(state: LeagueState): LeagueState {
       });
       game.analystOdds = getAnalystOdds(desk, sg.blueTid, sg.redTid);
 
+      markSubs(game.blue, firstFives.get(sg.blueTid)!);
+      markSubs(game.red, firstFives.get(sg.redTid)!);
       explain(next, game, blueStarters, redStarters, plans);
       for (const team of [blueTeam, redTeam]) notePlan(next, team);
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LeagueState } from '../../types';
+import { PLAY_THROUGH_LINE } from '../restPlan';
 import { withSeed } from '../../utils/seededRandom';
 import {
   ACADEMY_SIZE,
@@ -16,7 +17,6 @@ import {
 } from '../academy';
 import {
   applyRegularFatigue,
-  AUTO_REST_FATIGUE,
   freshness,
   recoverLeagueFatigue,
   regularLineup,
@@ -139,7 +139,7 @@ describe('Bench calls', () => {
       p.fatigue = 0;
       p.region = team.region;
     });
-    starters[0].fatigue = AUTO_REST_FATIGUE; // TOP tired
+    starters[0].fatigue = PLAY_THROUGH_LINE; // TOP too tired to play through any match
 
     const secSub = s.players.find((p) => p.tid === -1)!;
     secSub.tid = tid;
