@@ -2,14 +2,14 @@ import { LeagueState, Player, PlayoffSeries, Role, ROLES } from '../types';
 import { cloneState } from './cloneState';
 import { isResident } from './imports';
 import { getRoleFitMultiplier, RATING_KEYS } from './ratings';
-import { coachesOff, isAway, restCall, restingNext, restPlan, tiredLine, upcomingFixtures, TIRED_LINE } from './restPlan';
+import { coachesOff, isAway, restCall, restingNext, restPlan, upcomingFixtures, TIRED_LINE } from './restPlan';
 import { overWorked, playoffWear, workload } from './workload';
 
 /** Skill lost per match after the second in a series, for a player with no stamina at all. */
 const FATIGUE_PER_MATCH = 0.05;
 
-/** Regular-season fatigue threshold where coaches rest a starter for a fresh sub. */
-export const AUTO_REST_FATIGUE = TIRED_LINE;
+/** A substitute this tired or more doesn't come on for a planned rest day. */
+export const AUTO_REST_FATIGUE = 56;
 export const SUB_READY_FATIGUE = 42;
 
 /** Effective role multiplier for a bench substitute filling a given role. */
@@ -30,7 +30,8 @@ export function regularFreshness(player: Player): number {
 /** Fatigue added to a player after playing a regular-season match. */
 export function fatigueGain(player: Player): number {
   const stamina = Math.max(0, Math.min(100, player.ratings.stamina));
-  return Math.round(14 + ((100 - stamina) / 100) * 14);
+  // Low enough that a starter who sits one match in four stays fresh
+  return Math.round(5.6 + ((100 - stamina) / 100) * 5.6);
 }
 
 export function matchesInSeries(state: LeagueState, series: PlayoffSeries, pid: number): number {
@@ -96,9 +97,9 @@ export function seriesLineup(
 
 /**
  * Who plays the next regular-season match. The user's calls come first, even when `manualBench` is
- * on. Otherwise coaches rest the starters their season plan sits for this match, and tired ones
- * (see `tiredLine`, which looks at who is coming up), when a substitute is ready and within the
- * import cap. The most worked starters get the subs first.
+ * on. Otherwise coaches rest the starters their season plan sits for this match, and anyone worn
+ * out (`TIRED_LINE`), when a substitute is ready and within the import cap. The most worked
+ * starters get the subs first.
  */
 export function regularLineup(
   state: LeagueState,
@@ -118,7 +119,6 @@ export function regularLineup(
   const plan = restPlan(state, tid, starters);
   const day = plan.fixtures[0]?.day;
   const planned = day === undefined ? undefined : plan.rests.get(day);
-  const line = tiredLine(plan.fixtures);
   const calls = new Map(
     starters.map((p) => [p.pid, day === undefined ? p.restNextGame || undefined : restCall(p, day, true)])
   );
@@ -126,7 +126,7 @@ export function regularLineup(
   const share = new Map(starters.map((p) => [p.pid, workload(state, p).share]));
   // The user's calls, then whoever is too tired to wait, then the season plan's rest days
   const first = (p: Player) =>
-    calls.get(p.pid) ? 3 : !manual && (p.fatigue ?? 0) >= line ? 2 : planned?.has(p.pid) ? 1 : 0;
+    calls.get(p.pid) ? 3 : !manual && (p.fatigue ?? 0) >= TIRED_LINE ? 2 : planned?.has(p.pid) ? 1 : 0;
   const slots = out
     .map((_, slot) => slot)
     .sort(
@@ -142,7 +142,7 @@ export function regularLineup(
     const call = calls.get(starter.pid);
     if (call === false) continue;
     const wantRest = call === true;
-    const tired = !manual && (starter.fatigue ?? 0) >= line;
+    const tired = !manual && (starter.fatigue ?? 0) >= TIRED_LINE;
     // With no schedule to plan against, fall back on the season's share so far
     const worked = !manual && (day === undefined ? overWorked(state, starter) : Boolean(planned?.has(starter.pid)));
     if (!wantRest && !tired && !worked) continue;

@@ -54,7 +54,7 @@ export const RestPlanCard: React.FC<{
         Next {Math.min(5, plan.fixtures.length)}: {count('strong')} strong, {count('even')} even, {count('weak')} weak.{' '}
         {coachesOff(state, tid)
           ? 'You have taken over the bench, so only your taps rest anyone.'
-          : 'Coaches rest people in the easier ones. Tap a player to change it.'}
+          : 'Coaches rest people together in the most one-sided matches. Tap a player to change it.'}
       </p>
       {plan.fixtures.slice(0, all ? MORE : SHOWN).map((f, index) => {
         const out = sitting(f.day, index);

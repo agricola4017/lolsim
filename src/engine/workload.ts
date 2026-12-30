@@ -9,7 +9,7 @@ import { GameRecord, LeagueState, Player, ROLES } from '../types';
 export const FRESH_SHARE = 0.8;
 /** Playoff skill lost by a player of average stamina who played every regular-season match. */
 export const MAX_WEAR = 0.05;
-/** Substitutes a club needs before its coaches can keep every starter fresh. */
+/** Substitutes a club is told it needs. It takes three for rest days to keep every starter fresh. */
 export const SUBS_NEEDED = 2;
 
 /** Saves part way through a season when the rule arrived start counting from their next one. */

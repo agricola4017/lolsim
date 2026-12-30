@@ -32,11 +32,9 @@ describe('bench depth', () => {
     expect(state.wornLog ?? []).toHaveLength(played ? 5 : 0);
   });
 
-  it('keeps a club with two subs close to fresh', () => {
+  it('only wears a club with two subs a little', () => {
     const state = toPlayoffs(0);
-    const worn = state.players.filter((p) => p.tid === 0).map((p) => workload(state, p).wear).filter((w) => w > 0);
-    expect(worn.length).toBeLessThanOrEqual(2);
-    for (const w of worn) expect(w).toBeLessThan(0.04);
+    for (const p of state.players.filter((x) => x.tid === 0)) expect(workload(state, p).wear).toBeLessThan(0.03);
   });
 
   it('does not wear anyone in a save that was mid-season when the rule arrived', () => {

@@ -8,34 +8,66 @@ import { seriesLineup, toggleRestNextGame } from '../benchCalls';
 import { openAnalystDesk } from '../analysts';
 import { expectedFive, firstFive } from '../expectedFive';
 import { createNewLeague, simDays, simNextDay, simToPhaseEnd } from '../league';
-import { restingNext, restPlan, setRestCall, tiredLine, Fixture, PLAY_THROUGH_LINE, REST_EARLY_LINE, STRONG_LINE, TIRED_LINE } from '../restPlan';
-import { FRESH_SHARE, regularGames, seasonLength, clubRecord, workload } from '../workload';
+import { restingNext, restPlan, setRestCall, PLAY_SHARE, REST_DAY_SHARE } from '../restPlan';
+import { regularGames, seasonLength, clubRecord, workload } from '../workload';
 
 const league = () => withSeed(7, () => createNewLeague({ userTid: 0 }));
-const fixture = (level: Fixture['level']): Fixture => ({ day: 1, opponent: 1, gap: 0, level });
 
 describe('rest plan', () => {
-  it('sits each starter enough times, in the easiest matches, one sub to a starter', () => {
+  /** The league with five subs on the user's club, so a whole five can rest at once. */
+  const deep = () => {
     const s = league();
     const five = firstFive(s, 0);
+    const have = s.players.filter((p) => p.tid === 0).length - five.length;
+    s.players
+      .filter((p) => p.tid === -1)
+      .slice(0, Math.max(0, five.length - have))
+      .forEach((p) => {
+        p.tid = 0;
+        p.rosterSlot = 9;
+        p.ratings.ovr = 1;
+        p.region = s.teams.find((t) => t.tid === 0)!.region;
+      });
+    return s;
+  };
+
+  it('rests the five together, on rest days in the most one-sided matches', () => {
+    const s = deep();
+    const five = firstFive(s, 0);
     const plan = restPlan(s, 0, five);
-    const need = seasonLength(s, 0) - Math.floor(seasonLength(s, 0) * FRESH_SHARE);
+    const season = seasonLength(s, 0);
+    const need = season - Math.floor(season * PLAY_SHARE);
     for (const p of five) {
       expect([...plan.rests.values()].filter((r) => r.has(p.pid))).toHaveLength(need);
     }
     expect(plan.over.size).toBe(0);
     const busy = plan.fixtures.filter((f) => plan.rests.get(f.day)!.size > 0);
     const full = plan.fixtures.filter((f) => plan.rests.get(f.day)!.size === 0);
-    expect(Math.max(...busy.map((f) => f.gap))).toBeLessThanOrEqual(Math.min(...full.map((f) => f.gap)));
+    expect(busy).toHaveLength(need);
+    expect(Math.min(...busy.map((f) => Math.abs(f.gap)))).toBeGreaterThanOrEqual(Math.max(...full.map((f) => Math.abs(f.gap))));
     for (const r of plan.rests.values()) expect(new Set(r.values()).size).toBe(r.size);
   });
 
-  it('plays tired starters against strong clubs and rests them around those matches', () => {
-    expect(tiredLine([fixture('strong'), fixture('weak')])).toBe(PLAY_THROUGH_LINE);
-    expect(tiredLine([fixture('strong'), fixture('strong')])).toBe(STRONG_LINE);
-    expect(tiredLine([fixture('weak'), fixture('even')])).toBe(REST_EARLY_LINE);
-    expect(tiredLine([fixture('even'), fixture('strong')])).toBe(REST_EARLY_LINE);
-    expect(tiredLine([fixture('even'), fixture('even')])).toBe(TIRED_LINE);
+  it('keeps rest days to four in ten when the bench is short', () => {
+    const s = league();
+    const five = firstFive(s, 0);
+    const subs = s.players.filter((p) => p.tid === 0 && !five.some((x) => x.pid === p.pid));
+    for (const p of subs.slice(1)) p.tid = -1;
+    const plan = restPlan(s, 0, five);
+    const busy = [...plan.rests.values()].filter((r) => r.size > 0);
+    expect(busy).toHaveLength(Math.round(seasonLength(s, 0) * REST_DAY_SHARE));
+    expect(plan.over.size).toBeGreaterThan(0);
+  });
+
+  it('plays the first five together in most matches over a season', () => {
+    const s = withSeed(11, () => simToPhaseEnd(createNewLeague({ userTid: 0 })));
+    const games = s.games.filter((g) => !g.playoffs && g.season === s.season);
+    const boxes = games.flatMap((g) => [g.blue, g.red]);
+    const whole = boxes.filter((b) => b.players.every((p) => !p.sub)).length / boxes.length;
+    expect(whole).toBeGreaterThanOrEqual(0.5);
+    const share = 1 - boxes.flatMap((b) => b.players).filter((p) => p.sub).length / (boxes.length * 5);
+    expect(share).toBeGreaterThan(0.72);
+    expect(share).toBeLessThan(0.86);
   });
 
   it('follows the user’s calls, both ways', () => {
@@ -76,11 +108,11 @@ describe('rest plan', () => {
     expect(seen).not.toContain(out.pid);
   });
 
-  it('keeps every club near fresh over a season, and counts wins for the roster', () => {
+  it('rests everyone with a substitute, and counts wins for the roster', () => {
     const s = withSeed(11, () => simToPhaseEnd(createNewLeague({ userTid: 0 })));
     for (const t of s.teams) {
       for (const p of s.players.filter((x) => x.tid === t.tid)) {
-        expect(workload(s, p).share).toBeLessThan(0.9);
+        expect(workload(s, p).share).toBeLessThan(0.95);
         expect(clubRecord(p, s.season, t.tid).gp).toBeLessThanOrEqual(regularGames(p, s.season));
       }
       const five = s.players.filter((p) => p.tid === t.tid).reduce((n, p) => n + clubRecord(p, s.season, t.tid).wins, 0);

@@ -4,23 +4,21 @@ import { calcTeamOvr, getTeamStarters } from './ratings';
 import { FRESH_SHARE, regularGames, restRuleOn, seasonLength, wearFor } from './workload';
 
 /**
- * When a club rests its starters. Coaches look at who is left to play, keep starters under the
- * playoff workload line by sitting them for the easiest matches, and manage tiredness around the
- * big ones. The user can overrule them match by match.
+ * When a club rests its starters. Coaches rest people together, on a few rest days, so that the
+ * first five still play most matches as a five. Rest days go to the most one-sided matches, where
+ * the result is least in doubt. The user can overrule them match by match.
  */
 
 export type Level = 'strong' | 'even' | 'weak';
 
 /** How far an opponent has to be above or below a club to count as strong or weak. */
 export const LEVEL_GAP = 3;
-/** Fatigue at which coaches rest a starter for an even match. */
-export const TIRED_LINE = 56;
-/** For a weak opponent, or with a strong one coming up, they rest sooner. */
-export const REST_EARLY_LINE = 42;
-/** A strong opponent: they ask for more before resting anyone. */
-export const STRONG_LINE = 70;
-/** A strong opponent with an easier match coming: play through it and rest then. */
-export const PLAY_THROUGH_LINE = 80;
+/** Share of the regular season coaches plan each starter to play, when the bench allows it. */
+export const PLAY_SHARE = 0.75;
+/** Most of the matches left that can be rest days. */
+export const REST_DAY_SHARE = 0.4;
+/** Fatigue at which coaches rest a starter whatever day it is. */
+export const TIRED_LINE = 80;
 
 export interface Fixture {
   day: number;
@@ -81,16 +79,6 @@ export function restingNext(state: LeagueState, player: Player): boolean {
   return day === undefined ? Boolean(player.restNextGame) : restCall(player, day, true) === true;
 }
 
-/** Fatigue at which coaches rest someone for the next match, given what comes after it. */
-export function tiredLine(fixtures: Fixture[]): number {
-  const [next, ...later] = fixtures;
-  if (!next) return TIRED_LINE;
-  const soon = later.slice(0, 2);
-  if (next.level === 'strong') return soon.some((f) => f.level !== 'strong') ? PLAY_THROUGH_LINE : STRONG_LINE;
-  if (next.level === 'weak') return REST_EARLY_LINE;
-  return soon.some((f) => f.level === 'strong') ? REST_EARLY_LINE : TIRED_LINE;
-}
-
 export interface RestPlan {
   fixtures: Fixture[];
   /** Who sits each match day, and the substitute pencilled in for them, if one is free. */
@@ -100,8 +88,8 @@ export interface RestPlan {
 }
 
 /**
- * The rest of the season for a club's first-choice five: the user's calls first, then enough sits
- * in the easiest matches to keep each starter fresh for the playoffs. A substitute covers one
+ * The rest of the season for a club's first-choice five: the user's calls first, then rest days in
+ * the most one-sided matches, with everyone who is due sitting at once. A substitute covers one
  * starter a match.
  */
 export function restPlan(state: LeagueState, tid: number, starters: Player[]): RestPlan {
@@ -131,34 +119,29 @@ export function restPlan(state: LeagueState, tid: number, starters: Player[]): R
 
   if (!restRuleOn(state) || fixtures.length === 0) return { fixtures, rests, over };
 
+  const planned = Math.floor(seasonLength(state, tid) * PLAY_SHARE);
   const limit = Math.floor(seasonLength(state, tid) * FRESH_SHARE);
   const owed = starters
     .map((p) => {
       const played = regularGames(p, state.season);
       const booked = fixtures.filter((f) => rests.get(f.day)!.get(p.pid) !== undefined).length;
-      const need = Math.max(0, fixtures.length - Math.max(0, limit - played) - booked);
+      const need = Math.max(0, fixtures.length - Math.max(0, planned - played) - booked);
       return { p, played, need };
     })
     .sort((a, b) => b.played - a.played || a.p.ratings.stamina - b.p.ratings.stamina);
 
-  if (!coachesOff(state, tid)) {
-    const easiest = [...fixtures].sort((a, b) => a.gap - b.gap || a.day - b.day);
-    // One sit each in turn, so the easiest matches are shared out
-    let placed = true;
-    while (placed) {
-      placed = false;
-      for (const o of owed) {
-        if (o.need <= 0) continue;
-        const day = easiest.find(
-          (f) =>
-            free.get(f.day)!.size > 0 &&
-            !rests.get(f.day)!.has(o.p.pid) &&
-            restCall(o.p, f.day, f.day === fixtures[0].day) !== false
-        )?.day;
-        if (day === undefined) continue;
-        sit(o.p, day);
+  const bench = Math.min(starters.length, subs.length);
+  if (!coachesOff(state, tid) && bench > 0) {
+    const sits = owed.reduce((n, o) => n + o.need, 0);
+    const wanted = Math.max(Math.ceil(sits / bench), ...owed.map((o) => o.need));
+    const days = Math.min(Math.round(fixtures.length * REST_DAY_SHARE), wanted);
+    const oneSided = [...fixtures].sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap) || a.day - b.day);
+    for (const f of oneSided.slice(0, days)) {
+      for (const o of [...owed].sort((a, b) => b.need - a.need || b.played - a.played)) {
+        if (o.need <= 0 || free.get(f.day)!.size === 0) continue;
+        if (rests.get(f.day)!.has(o.p.pid) || restCall(o.p, f.day, f.day === fixtures[0].day) === false) continue;
+        sit(o.p, f.day);
         o.need--;
-        placed = true;
       }
     }
   }
