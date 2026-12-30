@@ -31,7 +31,7 @@ export const dutyOf = (role: Role, season: number): RoleDuty => (carriesOf(seaso
  * Rating points for a player who fully fits. A carry's is bigger because matches already favour team
  * ratings, so a selfish carry starts from behind.
  */
-export const DUTY_POINTS: Record<RoleDuty, number> = { carry: 8, support: 2 };
+export const DUTY_POINTS: Record<RoleDuty, number> = { carry: 5, support: 1 };
 /** The lean, in rating points, at which a player fully fits. */
 export const FULL_FIT = 20;
 

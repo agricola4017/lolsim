@@ -895,7 +895,8 @@ export function simulateGame(params: {
         const dealt =
           stageScale *
           bp.damageWeight *
-          (1 + bp.mod / 50) *
+          // The role meta helps win the fight without also inflating damage numbers
+          (1 + (bp.mod - bp.roleMod) / 50) *
           (0.76 + normRating(bp.laningPower) * 0.24) *
           (0.78 + Math.random() * 0.44);
         dealDamage(bp, dealt, red.players, rAlive ? rp : undefined);
@@ -904,7 +905,7 @@ export function simulateGame(params: {
         const dealt =
           stageScale *
           rp.damageWeight *
-          (1 + rp.mod / 50) *
+          (1 + (rp.mod - rp.roleMod) / 50) *
           (0.76 + normRating(rp.laningPower) * 0.24) *
           (0.78 + Math.random() * 0.44);
         dealDamage(rp, dealt, blue.players, bAlive ? bp : undefined);

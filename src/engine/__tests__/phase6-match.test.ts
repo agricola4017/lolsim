@@ -34,7 +34,8 @@ function playRoundRobin(): { game: GameRecord; ovrDiff: number }[] {
   );
 }
 
-const matches = withSeed(11, () => Array.from({ length: 5 }, playRoundRobin).flat());
+// Enough round robins that the rare numbers, like 1,000 DPM games, don't hang on the seed
+const matches = withSeed(11, () => Array.from({ length: 15 }, playRoundRobin).flat());
 const games = matches.map((m) => m.game);
 const average = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;
 

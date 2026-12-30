@@ -98,7 +98,11 @@ describe('Worlds introductions', () => {
       const pids = starters.map((p) => p.pid);
       for (const star of blurb!.stars) {
         expect(pids).toContain(star.pid);
-        expect(star.line).toMatch(/DPM$/);
+        // A club can sign its star just before Worlds, with no matches behind them yet
+        const late = atWorlds.events.some(
+          (e) => e.season === atWorlds.season && e.pids?.includes(star.pid) && e.text.includes('roster window before Worlds')
+        );
+        expect(star.line).toMatch(late ? /DPM$|^No matches this season$/ : /DPM$/);
       }
       expect(blurb!.journey + blurb!.playstyle).not.toMatch(/undefined|NaN|-1/);
     }
