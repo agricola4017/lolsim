@@ -5,6 +5,7 @@ import { getPlayerLastNStats, getTeamLastNForm } from '../engine/trends';
 import { LeagueState } from '../types';
 import { FormDots } from './FormDots';
 import { PlayerChip } from './PlayerChip';
+import { ClubMatchups } from './RivalGlance';
 import { seasonRow } from './PlayerGlance';
 import { TeamLogo } from './TeamLogo';
 
@@ -53,6 +54,7 @@ export const TeamPeek: React.FC<Props> = ({ state, tid, onClose, onPlayer, onRos
             ✕
           </button>
         </div>
+        <ClubMatchups state={state} tid={tid} onPlayer={onPlayer} />
         <div className="peek-five">
           <div className="peek-row peek-row-head" aria-hidden="true">
             <span />

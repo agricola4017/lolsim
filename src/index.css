@@ -4108,3 +4108,15 @@ span.ctable-num { padding: 3px 4px; border-radius: 4px; }
 .open-slot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .open-slot select { min-height: 36px; max-width: 100%; }
 .open-slot-card { display: grid; gap: 8px; padding: 10px 4px; border-bottom: 1px solid var(--border); background: var(--row-warning); }
+
+/* Other clubs' players */
+.rival-versus, .rival-story { margin-top: 8px; }
+.rival-versus .glance-perf { margin-top: 2px; }
+.rival-versus tbody th { max-width: 74px; overflow: hidden; text-overflow: ellipsis; }
+.rival-versus .rival-mine { color: var(--text-muted); }
+.rival-line { margin: 4px 0 0; font-size: 12.5px; }
+.rival-calls { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+.rival-call { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; width: 100%; min-height: 36px; padding: 6px 8px; text-align: left; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-surface-alt); color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; }
+.rival-call-tag { font-size: 10px; font-weight: 800; text-transform: uppercase; }
+.rival-call-tag.up { color: var(--accent-green); }
+.rival-call-tag.down { color: var(--accent-red); }

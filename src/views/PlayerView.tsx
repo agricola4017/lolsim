@@ -51,6 +51,8 @@ import {
 } from '../utils/format';
 import { potMid, potRange, potText } from '../engine/scouting';
 import { ScoutReportBody } from '../components/ScoutReport';
+import { RivalStory } from '../components/RivalGlance';
+import { howToGet, isRival, threadsOf } from '../engine/rivalView';
 import { getRoleAdaptStatus } from '../engine/roleAdaptation';
 import { bonusText, getYearsStarted } from '../engine/veterancy';
 import { OtherLifeCard } from '../components/OtherLifeCard';
@@ -989,6 +991,13 @@ function PlayerProfile({
             <div className="card">
               <div className="card-title">Scouting report</div>
               <ScoutReportBody state={state} player={player} onScout={onScout} />
+              {isRival(state, player) && <p className="rival-line">{howToGet(state, player)}</p>}
+            </div>
+          )}
+          {player.tid !== -2 && (isRival(state, player) || threadsOf(state, player).length > 0) && (
+            <div className="card">
+              <div className="card-title">What’s on the line</div>
+              <RivalStory state={state} player={player} />
             </div>
           )}
           {mood && (

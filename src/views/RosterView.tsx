@@ -1,6 +1,7 @@
 import type { BenchJob } from '../types';
 import { BENCH_JOBS, benchCredit, setBenchJob } from '../engine/benchLife';
 import { BenchDepthCard } from '../components/BenchDepthCard';
+import { ClubMatchups } from '../components/RivalGlance';
 import { FRESH_SHARE, wearPercent, workload } from '../engine/workload';
 import { StoryTag } from '../components/StoryTag';
 import { LastSeasonBadge } from '../components/LastSeasonBadge';
@@ -1260,6 +1261,10 @@ export const RosterView: React.FC<RosterViewProps> = ({
           </select>
         </div>
       </div>
+
+      {!isUserTeam && !state.settings.spectatorMode && (
+        <ClubMatchups state={state} tid={team.tid} onPlayer={onSelectPlayer} />
+      )}
 
       {/* Team Summary Bar */}
       <div className="grid-3 tight">

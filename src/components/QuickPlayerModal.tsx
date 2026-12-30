@@ -19,6 +19,7 @@ import { ArchetypeBadge } from './ArchetypeBadge';
 import { PlayerAction, PlayerActions } from './PlayerActions';
 import { Term } from './Term';
 import { PlayerAvatar } from './PlayerAvatar';
+import { RivalStory, VersusYours } from './RivalGlance';
 import { potText } from '../engine/scouting';
 
 export interface QuickPlayerModalProps {
@@ -164,6 +165,9 @@ const PeekCard: React.FC<QuickPlayerModalProps & { player: Player }> = ({
         </div>
 
         <PerformanceTable state={state} player={player} />
+
+        <VersusYours state={state} player={player} />
+        <RivalStory state={state} player={player} />
 
         {!unseen && season.mode === 'season' && (
           <>

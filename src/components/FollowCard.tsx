@@ -1,4 +1,5 @@
 import React from 'react';
+import { isRival, threadsOf } from '../engine/rivalView';
 import { nextBeat } from '../engine/story/spot';
 import { LeagueState } from '../types';
 import { PlayerChip } from './PlayerChip';
@@ -26,6 +27,11 @@ export const FollowCard: React.FC<{ state: LeagueState; onSelectPlayer: (pid: nu
               <StoryTag pid={p.pid} />
             </div>
             <span className="preview-sub">{nextBeat(state, p).text}</span>
+            {isRival(state, p) && threadsOf(state, p).slice(0, 1).map((t) => (
+              <span key={t.kind} className="preview-sub">
+                <strong>{t.title}.</strong> {t.line}
+              </span>
+            ))}
           </div>
         </div>
       ))}
