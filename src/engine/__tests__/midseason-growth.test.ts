@@ -35,27 +35,30 @@ describe('Mid-season growth', () => {
   });
 
   it('ends the year where the same luck would have without checkpoints', () => {
-    // Raw ratings are spread at random, so compare the OVR each player finishes on
-    const base = withSeed(2, () => playedTo(25, { midSeasonGrowth: false }));
-    const draws = new Map<number, { kind: number; size: number }>();
-    withSeed(3, () => rostered(base).forEach((p) => draws.set(p.pid, { kind: Math.random(), size: Math.random() })));
-    const run = (checkpoints: boolean) => {
-      const s = copy(base);
-      s.settings.midSeasonGrowth = checkpoints;
-      for (const p of rostered(s)) {
-        p.growthYear = { season: s.season, ...draws.get(p.pid)!, beats: [], paid: {}, startSkills: [...p.skills] };
-      }
-      return withSeed(4, () => {
-        for (const day of growthDays(lastDay(s))) runGrowthCheckpoint(s, day);
-        runOffseasonProgression(s);
-        return new Map(s.players.map((p) => [p.pid, p.ratings.ovr]));
-      });
-    };
-    const without = run(false);
-    const withThem = run(true);
-    const ids = [...draws.keys()];
-    const same = ids.filter((pid) => Math.abs(without.get(pid)! - withThem.get(pid)!) <= 1).length;
-    expect(same / ids.length).toBeGreaterThan(0.95);
+    // Raw ratings are spread at random, so compare the OVR each player finishes on. One league is
+    // only about a hundred players, so take the share over a few
+    const shares = [0, 10, 20].map((k) => {
+      const base = withSeed(2 + k, () => playedTo(25, { midSeasonGrowth: false }));
+      const draws = new Map<number, { kind: number; size: number }>();
+      withSeed(3 + k, () => rostered(base).forEach((p) => draws.set(p.pid, { kind: Math.random(), size: Math.random() })));
+      const run = (checkpoints: boolean) => {
+        const s = copy(base);
+        s.settings.midSeasonGrowth = checkpoints;
+        for (const p of rostered(s)) {
+          p.growthYear = { season: s.season, ...draws.get(p.pid)!, beats: [], paid: {}, startSkills: [...p.skills] };
+        }
+        return withSeed(4 + k, () => {
+          for (const day of growthDays(lastDay(s))) runGrowthCheckpoint(s, day);
+          runOffseasonProgression(s);
+          return new Map(s.players.map((p) => [p.pid, p.ratings.ovr]));
+        });
+      };
+      const without = run(false);
+      const withThem = run(true);
+      const ids = [...draws.keys()];
+      return ids.filter((pid) => Math.abs(without.get(pid)! - withThem.get(pid)!) <= 1).length / ids.length;
+    });
+    expect(shares.reduce((a, b) => a + b, 0) / shares.length).toBeGreaterThan(0.95);
   });
 
   it('clears the season’s beats in the offseason and reports from the season’s start', () => {

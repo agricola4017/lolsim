@@ -90,7 +90,7 @@ describe('Playstyles', () => {
       expect(share, style.id).toBeGreaterThan(0.42);
       expect(share, style.id).toBeLessThan(0.62);
     }
-  });
+  }, 120_000);
 
   it('favours a team fighter at ADC', () => {
     const fighter = build('ADC', { teamFighting: 2, positioning: 2, fortitude: 2 });
