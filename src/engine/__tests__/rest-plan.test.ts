@@ -3,7 +3,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { RestPlanCard } from '../../components/RestPlanCard';
 import { withSeed } from '../../utils/seededRandom';
-import { toggleRestNextGame } from '../benchCalls';
+import { PlayoffSeries } from '../../types';
+import { seriesLineup, toggleRestNextGame } from '../benchCalls';
 import { openAnalystDesk } from '../analysts';
 import { expectedFive, firstFive } from '../expectedFive';
 import { createNewLeague, simDays, simNextDay, simToPhaseEnd } from '../league';
@@ -85,6 +86,18 @@ describe('rest plan', () => {
       const five = s.players.filter((p) => p.tid === t.tid).reduce((n, p) => n + clubRecord(p, s.season, t.tid).wins, 0);
       expect(five).toBeLessThanOrEqual(t.wins * 5);
     }
+  });
+
+  it('rests nobody in a Worlds qualifier, though the playoffs still rotate', () => {
+    const s = league();
+    const five = firstFive(s, 1);
+    const bench = s.players.find((p) => p.tid === 1 && !five.some((x) => x.pid === p.pid))!;
+    bench.role = five[0].role;
+    bench.region = five[0].region;
+    bench.ratings.ovr = five[0].ratings.ovr + 20;
+    const series = { id: 'x', gids: [], highSeedTid: 1, lowSeedTid: 2 } as unknown as PlayoffSeries;
+    expect(seriesLineup({ ...s, phase: 'PLAYOFFS' }, 1, series, five)[0].pid).toBe(bench.pid);
+    expect(seriesLineup({ ...s, phase: 'WORLDS_QUALIFIER' }, 1, series, five)[0].pid).toBe(five[0].pid);
   });
 
   it('shows the matches ahead on the home page', () => {

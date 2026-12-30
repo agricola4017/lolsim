@@ -72,10 +72,14 @@ export const GamePlanRow: React.FC<Props> = ({ state, onChoose, onSetManualBench
   if (knockout) {
     return series ? (
       <div className="home-plan">
-        <label className="row-wrap" style={{ gap: 6, fontSize: 13 }}>
-          <input type="checkbox" checked={!team.manualBench} onChange={(e) => onSetManualBench(!e.target.checked)} />
-          Coaches substitute tired players
-        </label>
+        {state.phase === 'WORLDS_QUALIFIER' ? (
+          <div className="preview-sub">Qualifier: your first five play every game.</div>
+        ) : (
+          <label className="row-wrap" style={{ gap: 6, fontSize: 13 }}>
+            <input type="checkbox" checked={!team.manualBench} onChange={(e) => onSetManualBench(!e.target.checked)} />
+            Coaches substitute tired players
+          </label>
+        )}
         <div className="preview-sub">
           Freshness:{' '}
           {getTeamStarters(state.players, team.tid)

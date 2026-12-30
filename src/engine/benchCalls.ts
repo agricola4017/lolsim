@@ -57,8 +57,9 @@ function tire(player: Player, factor: number): Player {
 }
 
 /**
- * Who plays the next match of a series. Unless the user has taken over, coaches bring on a
- * substitute when a rested one is better than the tired starter (supporting secondary roles).
+ * Who plays the next match of a series. In the playoffs, unless the user has taken over, coaches
+ * bring on a substitute when a rested one is better than the tired starter (supporting secondary
+ * roles). A Worlds qualifier is win or go home, so the first five play it out.
  */
 export function seriesLineup(
   state: LeagueState,
@@ -68,6 +69,7 @@ export function seriesLineup(
 ): Player[] {
   const team = state.teams.find((t) => t.tid === tid);
   const manual = tid === state.userTid && !state.settings.spectatorMode && team?.manualBench;
+  const holdBench = manual || state.phase === 'WORLDS_QUALIFIER';
   const starting = new Set(starters.map((p) => p.pid));
   const used = new Set<number>();
   // Tiredness within the series, on top of what a heavy regular season left behind
@@ -76,7 +78,7 @@ export function seriesLineup(
     const role = ROLES[slot];
     let pick = starter;
     let pickScore = starter.ratings.ovr * now(starter) * getRoleFitMultiplier(starter, role);
-    if (!manual) {
+    if (!holdBench) {
       for (const sub of state.players) {
         if (sub.tid !== tid || starting.has(sub.pid) || used.has(sub.pid)) continue;
         if (sub.role !== role && sub.secondaryRole !== role) continue;
