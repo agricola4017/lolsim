@@ -110,7 +110,7 @@ import { wonWorlds } from './engine/worldsFinish';
 import { picksOpponent } from './engine/pendingQuestions';
 import { simToFinal, simToMyMatch } from './engine/skips';
 import { landsOnHome, stageDef } from './engine/stages';
-import { findGame, isClashGame } from './utils/matchLookup';
+import { findGame, isClashGame, sameDayGames } from './utils/matchLookup';
 import { clashOn, setClashPlan } from './engine/clash';
 import { WorldView } from './views/WorldView';
 import { getNewGames, getSimNotices, isUserGame, Notice } from './utils/notices';
@@ -905,6 +905,9 @@ export default function App({ boot }: { boot: BootResult }) {
     view === 'game' && autoPlayLive && selectedGid !== liveRevealedGid ? selectedGid : null;
   const spoilerGame = spoilerHiddenGid !== null ? findGame(state, spoilerHiddenGid) : undefined;
 
+  // The rest of that match day stays hidden too, so the ticker can't give the table away
+  const spoilerGames = spoilerGame ? [spoilerGame, ...sameDayGames(state, spoilerGame)] : [];
+
   useEffect(() => {
     if (!watching || spoilerHiddenGid === watching.gid) return;
     const onScreen = view === 'game' && selectedGid === watching.gid;
@@ -944,8 +947,8 @@ export default function App({ boot }: { boot: BootResult }) {
   };
 
   const shownRecord = (team: { tid: number; wins: number; losses: number }): string => {
-    const g = spoilerGame;
-    const counted = g && !g.playoffs && g.season === state.season && (g.blue.tid === team.tid || g.red.tid === team.tid);
+    const g = spoilerGames.find((x) => x.blue.tid === team.tid || x.red.tid === team.tid);
+    const counted = g && !g.playoffs && g.season === state.season;
     const won = counted && g.winnerTid === team.tid;
     return `${team.wins - (won ? 1 : 0)}-${team.losses - (counted && !won ? 1 : 0)}`;
   };
@@ -1479,7 +1482,7 @@ export default function App({ boot }: { boot: BootResult }) {
                   const redT = teamById.get(g.red.tid);
                   const isUser = g.blue.tid === state.userTid || g.red.tid === state.userTid;
                   const userWon = isUser && g.winnerTid === state.userTid;
-                  const hidden = spoilerHiddenGid === g.gid;
+                  const hidden = spoilerGames.some((x) => x.gid === g.gid);
                   const userOutcomeClass = !hidden && isUser ? (userWon ? 'user-win' : 'user-loss') : '';
 
                   return (
@@ -1526,7 +1529,7 @@ export default function App({ boot }: { boot: BootResult }) {
                       <div className="ticker-sub">
                         <span>
                           {hidden
-                            ? 'LIVE WATCHING'
+                            ? g.gid === spoilerHiddenGid ? 'LIVE WATCHING' : 'IN PROGRESS'
                             : `${g.playoffs ? `${g.roundName} G${g.gameNumber}` : `Day ${g.day}`} · ${g.durationMin}m`}
                         </span>
                         {isUser && (
@@ -1571,7 +1574,7 @@ export default function App({ boot }: { boot: BootResult }) {
           {view === 'dashboard' && (
             <DashboardView
               state={state}
-              play={main}
+              play={{ ...main, watch: playActions.find((a) => a.id === 'live')?.run }}
               badge={navBadges.pendingCount}
               onSelectPlayer={peekPlayer}
               onSelectGame={(gid) => openGame(gid, false)}

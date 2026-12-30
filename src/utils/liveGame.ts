@@ -78,3 +78,29 @@ export function getLiveGame(game: GameRecord, eventIdx: number): LiveGame {
   red.gold = sum(red);
   return { minute, goldDiff, win: last?.win, blue, red };
 }
+
+export interface OtherScore {
+  gid: number;
+  blue: { tid: number; kills: number };
+  red: { tid: number; kills: number };
+  /** Blue minus red. */
+  goldDiff: number;
+  final: boolean;
+  /** Only set once the match is over. */
+  winnerTid?: number;
+}
+
+/** A match played alongside the watched one, as it stood at this minute. */
+export function scoreAt(game: GameRecord, minute: number): OtherScore {
+  const final = minute >= game.durationMin;
+  const last = [...game.playByPlay].reverse().find((e) => e.minute <= minute);
+  const score = final ? [game.blue.kills, game.red.kills] : (last?.score ?? [0, 0]);
+  return {
+    gid: game.gid,
+    blue: { tid: game.blue.tid, kills: score[0] },
+    red: { tid: game.red.tid, kills: score[1] },
+    goldDiff: last?.goldDiff ?? 0,
+    final,
+    winnerTid: final ? game.winnerTid : undefined,
+  };
+}

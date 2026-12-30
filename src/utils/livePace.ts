@@ -1,3 +1,4 @@
+import { momentOf } from '../components/live/moments';
 import { PlayByPlayEvent } from '../types';
 
 export type LiveSpeed = 1 | 2 | 4;
@@ -10,12 +11,12 @@ const SPEED_KEY = 'lolsim_live_speed_v1';
 
 /**
  * How long each event stays up before the next one, following the game clock: quiet stretches take
- * longer than back-to-back plays. Plays hold for at least a second at 1x.
+ * longer than back-to-back plays, and big moments stay up longer. Plays hold for at least a second at 1x.
  */
 export function eventDelays(events: PlayByPlayEvent[], speed: LiveSpeed): number[] {
   const weights = events
     .slice(0, -1)
-    .map((e, i) => (e.type === 'draft' ? 0.6 : 1) + 0.6 * (events[i + 1].minute - e.minute));
+    .map((e, i) => (e.type === 'draft' ? 0.6 : momentOf(e).big ? 2.4 : 1) + 0.6 * (events[i + 1].minute - e.minute));
   const total = weights.reduce((sum, w) => sum + w, 0) || 1;
   return weights.map((w) => Math.max(KEY_HOLD_MS, (w / total) * WATCH_MS) / speed);
 }

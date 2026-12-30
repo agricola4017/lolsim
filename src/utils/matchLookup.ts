@@ -66,3 +66,11 @@ export function getSeriesScore(state: LeagueState, game: GameRecord): [number, n
   const wins = (tid: number) => played.filter((g) => g.winnerTid === tid).length;
   return [wins(game.blue.tid), wins(game.red.tid)];
 }
+
+/** The other league matches of the same day. Playoff, Clash and Worlds matches have none. */
+export function sameDayGames(state: { games: GameRecord[] }, game: GameRecord): GameRecord[] {
+  if (game.playoffs || isClashGame(game) || isWorldsGame(game)) return [];
+  return state.games.filter(
+    (g) => g.gid !== game.gid && g.season === game.season && g.day === game.day && !g.playoffs && !isClashGame(g)
+  );
+}

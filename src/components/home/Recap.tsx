@@ -14,7 +14,19 @@ const RISERS = 6;
 export function recapNews(state: LeagueState): TimelineEvent[] {
   const mine = new Set(state.players.filter((p) => p.tid === state.userTid).map((p) => p.pid));
   const ours = (e: TimelineEvent) => Boolean(e.tids?.includes(state.userTid) || e.pids?.some((pid) => mine.has(pid)));
-  const latest = state.events.slice(-NEWS_KEPT).reverse();
+  // One performance line a match day for other clubs, or they crowd everything else out
+  const told = new Set<string>();
+  const latest = state.events
+    .slice(-NEWS_KEPT * 3)
+    .reverse()
+    .filter((e) => {
+      if (e.type !== 'feat' || ours(e)) return true;
+      const day = `${e.season}-${e.day}`;
+      if (told.has(day)) return false;
+      told.add(day);
+      return true;
+    })
+    .slice(0, NEWS_KEPT);
   return [...latest.filter(ours), ...latest.filter((e) => !ours(e))];
 }
 

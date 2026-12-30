@@ -11,7 +11,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   FastForward,
-  Flame,
   Pause,
   Play,
   RotateCcw,
@@ -23,10 +22,16 @@ import {
 import { cueForEvent, playSfx } from '../utils/sfx';
 import { GamePlayerBox, GameTeamBox, LeagueState, PlayByPlayEvent, Role } from '../types';
 import { formatDuration, formatKda, formatPct, formatSigned } from '../utils/format';
-import { getLiveGame } from '../utils/liveGame';
+import { getLiveGame, scoreAt } from '../utils/liveGame';
+import { LiveScorebar } from '../components/live/LiveScorebar';
+import { LiveCall } from '../components/live/LiveCall';
+import { LiveLanes } from '../components/live/LiveLanes';
+import { Elsewhere } from '../components/live/Elsewhere';
+import { MatchdayWrap } from '../components/MatchdayWrap';
+import { matchdayWrap } from '../engine/matchdayWrap';
 import { LiveClock } from '../components/LiveClock';
 import { eventDelays, eventSeconds, LIVE_SPEEDS, LiveSpeed, loadLiveSpeed, saveLiveSpeed } from '../utils/livePace';
-import { findGame, getMatchTeams, isClashGame, isWorldsGame, MatchTeam } from '../utils/matchLookup';
+import { findGame, getMatchTeams, isClashGame, isWorldsGame, MatchTeam, sameDayGames } from '../utils/matchLookup';
 import { ANALYSTS, combineOdds, resolveGameAnalystOdds } from '../engine/analysts';
 import { listWorldsSeasons } from '../engine/worldsReport';
 
@@ -123,8 +128,6 @@ export const GameView: React.FC<GameViewProps> = ({
   const [speed, setSpeed] = useState<LiveSpeed>(loadLiveSpeed);
   const [tab, setTab] = useState<'box' | 'log'>('box');
   const [selectedEvent, setSelectedEvent] = useState<number | null>(null);
-  const logContainerRef = useRef<HTMLDivElement | null>(null);
-  const logPinned = useRef(true); // follow new events until the reader scrolls up
   const lastPlayedEventRef = useRef<{ gid: number; idx: number } | null>(null);
   const lastGame5GidRef = useRef<number | null>(null);
 
@@ -134,7 +137,6 @@ export const GameView: React.FC<GameViewProps> = ({
     setLiveGid(autoPlayLive ? game.gid : null);
     setTab('box');
     setSelectedEvent(null);
-    logPinned.current = true;
     if (autoPlayLive) {
       setLiveMode(true);
       setEventIdx(0);
@@ -175,12 +177,6 @@ export const GameView: React.FC<GameViewProps> = ({
     const cue = cueForEvent(game.playByPlay[eventIdx], game, state.userTid);
     if (cue) playSfx(cue);
   }, [game, liveMode, isPlaying, eventIdx, state.userTid]);
-
-  // Keep the newest play in view, unless the reader has scrolled up
-  useEffect(() => {
-    if (!liveMode || !logContainerRef.current || !logPinned.current) return;
-    logContainerRef.current.scrollTop = logContainerRef.current.scrollHeight;
-  }, [eventIdx, liveMode]);
 
   const recentGames = useMemo(() => {
     return [...state.games].reverse().slice(0, 60);
@@ -245,6 +241,11 @@ export const GameView: React.FC<GameViewProps> = ({
     ? `${game.roundName ?? 'Playoffs'} · Game ${game.gameNumber ?? ''}`
     : `Season ${game.season} · Day ${game.day}`;
 
+  const sameDay = sameDayGames(state, game);
+  // The round-up belongs under your own match from the latest league day
+  const isLatestOwnGame =
+    liveFinished && [game.blue.tid, game.red.tid].includes(state.userTid) && !game.playoffs && !game.seriesId &&
+    game.season === state.season && matchdayWrap(state)?.day === game.day;
   const displayBlue = liveFinished ? game.blue : live.blue;
   const displayRed = liveFinished ? game.red : live.red;
 
@@ -268,7 +269,6 @@ export const GameView: React.FC<GameViewProps> = ({
   );
 
   const startReplay = () => {
-    logPinned.current = true;
     setLiveMode(true);
     setSelectedEvent(null);
     setEventIdx(0);
@@ -452,18 +452,10 @@ export const GameView: React.FC<GameViewProps> = ({
     );
   };
 
-  const renderPlayByPlayCard = (focused = false) => (
-    <div
-      className="card"
-      style={
-        focused
-          ? { borderColor: 'var(--accent-blue)', boxShadow: 'var(--shadow-md)' }
-          : undefined
-      }
-    >
+  const renderPlayByPlayCard = () => (
+    <div className="card">
       <div className="card-title">
         <span className="row-wrap" style={{ gap: 6 }}>
-          {focused && <Flame size={15} style={{ color: 'var(--accent-amber)' }} />}
           Play-by-Play Log
         </span>
         <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 500 }}>
@@ -472,13 +464,8 @@ export const GameView: React.FC<GameViewProps> = ({
       </div>
 
       <div
-        ref={logContainerRef}
-        onScroll={(e) => {
-          const box = e.currentTarget;
-          logPinned.current = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-        }}
         style={{
-          maxHeight: focused ? 320 : 400,
+          maxHeight: 400,
           overflowY: 'auto',
           border: '1px solid var(--border)',
           borderRadius: 'var(--radius)',
@@ -488,7 +475,6 @@ export const GameView: React.FC<GameViewProps> = ({
           const meta = EVENT_META[ev.type];
           const evTeam =
             ev.tid === game.blue.tid ? blueTeam : ev.tid === game.red.tid ? redTeam : undefined;
-          const isLatestLive = liveMode && idx === visibleEvents.length - 1;
           const isBlueGold = ev.goldDiff > 0;
           const isRedGold = ev.goldDiff < 0;
 
@@ -500,12 +486,9 @@ export const GameView: React.FC<GameViewProps> = ({
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 gap: 10,
-                padding: isLatestLive ? '10px 12px' : '7px 10px',
+                padding: '7px 10px',
                 borderBottom: '1px solid var(--border)',
-                background: isLatestLive ? 'var(--row-user)' : undefined,
-                borderLeft: isLatestLive ? '3px solid var(--accent-blue)' : undefined,
-                fontSize: isLatestLive ? 13 : 12.5,
-                fontWeight: isLatestLive ? 600 : 400,
+                fontSize: 12.5,
               }}
             >
               <div className="row-wrap" style={{ gap: 8, flex: 1, minWidth: 0 }}>
@@ -570,146 +553,56 @@ export const GameView: React.FC<GameViewProps> = ({
     </div>
   );
 
-  /** Score, gold and objectives so far, while a match is being watched. */
-  const renderScoreHeader = () => {
-    const bluePct = analystOdds ? combineOdds(analystOdds) : undefined;
-    const redPct = bluePct !== undefined ? 100 - bluePct : undefined;
-    const analystTip = analystOdds
-      ? ANALYSTS.map((a, i) => `${a.name}: ${blueTeam?.abbrev ?? 'BLU'} ${analystOdds[i]}% / ${redTeam?.abbrev ?? 'RED'} ${100 - analystOdds[i]}%`).join(' · ')
-      : undefined;
-    return (
-      <div className="card">
-        <div
-          className="grid-3"
-          style={{ alignItems: 'center', textAlign: 'center', gap: 12 }}
+  /** Where the match stands, pinned above the plays, with the playback buttons. */
+  const renderScorebar = () => (
+    <LiveScorebar
+      live={live}
+      blue={blueTeam}
+      red={redTeam}
+      userTid={state.userTid}
+      clock={clock}
+      win={live.win}
+      openBlue={openClub(blueTeam)}
+      openRed={openClub(redTeam)}
+    >
+      <button
+        type="button"
+        className="btn btn-sm btn-primary"
+        onClick={() => setIsPlaying((p) => !p)}
+        aria-label={isPlaying ? 'Pause' : 'Play'}
+      >
+        {isPlaying ? <Pause size={15} /> : <Play size={15} />}
+      </button>
+      <button type="button" className="btn btn-sm" onClick={stepNext} aria-label="Next play">
+        <SkipForward size={15} />
+      </button>
+      <button
+        type="button"
+        className="btn btn-sm"
+        onClick={() => changeSpeed(LIVE_SPEEDS[(LIVE_SPEEDS.indexOf(speed) + 1) % LIVE_SPEEDS.length])}
+        aria-label={`Speed ${speed}x, tap to change`}
+      >
+        {speed}x
+      </button>
+      {onToggleSfx && (
+        <button
+          type="button"
+          className={`btn btn-sm ${sfxEnabled ? 'btn-primary' : ''}`}
+          aria-pressed={sfxEnabled}
+          aria-label={sfxEnabled ? 'Mute match SFX' : 'Enable match SFX'}
+          title={sfxEnabled ? 'Match SFX On' : 'Match SFX Off'}
+          onClick={onToggleSfx}
         >
-          {/* Blue Team */}
-          <div style={{ textAlign: 'left' }}>
-            <div className="row-wrap" style={{ gap: 8 }}>
-              <span className="badge" style={{ background: 'var(--accent-blue)', color: '#fff' }}>
-                BLUE SIDE
-              </span>
-            </div>
-            <div className="row-wrap" style={{ gap: 8, marginTop: 6 }}>
-              {blueTeam && (
-                <span
-                  className="team-dot"
-                  style={{ background: blueTeam.color, width: 12, height: 12 }}
-                />
-              )}
-              {openClub(blueTeam) ? (
-                <button
-                  type="button"
-                  className="player-link"
-                  style={{ fontSize: 19, fontWeight: 800, color: 'var(--text-main)' }}
-                  onClick={openClub(blueTeam)}
-                >
-                  {blueTeam?.name ?? 'Blue Team'}
-                </button>
-              ) : (
-                <span style={{ fontSize: 19, fontWeight: 800 }}>
-                  {blueTeam?.name ?? 'Blue Team'}
-                </span>
-              )}
-            </div>
-            {bluePct !== undefined && (
-              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }} title={analystTip}>
-                Analysts: <strong>{bluePct}%</strong>
-              </div>
-            )}
-            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
-              Gold: <strong>{formatGoldShort(displayBlue.gold)}</strong> · Towers:{' '}
-              <strong>{displayBlue.towers}</strong> · Dragons:{' '}
-              <strong>{displayBlue.dragons}</strong> · Heralds:{' '}
-              <strong>{displayBlue.heralds}</strong> · Barons:{' '}
-              <strong>{displayBlue.barons}</strong>
-            </div>
-          </div>
-
-          {/* Center Score & Duration */}
-          <div>
-            <div
-              style={{
-                fontSize: 30,
-                fontWeight: 900,
-                fontVariantNumeric: 'tabular-nums',
-                letterSpacing: 1,
-              }}
-            >
-              <span style={{ color: 'var(--accent-blue)' }}>{displayBlue.kills}</span>
-              <span style={{ margin: '0 10px', color: 'var(--text-muted)', fontSize: 20 }}>
-                —
-              </span>
-              <span style={{ color: 'var(--accent-red)' }}>{displayRed.kills}</span>
-            </div>
-            <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-muted)' }}>
-              In Progress · {clock}
-            </div>
-            <div
-              style={{
-                fontSize: 12,
-                fontWeight: 700,
-                marginTop: 3,
-                color:
-                  live.goldDiff >= 0
-                    ? 'var(--accent-blue)'
-                    : 'var(--accent-red)',
-              }}
-            >
-              Gold Diff:{' '}
-              {formatGoldDiffShort(live.goldDiff)}
-            </div>
-          </div>
-
-          {/* Red Team */}
-          <div style={{ textAlign: 'right' }}>
-            <div className="row-wrap" style={{ gap: 8, justifyContent: 'flex-end' }}>
-              <span className="badge" style={{ background: 'var(--accent-red)', color: '#fff' }}>
-                RED SIDE
-              </span>
-            </div>
-            <div
-              className="row-wrap"
-              style={{ gap: 8, marginTop: 6, justifyContent: 'flex-end' }}
-            >
-              {openClub(redTeam) ? (
-                <button
-                  type="button"
-                  className="player-link"
-                  style={{ fontSize: 19, fontWeight: 800, color: 'var(--text-main)' }}
-                  onClick={openClub(redTeam)}
-                >
-                  {redTeam?.name ?? 'Red Team'}
-                </button>
-              ) : (
-                <span style={{ fontSize: 19, fontWeight: 800 }}>
-                  {redTeam?.name ?? 'Red Team'}
-                </span>
-              )}
-              {redTeam && (
-                <span
-                  className="team-dot"
-                  style={{ background: redTeam.color, width: 12, height: 12 }}
-                />
-              )}
-            </div>
-            {redPct !== undefined && (
-              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }} title={analystTip}>
-                Analysts: <strong>{redPct}%</strong>
-              </div>
-            )}
-            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
-              Gold: <strong>{formatGoldShort(displayRed.gold)}</strong> · Towers:{' '}
-              <strong>{displayRed.towers}</strong> · Dragons:{' '}
-              <strong>{displayRed.dragons}</strong> · Heralds:{' '}
-              <strong>{displayRed.heralds}</strong> · Barons:{' '}
-              <strong>{displayRed.barons}</strong>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  };
+          {sfxEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+        </button>
+      )}
+      <button type="button" className="btn btn-sm btn-success" onClick={skipToFinal}>
+        <FastForward size={15} />
+        Skip to end
+      </button>
+      {game.playoffs && game.gameNumber === 5 && <span className="game5-badge">GAME 5</span>}
+    </LiveScorebar>
+  );
 
   const renderDraft = () => (
       <Fold title="Picks &amp; bans">
@@ -799,7 +692,7 @@ export const GameView: React.FC<GameViewProps> = ({
         </div>
 
         <div className="row-wrap">
-          {!isWorldsGame(game) && !isClashGame(game) && (
+          {liveFinished && !isWorldsGame(game) && !isClashGame(game) && (
           <select
             className="select"
             value={game.gid}
@@ -811,7 +704,7 @@ export const GameView: React.FC<GameViewProps> = ({
               const label = g.playoffs
                 ? `S${g.season} ${g.roundName ?? 'PO'} G${g.gameNumber ?? 1}`
                 : `S${g.season} D${g.day}`;
-              const hideScore = g.gid === game.gid && !liveFinished;
+              const hideScore = !liveFinished && (g.gid === game.gid || sameDay.some((o) => o.gid === g.gid));
               const blueText = `${!hideScore && g.blue.won ? '✓ ' : ''}${b?.abbrev ?? 'BLU'}`;
               const redText = `${r?.abbrev ?? 'RED'}${!hideScore && g.red.won ? ' ✓' : ''}`;
               return (
@@ -823,7 +716,7 @@ export const GameView: React.FC<GameViewProps> = ({
           </select>
           )}
 
-          {!liveMode && (
+          {liveFinished && (
             <button type="button" className="btn btn-primary" onClick={startReplay}>
               <RotateCcw size={14} />
               Watch Live Replay
@@ -831,96 +724,6 @@ export const GameView: React.FC<GameViewProps> = ({
           )}
         </div>
       </div>
-
-      {/* Live Play-by-Play Control Bar + Live Win Probability Bar */}
-      {liveMode && (
-        <div
-          className="card"
-          style={{
-            borderColor: 'var(--accent-blue)',
-            background: 'var(--row-user)',
-          }}
-        >
-          <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-            <div className="row-wrap">
-              <span
-                className="badge"
-                style={{
-                  background: liveFinished ? 'var(--accent-green)' : 'var(--accent-red)',
-                  color: '#fff',
-                }}
-              >
-                {liveFinished ? 'FINAL' : 'LIVE SIM'}
-              </span>
-              <span style={{ fontSize: 13, fontWeight: 700 }}>
-                Game time {clock}
-              </span>
-              {game.playoffs && game.gameNumber === 5 && (
-                <span className="game5-badge">GAME 5 · SILVER SCRAPES</span>
-              )}
-            </div>
-
-            <div className="row-wrap">
-              {onToggleSfx && (
-                <button
-                  type="button"
-                  className={`btn btn-sm ${sfxEnabled ? 'btn-primary' : ''}`}
-                  aria-pressed={sfxEnabled}
-                  aria-label={sfxEnabled ? 'Mute match SFX' : 'Enable match SFX'}
-                  title={sfxEnabled ? 'Match SFX On' : 'Match SFX Off'}
-                  onClick={onToggleSfx}
-                >
-                  {sfxEnabled ? <Volume2 size={13} /> : <VolumeX size={13} />}
-                  <span className="hint-mouse">{sfxEnabled ? 'SFX On' : 'SFX Off'}</span>
-                </button>
-              )}
-              <button
-                type="button"
-                className="btn btn-sm btn-primary"
-                onClick={() => setIsPlaying((p) => !p)}
-                disabled={liveFinished}
-              >
-                {isPlaying ? <Pause size={13} /> : <Play size={13} />}
-                {isPlaying ? 'Pause' : 'Play'}
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={stepNext}
-                disabled={liveFinished}
-              >
-                <SkipForward size={13} />
-                Next Event
-              </button>
-
-              <div className="row-wrap" style={{ gap: 4 }}>
-                {LIVE_SPEEDS.map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    className={`btn btn-sm ${speed === s ? 'btn-primary' : ''}`}
-                    aria-pressed={speed === s}
-                    onClick={() => changeSpeed(s)}
-                  >
-                    {s}x
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                className="btn btn-sm btn-success"
-                onClick={skipToFinal}
-              >
-                <FastForward size={13} />
-                Skip to End
-              </button>
-            </div>
-          </div>
-
-        </div>
-      )}
 
       {liveFinished ? (
         <>
@@ -932,6 +735,15 @@ export const GameView: React.FC<GameViewProps> = ({
             onNavigate={onNavigate}
           />
           {onChange && <PressQuoteCard state={state} gid={game.gid} onChange={onChange} />}
+          {isLatestOwnGame && (
+            <MatchdayWrap
+              state={state}
+              onSelectGame={onSelectGame}
+              onSelectTeam={onSelectTeam}
+              onSelectPlayer={onSelectPlayer}
+              onNavigate={onNavigate}
+            />
+          )}
           <div className="tabs">
             {([['box', 'Box score'], ['log', 'Play-by-Play']] as const).map(
               ([id, label]) => (
@@ -949,8 +761,10 @@ export const GameView: React.FC<GameViewProps> = ({
         </>
       ) : (
         <>
-          {renderScoreHeader()}
-          {renderPlayByPlayCard(true)}
+          {renderScorebar()}
+          <LiveCall key={game.gid} game={game} idx={lastSeenEvent} blue={blueTeam} red={redTeam} />
+          <LiveLanes game={game} live={live} />
+          <Elsewhere state={state} scores={sameDay.map((g) => scoreAt(g, live.minute))} />
           {renderStory()}
           {renderSideBySideScoreboard()}
         </>
@@ -965,7 +779,7 @@ export const GameView: React.FC<GameViewProps> = ({
         </div>
       )}
 
-      {liveFinished && tab === 'log' && renderPlayByPlayCard(false)}
+      {liveFinished && tab === 'log' && renderPlayByPlayCard()}
     </div>
   );
 };

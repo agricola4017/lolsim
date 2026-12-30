@@ -1,12 +1,12 @@
 import React from 'react';
-import { Play } from 'lucide-react';
+import { Play, Tv } from 'lucide-react';
 import { GameRecord, LeagueState } from '../../types';
 import { TeamLogo } from '../TeamLogo';
 
 export interface HeroProps {
   state: LeagueState;
   /** The top bar's default action, which Home's one main button also runs. */
-  play: { id: string; label: string; run: () => void };
+  play: { id: string; label: string; run: () => void; /** Plays the next day and shows your match live. */ watch?: () => void };
   /** Questions waiting, shown by the button. */
   badge: number;
   onSelectPlayer: (pid: number) => void;
@@ -72,15 +72,23 @@ export const Hero: React.FC<{ title: string; sub?: string; children: React.React
 
 /** The one main button. `dayLabel` names what a single day means here. */
 export const PlayNow: React.FC<Pick<HeroProps, 'play' | 'badge'> & { dayLabel?: string }> = ({ play, badge, dayLabel }) => (
-  <button type="button" className="btn btn-success home-play" onClick={play.run}>
-    <Play size={15} fill="currentColor" />
-    {play.id === 'day' && dayLabel ? dayLabel : play.label}
-    {badge > 0 && (
-      <span className="nav-badge" title={`${badge} waiting on you below`}>
-        {badge}
-      </span>
+  <div className="home-play-row">
+    <button type="button" className="btn btn-success home-play" onClick={play.run}>
+      <Play size={15} fill="currentColor" />
+      {play.id === 'day' && dayLabel ? dayLabel : play.label}
+      {badge > 0 && (
+        <span className="nav-badge" title={`${badge} waiting on you below`}>
+          {badge}
+        </span>
+      )}
+    </button>
+    {play.watch && play.id !== 'live' && (
+      <button type="button" className="btn btn-primary home-watch" onClick={play.watch}>
+        <Tv size={15} />
+        Watch
+      </button>
     )}
-  </button>
+  </div>
 );
 
 export const PlayerName: React.FC<{ pid: number; ign: string; onSelect: (pid: number) => void }> = ({ pid, ign, onSelect }) => (

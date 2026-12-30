@@ -10,6 +10,7 @@ import { HomeHighlightsCard } from '../components/home/HomeHighlightsCard';
 import { HomeStatus } from '../components/home/HomeStatus';
 import { MiniStandingsCard } from '../components/home/MiniStandingsCard';
 import { NowHero, NowProps } from '../components/home/NowHero';
+import { MatchdayWrap } from '../components/MatchdayWrap';
 import { QuickCallCard } from '../components/home/QuickCallCard';
 import { Questions } from '../components/home/Questions';
 import { NewsCard, Recap } from '../components/home/Recap';
@@ -50,6 +51,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ playbook, analyst,
             <NowHero {...now} />
           </div>
           <ClashResult state={state} onNavigate={onNavigate} />
+          {!fired && (
+            <MatchdayWrap
+              state={state}
+              onSelectGame={onSelectGame}
+              onSelectTeam={onSelectTeam}
+              onSelectPlayer={onSelectPlayer}
+              onNavigate={onNavigate}
+            />
+          )}
           {!fired && <DiaryCard state={state} onChange={onChange} />}
           {!fired && <SeasonCalendar state={state} />}
           {!fired && <div className="home-slot">{playbook}</div>}
