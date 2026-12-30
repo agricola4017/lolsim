@@ -61,6 +61,7 @@ import {
   settleKids,
   stockAiAcademies,
 } from './academy';
+import { holdAcademyWorlds } from './academyWorlds';
 import { aiAcademyLoans, concludeSeasonLoans } from './academyLoans';
 import {
   applyImportRamp,
@@ -1782,6 +1783,7 @@ export function simNextDay(state: LeagueState): LeagueState {
     const nextUnplayed = next.schedule.find((g) => !g.played);
     if (!nextUnplayed) {
       eventsRegularEnd(next, eventTools);
+      holdAcademyWorlds(next);
       settleAnalystQuest(next, getStandings(next).findIndex((t) => t.tid === next.userTid) + 1);
       next.playoffs = buildPlayoffBracket(next);
       next.regularAwards = computeRegularAwards(next);
@@ -1917,6 +1919,7 @@ export function simNextDay(state: LeagueState): LeagueState {
     if (next.schedule.every((g) => g.played)) settleSquads(next);
     if (next.schedule.every((g) => g.played)) {
       eventsRegularEnd(next, eventTools);
+      holdAcademyWorlds(next);
       settleAnalystQuest(next, getStandings(next).findIndex((t) => t.tid === next.userTid) + 1);
       next.playoffs = buildPlayoffBracket(next);
       next.regularAwards = computeRegularAwards(next);

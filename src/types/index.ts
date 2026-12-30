@@ -1281,6 +1281,40 @@ export interface AbroadSeason {
 /** How the user approached a Clash series: with their best plans, or hiding them from the clubs at Worlds. */
 export type ClashPlan = 'best' | 'hidden';
 
+/** One academy player in an Academy Worlds side. */
+export interface AcademyWorldsPick {
+  pid: number;
+  ign: string;
+  /** The role they played, which is not their own when `offRole`. */
+  role: Role;
+  offRole: boolean;
+  /** OVR going in. */
+  ovr: number;
+  /** OVR the finish was worth. */
+  gain: number;
+  clubTid: number;
+  /** Their place in the draft. */
+  pick: number;
+}
+
+export interface AcademyWorldsMatch {
+  round: 'Group' | 'Semifinal' | 'Third place' | 'Final';
+  /** Positions in `sides`. */
+  a: number;
+  b: number;
+  aWins: number;
+  bWins: number;
+}
+
+/** The latest tournament of mixed academy sides. */
+export interface AcademyWorlds {
+  season: number;
+  sides: { name: string; strength: number; picks: AcademyWorldsPick[] }[];
+  matches: AcademyWorldsMatch[];
+  /** Positions in `sides`, from the champions down. */
+  order: number[];
+}
+
 /** Eight clubs from five leagues meet halfway through the season. */
 export interface Clash {
   season: number;
@@ -1834,6 +1868,8 @@ export interface LeagueState {
   abroad?: AbroadSeason;
   /** This season's Midseason Clash. */
   clash?: Clash;
+  /** The last Academy Worlds that was played. */
+  academyWorlds?: AcademyWorlds;
   /** One row for each finished Clash. */
   clashHistory?: ClashRecord[];
   /** Up to two clubs the user follows, by their id at Worlds. */

@@ -27,7 +27,7 @@ import { eligibleLoanClubs } from '../engine/academyLoans';
 import { choicesOf } from '../engine/decisions';
 import { potMid, potText } from '../engine/scouting';
 import { AcademyMold, LeagueState, Player, Role, ROLES } from '../types';
-import { formatMoney } from '../utils/format';
+import { formatMoney, ordinal } from '../utils/format';
 
 interface Props {
   state: LeagueState;
@@ -47,6 +47,17 @@ interface Props {
 const LEVELS: AcademyLevel[] = [1, 2, 3];
 
 /** What is next for a kid, in one line. */
+/** How a kid did the last time Academy Worlds was played, this season or the one before. */
+function worldsFinish(state: LeagueState, p: Player): string {
+  const worlds = state.academyWorlds;
+  if (!worlds || state.season - worlds.season > 1) return '';
+  const index = worlds.sides.findIndex((s) => s.picks.some((x) => x.pid === p.pid));
+  if (index < 0) return '';
+  const { gain } = worlds.sides[index].picks.find((x) => x.pid === p.pid)!;
+  const place = ordinal(worlds.order.indexOf(index) + 1);
+  return `${place} at Academy Worlds with ${worlds.sides[index].name}${gain ? `, +${gain} OVR` : ''}. `;
+}
+
 function nextStep(state: LeagueState, p: Player): string {
   if (p.age === 19) {
     return willGraduate(p) ? 'Turns 20 after this season, then joins your roster.' : 'Turns 20 after this season, then leaves.';
@@ -186,6 +197,7 @@ export const AcademyPanel: React.FC<Props> = ({
                 {p.loan
                   ? `On loan: ${p.loan.clubName} (${p.loan.league}) · ${p.loan.matchesPlayed} GP (${p.loan.wins}–${p.loan.losses}). `
                   : ''}
+                {worldsFinish(state, p)}
                 {nextStep(state, p)}
               </span>
               {onMold && (

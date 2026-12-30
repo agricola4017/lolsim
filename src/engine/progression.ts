@@ -214,7 +214,7 @@ function yearChange(state: LeagueState, p: Player, kind: YearKind, roll: number,
 }
 
 /** Nudge every rating until the OVR lands on the target. Changes `ratings` in place. */
-function settleOvr(ratings: PlayerRatings, role: Player['role'], target: number, uncapped: (key: RatingKey) => boolean): void {
+export function settleOvr(ratings: PlayerRatings, role: Player['role'], target: number, uncapped: (key: RatingKey) => boolean): void {
   ratings.ovr = calcOvr(ratings, role);
   for (let i = 0; i < 40 && ratings.ovr !== target; i++) {
     const step = Math.sign(target - ratings.ovr);

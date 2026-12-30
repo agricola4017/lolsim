@@ -1,6 +1,7 @@
 import React from 'react';
 import { ChevronLeft, Trophy } from 'lucide-react';
 import { avgStarterOvr, ERA_TEXT, OvrChange } from '../components/ClubForm';
+import { AcademyWorldsTab } from '../components/world/AcademyWorldsTab';
 import { ClashBracket } from '../components/world/ClashBracket';
 import { ClubRow, Crest, FollowStar, FormDots, Navigate, openWorldClub } from '../components/world/ClubRow';
 import { PlacesNow } from '../components/world/PlacesNow';
@@ -28,7 +29,7 @@ import { LeagueState, ROLES } from '../types';
 
 export interface WorldViewProps {
   state: LeagueState;
-  /** What the address asks for: a league, "ranking", "clash", "transfers" or a visiting club's id. */
+  /** What the address asks for: a league, "ranking", "clash", "academy", "transfers" or a visiting club's id. */
   path?: string;
   onNavigate: Navigate;
   onSelectGame: (gid: number) => void;
@@ -49,13 +50,14 @@ export const WorldView: React.FC<WorldViewProps> = (props) => {
   const leagues = [HOME_LEAGUE, ...ABROAD];
   const league = leagues.find((l) => l === path) ?? leagues[1];
   const tab =
-    path === 'ranking' || path === 'clash' || path === 'transfers' ? path : 'leagues';
+    path === 'ranking' || path === 'clash' || path === 'academy' || path === 'transfers' ? path : 'leagues';
   const playing = state.abroad?.season === state.season;
   const day = abroadDay(state);
   const tabs = [
     { id: 'leagues', label: 'Leagues', to: 'world' },
     { id: 'ranking', label: 'World ranking', to: 'world/ranking' },
     { id: 'clash', label: 'Midseason Clash', to: 'world/clash' },
+    { id: 'academy', label: 'Academy Worlds', to: 'world/academy' },
     { id: 'transfers', label: 'Moves', to: 'world/transfers' },
   ];
   return (
@@ -79,6 +81,8 @@ export const WorldView: React.FC<WorldViewProps> = (props) => {
       </div>
       {tab === 'transfers' ? (
         <TransferMarketTab state={state} onNavigate={onNavigate} onSelectPlayer={props.onSelectPlayer} />
+      ) : tab === 'academy' ? (
+        <AcademyWorldsTab state={state} onNavigate={onNavigate} onSelectPlayer={props.onSelectPlayer} />
       ) : tab === 'clash' ? (
         <ClashPage state={state} onNavigate={onNavigate} onSelectGame={onSelectGame} />
       ) : !playing ? (

@@ -146,6 +146,7 @@ export const PALETTE_TAB_TARGETS: PaletteTabTarget[] = [
   { id: 'tab-worlds-review', label: 'Worlds Review', subtitle: 'Playoffs & Worlds', target: 'playoffs/review', keywords: 'worlds report recap' },
   { id: 'tab-world-ranking', label: 'World Ranking', subtitle: 'World', target: 'world/ranking', keywords: 'global clubs' },
   { id: 'tab-midseason-clash', label: 'Midseason Clash', subtitle: 'World', target: 'world/clash', keywords: 'msi international' },
+  { id: 'tab-academy-worlds', label: 'Academy Worlds', subtitle: 'World', target: 'world/academy', keywords: 'youth tournament draft kids' },
   { id: 'tab-world-transfers', label: 'Transfer Moves', subtitle: 'World', target: 'world/transfers', keywords: 'winter transfer log loans abroad imports' },
   { id: 'tab-academy', label: 'Academy', subtitle: 'Roster & Dev', target: 'roster/academy', keywords: 'youth prospects raised rookies' },
   { id: 'tab-dev', label: 'Development', subtitle: 'Roster & Dev', target: 'roster/dev', keywords: 'progression growth log scrims' },
