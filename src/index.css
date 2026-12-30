@@ -2100,6 +2100,16 @@ button.home-row { cursor: pointer; }
 .player-line-right { flex-shrink: 0; text-align: right; font-size: 13px; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .player-line-right .preview-sub { display: block; }
 .player-line-body { padding: 8px 8px 12px; }
+.lineup-preview { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px solid var(--border); }
+.lineup-grid { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 0 10px; font-size: 13px; }
+.lineup-head { display: flex; flex-direction: column; padding-bottom: 4px; }
+.lineup-short { font-size: 12px; font-weight: 700; color: var(--accent-amber); }
+.lineup-role { font-size: 11px; font-weight: 700; color: var(--text-muted); padding-top: 7px; }
+.lineup-cell { border-top: 1px solid var(--border); padding: 5px 0; min-width: 0; overflow-wrap: anywhere; }
+.lineup-rating { font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.lineup-note { display: block; margin-left: 0; font-size: 11.5px; color: var(--text-muted); }
+.lineup-note .player-mark { margin-left: 0; }
+.lineup-note.player-mark.red { color: var(--accent-red); }
 .player-mark { margin-left: 6px; font-size: 11px; font-weight: 700; }
 .player-mark.amber { color: var(--accent-amber); }
 .player-mark.red { color: var(--accent-red); }

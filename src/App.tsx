@@ -172,6 +172,7 @@ import {
 } from './engine/freeAgency';
 import { getContractRequest, PROMISE_TEXT } from './engine/frontOffice';
 import { GamePlanRow } from './components/MatchPlanCard';
+import { LineupPreview } from './components/LineupPreview';
 import {
   answerKidOffer,
   callUp,
@@ -1601,21 +1602,24 @@ export default function App({ boot }: { boot: BootResult }) {
                 setSelectedTid(tid);
               }}
               planRow={
-                <GamePlanRow
-                  state={state}
-                  onChoose={(plan) =>
-                    setState((prev) => ({
-                      ...prev,
-                      teams: prev.teams.map((t) => (t.tid === prev.userTid ? { ...t, gamePlan: plan } : t)),
-                    }))
-                  }
-                  onSetManualBench={(manualBench) =>
-                    setState((prev) => ({
-                      ...prev,
-                      teams: prev.teams.map((t) => (t.tid === prev.userTid ? { ...t, manualBench } : t)),
-                    }))
-                  }
-                />
+                <>
+                  <LineupPreview state={state} onSelectPlayer={peekPlayer} />
+                  <GamePlanRow
+                    state={state}
+                    onChoose={(plan) =>
+                      setState((prev) => ({
+                        ...prev,
+                        teams: prev.teams.map((t) => (t.tid === prev.userTid ? { ...t, gamePlan: plan } : t)),
+                      }))
+                    }
+                    onSetManualBench={(manualBench) =>
+                      setState((prev) => ({
+                        ...prev,
+                        teams: prev.teams.map((t) => (t.tid === prev.userTid ? { ...t, manualBench } : t)),
+                      }))
+                    }
+                  />
+                </>
               }
               playbook={seriesCard}
               analyst={

@@ -40,3 +40,22 @@ export function expectedFive(state: LeagueState, tid: number): Player[] {
   const onBooks = new Map(state.players.map((p) => [p.pid, p]));
   return playing.map((p) => onBooks.get(p.pid) ?? p);
 }
+
+export interface Seat {
+  player: Player;
+  /** The first-choice player this one is on for. */
+  inFor?: Player;
+}
+
+/** The expected five, seat by seat, saying who each substitute is on for. */
+export function expectedSeats(state: LeagueState, tid: number): Seat[] {
+  const first = firstFive(state, tid);
+  const playing = expectedFive(state, tid);
+  const inFirst = new Set(first.map((p) => p.pid));
+  const fielded = new Set(playing.map((p) => p.pid));
+  const sitting = first.filter((p) => !fielded.has(p.pid));
+  return playing.map((player, seat) => {
+    if (inFirst.has(player.pid)) return { player };
+    return { player, inFor: sitting.find((p) => p.pid === first[seat]?.pid) ?? sitting.find((p) => p.role === player.role) };
+  });
+}
