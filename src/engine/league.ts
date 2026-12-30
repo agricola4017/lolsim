@@ -212,6 +212,7 @@ import { applyOrigin, grantWishes } from './origin';
 import { isCompetitive, rivalsAnswer, rivalsFinish, rivalsGoFirst } from './rivalClubs';
 import { playOtherTimelines, startTimeline } from './timeline';
 import { choiceSplit, splitWorld } from './otherWorldSplit';
+import { lockRosters } from './rosterLock';
 
 export const DEFAULT_GOD_MODE_SETTINGS: GodModeSettings = {
   enabled: false,
@@ -2354,6 +2355,7 @@ export function advancePhase(state: LeagueState): LeagueState {
     next.restRule = true;
     warnThinBench(next);
     next.phase = 'REGULAR_SEASON';
+    lockRosters(next);
     return next;
   }
 

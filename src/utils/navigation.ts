@@ -2,6 +2,7 @@ import { LeagueState } from '../types';
 import { isDraftOpen } from '../engine/draft';
 import { seasonsUntilPuzzles } from '../engine/puzzles';
 import { listOtherWorlds, seenYears } from '../engine/otherWorld';
+import { latestRosterSeason } from '../engine/rosterLock';
 import { pendingQuestions } from '../engine/pendingQuestions';
 
 export type ViewId =
@@ -408,6 +409,7 @@ export function computeNavBadges(state: LeagueState): NavBadges {
   const pendingCount = pendingQuestions(state).length;
   const draftLive = state.phase === 'FREE_AGENCY' && isDraftOpen(state);
   const watchCount = state.players.filter((p) => p.watch).length;
-  const otherWorldReady = listOtherWorlds(state).some((w) => seenYears(state, w).length > 0);
+  const otherWorldReady =
+    listOtherWorlds(state).some((w) => seenYears(state, w).length > 0) || latestRosterSeason(state) !== undefined;
   return { pendingCount, draftLive, watchCount, otherWorldReady };
 }

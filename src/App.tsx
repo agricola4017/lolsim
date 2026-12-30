@@ -206,6 +206,7 @@ import { OriginRunCard } from './components/OriginRun';
 import { RaisedMarker } from './components/RaisedRookies';
 import { GoalsCard } from './components/GoalsCard';
 import { useOtherWorld } from './utils/useOtherWorld';
+import { useRosterWorlds } from './utils/useRosterWorlds';
 import { SeasonEventsCard, SeasonQuestionCard } from './components/SeasonEventsCard';
 
 const NAV_ICONS: Record<NavItem['icon'], typeof Home> = {
@@ -414,6 +415,7 @@ export default function App({ boot }: { boot: BootResult }) {
   }, [state, activeSlotId]);
 
   useOtherWorld(state, activeSlotId, setState);
+  useRosterWorlds(state, activeSlotId, setState);
 
   const seasonGroup = stageDef(state).group;
   useEffect(() => {

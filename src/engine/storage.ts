@@ -475,11 +475,26 @@ export const loadOtherWorld = (slotId: string): Promise<OtherSave | undefined> =
 export const saveOtherWorld = (slotId: string, save: OtherSave): Promise<void> =>
   enqueue(() => store.put(otherKey(slotId), save));
 
+/** The league as a season started, which the user's picked rosters are played from. */
+export interface RosterStartSave {
+  key: string;
+  state: LeagueState;
+}
+const rosterKey = (slotId: string) => `${slotId}~rosters`;
+
+export const loadRosterStart = (slotId: string): Promise<RosterStartSave | undefined> =>
+  enqueue(async () => (await store.get(rosterKey(slotId))) as RosterStartSave | undefined);
+
+export const saveRosterStart = (slotId: string, save: RosterStartSave): Promise<void> =>
+  enqueue(() => store.put(rosterKey(slotId), save));
+
 /** Give a copied league its own copy of the other world. */
 export const copyOtherWorld = (from: string, to: string): Promise<void> =>
   enqueue(async () => {
     const save = await store.get(otherKey(from));
     if (save) await store.put(otherKey(to), save);
+    const start = await store.get(rosterKey(from));
+    if (start) await store.put(rosterKey(to), start);
   });
 
 export function loadLeague(slotId = getActiveLeagueSlotId()): Promise<LoadResult> {
@@ -567,6 +582,7 @@ export function deleteLeagueSlot(slotId: string): Promise<void> {
     try {
       await store.remove(slotId);
       await store.remove(otherKey(slotId));
+      await store.remove(rosterKey(slotId));
     } catch (err) {
       console.error(`Failed to delete save slot ${slotId}:`, err);
     }

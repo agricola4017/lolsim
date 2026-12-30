@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { SeasonPicker, Section, Table, Tiles } from '../components/report/parts';
+import { RosterWorlds } from '../components/RosterWorlds';
 import { canPlayMirror, lifeLine, listOtherWorlds, playMirror, seenYears } from '../engine/otherWorld';
 import { choiceSplit, otherRunning } from '../engine/otherWorldSplit';
 import { LeagueState, MirrorMatch, OtherWorld, OtherYear } from '../types';
@@ -12,7 +13,45 @@ interface Props {
   initialSeason?: number;
 }
 
-export const OtherWorldView: React.FC<Props> = ({ state, onChange, onSelectPlayer, initialWorldId, initialSeason }) => {
+export const OtherWorldView: React.FC<Props> = (props) => {
+  const { initialWorldId } = props;
+  const [tab, setTab] = useState<'rosters' | 'choices'>(initialWorldId !== undefined ? 'choices' : 'rosters');
+  useEffect(() => {
+    if (initialWorldId !== undefined) setTab('choices');
+  }, [initialWorldId]);
+  return (
+    <div className="stack report">
+      <h1 className="page-title">The other world</h1>
+      <div className="tabs" role="tablist" aria-label="The other world">
+        {(
+          [
+            ['rosters', 'Your rosters'],
+            ['choices', 'After your choices'],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            className={`tab-btn${tab === key ? ' active' : ''}`}
+            onClick={() => setTab(key)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === 'rosters' ? (
+        <RosterWorlds state={props.state} onChange={props.onChange} onSelectPlayer={props.onSelectPlayer} />
+      ) : (
+        <Choices {...props} />
+      )}
+    </div>
+  );
+};
+
+/** The worlds that open by themselves after a big trade, departure or draft. */
+const Choices: React.FC<Props> = ({ state, onChange, onSelectPlayer, initialWorldId, initialSeason }) => {
   const worlds = listOtherWorlds(state);
   const [id, setId] = useState<string | undefined>(initialWorldId);
   useEffect(() => {
@@ -22,23 +61,20 @@ export const OtherWorldView: React.FC<Props> = ({ state, onChange, onSelectPlaye
 
   if (!world) {
     return (
-      <div className="stack">
-        <h1 className="page-title">The other world</h1>
-        <div className="card">
-          <p style={{ marginTop: 0 }}>
-            When you trade a star, lose one at the end of a contract or draft one rookie over another, the game plays a second
-            league where it went the other way.
-          </p>
-          <p style={{ marginBottom: 0 }}>You can visit it here at the end of each season, for {choiceSplit.SEASONS} seasons. None is open yet.</p>
-        </div>
+      <div className="card">
+        <p style={{ marginTop: 0 }}>
+          When you trade a star, lose one at the end of a contract or draft one rookie over another, the game plays a second
+          league where it went the other way.
+        </p>
+        <p style={{ marginBottom: 0 }}>You can visit it here at the end of each season, for {choiceSplit.SEASONS} seasons. None is open yet.</p>
       </div>
     );
   }
   return (
-    <div className="stack report">
+    <>
       <div className="page-header">
         <div>
-          <h1 className="page-title">{world.label}</h1>
+          <h2 style={{ margin: 0 }}>{world.label}</h2>
           <p className="page-subtitle">
             In your world, {world.did} ({world.season}).
           </p>
@@ -61,7 +97,7 @@ export const OtherWorldView: React.FC<Props> = ({ state, onChange, onSelectPlaye
         onChange={onChange}
         onSelectPlayer={onSelectPlayer}
       />
-    </div>
+    </>
   );
 };
 

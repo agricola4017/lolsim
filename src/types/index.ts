@@ -554,6 +554,34 @@ export interface TimelineReport {
   text: string;
 }
 
+/** Who the user wants in each role there. A role left out means their own starter, whoever that is that season. */
+export type RosterPicks = Partial<Record<Role, number>>;
+
+/** One season a picked five played in a copy of the league. */
+export interface RosterSeason {
+  season: number;
+  tid: number;
+  wins: number;
+  losses: number;
+  result: string;
+  championTid: number;
+  mvp?: { ign: string; tid: number };
+  worldsChampion?: string;
+  wonWorlds: boolean;
+  table: { tid: number; wins: number; losses: number }[];
+  /** The five who started there. `from` is the club a borrowed player came from. */
+  lineup: { pid: number; ign: string; role: Role; from?: number; ovr: number; gp: number; kda: number }[];
+}
+
+export interface WhatIfRoster {
+  id: number;
+  /** Can be changed at any time, and counts from the next season to start. */
+  picks: RosterPicks;
+  /** The picks a season started with. `key` names the saved copy of the league it is played from. */
+  locked?: { season: number; tid: number; key: string; picks: RosterPicks };
+  seasons: RosterSeason[];
+}
+
 /** A league played on by the AI as if one of the user's choices had gone the other way. */
 export interface OtherWorld {
   id: string;
@@ -1762,6 +1790,8 @@ export interface LeagueState {
   seasonEvents?: import('../engine/events/common').SeasonEventsState;
   timelines?: Timeline[];
   otherWorlds?: OtherWorld[];
+  /** Fives the user picked to see play in a copy of the league. */
+  whatIfRosters?: WhatIfRoster[];
   /** Past drafts, oldest first, to look back on. */
   draftLog?: DraftState[];
   /** A retired player offering to come back to the user's club. */

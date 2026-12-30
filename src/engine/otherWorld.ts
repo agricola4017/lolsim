@@ -13,7 +13,7 @@ import { simulateDreamMatchup } from './history';
  */
 
 /** Everything the copy needs to play on, without the past matches that make up most of a league's size. */
-function slim(state: LeagueState): LeagueState {
+export function slim(state: LeagueState): LeagueState {
   const next = cloneState({
     ...state,
     games: state.games.filter((g) => g.season === state.season),
@@ -28,6 +28,7 @@ function slim(state: LeagueState): LeagueState {
     events: state.events.filter((e) => e.season >= state.season - 1),
     timelines: undefined,
     otherWorlds: undefined,
+    whatIfRosters: undefined,
     draftLog: undefined,
     clashHistory: undefined,
   });
@@ -157,7 +158,7 @@ export function lifeLine(p: Player, season: number) {
   };
 }
 
-function writeYear(s: LeagueState, world: OtherWorld, season: number): OtherYear {
+export function writeYear(s: LeagueState, world: OtherWorld, season: number): OtherYear {
   const award = s.awards.find((a) => a.season === season)!;
   const mine = s.teams.find((t) => t.tid === world.tid)!.history.find((h) => h.season === season)!;
   const worlds = s.worlds?.season === season ? s.worlds : s.worldsHistory?.find((w) => w.season === season);

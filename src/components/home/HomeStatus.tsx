@@ -7,6 +7,7 @@ import { QUALIFIER_PLACES } from '../../engine/qualifier';
 import { getStandings } from '../../engine/league';
 import { STYLE_NAMES } from '../../engine/meta';
 import { listOtherWorlds, seenYears } from '../../engine/otherWorld';
+import { latestRosterSeason } from '../../engine/rosterLock';
 import { listSummarySeasons } from '../../engine/seasonSummary';
 import { listWorldsSeasons } from '../../engine/worldsReport';
 import { LeagueState } from '../../types';
@@ -75,7 +76,10 @@ export function statusLines(state: LeagueState, onNavigate: HeroProps['onNavigat
   const latestOther = listOtherWorlds(state)
     .flatMap((w) => seenYears(state, w).map((y) => ({ id: w.id, season: y.season })))
     .sort((a, b) => b.season - a.season)[0];
-  if (latestOther) {
+  const rosterSeason = latestRosterSeason(state);
+  if (rosterSeason !== undefined && rosterSeason >= (latestOther?.season ?? 0)) {
+    lines.push({ label: 'Other', text: `Your rosters played season ${rosterSeason}`, open: () => onNavigate('other_world') });
+  } else if (latestOther) {
     lines.push({
       label: 'Other',
       text: `Other world S${latestOther.season} finished`,
