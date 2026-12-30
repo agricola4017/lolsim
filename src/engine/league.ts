@@ -1,3 +1,4 @@
+import { announceRookieEra, announceWear, rookieEra, titleRaise } from './cycles';
 import { DEFAULT_CHAMPIONS } from '../data/champions';
 import {
   FIRST_NAMES,
@@ -2307,6 +2308,9 @@ export function addRookieClass(state: LeagueState): void {
     i < elite ? randInt(80, 89) : i < strong ? randInt(70, 79) : randInt(48, 69)
   );
   const readyNow = Math.random() < 0.25 ? randInt(0, strong - 1) : -1;
+  // Strong and weak generations take turns. A fixed history keeps its own.
+  const era = state.world === 'fixed' ? 0 : rookieEra(state.season);
+  if (era) pots.forEach((pot, i) => (pots[i] = Math.max(45, Math.min(95, pot + era))));
   // Roles rotate from a random start so the best prospects aren't always the same position
   const roleOffset = randInt(0, 4);
   pots.forEach((targetPot, i) => {
@@ -2464,7 +2468,7 @@ export function advancePhase(state: LeagueState): LeagueState {
       }
 
       const demand = calcContractDemand(p, minContract, maxContract);
-      demand.amount = Math.max(minContract, Math.round(demand.amount * homegrownPrice(p, p.tid)));
+      demand.amount = Math.max(minContract, Math.round(demand.amount * homegrownPrice(p, p.tid) * (1 + titleRaise(next, p))));
       const corner = aiCornerstone(next, p);
       if (corner) Object.assign(demand, { amount: cornerstonePrice(demand.amount, minContract), years: CORNERSTONE_YEARS });
       if (p.refusesTid === p.tid) {
@@ -2501,6 +2505,7 @@ export function advancePhase(state: LeagueState): LeagueState {
 
     const firstRookie = next.nextPid;
     addRookieClass(next);
+    announceRookieEra(next);
     const rookiePids = next.players.filter((p) => p.pid >= firstRookie).map((p) => p.pid);
     applyOrigin(next, rookiePids, makeRookie);
     addChild(next, rookiePids);
@@ -2534,6 +2539,7 @@ export function advancePhase(state: LeagueState): LeagueState {
 
     // Run interactive offseason progression (mentors, playing time, the club's choices, breakthroughs)
     concludeSeasonLoans(next);
+    announceWear(next);
     const { report, events } = runOffseasonProgression(next);
     next.lastProgressionReport = report;
     next.progressionHistory = {

@@ -1,3 +1,4 @@
+import { titleRaise } from './cycles';
 import { worldsPremium } from './worldsAwards';
 import { LeagueState, Player, PlayerRatings, ROLES, TimelineEvent } from '../types';
 import { committedSalaries, hasBudget } from './budget';
@@ -215,10 +216,11 @@ export function legendPremium(age: number): number {
 /** Today's asking price for the user's club, premium included. May pass the maximum contract. */
 export function askingPrice(state: LeagueState, p: Player): { amount: number; years: number } {
   const demand = calcContractDemand(p, state.settings.minContract, state.settings.maxContract);
-  if (state.settings.spectatorMode) return demand;
-  // What they remember about the club, a great Worlds and being raised here move the price, on top of any legend premium
-  const factor =
-    (p.legend ? 1 + legendPremium(p.age) : 1) * memoryPrice(p, state.userTid) * worldsPremium(state, p.pid) * homegrownPrice(p, state.userTid);
+  const raise = 1 + titleRaise(state, p);
+  // What they remember about the club, a great Worlds and being raised here move the user's price, on top of any legend premium
+  const factor = state.settings.spectatorMode
+    ? raise
+    : raise * (p.legend ? 1 + legendPremium(p.age) : 1) * memoryPrice(p, state.userTid) * worldsPremium(state, p.pid) * homegrownPrice(p, state.userTid);
   return factor === 1 ? demand : { ...demand, amount: Math.round((demand.amount * factor) / 5) * 5 };
 }
 

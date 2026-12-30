@@ -131,6 +131,7 @@ describe('Growth', () => {
 });
 
 describe('Rookie classes', () => {
+  // The season a new league starts is neither a strong nor a weak generation; cycles.test.ts covers those
   it('arrive raw, with high ceilings for a few', () => {
     withSeed(5, () => {
       const s = createNewLeague();

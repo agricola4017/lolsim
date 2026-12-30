@@ -36,6 +36,7 @@ import {
 } from './archetypes';
 import { seasonPerformance } from './impact';
 import { fixedOvr, progressLegend, setOvr } from './storyline';
+import { momentum } from './cycles';
 import { inSchool, noteLesson } from './round2/upgrades';
 import { applyLesson, LessonResult, rollLesson } from './mentoring';
 import { hasTrait } from './traits';
@@ -140,6 +141,7 @@ function buildOddsInput(
     mentoring,
     cushionMult: state.settings.regressionCushionMultiplier,
     snubbed: p.snubbedSeason === state.season,
+    momentum: momentum(state, p),
   };
 }
 

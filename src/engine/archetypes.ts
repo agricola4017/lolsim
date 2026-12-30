@@ -290,6 +290,8 @@ export interface YearOddsInput {
   snubbed?: boolean;
   /** God Mode dial for how much a good season protects an ageing player. */
   cushionMult?: number;
+  /** What the club's recent run adds to or takes from the odds. */
+  momentum?: number;
 }
 
 export interface YearOdds {
@@ -322,6 +324,7 @@ export function getYearOdds(input: YearOddsInput): YearOdds {
   shift += Math.min(1, form) * 0.05;
   if (input.mentorScore !== undefined) shift += mentorGainLift(input.mentorScore);
   if (input.snubbed) shift += 0.05;
+  shift += input.momentum ?? 0;
 
   // A lift comes out of both stalls and declines
   const gain = Math.max(0.01, Math.min(0.85, base.gain + shift));

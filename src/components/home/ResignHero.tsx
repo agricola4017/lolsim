@@ -9,6 +9,7 @@ import {
 } from '../../engine/cornerstone';
 import { originOpen } from '../../engine/origin';
 import { worldsPremium } from '../../engine/worldsAwards';
+import { titleRaise } from '../../engine/cycles';
 import { potText } from '../../engine/scouting';
 import { askingPrice } from '../../engine/storyline';
 import { formatMoney } from '../../utils/format';
@@ -107,6 +108,7 @@ export const ResignHero: React.FC<HeroProps & { onResign: (pid: number) => void;
                     {p.homegrownTid === p.tid && 'homegrown · '}
                     {p.role} · {p.age} · {p.ratings.ovr}/{potText(state, p)} · {formatMoney(ask.amount)} × {ask.years}yr
                     {worldsPremium(state, p.pid) > 1 && ' · more after a great Worlds'}
+                    {titleRaise(state, p) > 0 && ' · more after a deep playoff run'}
                   </span>
                 </span>
                 <button type="button" className="btn btn-sm btn-primary" onClick={() => onResign(p.pid)}>
