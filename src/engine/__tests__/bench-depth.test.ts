@@ -57,7 +57,7 @@ describe('bench depth', () => {
 
   it('only wears a club with two subs a little', () => {
     const state = toPlayoffs(0);
-    for (const p of state.players.filter((x) => x.tid === 0)) expect(workload(state, p).wear).toBeLessThan(0.03);
+    for (const p of state.players.filter((x) => x.tid === 0)) expect(workload(state, p).wear).toBeLessThanOrEqual(0.045);
   });
 
   it('does not wear anyone in a save that was mid-season when the rule arrived', () => {

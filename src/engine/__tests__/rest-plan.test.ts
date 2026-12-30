@@ -8,7 +8,7 @@ import { seriesLineup, toggleRestNextGame } from '../benchCalls';
 import { openAnalystDesk } from '../analysts';
 import { expectedFive, firstFive } from '../expectedFive';
 import { createNewLeague, simDays, simNextDay, simToPhaseEnd } from '../league';
-import { restingNext, restPlan, setRestCall, PLAY_SHARE, REST_DAY_SHARE } from '../restPlan';
+import { restingNext, restPlan, setRestCall, MAX_RESTING, REST_DAY_SHARE } from '../restPlan';
 import { regularGames, seasonLength, clubRecord, workload } from '../workload';
 
 const league = () => withSeed(7, () => createNewLeague({ userTid: 0 }));
@@ -31,32 +31,27 @@ describe('rest plan', () => {
     return s;
   };
 
-  it('rests the five together, on rest days in the most one-sided matches', () => {
+  it('sits two at most, on rest days in the most one-sided matches', () => {
     const s = deep();
     const five = firstFive(s, 0);
     const plan = restPlan(s, 0, five);
-    const season = seasonLength(s, 0);
-    const need = season - Math.floor(season * PLAY_SHARE);
-    for (const p of five) {
-      expect([...plan.rests.values()].filter((r) => r.has(p.pid))).toHaveLength(need);
-    }
-    expect(plan.over.size).toBe(0);
     const busy = plan.fixtures.filter((f) => plan.rests.get(f.day)!.size > 0);
     const full = plan.fixtures.filter((f) => plan.rests.get(f.day)!.size === 0);
-    expect(busy).toHaveLength(need);
+    expect(busy).toHaveLength(Math.round(seasonLength(s, 0) * REST_DAY_SHARE));
     expect(Math.min(...busy.map((f) => Math.abs(f.gap)))).toBeGreaterThanOrEqual(Math.max(...full.map((f) => Math.abs(f.gap))));
-    for (const r of plan.rests.values()) expect(new Set(r.values()).size).toBe(r.size);
+    for (const r of plan.rests.values()) {
+      expect(r.size).toBeLessThanOrEqual(MAX_RESTING);
+      expect(new Set(r.values()).size).toBe(r.size);
+    }
   });
 
-  it('keeps rest days to four in ten when the bench is short', () => {
-    const s = league();
+  it('rests low stamina more', () => {
+    const s = deep();
     const five = firstFive(s, 0);
-    const subs = s.players.filter((p) => p.tid === 0 && !five.some((x) => x.pid === p.pid));
-    for (const p of subs.slice(1)) p.tid = -1;
-    const plan = restPlan(s, 0, five);
-    const busy = [...plan.rests.values()].filter((r) => r.size > 0);
-    expect(busy).toHaveLength(Math.round(seasonLength(s, 0) * REST_DAY_SHARE));
-    expect(plan.over.size).toBeGreaterThan(0);
+    five.forEach((p, i) => (p.ratings.stamina = i === 0 ? 20 : 80));
+    const rests = [...restPlan(s, 0, five).rests.values()];
+    const sat = (pid: number) => rests.filter((r) => r.has(pid)).length;
+    for (const p of five.slice(1)) expect(sat(five[0].pid)).toBeGreaterThan(sat(p.pid));
   });
 
   it('plays the first five together in most matches over a season', () => {
@@ -67,7 +62,7 @@ describe('rest plan', () => {
     expect(whole).toBeGreaterThanOrEqual(0.5);
     const share = 1 - boxes.flatMap((b) => b.players).filter((p) => p.sub).length / (boxes.length * 5);
     expect(share).toBeGreaterThan(0.72);
-    expect(share).toBeLessThan(0.86);
+    expect(share).toBeLessThan(0.93);
   });
 
   it('follows the user’s calls, both ways', () => {

@@ -23,7 +23,7 @@ export const freshShare = (stamina: number): number =>
 /** Most of `total` matches a player can have played and still be fresh. */
 export const freshMatches = (total: number, stamina: number): number =>
   Math.min(total, Math.floor(total * freshShare(stamina)) + FRESH_GRACE);
-/** Substitutes a club is told it needs. It takes three for rest days to keep every starter fresh. */
+/** Substitutes a club is told it needs, one for each starter who can sit a rest day. */
 export const SUBS_NEEDED = 2;
 
 /** Saves part way through a season when the rule arrived start counting from their next one. */

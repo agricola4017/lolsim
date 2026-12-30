@@ -4,19 +4,22 @@ import { calcTeamOvr, getTeamStarters } from './ratings';
 import { freshMatches, regularGames, restRuleOn, seasonLength, wearFor } from './workload';
 
 /**
- * When a club rests its starters. Coaches rest people together, on a few rest days, so that the
- * first five still play most matches as a five. Rest days go to the most one-sided matches, where
- * the result is least in doubt. The user can overrule them match by match.
+ * When a club rests its starters. Coaches keep the side close to full strength: they rest people on
+ * a few rest days, never more than two at once, so that the first five play most matches as a five.
+ * Rest days go to the most one-sided matches, where the result is least in doubt. The user can
+ * overrule them match by match.
  */
 
 export type Level = 'strong' | 'even' | 'weak';
 
 /** How far an opponent has to be above or below a club to count as strong or weak. */
 export const LEVEL_GAP = 3;
-/** Share of the regular season coaches plan each starter to play, when the bench allows it. */
+/** Share of the regular season coaches would have a starter of average stamina play. */
 export const PLAY_SHARE = 0.75;
 /** Most of the matches left that can be rest days. */
-export const REST_DAY_SHARE = 0.4;
+export const REST_DAY_SHARE = 0.3;
+/** Most starters coaches sit for one match. */
+export const MAX_RESTING = 2;
 /** Fatigue at which coaches rest a starter whatever day it is. */
 export const TIRED_LINE = 80;
 
@@ -119,18 +122,20 @@ export function restPlan(state: LeagueState, tid: number, starters: Player[]): R
 
   if (!restRuleOn(state) || fixtures.length === 0) return { fixtures, rests, over };
 
-  const planned = Math.floor(seasonLength(state, tid) * PLAY_SHARE);
   const season = seasonLength(state, tid);
+  // Low stamina is rested sooner: the plan moves with the matches a player's stamina carries
+  const spare = freshMatches(season, 50) - Math.floor(season * PLAY_SHARE);
   const owed = starters
     .map((p) => {
       const played = regularGames(p, state.season);
       const booked = fixtures.filter((f) => rests.get(f.day)!.get(p.pid) !== undefined).length;
+      const planned = freshMatches(season, p.ratings.stamina) - spare;
       const need = Math.max(0, fixtures.length - Math.max(0, planned - played) - booked);
       return { p, played, need };
     })
     .sort((a, b) => b.played - a.played || a.p.ratings.stamina - b.p.ratings.stamina);
 
-  const bench = Math.min(starters.length, subs.length);
+  const bench = Math.min(MAX_RESTING, subs.length);
   if (!coachesOff(state, tid) && bench > 0) {
     const sits = owed.reduce((n, o) => n + o.need, 0);
     const wanted = Math.max(Math.ceil(sits / bench), ...owed.map((o) => o.need));
@@ -138,7 +143,7 @@ export function restPlan(state: LeagueState, tid: number, starters: Player[]): R
     const oneSided = [...fixtures].sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap) || a.day - b.day);
     for (const f of oneSided.slice(0, days)) {
       for (const o of [...owed].sort((a, b) => b.need - a.need || b.played - a.played)) {
-        if (o.need <= 0 || free.get(f.day)!.size === 0) continue;
+        if (o.need <= 0 || free.get(f.day)!.size === 0 || rests.get(f.day)!.size >= MAX_RESTING) continue;
         if (rests.get(f.day)!.has(o.p.pid) || restCall(o.p, f.day, f.day === fixtures[0].day) === false) continue;
         sit(o.p, f.day);
         o.need--;
