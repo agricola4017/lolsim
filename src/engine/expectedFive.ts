@@ -6,13 +6,18 @@ import { importCap } from './imports';
 import { getTeamStarters } from './ratings';
 import { eventLineup } from './seasonEvents';
 
+/** A club's first-choice five, before anyone is rested. */
+export function firstFive(state: LeagueState, tid: number): Player[] {
+  const team = state.teams.find((t) => t.tid === tid);
+  return getTeamStarters(state.players, tid, team && { team, importLimit: importCap(state) });
+}
+
 /**
  * The five a club is expected to field in its next league match, after rest days, illness and
  * the user's bench calls. Players come back as they are on the books, not tired.
  */
 export function expectedFive(state: LeagueState, tid: number): Player[] {
-  const team = state.teams.find((t) => t.tid === tid);
-  const first = getTeamStarters(state.players, tid, team && { team, importLimit: importCap(state) });
+  const first = firstFive(state, tid);
   if (first.length < 5) return first;
 
   let playing = first;

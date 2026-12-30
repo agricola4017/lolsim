@@ -4218,3 +4218,18 @@ span.ctable-num { padding: 3px 4px; border-radius: 4px; }
 .home-play-row { display: flex; gap: 8px; }
 .home-play-row .home-play { flex: 1; }
 .home-watch { min-height: 44px; font-size: 15px; }
+
+/* Rest days and substitutes */
+.rest-row { margin: 8px 0; }
+.rest-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+.rest-head .player-mark { margin-left: auto; }
+.rest-chips { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.rest-chip { display: flex; flex-direction: column; align-items: center; min-width: 0; min-height: 52px; padding: 4px 2px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg-surface); color: var(--text-main); font: inherit; font-size: 12px; line-height: 1.3; cursor: pointer; }
+.rest-chip > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rest-chip.resting { border-color: var(--accent-blue); background: var(--row-user); }
+.rest-chip.resting strong { text-decoration: line-through; }
+.rest-chip.stuck { border-color: var(--accent-amber); }
+.rest-chip:disabled { cursor: default; opacity: 0.6; }
+.rest-role, .rest-note { font-size: 10px; color: var(--text-muted); }
+.rest-chip.resting .rest-note { color: var(--accent-blue); font-weight: 700; }
+.subs-line { margin: 0 0 6px; font-size: 12px; color: var(--text-muted); }

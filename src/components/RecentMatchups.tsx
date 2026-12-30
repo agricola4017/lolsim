@@ -3,6 +3,7 @@ import { computeGameOpggRatings } from '../engine/opggRatings';
 import { GameRecord, LeagueState } from '../types';
 import { getMatchTeams } from '../utils/matchLookup';
 import { LaneCard } from './LaneCard';
+import { SubMark } from './SubMark';
 
 /** A player's last games as lane cards, newest first, each against whoever played the same role. */
 export const RecentMatchups: React.FC<{
@@ -47,6 +48,7 @@ export const RecentMatchups: React.FC<{
               <span className="box-muted">
                 S{game.season} D{game.day}
               </span>
+              <SubMark line={me} />
             </>
           }
           footer={

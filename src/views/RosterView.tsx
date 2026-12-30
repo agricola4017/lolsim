@@ -2,7 +2,8 @@ import type { BenchJob } from '../types';
 import { BENCH_JOBS, benchCredit, setBenchJob } from '../engine/benchLife';
 import { BenchDepthCard } from '../components/BenchDepthCard';
 import { ClubMatchups } from '../components/RivalGlance';
-import { clubGames, FRESH_SHARE, gamesOffRoster, regularGames, wearPercent, workload } from '../engine/workload';
+import { restingNext } from '../engine/restPlan';
+import { clubGames, clubRecord, FRESH_SHARE, gamesOffRoster, regularGames, wearPercent, workload } from '../engine/workload';
 import { StoryTag } from '../components/StoryTag';
 import { LastSeasonBadge } from '../components/LastSeasonBadge';
 import { OvrDelta } from '../components/OvrDelta';
@@ -347,12 +348,16 @@ export const RosterView: React.FC<RosterViewProps> = ({
     const here = clubGames(p, state.season, team.tid);
     const elsewhere = regularGames(p, state.season) - here;
     const l5 = getPlayerLastNStats(state, p.pid, 5);
+    const record = clubRecord(p, state.season, team.tid);
+    const winRate = record.gp > 0 ? `${Math.round((record.wins / record.gp) * 100)}%` : '—';
 
     return {
       slotRole,
       isSecondaryRole,
       outOfRole,
       agg,
+      record,
+      winRate,
       here,
       elsewhere,
       l5,
@@ -371,6 +376,8 @@ export const RosterView: React.FC<RosterViewProps> = ({
       outOfRole,
       agg,
       here,
+      record,
+      winRate,
       elsewhere,
       l5,
       isExpiring,
@@ -519,7 +526,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                     Playoffs −{wearPercent(workload(state, p).wear)}%
                   </span>
                 )}
-                {isStarter && p.restNextGame && (
+                {isStarter && restingNext(state, p) && (
                   <span
                     className="badge"
                     style={{
@@ -686,6 +693,9 @@ export const RosterView: React.FC<RosterViewProps> = ({
             <div className="preview-sub" style={{ whiteSpace: 'nowrap' }}>+{elsewhere} elsewhere</div>
           )}
         </td>
+        <td className="num" title={record.gp > 0 ? `${record.wins} won, ${record.gp - record.wins} lost` : undefined}>
+          {winRate}
+        </td>
         <td className="num" style={{ fontWeight: 600 }}>
           {agg.gp > 0 ? (
             <div className="roster-stat-cell">
@@ -768,15 +778,15 @@ export const RosterView: React.FC<RosterViewProps> = ({
             {canManage && isUserTeam && isStarter && onToggleRest && state.phase === 'REGULAR_SEASON' && (
               <button
                 type="button"
-                className={`btn btn-sm${p.restNextGame ? ' btn-primary' : ''}`}
+                className={`btn btn-sm${restingNext(state, p) ? ' btn-primary' : ''}`}
                 onClick={() => onToggleRest(p.pid)}
                 title={
-                  p.restNextGame
+                  restingNext(state, p)
                     ? 'Cancel resting this starter next game'
                     : 'Rest this starter next regular-season game and play a sub'
                 }
               >
-                {p.restNextGame ? 'Resting' : 'Rest'}
+                {restingNext(state, p) ? 'Resting' : 'Rest'}
               </button>
             )}
 
@@ -876,7 +886,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
       <td className="sticky-col">
         <strong>Open spot</strong>
       </td>
-      <td colSpan={15}>{openSlotBody(slot)}</td>
+      <td colSpan={16}>{openSlotBody(slot)}</td>
     </tr>
   );
 
@@ -898,7 +908,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
     return gp > 0 ? <span className="bench-credit">Played {gp} match{gp === 1 ? '' : 'es'}, {wins} won</span> : null;
   };
 
-  const rosterColumns = (p: Player, agg: ReturnType<typeof aggregateStats>): React.ReactNode[] => {
+  const rosterColumns = (p: Player, agg: ReturnType<typeof aggregateStats>, winRate: string): React.ReactNode[] => {
     const gd = agg.gp > 0 ? formatSigned(Math.round(agg.goldDiff15 / agg.gp)) : '—';
     if (columns === 'Lane') return [agg.gp > 0 ? agg.csm.toFixed(1) : '—', gd, agg.gp > 0 ? Math.round(agg.dpm) : '—'];
     if (columns === 'Club') {
@@ -909,8 +919,8 @@ export const RosterView: React.FC<RosterViewProps> = ({
       ];
     }
     return [
+      winRate,
       agg.gp > 0 ? formatKda(agg.kills, agg.deaths, agg.assists) : '—',
-      gd,
       <FormDots key="f" results={recentResults(p.pid)} />,
     ];
   };
@@ -930,6 +940,8 @@ export const RosterView: React.FC<RosterViewProps> = ({
       isSecondaryRole,
       outOfRole,
       agg,
+      record,
+      winRate,
       here,
       elsewhere,
       isExpiring,
@@ -966,12 +978,12 @@ export const RosterView: React.FC<RosterViewProps> = ({
         }
         stats={
           <span className="roster-cols">
-            {rosterColumns(p, agg).map((cell, i) => (
+            {rosterColumns(p, agg, winRate).map((cell, i) => (
               <span key={i}>{cell}</span>
             ))}
           </span>
         }
-        facts={`${here} GP${elsewhere > 0 ? ` (+${elsewhere} elsewhere)` : ''} · ${formatMoney(p.contract.amount)} to S${p.contract.exp} · YWT ${p.yearsWithTeam} · YSt ${getYearsStarted(p)}`}
+        facts={`${here} GP${record.gp > 0 ? `, ${record.wins}-${record.gp - record.wins}` : ''}${elsewhere > 0 ? ` (+${elsewhere} elsewhere)` : ''} · ${formatMoney(p.contract.amount)} to S${p.contract.exp} · YWT ${p.yearsWithTeam} · YSt ${getYearsStarted(p)}`}
         right={
           <>
             <strong>{p.ratings.ovr}</strong> <OvrDelta player={p} stat="ovr" />
@@ -1145,11 +1157,11 @@ export const RosterView: React.FC<RosterViewProps> = ({
           {canManage && isUserTeam && isStarter && onToggleRest && state.phase === 'REGULAR_SEASON' && (
             <button
               type="button"
-              className={`btn${p.restNextGame ? ' btn-primary' : ''}`}
+              className={`btn${restingNext(state, p) ? ' btn-primary' : ''}`}
               style={{ flex: '1 1 80px', minHeight: 44 }}
               onClick={() => onToggleRest(p.pid)}
             >
-              {p.restNextGame ? 'Resting' : 'Rest'}
+              {restingNext(state, p) ? 'Resting' : 'Rest'}
             </button>
           )}
 
@@ -1437,6 +1449,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                   <th>Skills</th>
                   <th>Contract</th>
                   <th className="num" title="Regular season matches for this club">GP</th>
+                  <th className="num" title="Share of those matches won">Win%</th>
                   <th className="num" title="Kills + assists per death (league # rank shown below — click to open leaderboard)">KDA</th>
                   <th className="num" title="Damage per minute (league # rank shown below — click to open leaderboard)">DPM</th>
                   <th className="num" title="CS per minute (league # rank shown below — click to open leaderboard)">CS/m</th>
@@ -1451,7 +1464,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 {bench.length > 0 && (
                   <tr>
                     <td
-                      colSpan={17}
+                      colSpan={18}
                       style={{
                         backgroundColor: 'var(--bg-surface-alt)',
                         fontSize: 11,
@@ -1472,7 +1485,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                 {roster.length === 0 && (
                   <tr>
                     <td
-                      colSpan={17}
+                      colSpan={18}
                       style={{ textAlign: 'center', padding: 20, color: 'var(--text-muted)' }}
                     >
                       No players currently on this roster.
@@ -1498,7 +1511,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
               </button>
             ))}
             <span className="roster-cols">
-              {(columns === 'Season' ? ['KDA', 'GD@15', 'Last 5'] : columns === 'Lane' ? ['CS/m', 'GD@15', 'DPM'] : ['Pay', 'Mood', 'Energy']).map((h) => (
+              {(columns === 'Season' ? ['Win%', 'KDA', 'Last 5'] : columns === 'Lane' ? ['CS/m', 'GD@15', 'DPM'] : ['Pay', 'Mood', 'Energy']).map((h) => (
                 <span key={h}>{h}</span>
               ))}
             </span>

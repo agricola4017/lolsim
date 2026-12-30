@@ -2,7 +2,7 @@ import { LeagueState, Player, PlayoffSeries, Role, ROLES } from '../types';
 import { cloneState } from './cloneState';
 import { isResident } from './imports';
 import { getRoleFitMultiplier, RATING_KEYS } from './ratings';
-import { coachesOff, isAway, restCall, restPlan, tiredLine, TIRED_LINE } from './restPlan';
+import { coachesOff, isAway, restCall, restingNext, restPlan, tiredLine, upcomingFixtures, TIRED_LINE } from './restPlan';
 import { overWorked, playoffWear, workload } from './workload';
 
 /** Skill lost per match after the second in a series, for a player with no stamina at all. */
@@ -215,7 +215,10 @@ export function toggleRestNextGame(state: LeagueState, pid: number): LeagueState
   const next = cloneState(state);
   const player = next.players.find((p) => p.pid === pid && p.tid === next.userTid);
   if (!player) return state;
-  if (player.restNextGame) delete player.restNextGame;
+  const resting = restingNext(next, player);
+  const day = upcomingFixtures(next, next.userTid)[0]?.day;
+  if (day !== undefined && player.restCalls) delete player.restCalls[day];
+  if (resting) delete player.restNextGame;
   else player.restNextGame = true;
   return next;
 }

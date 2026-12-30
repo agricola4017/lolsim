@@ -22,6 +22,12 @@ export const regularGames = (player: Player, season: number): number =>
 export const clubGames = (player: Player, season: number, tid: number): number =>
   player.stats.filter((s) => s.season === season && s.tid === tid && !s.playoffs).reduce((n, s) => n + s.gp, 0);
 
+/** Regular-season matches won and played this season for one club. */
+export const clubRecord = (player: Player, season: number, tid: number): { wins: number; gp: number } =>
+  player.stats
+    .filter((s) => s.season === season && s.tid === tid && !s.playoffs)
+    .reduce((r, s) => ({ wins: r.wins + s.wins, gp: r.gp + s.gp }), { wins: 0, gp: 0 });
+
 /**
  * Players who played regular-season matches for a club this season and aren't on its roster now.
  * With these, the roster's games add up to five a match.

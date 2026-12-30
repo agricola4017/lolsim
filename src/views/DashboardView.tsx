@@ -4,6 +4,7 @@ import { BenchDepthCard } from '../components/BenchDepthCard';
 import { SeasonCalendar } from '../components/SeasonCalendar';
 import { FollowCard } from '../components/FollowCard';
 import { RivalWatchCard } from '../components/RivalWatchCard';
+import { RestPlanCard } from '../components/RestPlanCard';
 import React from 'react';
 import { ClashResult } from '../components/home/ClashResult';
 import { HomeHighlightsCard } from '../components/home/HomeHighlightsCard';
@@ -63,6 +64,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ playbook, analyst,
           {!fired && <DiaryCard state={state} onChange={onChange} />}
           {!fired && <SeasonCalendar state={state} />}
           {!fired && <div className="home-slot">{playbook}</div>}
+          {!fired && <RestPlanCard state={state} onChange={onChange} />}
           <Questions state={state} asked={homeQuestions(state)} cards={questions} />
           {!fired && ['PLAYOFFS', 'WORLDS_QUALIFIER', 'WORLDS'].includes(state.phase) && (
             <SeriesCallsCard state={state} />

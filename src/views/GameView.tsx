@@ -1,5 +1,6 @@
 import { GameHighlights } from '../components/GameHighlights';
 import { BoxScore } from '../components/BoxScore';
+import { SubMark, SubsLine } from '../components/SubMark';
 import { Fold } from '../components/Fold';
 import { MatchStory } from '../components/MatchStory';
 import { ResultBanner } from '../components/ResultBanner';
@@ -249,7 +250,14 @@ export const GameView: React.FC<GameViewProps> = ({
   const displayBlue = liveFinished ? game.blue : live.blue;
   const displayRed = liveFinished ? game.red : live.red;
 
-  const renderPlayerName = (p: GamePlayerBox) =>
+  const renderPlayerName = (p: GamePlayerBox) => (
+    <>
+      {renderPlayerLink(p)}
+      <SubMark line={p} />
+    </>
+  );
+
+  const renderPlayerLink = (p: GamePlayerBox) =>
     leaguePids.has(p.pid) ? (
       <button type="button" className="player-link" data-pid={p.pid} onClick={() => onSelectPlayer(p.pid)}>
         {p.ign}
@@ -462,6 +470,8 @@ export const GameView: React.FC<GameViewProps> = ({
           {liveFinished ? `${game.playByPlay.length} events` : `${visibleEvents.length} so far`}
         </span>
       </div>
+
+      <SubsLine game={game} names={[blueTeam?.abbrev ?? 'BLU', redTeam?.abbrev ?? 'RED']} />
 
       <div
         style={{

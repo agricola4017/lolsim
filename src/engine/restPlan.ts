@@ -73,6 +73,12 @@ export function restCall(player: Player, day: number, isNext: boolean): boolean 
   return isNext && player.restNextGame ? true : undefined;
 }
 
+/** Will this player sit the next match on the user's say-so? */
+export function restingNext(state: LeagueState, player: Player): boolean {
+  const day = upcomingFixtures(state, player.tid)[0]?.day;
+  return day === undefined ? Boolean(player.restNextGame) : restCall(player, day, true) === true;
+}
+
 /** Fatigue at which coaches rest someone for the next match, given what comes after it. */
 export function tiredLine(fixtures: Fixture[]): number {
   const [next, ...later] = fixtures;
