@@ -11,13 +11,13 @@ export const CYCLE = {
   /** Semifinal-or-better seasons in a row before the run itself starts to wear. */
   freeDeep: 4,
   /** Drop in growth odds for each title or deep season past those. */
-  wear: 0.15,
+  wear: 0.2,
   /** Lift in growth odds for a club that is rising and not yet worn. */
-  climb: 0.12,
+  climb: 0.16,
   /** Extra lift for a champion whose core is not worn, so a winner can become a dynasty first. */
-  crown: 0.2,
+  crown: 0.15,
   /** Extra lift for players to 24 at a club that missed the playoffs twice running. */
-  comeback: 0.12,
+  comeback: 0.18,
   /** Raise a champion's player asks on re-signing. Finalists ask two thirds of it, semifinalists a third. */
   titleRaise: 0.25,
   /** How far a rookie class's potential swings, and how many seasons one full swing takes. */
