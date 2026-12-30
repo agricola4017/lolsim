@@ -4,11 +4,12 @@ import React, { useState } from 'react';
 import { careerStory } from '../engine/story/career';
 import { personaOf } from '../engine/story/persona';
 import { playstyleOf } from '../engine/playstyle';
+import { dutyOf, rolePoints } from '../engine/roleMeta';
 import { playerWheel, ratingsWheel } from '../engine/wheel';
 import { isUnseenProspect } from '../engine/origin';
 import { StatWheel } from './StatWheel';
 import { ExternalLink, GitCompare, Star, X } from 'lucide-react';
-import { LeagueState, Player, RatingKey, SKILL_BADGE_INFO } from '../types';
+import { LeagueState, Player, RatingKey, ROLE_LABELS, SKILL_BADGE_INFO } from '../types';
 import { calcPlayerValue, RATING_GROUPS } from '../engine/ratings';
 import { getYearsStarted } from '../engine/veterancy';
 import { summarizeImpact } from '../engine/impact';
@@ -221,6 +222,14 @@ const PeekCard: React.FC<QuickPlayerModalProps & { player: Player }> = ({
             <strong>{playstyle?.style.name ?? 'All-rounder'}</strong>
             {playstyle && `: ${playstyle.style.does}. ${playstyle.style.price}.`}
           </p>
+          {!unseen && (
+            <div className="preview-sub">
+              {ROLE_LABELS[player.role]} is a {dutyOf(player.role, state.season)} role this season:{' '}
+              {rolePoints(player, player.role, state.season) >= 0.5
+                ? `+${Math.round(rolePoints(player, player.role, state.season))} in matches`
+                : `no bonus, their ${dutyOf(player.role, state.season) === 'carry' ? 'selfish' : 'team'} ratings aren’t ahead`}
+            </div>
+          )}
           <p>{story}</p>
         </div>
 

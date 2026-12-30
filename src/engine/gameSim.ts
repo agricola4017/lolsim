@@ -17,6 +17,7 @@ import {
 import { STREAK_SIZE } from './form';
 import { gameImpact } from './impact';
 import { RATING_PER_EDGE } from './meta';
+import { rolePoints } from './roleMeta';
 import { SIGNATURE_BOOST } from './signatures';
 import { TEAM_TRAIT_CAP, TRAIT_SIZE, TRAITS } from './traits';
 import { duoIn } from './duos';
@@ -89,6 +90,8 @@ interface SimPlayerState {
   base: { laning: number; fight: number; macro: number; farm: number; survival: number };
   /** Rating points from a streak and any trait active right now. */
   mod: number;
+  /** Rating points for suiting the season's role meta. */
+  roleMod: number;
 }
 
 interface SimTeamState {
@@ -136,6 +139,8 @@ export interface MatchContext {
   edge?: [number, number];
   /** Styles set for this series, blue then red, in place of each side's usual one. */
   plans?: [GamePlan | undefined, GamePlan | undefined];
+  /** False plays without the season's role meta, for measuring. */
+  roleMeta?: boolean;
   /** Champions banned or kept open by a call before the series. */
   banned?: string[];
   kept?: string[];
@@ -208,7 +213,8 @@ function applyForm(ts: SimTeamState, matchSituations: Set<Situation>, minute: nu
       signature +
       veteranBonus(sp.player) +
       importRampPenalty(sp.player) +
-      (ts.metaMod ?? 0);
+      (ts.metaMod ?? 0) +
+      sp.roleMod;
     const timing = styleTiming(sp, minute);
     sp.laningPower = Math.max(1, sp.base.laning + sp.mod + timing.lane);
     sp.fightPower = Math.max(1, sp.base.fight + sp.mod + timing.fight);
@@ -529,6 +535,7 @@ function createTeamState(
       deadUntil: 0,
       base: { laning: 0, fight: 0, macro: 0, farm: 0, survival: 0 },
       mod: 0,
+      roleMod: 0,
     };
   });
 
@@ -693,6 +700,9 @@ export function simulateGame(params: {
   blue.gapMod = -closed;
   red.metaMod = (context.edge?.[1] ?? 0) * RATING_PER_EDGE;
   red.gapMod = closed;
+  if (context.roleMeta !== false) {
+    for (const sp of [...blue.players, ...red.players]) sp.roleMod = rolePoints(sp.player, sp.role, season);
+  }
 
   const matchSituations = (own: Player[], opponents: Player[]) => {
     const set = new Set<Situation>();

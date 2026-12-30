@@ -3,6 +3,7 @@ import { choiceEdge } from './decisions';
 import { STREAK_SIZE } from './form';
 import { BEATS, counterEdge } from './matchPlans';
 import { Edge, RATING_PER_EDGE, STYLE_NAMES, playerStyle, teamEdge } from './meta';
+import { sideRolePoints } from './roleMeta';
 import { OVR_SCALE } from './odds';
 import type { PlayEffects } from './round2/playbook';
 import { averageRampPenalty } from './imports';
@@ -99,6 +100,9 @@ export function whyLines(state: LeagueState, sides: MatchSides): WhyLine[] {
       .join(', ');
     add(`${foe}: ${names} still adjusting to team comms`, -averageRampPenalty(theirs) / RATING_PER_EDGE);
   }
+
+  const roles = state.meta ? (sideRolePoints(ours, state.season) - sideRolePoints(theirs, state.season)) / RATING_PER_EDGE : 0;
+  add(roles > 0 ? 'Your five suit the role meta better' : `${foe}’s five suit the role meta better`, roles);
 
   const [plan, theirPlan] = sides.plans ?? [];
   if (plan && theirPlan) {

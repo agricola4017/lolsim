@@ -10,7 +10,8 @@ import { listOtherWorlds, seenYears } from '../../engine/otherWorld';
 import { latestRosterSeason } from '../../engine/rosterLock';
 import { listSummarySeasons } from '../../engine/seasonSummary';
 import { listWorldsSeasons } from '../../engine/worldsReport';
-import { LeagueState } from '../../types';
+import { carriesOf } from '../../engine/roleMeta';
+import { LeagueState, ROLE_LABELS } from '../../types';
 import { formatMoney, ordinal } from '../../utils/format';
 import { LockerRoom } from './LockerRoom';
 import { HeroProps, Logo, openClub, teamOf } from './shared';
@@ -65,6 +66,7 @@ export function statusLines(state: LeagueState, onNavigate: HeroProps['onNavigat
       staffWork(state),
       state.growthTokens && `${state.growthTokens} growth token${state.growthTokens > 1 ? 's' : ''} to use`,
       state.meta && `${STYLE_NAMES[state.meta.strong]} is strong`,
+      state.meta && `${carriesOf(state.meta.season).map((r) => ROLE_LABELS[r]).join(' and ')} carry`,
     ]
       .filter(Boolean)
       .join(' · '),
