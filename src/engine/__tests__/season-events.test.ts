@@ -278,6 +278,8 @@ describe('Season events: preseason', () => {
     expect(paid.seasonEvents!.out.filter((a) => a.tid === s.userTid)).toEqual([]);
 
     const cover = subFor(s, starter)!;
+    // Rest days are their own rule, and could sit the cover for the same match
+    delete s.restRule;
     const waited = withSeed(2, () => simNextDay(s));
     const game = waited.games.find((g) => g.blue.tid === s.userTid || g.red.tid === s.userTid)!;
     const box = game.blue.tid === s.userTid ? game.blue : game.red;
