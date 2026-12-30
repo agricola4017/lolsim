@@ -2,7 +2,7 @@ import type { BenchJob } from '../types';
 import { BENCH_JOBS, benchCredit, setBenchJob } from '../engine/benchLife';
 import { BenchDepthCard } from '../components/BenchDepthCard';
 import { ClubMatchups } from '../components/RivalGlance';
-import { FRESH_SHARE, wearPercent, workload } from '../engine/workload';
+import { clubGames, FRESH_SHARE, gamesOffRoster, regularGames, wearPercent, workload } from '../engine/workload';
 import { StoryTag } from '../components/StoryTag';
 import { LastSeasonBadge } from '../components/LastSeasonBadge';
 import { OvrDelta } from '../components/OvrDelta';
@@ -161,6 +161,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
 
   // The five by role, where an open slot stays empty on screen
   const lineup = useMemo(() => lineupSlots(roster), [roster]);
+  const offRoster = gamesOffRoster(state, team.tid);
   const starters = useMemo(() => lineup.filter((p): p is Player => Boolean(p)), [lineup]);
   const bench = useMemo(() => roster.filter((p) => !lineup.includes(p)), [roster, lineup]);
   const standIns = useMemo(
@@ -339,10 +340,11 @@ export const RosterView: React.FC<RosterViewProps> = ({
     const isSecondaryRole = slotRole ? p.secondaryRole === slotRole : false;
     const outOfRole = slotRole !== null && !isExactRole;
 
-    const regLines = p.stats.filter((s) => s.season === state.season && !s.playoffs);
-    const seasonLines =
-      regLines.length > 0 ? regLines : p.stats.filter((s) => s.season === state.season);
-    const agg = aggregateStats(seasonLines);
+    // Regular season only: playoff matches never stand in for it
+    const agg = aggregateStats(p.stats.filter((s) => s.season === state.season && !s.playoffs));
+    // Games counts matches for this club; those for another club this season are noted beside it
+    const here = clubGames(p, state.season, team.tid);
+    const elsewhere = regularGames(p, state.season) - here;
     const l5 = getPlayerLastNStats(state, p.pid, 5);
 
     return {
@@ -350,6 +352,8 @@ export const RosterView: React.FC<RosterViewProps> = ({
       isSecondaryRole,
       outOfRole,
       agg,
+      here,
+      elsewhere,
       l5,
       isExpiring: p.contract.exp <= state.season,
       isDragging: dragPid === p.pid,
@@ -365,6 +369,8 @@ export const RosterView: React.FC<RosterViewProps> = ({
       isSecondaryRole,
       outOfRole,
       agg,
+      here,
+      elsewhere,
       l5,
       isExpiring,
       isDragging,
@@ -673,7 +679,12 @@ export const RosterView: React.FC<RosterViewProps> = ({
           </div>
         </td>
 
-        <td className="num">{agg.gp}</td>
+        <td className="num">
+          {here}
+          {elsewhere > 0 && (
+            <div className="preview-sub" style={{ whiteSpace: 'nowrap' }}>+{elsewhere} elsewhere</div>
+          )}
+        </td>
         <td className="num" style={{ fontWeight: 600 }}>
           {agg.gp > 0 ? (
             <div className="roster-stat-cell">
@@ -883,7 +894,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
   /** What a bench player has done with the matches they got. */
   const creditLine = (p: Player) => {
     const { gp, wins } = benchCredit(state, p);
-    return gp > 0 ? <span className="bench-credit">Off the bench: {gp} match{gp === 1 ? '' : 'es'}, {wins} won</span> : null;
+    return gp > 0 ? <span className="bench-credit">Played {gp} match{gp === 1 ? '' : 'es'}, {wins} won</span> : null;
   };
 
   const rosterColumns = (p: Player, agg: ReturnType<typeof aggregateStats>): React.ReactNode[] => {
@@ -918,6 +929,8 @@ export const RosterView: React.FC<RosterViewProps> = ({
       isSecondaryRole,
       outOfRole,
       agg,
+      here,
+      elsewhere,
       isExpiring,
     } = getPlayerRowMeta(p, slotIdx, isStarter);
     const rosterIdx = slotIdx;
@@ -957,7 +970,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
             ))}
           </span>
         }
-        facts={`${agg.gp} GP · ${formatMoney(p.contract.amount)} to S${p.contract.exp} · YWT ${p.yearsWithTeam} · YSt ${getYearsStarted(p)}`}
+        facts={`${here} GP${elsewhere > 0 ? ` (+${elsewhere} elsewhere)` : ''} · ${formatMoney(p.contract.amount)} to S${p.contract.exp} · YWT ${p.yearsWithTeam} · YSt ${getYearsStarted(p)}`}
         right={
           <>
             <strong>{p.ratings.ovr}</strong> <OvrDelta player={p} stat="ovr" />
@@ -1422,7 +1435,7 @@ export const RosterView: React.FC<RosterViewProps> = ({
                   <th className="num">POT</th>
                   <th>Skills</th>
                   <th>Contract</th>
-                  <th className="num">GP</th>
+                  <th className="num" title="Regular season matches for this club">GP</th>
                   <th className="num" title="Kills + assists per death (league # rank shown below — click to open leaderboard)">KDA</th>
                   <th className="num" title="Damage per minute (league # rank shown below — click to open leaderboard)">DPM</th>
                   <th className="num" title="CS per minute (league # rank shown below — click to open leaderboard)">CS/m</th>
@@ -1530,6 +1543,13 @@ export const RosterView: React.FC<RosterViewProps> = ({
             </div>
           )}
         </div>
+
+        {offRoster.length > 0 && (
+          <p className="preview-sub" style={{ margin: 0, padding: '8px 10px' }}>
+            Also played for {team.abbrev} this season, not on the roster now:{' '}
+            {offRoster.map((x) => `${x.player.ign} ${x.gp} GP`).join(', ')}.
+          </p>
+        )}
       </div>
 
       <DuoCard state={state} tid={team.tid} onSelectPlayer={onSelectPlayer} />

@@ -1331,7 +1331,7 @@ function PlayerProfile({
                       <div style={{ fontSize: 13, fontWeight: 700, marginTop: 2 }}>
                         {devStatus.playingTimeTier}{' '}
                         <span style={{ fontWeight: 500, color: 'var(--text-muted)', fontSize: 12 }}>
-                          ({devStatus.gp} GP)
+                          ({devStatus.gp - devStatus.playoffGp} GP{devStatus.playoffGp > 0 ? ` + ${devStatus.playoffGp} playoff` : ''})
                         </span>
                       </div>
                     </div>

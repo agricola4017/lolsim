@@ -405,6 +405,8 @@ export function getPlayerDevStatus(
   season: number
 ): {
   gp: number;
+  /** How many of those were playoff matches. */
+  playoffGp: number;
   playingTimeTier: 'Heavy Reps' | 'Active Starter' | 'Rotation' | 'Benched';
   perfScore: number;
   cushionStatus: 'Protected' | 'Boosted' | 'Neutral' | 'At Risk';
@@ -412,6 +414,7 @@ export function getPlayerDevStatus(
 } {
   const lines = player.stats.filter((s) => s.season === season);
   const gp = lines.reduce((sum, s) => sum + s.gp, 0);
+  const playoffGp = lines.reduce((sum, s) => sum + (s.playoffs ? s.gp : 0), 0);
   const playingTimeTier: 'Heavy Reps' | 'Active Starter' | 'Rotation' | 'Benched' =
     gp >= 14
       ? 'Heavy Reps'
@@ -437,6 +440,7 @@ export function getPlayerDevStatus(
 
   return {
     gp,
+    playoffGp,
     playingTimeTier,
     perfScore: Math.round(perfScore * 100) / 100,
     cushionStatus,

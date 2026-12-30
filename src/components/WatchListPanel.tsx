@@ -56,8 +56,7 @@ export const WatchListPanel: React.FC<WatchListPanelProps> = ({
     return state.players
       .filter((p) => p.watch === true)
       .map((player) => {
-        const regLines = player.stats.filter((s) => s.season === state.season && !s.playoffs);
-        const seasonLines = regLines.length > 0 ? regLines : player.stats.filter((s) => s.season === state.season);
+        const seasonLines = player.stats.filter((s) => s.season === state.season && !s.playoffs);
         const agg = aggregateStats(seasonLines);
         const metrics = computeAdvancedMetrics(player, seasonLines, player.stats);
         const yoyDelta = getPlayerYoyOvrDelta(player);

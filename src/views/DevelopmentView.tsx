@@ -828,7 +828,7 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
                         className="badge"
                         style={getPlayingTimeBadgeStyle(devStatus.playingTimeTier)}
                       >
-                        {devStatus.playingTimeTier} ({devStatus.gp} GP)
+                        {devStatus.playingTimeTier} ({devStatus.gp - devStatus.playoffGp} GP{devStatus.playoffGp > 0 ? ` + ${devStatus.playoffGp} playoff` : ''})
                       </span>
 
                       <span

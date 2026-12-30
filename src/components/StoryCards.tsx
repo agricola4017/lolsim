@@ -6,6 +6,7 @@ import { answerComeback, comebackTerms } from '../engine/legacy';
 import { confront, MYSTERIES, openCase } from '../engine/mystery';
 import { canDare, daringAge, openGhosts, wearRetired } from '../engine/numbers';
 import { TRAITS } from '../engine/traits';
+import { clubGames } from '../engine/workload';
 import { LeagueState, ROLE_LABELS } from '../types';
 import { formatMoney } from '../utils/format';
 import { dueLookBack } from '../engine/draftLookBack';
@@ -80,11 +81,8 @@ export const MysteryCard: React.FC<Props> = ({ state, onChange, onSelectPlayer }
           <ul className="preview-list">
             {mystery.suspects.map((pid) => {
               const p = state.players.find((x) => x.pid === pid);
-              const gp = p
-                ? p.stats
-                    .filter((s) => s.season === state.season && !s.playoffs)
-                    .reduce((n, s) => n + s.gp, 0)
-                : 0;
+              // Matches for your club, to sit against your club's total
+              const gp = p ? clubGames(p, state.season, state.userTid) : 0;
               return (
                 <li key={pid} style={{ alignItems: 'center' }}>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 1, minWidth: 0 }}>

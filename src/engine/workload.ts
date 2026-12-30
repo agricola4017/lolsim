@@ -18,6 +18,21 @@ export const restRuleOn = (state: LeagueState): boolean => state.restRule === tr
 export const regularGames = (player: Player, season: number): number =>
   player.stats.filter((s) => s.season === season && !s.playoffs).reduce((n, s) => n + s.gp, 0);
 
+/** Regular-season matches this season that a player played for one club. */
+export const clubGames = (player: Player, season: number, tid: number): number =>
+  player.stats.filter((s) => s.season === season && s.tid === tid && !s.playoffs).reduce((n, s) => n + s.gp, 0);
+
+/**
+ * Players who played regular-season matches for a club this season and aren't on its roster now.
+ * With these, the roster's games add up to five a match.
+ */
+export const gamesOffRoster = (state: LeagueState, tid: number): { player: Player; gp: number }[] =>
+  state.players
+    .filter((p) => p.tid !== tid)
+    .map((player) => ({ player, gp: clubGames(player, state.season, tid) }))
+    .filter((x) => x.gp > 0)
+    .sort((a, b) => b.gp - a.gp || a.player.pid - b.player.pid);
+
 /** Regular-season matches on a club's schedule. */
 export const seasonLength = (state: LeagueState, tid: number): number =>
   state.schedule.filter((g) => g.blueTid === tid || g.redTid === tid).length;

@@ -182,14 +182,7 @@ export function CompareView({
     for (const p of selectedPlayers) {
       const lines =
         statScope === 'season'
-          ? (() => {
-              const reg = p.stats.filter(
-                (s) => s.season === state.season && !s.playoffs && s.gp > 0
-              );
-              return reg.length > 0
-                ? reg
-                : p.stats.filter((s) => s.season === state.season && s.gp > 0);
-            })()
+          ? p.stats.filter((s) => s.season === state.season && !s.playoffs && s.gp > 0)
           : p.stats.filter((s) => s.gp > 0);
 
       const agg = aggregateStats(lines);

@@ -61,12 +61,12 @@ export function benchAfterDay(state: LeagueState): void {
   }
 }
 
-/** What a player has done this season in the matches they were in. */
+/** What a player has done this season in the regular-season matches they were in for their club. */
 export function benchCredit(state: LeagueState, p: Player): { gp: number; wins: number } {
   let gp = 0;
   let wins = 0;
   for (const g of state.games) {
-    if (g.season !== state.season) continue;
+    if (g.season !== state.season || g.playoffs) continue;
     for (const box of [g.blue, g.red]) {
       if (box.tid !== p.tid || !box.players.some((x) => x.pid === p.pid)) continue;
       gp++;
