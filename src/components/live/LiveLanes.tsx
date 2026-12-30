@@ -1,6 +1,7 @@
 import React from 'react';
 import { GameRecord } from '../../types';
 import { LiveGame } from '../../utils/liveGame';
+import { SubMark } from '../SubMark';
 
 /** The five lane duels side by side: who is ahead in each, and by how much. */
 export const LiveLanes: React.FC<{ game: GameRecord; live: LiveGame }> = ({ game, live }) => (
@@ -14,10 +15,10 @@ export const LiveLanes: React.FC<{ game: GameRecord; live: LiveGame }> = ({ game
       return (
         <div key={b.pid} className={`lv-lane ${ahead}`}>
           <span className="lv-lane-role">{b.role}</span>
-          <b className="blue" data-hover-pid={b.pid}>{b.ign}</b>
+          <b className="blue" data-hover-pid={b.pid}>{b.ign}<SubMark line={b} /></b>
           <span>{line(live.blue.players[i].kda)}</span>
           <strong className="lv-lane-gap">{ahead === 'even' ? 'even' : `${diff > 0 ? '▲' : '▼'} ${(Math.abs(diff) / 1000).toFixed(1)}k`}</strong>
-          <b className="red" data-hover-pid={r.pid}>{r.ign}</b>
+          <b className="red" data-hover-pid={r.pid}>{r.ign}<SubMark line={r} /></b>
           <span>{line(live.red.players[i].kda)}</span>
         </div>
       );
