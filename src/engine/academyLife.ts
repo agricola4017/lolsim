@@ -13,6 +13,7 @@ import { calcOvr } from './ratings';
  */
 
 export const SCRIM_EVERY = 5;
+const HALF_DAY = 15;
 export const VETERAN_AGE = 27;
 export const HEIR_AGE = 20;
 /** A challenger this close in OVR puts the starter on notice. */
@@ -219,6 +220,38 @@ export function settleHeirs(state: LeagueState): void {
     cheerUp(heir, 10);
     remember(state, heir, { id: `torch-${veteran.pid}`, good: true, weight: 3, about: veteran.pid, text: `You trusted me to follow ${veteran.ign} (${state.season}).` });
     return false;
+  });
+}
+
+export type KidSession = 'review' | 'grind' | 'talk';
+
+export const KID_SESSIONS: { id: KidSession; label: string; effect: string; keys: RatingKey[]; mood: number }[] = [
+  { id: 'review', label: 'Review games', effect: '+1 awareness and team play', keys: ['awareness', 'teamPlayer'], mood: 0 },
+  { id: 'grind', label: 'Grind drills', effect: '+1 skill shots and farming, lower mood', keys: ['skillShots', 'lastHitting'], mood: -4 },
+  { id: 'talk', label: 'Sit and talk', effect: 'Better mood, and they remember it', keys: [], mood: 10 },
+];
+
+/** Once per half of a season, and once in the offseason. */
+export const sessionWindow = (state: LeagueState): string => {
+  const half = state.phase === 'REGULAR_SEASON' ? (state.day < HALF_DAY ? '1' : '2') : state.phase;
+  return `${state.season}-${half}`;
+};
+
+export const sessionDone = (state: LeagueState, kid: Player) => kid.academyCheckIn === sessionWindow(state);
+
+export function spendTime(state: LeagueState, pid: number, session: KidSession): LeagueState {
+  return change(state, (next) => {
+    const kid = kidsAtHome(next).find((p) => p.pid === pid);
+    const plan = KID_SESSIONS.find((s) => s.id === session);
+    if (!kid || !plan || sessionDone(next, kid)) return false;
+    kid.academyCheckIn = sessionWindow(next);
+    for (const key of plan.keys) kid.ratings[key] = Math.min(99, kid.ratings[key] + 1);
+    kid.ratings.ovr = Math.max(kid.ratings.ovr, Math.min(kid.ratings.pot, Math.round(calcOvr(kid.ratings, kid.role))));
+    if (plan.mood) cheerUp(kid, plan.mood);
+    if (session === 'talk') {
+      remember(next, kid, { id: `talk-${kid.pid}-${next.season}`, good: true, weight: 1, text: `You made time for me (${next.season}).` });
+    }
+    return true;
   });
 }
 

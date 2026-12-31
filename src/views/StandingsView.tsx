@@ -1,4 +1,5 @@
 import { StoryTag } from '../components/StoryTag';
+import { clubRivals } from '../engine/clubRivals';
 import { summarizeImpact } from '../engine/impact';
 import { LastSeasonBadge } from '../components/LastSeasonBadge';
 import React, { useMemo, useState } from 'react';
@@ -194,6 +195,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
   onNavigate,
 }) => {
   const worldLive = abroadDay(state) > 0;
+  const rivalTid = clubRivals(state, 1)[0]?.tid;
   const worldRankByTid = useMemo(() => {
     const map = new Map<number, number>();
     if (!worldLive) return map;
@@ -917,6 +919,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                           <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
                             {t.abbrev}
                           </span>
+                          {rivalTid === t.tid && <span className="player-mark red">RIVAL</span>}
                           {worldRankByTid.has(t.tid) &&
                             (onNavigate ? (
                               <button

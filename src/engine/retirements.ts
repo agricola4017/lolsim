@@ -207,6 +207,18 @@ function getClubTenure(p: Player): { distinctClubs: number[]; mainTid?: number; 
  * when `p.age` has already incremented by 1 and `state.teams` still holds the just-finished season's record).
  */
 export function calcRetirementChance(state: LeagueState, p: Player): number {
+  const base = formRetirementChance(state, p);
+  // Careers are short: age alone moves veterans on, and only the very best put it off
+  // A starter who is still very good plays on into their early thirties
+  if (p.tid >= 0 && p.ratings.ovr >= 58 && p.age <= 31) return base;
+  const tired = p.age < 28 ? 0 : (CALL_IT_A_CAREER[p.age] ?? 1);
+  return Math.max(base, p.ratings.ovr >= 70 ? tired / 2 : tired);
+}
+
+const CALL_IT_A_CAREER: Record<number, number> = { 28: 0.08, 29: 0.14, 30: 0.24, 31: 0.36, 32: 0.5, 33: 0.64, 34: 0.78, 35: 0.9 };
+
+/** The part of the chance that comes from how the player and their club are doing. */
+function formRetirementChance(state: LeagueState, p: Player): number {
   if (p.tid === -2 || p.tid === ABROAD_TID || p.locked) return 0;
   if (p.legend) return legendDone(p, state.season) ? 1 : 0;
 

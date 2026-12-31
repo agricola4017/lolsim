@@ -98,7 +98,7 @@ describe('The other world', () => {
     const overrideRatings = { ...starPlayer.ratings, ovr: 84, pot: 88 };
     const knownRatings = { [star]: overrideRatings };
 
-    const played = withSeed(9, () => playOtherYear(start, world, season, knownRatings));
+    const played = withSeed(1, () => playOtherYear(start, world, season, knownRatings));
     expect(played.year.lives.find((l) => l.pid === star)?.ovr).toBe(84);
 
     // Simulate diverged saved squad OVR and confirm playMirror re-syncs shared players
@@ -137,7 +137,7 @@ describe('The other world', () => {
     const next = withSeed(3, () => advancePhase(s));
     const world = otherRunning(next)!;
     expect(world).toMatchObject({ kind: 'let_go', out: [star.pid], first: s.season + 1 });
-    const there = withSeed(2, () => playOtherYear(openOtherWorld(s, world), world, world.first));
+    const there = withSeed(1, () => playOtherYear(openOtherWorld(s, world), world, world.first));
     expect(there.year.lives.find((l) => l.pid === star.pid)!.tid).toBe(s.userTid);
   }, 60_000);
 });

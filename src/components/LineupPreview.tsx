@@ -1,4 +1,5 @@
 import React from 'react';
+import { clubRivals, duel, recordVs } from '../engine/clubRivals';
 import { expectedSeats, firstFive, Seat } from '../engine/expectedFive';
 import { getRoleFitMultiplier } from '../engine/ratings';
 import { isUnseenProspect } from '../engine/origin';
@@ -43,7 +44,8 @@ export const LineupPreview: React.FC<{ state: LeagueState; onSelectPlayer: (pid:
   if (sides.some((s) => s.seats.length < 5 || s.full.length < 5)) return null;
 
   const rating = (p: Player) => (p.tid !== state.userTid && isUnseenProspect(state, p) ? '?' : p.ratings.ovr);
-  const cell = ({ player, inFor }: Seat) => {
+  const cell = ({ player, inFor }: Seat, against?: Player) => {
+    const faced = against && duel(state, player, against);
     const worn = wearPercent(workload(state, player).wear);
     return (
       <div key={player.pid} className="lineup-cell">
@@ -56,15 +58,27 @@ export const LineupPreview: React.FC<{ state: LeagueState; onSelectPlayer: (pid:
             <span className="player-mark blue">SUB</span> for {inFor.ign} {rating(inFor)}
           </span>
         )}
+        {faced && (
+          <span className="lineup-note">
+            {faced.wins}–{faced.losses} against {against!.ign}
+          </span>
+        )}
         {worn > 0 && <span className="lineup-note player-mark red">Worn −{worn}%</span>}
       </div>
     );
   };
   const nobodyOut = sides.every((s) => s.seats.every((seat) => !seat.inFor));
   const pending = openQuestion(state)?.event;
+  const record = recordVs(state, pair[1]);
+  const rival = clubRivals(state, 1)[0]?.tid === pair[1];
 
   return (
     <section className="lineup-preview" aria-label="Lineups for the next match">
+      {record && (
+        <div className={rival ? 'lineup-short' : 'preview-sub'}>
+          {rival ? 'Rival match. ' : ''}You are {record.wins}–{record.losses} against them.
+        </div>
+      )}
       <div className="lineup-grid">
         <span />
         {sides.map((s) => {
@@ -85,7 +99,8 @@ export const LineupPreview: React.FC<{ state: LeagueState; onSelectPlayer: (pid:
         {ROLES.map((role, seat) => (
           <React.Fragment key={role}>
             <span className="lineup-role">{role}</span>
-            {sides.map((s) => cell(s.seats[seat]))}
+            {cell(sides[0].seats[seat], sides[1].seats[seat].player)}
+            {cell(sides[1].seats[seat])}
           </React.Fragment>
         ))}
       </div>

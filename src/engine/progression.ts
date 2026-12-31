@@ -195,6 +195,16 @@ function rollYearChange(kind: YearKind, roll: number): number {
   return Math.round(lo + (hi - lo) * Math.pow(roll, lean));
 }
 
+/**
+ * How much of a year's gain a player keeps. 50 is average, 60 great, 70 a star, 80 a superstar and 90
+ * generational, so each step up is harder than the last. Only a rare ceiling keeps a player climbing.
+ */
+export function climbFactor(ovr: number, pot: number): number {
+  const usual = ovr < 48 ? 1 : ovr < 53 ? 0.6 : ovr < 58 ? 0.35 : ovr < 70 ? 0.2 : 0.12;
+  const gifted = pot >= 86 ? 0.8 : pot >= 80 ? 0.5 : 0;
+  return ovr < 85 ? Math.max(usual, gifted) : usual;
+}
+
 /** The OVR change a year of this kind is worth to this player, before their potential caps it. */
 function yearChange(state: LeagueState, p: Player, kind: YearKind, roll: number, startOvr: number, pot: number): number {
   let change = rollYearChange(kind, roll);
@@ -211,6 +221,7 @@ function yearChange(state: LeagueState, p: Player, kind: YearKind, roll: number,
     }
     change = Math.max(change, Math.min(change * base.growth, upTo - startOvr));
   }
+  if (change > 0) change *= climbFactor(startOvr, pot);
   const progMult = state.settings.progressionMultiplier;
   return Math.round(change >= 0 ? change * progMult : change / Math.max(0.5, progMult));
 }

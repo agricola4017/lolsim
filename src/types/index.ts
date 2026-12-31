@@ -342,6 +342,8 @@ export interface Player {
   academySecondaryRole?: Role;
   /** Completed seasons spent training under the current academy mold. */
   academyMoldYears?: number;
+  /** The window in which the user last spent time with this kid. */
+  academyCheckIn?: string;
   /** Regular-season fatigue (0..100). */
   fatigue?: number;
   /** Manual request to rest the starter for the next regular-season game. */

@@ -82,7 +82,8 @@ describe('Growth', () => {
     });
     YEAR_ODDS_BY_AGE.slice(0, 4).forEach((odds, i) => {
       const c = counts.get(i)!;
-      expect(c.gain / c.n).toBeGreaterThan(odds.gain - 0.15);
+      // Better players keep less of a good year, so some gains are too small to count
+      expect(c.gain / c.n).toBeGreaterThan(odds.gain - 0.2);
       expect(c.gain / c.n).toBeLessThan(odds.gain + 0.08);
       expect(Math.abs(c.lose / c.n - odds.lose)).toBeLessThan(0.1);
     });

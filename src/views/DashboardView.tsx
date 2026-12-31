@@ -4,6 +4,8 @@ import { BenchDepthCard } from '../components/BenchDepthCard';
 import { SeasonCalendar } from '../components/SeasonCalendar';
 import { FollowCard } from '../components/FollowCard';
 import { RivalWatchCard } from '../components/RivalWatchCard';
+import { LastYearReview } from '../components/YearInReview';
+import { ClubRivalCard } from '../components/ClubRivalCard';
 import { RestPlanCard } from '../components/RestPlanCard';
 import React from 'react';
 import { ClashResult } from '../components/home/ClashResult';
@@ -80,7 +82,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ playbook, analyst,
               onAll={() => onNavigate('stats/storylines')}
             />
           )}
+          <LastYearReview state={state} onSelectPlayer={onSelectPlayer} />
           <FollowCard state={state} onSelectPlayer={onSelectPlayer} />
+          {!fired && (
+            <ClubRivalCard state={state} onSelectPlayer={onSelectPlayer} onSelectTeam={onSelectTeam} onSelectGame={onSelectGame} />
+          )}
           {!fired && <RivalWatchCard state={state} onSelectPlayer={onSelectPlayer} />}
           {!fired && <HomeHighlightsCard state={state} onNavigate={onNavigate} />}
           {!fired && analyst}

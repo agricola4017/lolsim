@@ -25,13 +25,13 @@ export const SEND_DOWN_MAX_AGE = 19;
 export const CALL_UP_AGE = 17;
 const ACADEMY_LEAVE_AGE = 20;
 const PROSPECTS_PER_YEAR = 16;
-/** Shares of a youth class with 72–85 POT, and with 60–71 POT. Remaining 50% are 44–59. */
-const KID_BANDS = [0.16, 0.50];
+/** Shares of a youth class below the first mark (74–88 POT) and the second (64–73 POT). The rest are 54–63. */
+const KID_BANDS = [0.12, 0.5];
 /** Rosters this big have no place for a graduate, except the user's. */
 const FULL_ROSTER = 9;
 /** A graduate this good, or with this much potential, joins the roster at 20. */
 const GRADUATE_OVR = 48;
-export const PROMISING_POT = 66;
+export const PROMISING_POT = 68;
 /** Below this, and still young, a rival's bench player is sent down. */
 const SEND_DOWN_OVR = 48;
 
@@ -156,10 +156,10 @@ export function refreshProspects(state: LeagueState, season: number): void {
   const userTeam = state.settings.spectatorMode ? undefined : state.teams.find((t) => t.tid === state.userTid);
   const scoutRole = userTeam?.academyScoutRole;
   for (let i = 0; i < PROSPECTS_PER_YEAR; i++) {
-    // 16% high-ceiling (72-85), 34% solid (60-71), 50% developmental (44-59)
+    // 12% high-ceiling (74-88), 38% solid (64-73), 50% developmental (54-63)
     const roll = Math.random();
     const targetPot = Math.round(
-      roll < KID_BANDS[0] ? 72 + Math.random() * 13 : roll < KID_BANDS[1] ? 60 + Math.random() * 11 : 44 + Math.random() * 15
+      roll < KID_BANDS[0] ? 74 + Math.random() * 14 : roll < KID_BANDS[1] ? 64 + Math.random() * 9 : 54 + Math.random() * 9
     );
     const role = i >= 10 && i < 15 && scoutRole ? scoutRole : ROLES[i % 5];
     const player = generatePlayer({

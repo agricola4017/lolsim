@@ -426,6 +426,11 @@ describe('FA Trust, appeal balancing, contract requests, cart projections & advi
       })
     );
     expect(html).not.toContain('Transfers (Buy &amp; Sell)');
+    expect(html).not.toContain('no games on record');
+    expect(html).toContain('fa-filter-bar');
+    expect(html).toContain('fa-row-meta');
+    expect(html).toContain('FEE/%');
+    expect(html).toContain('>VAL');
     expect(html).toContain('1-Year Outlook');
     expect(html).toContain('3-Year Outlook');
     expect(html).toContain('5-Year Outlook');

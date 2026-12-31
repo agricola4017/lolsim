@@ -3,8 +3,11 @@ import {
   debutProblem,
   fiveOf,
   heirCandidates,
+  KID_SESSIONS,
   kidsAtHome,
   nameHeir,
+  sessionDone,
+  spendTime,
   SCRIM_EVERY,
   setDebut,
   setSibling,
@@ -50,6 +53,17 @@ export const KidLinks: React.FC<{ state: LeagueState; kid: Player; onChange: Cha
       >
         {debuting ? 'Debuts next match' : 'One-match debut'}
       </button>
+      <span className="row-wrap" style={{ gap: 6, flexBasis: '100%', alignItems: 'center' }}>
+        <span className="preview-sub" style={{ fontWeight: 600 }}>
+          {sessionDone(state, kid) ? 'You’ve spent time with them for now.' : 'Spend time:'}
+        </span>
+        {!sessionDone(state, kid) &&
+          KID_SESSIONS.map((s) => (
+            <button key={s.id} type="button" className="btn btn-sm" title={s.effect} onClick={() => onChange((st) => spendTime(st, kid.pid, s.id))}>
+              {s.label}
+            </button>
+          ))}
+      </span>
     </div>
   );
 };

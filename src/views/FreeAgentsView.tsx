@@ -64,6 +64,15 @@ import { formatMoney, getRatingColor } from '../utils/format';
 
 export type FaSortKey = 'ovr' | 'pot' | 'age' | 'ask' | 'value' | 'impact';
 
+const SORT_LABELS: Record<FaSortKey, string> = {
+  ovr: 'OVR',
+  pot: 'POT',
+  age: 'Age',
+  ask: 'Ask',
+  value: 'Val',
+  impact: 'Imp',
+};
+
 export interface FreeAgentsUiState {
   season: number;
   slotId: string;
@@ -298,13 +307,16 @@ export function FreeAgentsView({
   );
 
   const advisorActive = hasScoutAdvisor(state);
+  // Without a budget there is nothing to pay, so the long brief is asked for instead
+  const [longBrief, setLongBrief] = useState(false);
+  const fullBrief = hasBudget(state) ? advisorActive : longBrief;
   const advisorOutlook = useMemo(
-    () => (advisorActive ? buildAdvisorOutlook(state) : undefined),
-    [advisorActive, state]
+    () => (fullBrief ? buildAdvisorOutlook(state) : undefined),
+    [fullBrief, state]
   );
   const advisorIdeas = useMemo(
-    () => (advisorActive ? buildAdvisorBrief(state, cartPids) : []),
-    [advisorActive, state, cartPids]
+    () => buildAdvisorBrief(state, cartPids).slice(0, fullBrief ? undefined : 2),
+    [fullBrief, state, cartPids]
   );
   const cartRelief = useMemo(() => {
     if (!cartProjection || (cartProjection.fitsCap && cartProjection.fitsBudget)) return undefined;
@@ -422,6 +434,19 @@ export function FreeAgentsView({
   const upgrades = weakest
     ? state.players.filter((p) => p.tid === -1 && p.role === weakest.role && p.ratings.ovr > weakest.ratings.ovr).length
     : 0;
+  const starterOvrByRole = useMemo(() => {
+    const map = new Map<Role, number>();
+    for (const p of state.players) {
+      if (p.tid === state.userTid && p.rosterSlot >= 0 && p.rosterSlot < 5) {
+        const slotRole = ROLES[p.rosterSlot] ?? p.role;
+        map.set(slotRole, p.ratings.ovr);
+      }
+    }
+    return map;
+  }, [state.players, state.userTid]);
+  const extraFilterCount =
+    (archetypeFilter !== 'ALL' ? 1 : 0) + (intlOnly ? 1 : 0) + (sortBy !== 'ovr' ? 1 : 0);
+  const showBuyoutFeeCol = source !== 'free' && buyoutCount > 0;
 
   const handleSortHeader = (key: FaSortKey) => {
     if (sortBy === key) {
@@ -703,12 +728,17 @@ export function FreeAgentsView({
             <div className="row-wrap" style={{ gap: 6 }}>
               <Compass size={15} color="var(--accent-blue)" />
               <strong style={{ fontSize: 13.5 }}>Scout Advisor</strong>
-              {advisorActive && (
+              {advisorActive && hasBudget(state) && (
                 <span className="badge" style={{ background: 'rgba(37,99,235,0.12)', color: 'var(--accent-blue)', fontSize: 11 }}>
                   Active for S{state.season}
                 </span>
               )}
             </div>
+            {!hasBudget(state) && (
+              <button type="button" className="btn btn-sm" aria-expanded={longBrief} onClick={() => setLongBrief(!longBrief)}>
+                {longBrief ? 'Less' : 'Full brief'}
+              </button>
+            )}
             {!advisorActive && onHireAdvisor && (
               <button
                 type="button"
@@ -729,11 +759,11 @@ export function FreeAgentsView({
               </button>
             )}
           </div>
-          {!advisorActive ? (
-            <Hint short="Upgrade picks and market advice.">
-              Get tailored upgrade picks, value/youth targets, combo packages, and promise/trust advice for this market. Free with a Level 3 Academy.
+          {!fullBrief && !advisorActive && (
+            <Hint short="Hire for the full brief.">
+              The full brief adds your outlook, every pick with its reasons, package deals and promise advice. Free with a Level 3 Academy.
             </Hint>
-          ) : (
+          )}
             <div className="stack" style={{ gap: 8, marginTop: 8 }}>
               {advisorOutlook && (
                 <div
@@ -820,13 +850,15 @@ export function FreeAgentsView({
                     >
                       <div style={{ flex: '1 1 200px', minWidth: 0 }}>
                         <div className="row-wrap" style={{ gap: 6 }}>
-                          <span className="badge" style={{ fontSize: 10, background: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
-                            {idea.tag}
-                          </span>
+                          {fullBrief && (
+                            <span className="badge" style={{ fontSize: 10, background: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
+                              {idea.tag}
+                            </span>
+                          )}
                           <strong style={{ fontSize: 12.5 }}>{idea.title}</strong>
                         </div>
                         <div className="preview-sub" style={{ marginTop: 2 }}>{idea.detail}</div>
-                        {idea.reason && (
+                        {fullBrief && idea.reason && (
                           <div style={{ marginTop: 2, fontSize: 11.5, color: 'var(--text-main)' }}>
                             <strong>Why:</strong> {idea.reason}
                           </div>
@@ -848,7 +880,6 @@ export function FreeAgentsView({
                 })
               )}
             </div>
-          )}
         </div>
       )}
 
@@ -1389,10 +1420,10 @@ export function FreeAgentsView({
       )}
 
       {weakest && (
-        <div className="card row-wrap" style={{ justifyContent: 'space-between', fontSize: 13 }}>
+        <div className="card row-wrap fa-weakest-banner">
           <span>
-            Your weakest starter is <strong>{weakest.ign}</strong> ({weakest.role}, {weakest.ratings.ovr}).{' '}
-            {upgrades === 0 ? 'No free agent there is better.' : `${upgrades} free ${upgrades === 1 ? 'agent is' : 'agents are'} better.`}
+            Weakest: <strong>{weakest.ign}</strong> ({weakest.role}, {weakest.ratings.ovr}) ·{' '}
+            {upgrades === 0 ? 'no upgrades' : `${upgrades} ${upgrades === 1 ? 'upgrade' : 'upgrades'}`}
           </span>
           {upgrades > 0 && (
             <button
@@ -1400,67 +1431,48 @@ export function FreeAgentsView({
               className="btn btn-sm"
               onClick={() => patchUi({ roleFilter: roleFilter === weakest.role ? 'ALL' : weakest.role })}
             >
-              {roleFilter === weakest.role ? 'Show every role' : `Show ${weakest.role}`}
+              {roleFilter === weakest.role ? 'All roles' : `Show ${weakest.role}`}
             </button>
           )}
         </div>
       )}
 
       {/* Filter Bar (persisted for current season) */}
-      <div className="card">
-        <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 10 }}>
-          <div className="row-wrap" style={{ flex: 1, minWidth: 220 }}>
-            <div style={{ position: 'relative', flex: '1 1 180px', maxWidth: 260 }}>
-              <Search
-                size={14}
-                style={{
-                  position: 'absolute',
-                  left: 10,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  color: 'var(--text-muted)',
-                  pointerEvents: 'none',
-                }}
-              />
-              <input
-                type="text"
-                className="input"
-                placeholder="Search IGN..."
-                value={search}
-                onChange={(e) => patchUi({ search: e.target.value })}
-                style={{ paddingLeft: 30, width: '100%' }}
-              />
-            </div>
-
-            <select
-              className="select"
-              value={roleFilter}
-              onChange={(e) => patchUi({ roleFilter: e.target.value as Role | 'ALL' })}
-              aria-label="Filter by role"
-            >
-              <option value="ALL">All Roles</option>
-              {ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
+      <div className="card fa-filter-bar">
+        <div className="fa-filter-top">
+          <div className="fa-search-wrap">
+            <Search size={13} className="fa-search-icon" />
+            <input
+              type="text"
+              className="input fa-search-input"
+              placeholder="Search IGN..."
+              value={search}
+              onChange={(e) => patchUi({ search: e.target.value })}
+            />
           </div>
-          {buyoutCount > 0 && (
-            <select
-              className="select"
-              value={source}
-              onChange={(e) => patchUi({ source: e.target.value as FreeAgentsUiState['source'] })}
-              aria-label="Free agents or buyouts"
-            >
-              <option value="all">Free and buyout</option>
-              <option value="free">Free agents</option>
-              <option value="buyout">Buyouts</option>
-            </select>
-          )}
-          <details className="filters">
-            <summary className="btn btn-sm">Sort and filter</summary>
-            <div className="row-wrap" style={{ marginTop: 8 }}>
+
+          <select
+            className="select fa-role-select"
+            value={roleFilter}
+            onChange={(e) => patchUi({ roleFilter: e.target.value as Role | 'ALL' })}
+            aria-label="Filter by role"
+          >
+            <option value="ALL">All Roles</option>
+            {ROLES.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+
+          <details className="filters fa-more-filters">
+            <summary className="btn btn-sm fa-filters-btn">
+              Filters
+              {extraFilterCount > 0 && (
+                <span className="fa-filter-count">{extraFilterCount}</span>
+              )}
+            </summary>
+            <div className="fa-more-panel">
               <select
                 className="select"
                 value={archetypeFilter}
@@ -1477,18 +1489,7 @@ export function FreeAgentsView({
 
               <label
                 className="row-wrap"
-                style={{ gap: 6, cursor: 'pointer', fontSize: 13, fontWeight: 600 }}
-              >
-                <input
-                  type="checkbox"
-                  checked={affordableOnly}
-                  onChange={(e) => patchUi({ affordableOnly: e.target.checked })}
-                />
-                Affordable Only
-              </label>
-              <label
-                className="row-wrap"
-                style={{ gap: 6, cursor: 'pointer', fontSize: 13, fontWeight: 600 }}
+                style={{ gap: 6, cursor: 'pointer', fontSize: 12.5, fontWeight: 600 }}
               >
                 <input
                   type="checkbox"
@@ -1497,32 +1498,76 @@ export function FreeAgentsView({
                 />
                 International only
               </label>
-              <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 700 }}>Sort:</span>
-              <select
-                className="select"
-                value={sortBy}
-                onChange={(e) => {
-                  const k = e.target.value as FaSortKey;
-                  patchUi({ sortBy: k, sortDesc: k !== 'age' && k !== 'ask' });
-                }}
-                aria-label="Sort free agents"
-              >
-                <option value="ovr">OVR</option>
-                <option value="pot">POT</option>
-                <option value="age">Age</option>
-                <option value="ask">Ask Salary</option>
-                <option value="value">Value</option>
-                <option value="impact">Last Yr Impact</option>
-              </select>
-              <button
-                className="btn btn-sm"
-                onClick={() => patchUi({ sortDesc: !sortDesc })}
-                title="Toggle sort direction"
-              >
-                {sortDesc ? 'Desc ▼' : 'Asc ▲'}
-              </button>
+
+              <div className="row-wrap" style={{ gap: 6 }}>
+                <span style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 700 }}>Sort:</span>
+                <select
+                  className="select"
+                  value={sortBy}
+                  onChange={(e) => {
+                    const k = e.target.value as FaSortKey;
+                    patchUi({ sortBy: k, sortDesc: k !== 'age' && k !== 'ask' });
+                  }}
+                  aria-label="Sort free agents"
+                >
+                  <option value="ovr">OVR</option>
+                  <option value="pot">POT</option>
+                  <option value="age">Age</option>
+                  <option value="ask">Ask Salary</option>
+                  <option value="value">Value</option>
+                  <option value="impact">Last Yr Impact</option>
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => patchUi({ sortDesc: !sortDesc })}
+                  title="Toggle sort direction"
+                >
+                  {sortDesc ? 'Desc ▼' : 'Asc ▲'}
+                </button>
+              </div>
             </div>
           </details>
+        </div>
+
+        <div className="fa-filter-chips">
+          {buyoutCount > 0 && (
+            <div className="fa-seg-group" role="group" aria-label="Player source">
+              {(
+                [
+                  ['all', `All (${entries.length})`],
+                  ['free', `Free (${entries.length - buyoutCount})`],
+                  ['buyout', `Buyouts (${buyoutCount})`],
+                ] as const
+              ).map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  className={`fa-chip${source === val ? ' active' : ''}`}
+                  aria-pressed={source === val}
+                  onClick={() => patchUi({ source: val })}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          <button
+            type="button"
+            className={`fa-chip${affordableOnly ? ' active' : ''}`}
+            aria-pressed={affordableOnly}
+            onClick={() => patchUi({ affordableOnly: !affordableOnly })}
+          >
+            Affordable
+          </button>
+          <button
+            type="button"
+            className="fa-chip fa-sort-chip"
+            onClick={() => patchUi({ sortDesc: !sortDesc })}
+            title="Toggle sort direction"
+          >
+            Sort: {SORT_LABELS[sortBy]} {sortDesc ? '▼' : '▲'}
+          </button>
         </div>
       </div>
 
@@ -1839,19 +1884,71 @@ export function FreeAgentsView({
       </div>
 
       {/* Free Agents Stacked Cards (Mobile) */}
-      <div className="mobile-only-cards card player-lines">
-        <div className="roster-cols-head">
+      <div className="mobile-only-cards card player-lines fa-mobile-list">
+        <div className="roster-cols-head fa-cols-head">
           {(['Price', 'Form', 'Value'] as const).map((name) => (
             <button key={name} type="button" className={`btn btn-sm${columns === name ? ' btn-primary' : ''}`} aria-pressed={columns === name} onClick={() => setColumns(name)}>
               {name}
             </button>
           ))}
           <span className="roster-cols">
-            {(columns === 'Price' ? ['Asking', 'Years', 'Odds'] : columns === 'Form' ? ['KDA', 'Impact', 'DPM'] : ['Value', 'Age', 'POT']).map((label) => (
-              <span key={label}>{label}</span>
-            ))}
+            {columns === 'Price' ? (
+              <>
+                <button
+                  type="button"
+                  className={`fa-head-sort${sortBy === 'ask' ? ' active' : ''}`}
+                  onClick={() => handleSortHeader('ask')}
+                >
+                  ASK{sortBy === 'ask' ? (sortDesc ? '▼' : '▲') : ''}
+                </button>
+                <span>{showBuyoutFeeCol ? 'FEE/%' : 'ODDS'}</span>
+                <button
+                  type="button"
+                  className={`fa-head-sort${sortBy === 'value' ? ' active' : ''}`}
+                  onClick={() => handleSortHeader('value')}
+                >
+                  VAL{sortBy === 'value' ? (sortDesc ? '▼' : '▲') : ''}
+                </button>
+              </>
+            ) : columns === 'Form' ? (
+              <>
+                <span>KDA</span>
+                <button
+                  type="button"
+                  className={`fa-head-sort${sortBy === 'impact' ? ' active' : ''}`}
+                  onClick={() => handleSortHeader('impact')}
+                >
+                  IMP{sortBy === 'impact' ? (sortDesc ? '▼' : '▲') : ''}
+                </button>
+                <span>DPM</span>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className={`fa-head-sort${sortBy === 'value' ? ' active' : ''}`}
+                  onClick={() => handleSortHeader('value')}
+                >
+                  VAL{sortBy === 'value' ? (sortDesc ? '▼' : '▲') : ''}
+                </button>
+                <span>ΔOVR</span>
+                <button
+                  type="button"
+                  className={`fa-head-sort${sortBy === 'age' ? ' active' : ''}`}
+                  onClick={() => handleSortHeader('age')}
+                >
+                  AGE{sortBy === 'age' ? (sortDesc ? '▼' : '▲') : ''}
+                </button>
+              </>
+            )}
           </span>
-          <span className="roster-ovr-head">OVR</span>
+          <button
+            type="button"
+            className={`roster-ovr-head fa-head-sort${sortBy === 'ovr' ? ' active' : ''}`}
+            onClick={() => handleSortHeader('ovr')}
+          >
+            OVR{sortBy === 'ovr' ? (sortDesc ? '▼' : '▲') : ''}
+          </button>
         </div>
         {freeAgents.length === 0 ? (
           <div className="card" style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>
@@ -1861,56 +1958,148 @@ export function FreeAgentsView({
           shown.map(({ entry, player: p, demand, value, affordable, metrics, request, odds }) => {
             const buyout = entry.kind !== 'free';
             const hardCapBlocked = capType === 'hard' && !affordable;
-            const imp = shownImpacts.get(p.pid);
+            const starterOvr = starterOvrByRole.get(p.role);
+            const roleDelta = starterOvr !== undefined ? p.ratings.ovr - starterOvr : undefined;
             const inCart = cartSet.has(p.pid);
             const promised = promisedSet.has(p.pid);
             const reqLabel = requestBadgeText(request);
+            const wantedText = wanted(p.pid);
             return (
               <PlayerLine
                 key={p.pid}
+                className="fa-mobile-row"
                 player={p}
                 marks={
                   <>
-                    <Who player={p} />
                     <RegionPill region={p.region} />
+                    {roleDelta !== undefined && roleDelta > 0 && (
+                      <span className="fa-delta-pill">+{roleDelta}</span>
+                    )}
+                  </>
+                }
+                sub=""
+                facts={
+                  <span className="fa-row-meta">
                     {buyout && <BuyoutMark entry={entry} />}
-                    <HabitMark state={state} player={p} />
                     {p.fromAbroad && (
                       <span className="player-mark blue">INTL · {p.fromAbroad.league}</span>
                     )}
                     {!unlimitedImports && userTeam && !isResident(p, userTeam) && (
                       <span className="player-mark amber">IMP</span>
                     )}
-                    {imp && imp.ovrDelta > 0 && (
-                      <span className="player-mark green">+{imp.ovrDelta} OVR</span>
+                    {hardCapBlocked && <span className="player-mark red">over cap</span>}
+                    {metrics ? (
+                      <span className="fa-meta-stat">
+                        {metrics.gp} GP · {metrics.kda} KDA
+                        {metrics.impact !== undefined ? ` · ${metrics.impact} Imp` : ''}
+                      </span>
+                    ) : (
+                      <span className="fa-meta-stat">{ARCHETYPE_LABELS[p.archetype]}</span>
                     )}
-                  </>
+                    <span className="fa-meta-stat">{styleName(p)}</span>
+                    {p.skills.slice(0, 3).map((sk) => (
+                      <span
+                        key={sk}
+                        className="fa-mini-skill"
+                        title={`${SKILL_BADGE_INFO[sk].name}: ${SKILL_BADGE_INFO[sk].desc}`}
+                      >
+                        {sk}
+                      </span>
+                    ))}
+                    <HabitMark state={state} player={p} />
+                    {reqLabel && <span className="player-mark amber">{reqLabel}</span>}
+                    {wantedText && <span className="fa-meta-wanted">{wantedText}</span>}
+                  </span>
                 }
-                sub={`${styleName(p)}${hardCapBlocked ? ' · over cap' : ''}${wanted(p.pid) ? ` · ${wanted(p.pid)}` : ''}`}
-                facts={`${formatMoney(demand.amount)} for ${demand.years}yr · ${
-                  metrics
-                    ? `S${metrics.season}: ${metrics.gp} GP · ${metrics.kda} KDA${metrics.impact !== undefined ? ` · ${metrics.impact} impact` : ''}`
-                    : 'no games on record'
-                }`}
                 stats={
                   <span className="roster-cols">
-                    {(columns === 'Price'
-                      ? [formatMoney(demand.amount), `${demand.years}yr`, odds ? `${odds.chance}%` : formatMoney(entry.fee)]
-                      : columns === 'Form'
-                        ? [metrics?.kda ?? '—', metrics?.impact ?? '—', metrics?.dpm ?? '—']
-                        : [value.toFixed(1), p.age, potText(state, p)]
-                    ).map((cell, i) => (
-                      <span key={i}>{cell}</span>
-                    ))}
+                    {columns === 'Price' ? (
+                      <>
+                        <span className="fa-col-cell">
+                          <span>{formatMoney(demand.amount)}</span>
+                          <span className="fa-col-sub">{demand.years}yr</span>
+                        </span>
+                        <span className="fa-col-cell">
+                          {buyout ? (
+                            <>
+                              <span className="fa-val-amber">{formatMoney(entry.fee)}</span>
+                              <span className="fa-col-sub">fee</span>
+                            </>
+                          ) : odds ? (
+                            <>
+                              <span
+                                className={
+                                  odds.chance >= 70
+                                    ? 'fa-val-green'
+                                    : odds.chance >= 40
+                                      ? 'fa-val-amber'
+                                      : 'fa-val-red'
+                                }
+                              >
+                                {odds.chance}%
+                              </span>
+                              <span className="fa-col-sub">odds</span>
+                            </>
+                          ) : (
+                            <span>—</span>
+                          )}
+                        </span>
+                        <span className="fa-col-cell">
+                          <span>{value.toFixed(1)}</span>
+                        </span>
+                      </>
+                    ) : columns === 'Form' ? (
+                      <>
+                        <span className="fa-col-cell">
+                          <span>{metrics?.kda ?? '—'}</span>
+                          {metrics && <span className="fa-col-sub">{metrics.gp}gp</span>}
+                        </span>
+                        <span className="fa-col-cell">
+                          <span>{metrics?.impact ?? '—'}</span>
+                        </span>
+                        <span className="fa-col-cell">
+                          <span>{metrics?.dpm ?? '—'}</span>
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="fa-col-cell">
+                          <span>{value.toFixed(1)}</span>
+                        </span>
+                        <span className="fa-col-cell">
+                          {roleDelta === undefined ? (
+                            <span className="fa-col-sub">—</span>
+                          ) : (
+                            <span
+                              className={
+                                roleDelta > 0
+                                  ? 'fa-val-green'
+                                  : roleDelta < 0
+                                    ? 'fa-val-red'
+                                    : 'fa-col-sub'
+                              }
+                            >
+                              {roleDelta > 0 ? `+${roleDelta}` : roleDelta}
+                            </span>
+                          )}
+                        </span>
+                        <span className="fa-col-cell">
+                          <span>{p.age}</span>
+                        </span>
+                      </>
+                    )}
                   </span>
                 }
                 right={
                   <>
-                    <strong>{p.ratings.ovr}</strong>
+                    <strong style={{ color: getRatingColor(p.ratings.ovr) }}>{p.ratings.ovr}</strong>
                     <span className="preview-sub">{potText(state, p)}</span>
                   </>
                 }
               >
+                <div className="row-wrap" style={{ gap: 6, marginBottom: 2 }}>
+                  <Who player={p} />
+                </div>
                 <span className="market-line">{marketLine(state, p)}</span>
                 <div className="row-wrap" style={{ gap: 6, fontSize: 12 }}>
                   <ArchetypeBadge archetype={p.archetype} compact />

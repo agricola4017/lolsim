@@ -107,6 +107,7 @@ import { markSeen } from './engine/explore';
 import { StageLine } from './components/home/StageStrip';
 import { WorldsTrophy } from './components/WorldsTrophy';
 import { wonWorlds } from './engine/worldsFinish';
+import { YearInReview } from './components/YearInReview';
 import { picksOpponent } from './engine/pendingQuestions';
 import { simToFinal, simToMyMatch } from './engine/skips';
 import { landsOnHome, stageDef } from './engine/stages';
@@ -273,6 +274,7 @@ export default function App({ boot }: { boot: BootResult }) {
   const [watching, setWatching] = useState<{ gid: number; prev: LeagueState; next: LeagueState } | null>(null);
   const [mainAction, chooseMainAction] = usePlayDefault();
   const [trophyOpen, setTrophyOpen] = useState(false);
+  const [reviewSeason, setReviewSeason] = useState<number | null>(null);
   const [shareCard, setShareCard] = useState<ShareCardSpec | null>(null);
   const [sfxEnabled, setSfxEnabledState] = useState<boolean>(() => isSfxEnabled());
   const [quickScoutPid, setQuickScoutPid] = useState<number | null>(null);
@@ -301,6 +303,7 @@ export default function App({ boot }: { boot: BootResult }) {
   // Android hardware Back stack (registered bottom -> top)
   useOverlayBack(mobileSidebarOpen, () => setMobileSidebarOpen(false));
   useOverlayBack(trophyOpen, () => setTrophyOpen(false));
+  useOverlayBack(reviewSeason !== null, () => setReviewSeason(null));
   useOverlayBack(shareCard !== null, () => setShareCard(null));
   useOverlayBack(table !== null, () => setTable(null));
   useOverlayBack(quickScoutPid !== null, () => setQuickScoutPid(null));
@@ -524,6 +527,8 @@ export default function App({ boot }: { boot: BootResult }) {
 
   const handleSimResultNavigation = useCallback(
     (prev: LeagueState, next: LeagueState, { openUserGame = false, stay = false } = {}): number | undefined => {
+      // A new season starting means the old one is complete, retirements and all
+      if (next.season > prev.season && next.phase === 'PRESEASON') setReviewSeason(prev.season);
       if (stay) return undefined;
       if (landsOnHome(prev, next)) {
         pushRoute({ view: 'dashboard' });
@@ -687,6 +692,7 @@ export default function App({ boot }: { boot: BootResult }) {
     paletteOpen ||
     shareCard !== null ||
     trophyOpen ||
+    reviewSeason !== null ||
     confirmDialog !== null;
 
   useEffect(() => {
@@ -2213,6 +2219,14 @@ export default function App({ boot }: { boot: BootResult }) {
       />
 
       <Notices notices={notices} onDismiss={dismissNotice} onOpenGame={(gid) => openGame(gid, false)} />
+      {reviewSeason !== null && (
+        <YearInReview
+          state={state}
+          season={reviewSeason}
+          onClose={() => setReviewSeason(null)}
+          onSelectPlayer={(pid) => { setReviewSeason(null); openPlayer(pid); }}
+        />
+      )}
       {trophyOpen && (
         <WorldsTrophy
           state={state}

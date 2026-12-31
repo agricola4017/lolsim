@@ -265,6 +265,8 @@ export function calcPlayerValue(p: Player, agingRate = 0.035): number {
   return Math.round(blended * 10) / 10;
 }
 
+const SALARY_AGING = 0.012;
+
 /**
  * Compute fair annual contract demand in $K based on value, role, and league salary bounds.
  */
@@ -282,7 +284,8 @@ export function calcContractDemand(
   };
   const cur = effectiveRating(p.ratings.ovr);
   const pot = effectiveRating(p.ratings.pot);
-  const val = calcPlayerValue(p);
+  // Wages fall away with age far more slowly than trade value does
+  const val = calcPlayerValue(p, SALARY_AGING);
   // Unproven low-OVR players shouldn't ask starter money purely off POT
   const salaryVal =
     cur < 56 ? Math.min(val, cur + Math.max(0, pot - cur) * 0.22) : val;
