@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { leagueDuos } from '../../engine/story/combos';
 import { readChronicle, seasonStories } from '../../engine/story/seasonStory';
 import { LeagueState } from '../../types';
+import { ChaptersCard } from './Chapters';
 import { StoryRow } from './Storylines';
 
 interface Props {
@@ -48,6 +49,7 @@ export const StoriesPage: React.FC<Props> = ({ state, ...on }) => {
             </button>
           )}
         </div>
+        <ChaptersCard state={state} />
         {chronicle.length > 0 && (
           <div className="card">
             <div className="card-title">Chronicle</div>

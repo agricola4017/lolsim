@@ -140,6 +140,7 @@ import {
 } from './international';
 import { buildCareerBlurb, calcRetirementChance, isNotableRetiree } from './retirements';
 import { runGrowthCheckpoint, runOffseasonProgression } from './progression';
+import { chapterFacts } from './story/chapterFacts';
 import { recordOffRoleGames } from './roleAdaptation';
 import { advanceQualifier, buildQualifier, QUALIFIER_PLACES, qualifierDone, qualifierStatus, worldsEntrants } from './qualifier';
 import { closeWindow, openWindow, rosterLock, userPlace, windowOpen } from './worldsPrep';
@@ -1728,6 +1729,7 @@ function concludePlayoffsAndAwards(state: LeagueState, finals: PlayoffSeries): v
       teamOvr,
       payroll: getTeamPayroll(state, t.tid),
       rosterPids: state.players.filter((p) => p.tid === t.tid).map((p) => p.pid),
+      ...chapterFacts(state, t.tid, starters),
     });
   }
 

@@ -23,6 +23,7 @@ import { evaluateHallOfFame } from '../engine/awards';
 import { ImpactCard } from '../components/ImpactCard';
 import { getPlayerLastNStats } from '../engine/trends';
 import { paidThisSeason } from '../engine/progression';
+import { PlayerChapters } from '../components/story/Chapters';
 import { RecentMatchups } from '../components/RecentMatchups';
 import {
   ARCHETYPE_PROFILES,
@@ -1978,6 +1979,7 @@ function PlayerProfile({
         <>
           <OtherLifeCard state={state} player={player} />
           <CareerCard state={state} player={player} />
+          <PlayerChapters state={state} pid={player.pid} />
           <PlayerStory state={state} player={player} onSelectPlayer={onSelectPlayer} />
 
           {/* Awards Shelf & Storyline Timeline */}
