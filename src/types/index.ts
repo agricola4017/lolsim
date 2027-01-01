@@ -702,6 +702,12 @@ export interface TeamSeasonHistory {
   teamOvr: number;
   payroll: number;
   rosterPids: number[];
+  /** Playoff series this season, for rivalry chapters. */
+  meetings?: { tid: number; won: boolean }[];
+  /** Starters at season’s end who came through this club’s academy. */
+  homegrown?: number[];
+  /** Players who rose at the mid-season checkpoints. */
+  risers?: { pid: number; delta: number }[];
 }
 
 export type TeamIconId =

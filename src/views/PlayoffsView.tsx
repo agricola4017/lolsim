@@ -9,6 +9,8 @@ import { GameRecord, LeagueState, PlayoffSeries, Team } from '../types';
 import { buildElbowPath } from '../utils/bracket';
 import { formatPct } from '../utils/format';
 
+import { FinalStakes } from '../components/story/Chapters';
+
 export interface PlayoffsViewProps {
   state: LeagueState;
   season: number;
@@ -922,6 +924,10 @@ export const PlayoffsView: React.FC<PlayoffsViewProps> = ({
 
   return (
     <div className="stack">
+      {isCurrentSeason && actualFinals && !actualFinalsFinished && actualFinals.highSeedTid >= 0 && actualFinals.lowSeedTid >= 0 && (
+        <FinalStakes state={state} pair={[actualFinals.highSeedTid, actualFinals.lowSeedTid]} card />
+      )}
+
       {/* Champion Banner (shown once Finals finishes for the selected season) */}
       {actualFinals && actualFinalsFinished && actualChampTeam && (
         <div

@@ -4,6 +4,7 @@ import { expectedSeats, firstFive, Seat } from '../engine/expectedFive';
 import { getRoleFitMultiplier } from '../engine/ratings';
 import { isUnseenProspect } from '../engine/origin';
 import { openQuestion } from '../engine/seasonEvents';
+import { FinalStakes } from './story/Chapters';
 import { wearPercent, workload } from '../engine/workload';
 import { LeagueState, Player, ROLES } from '../types';
 
@@ -71,9 +72,11 @@ export const LineupPreview: React.FC<{ state: LeagueState; onSelectPlayer: (pid:
   const pending = openQuestion(state)?.event;
   const record = recordVs(state, pair[1]);
   const rival = clubRivals(state, 1)[0]?.tid === pair[1];
+  const final = state.phase === 'PLAYOFFS' && state.playoffs.some((s) => s.round === 2 && s.winnerTid === undefined && pair.includes(s.highSeedTid) && pair.includes(s.lowSeedTid));
 
   return (
     <section className="lineup-preview" aria-label="Lineups for the next match">
+      {final && <FinalStakes state={state} pair={pair} />}
       {record && (
         <div className={rival ? 'lineup-short' : 'preview-sub'}>
           {rival ? 'Rival match. ' : ''}You are {record.wins}–{record.losses} against them.
